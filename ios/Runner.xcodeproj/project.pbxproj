@@ -8,7 +8,9 @@
 
 /* Begin PBXBuildFile section */
 		F01CE1A00000000000000041 /* EntoliMLX.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = F01CE1A00000000000000040 /* EntoliMLX.xcframework */; };
+		F01CE1A00000000000000044 /* EntoliMedia.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = F01CE1A00000000000000043 /* EntoliMedia.xcframework */; };
 		F01CE1A00000000000000042 /* EntoliMLX.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = F01CE1A00000000000000040 /* EntoliMLX.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		F01CE1A00000000000000045 /* EntoliMedia.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = F01CE1A00000000000000043 /* EntoliMedia.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */ = {isa = PBXBuildFile; fileRef = 1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */; };
 		331C808B294A63AB00263BE5 /* RunnerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 331C807B294A618700263BE5 /* RunnerTests.swift */; };
 		3B3967161E833CAA004F5970 /* AppFrameworkInfo.plist in Resources */ = {isa = PBXBuildFile; fileRef = 3B3967151E833CAA004F5970 /* AppFrameworkInfo.plist */; };
@@ -61,6 +63,7 @@
 			dstSubfolderSpec = 10;
 			files = (
 				F01CE1A00000000000000042 /* EntoliMLX.xcframework in Embed Frameworks */,
+				F01CE1A00000000000000045 /* EntoliMedia.xcframework in Embed Frameworks */,
 			);
 			name = "Embed Frameworks";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -80,6 +83,7 @@
 
 /* Begin PBXFileReference section */
 		F01CE1A00000000000000040 /* EntoliMLX.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = EntoliMLX.xcframework; path = ../tool/apple/mlx/dist/EntoliMLX.xcframework; sourceTree = SOURCE_ROOT; };
+		F01CE1A00000000000000043 /* EntoliMedia.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = EntoliMedia.xcframework; path = ../tool/media/dist/EntoliMedia.xcframework; sourceTree = SOURCE_ROOT; };
 		1498D2321E8E86230040F4C2 /* GeneratedPluginRegistrant.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = GeneratedPluginRegistrant.h; sourceTree = "<group>"; };
 		1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = GeneratedPluginRegistrant.m; sourceTree = "<group>"; };
 		331C807B294A618700263BE5 /* RunnerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunnerTests.swift; sourceTree = "<group>"; };
@@ -124,6 +128,7 @@
 			files = (
 				78A318202AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage in Frameworks */,
 				F01CE1A00000000000000041 /* EntoliMLX.xcframework in Frameworks */,
+				F01CE1A00000000000000044 /* EntoliMedia.xcframework in Frameworks */,
 				FC942E4D954581A69F70C2AB /* IshCore.xcframework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -168,6 +173,7 @@
 				F01CE0000000000000F00021 /* WorkspaceProvider */,
 				E2AD518B0A99A053D1A7C29F /* IshCore.xcframework */,
 				F01CE1A00000000000000040 /* EntoliMLX.xcframework */,
+				F01CE1A00000000000000043 /* EntoliMedia.xcframework */,
 			);
 			sourceTree = "<group>";
 		};

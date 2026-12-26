@@ -1,0 +1,4 @@
+PDFium is built with Rust support (enable_rust = true), which links the Rust
+standard library. Its copyright notices are the rustc COPYRIGHT-library.html
+shipped in the pinned release archive:
+https://github.com/ByteRepair/pdfium/releases/tag/pdfium-8d9f8aba18d48f3433103eae6851cde525821a26

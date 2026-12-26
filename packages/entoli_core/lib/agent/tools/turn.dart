@@ -5,9 +5,11 @@ import "../../model/agent_browser.dart";
 import "../../model/ask.dart";
 import "../../model/file_tools.dart";
 import "../../model/permission.dart" show ApproveMode;
+import "../../model/plan.dart" show PlanState;
 import "../../model/turn_action.dart";
 import "../../model/shell.dart";
 import "../../model/delegation.dart";
+import "../../model/media_tools.dart";
 import "../../model/todo.dart";
 import "../../model/trigger_manager.dart" show TriggerRegistry;
 import "../../model/web_search.dart";
@@ -71,6 +73,9 @@ abstract interface class Turn {
   TodoList? get todos;
   set todos(TodoList? list);
 
+  /// The chat's plan as it stands, for the tools that keep its work going.
+  PlanState? get planState;
+
   /// Puts questions to the user; one answer per question, null where they
   /// answered nothing.
   Future<List<String?>> Function(AskRequest request) get answer;
@@ -98,6 +103,10 @@ abstract interface class Turn {
   String? get memoryChat;
 
   WebSearch? get webSearch;
+
+  /// The bundled PDF, media and image libraries; null where this build has
+  /// none, which withholds their tools.
+  MediaPorts? get mediaTools;
 
   BrowserTab? get browser;
 

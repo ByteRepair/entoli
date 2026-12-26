@@ -31,7 +31,7 @@ instead of every session. A section named in a cross-reference is listed below.
 - `packages/entoli_core/lib/model/projection.md` — The projection, One
   accumulation, Compaction
 - `packages/entoli_core/lib/model/goals.md` — Callbacks and the wired skill,
-  Goals
+  Tracked work, Goals, Plans
 - `packages/entoli_core/lib/model/resuming.md` — Carrying on an interrupted
   turn
 - `packages/entoli_core/lib/model/starting-a-chat.md` — Starting a chat and
@@ -77,7 +77,7 @@ instead of every session. A section named in a cross-reference is listed below.
 - `packages/entoli_core/lib/transcript/AGENTS.md` — Activities on screen,
   Background jobs in the reply, Cards
 - `packages/entoli_core/lib/view/chat/AGENTS.md` — Thinking and tool runs, A
-  compact turn, and its divider, The plan on screen
+  compact turn, and its divider, The plan, on screen
 - `packages/entoli_core/lib/view/chat/widgets/AGENTS.md` — How a reply is set,
   Formulas, Code blocks, The scrolling list
 - `packages/entoli_core/lib/view/chat/selection.md` — Selecting a reply, and
@@ -98,7 +98,7 @@ instead of every session. A section named in a cross-reference is listed below.
   A chat whose home device is elsewhere, The chats kept in memory, A shared
   chat, The chat page
 - `packages/entoli_app/lib/ui/chat/widgets/AGENTS.md` — Replying to a passage, A
-  command the user ran, A goal on screen, The task list on screen, What is
+  command the user ran, The work, on screen, The task list on screen, What is
   running on screen, The agent's browser on screen
 - `packages/entoli_app/lib/ui/settings/AGENTS.md` — How Settings is built,
   Disabled or hidden, Advanced settings, Setting overrides, Work folders,
@@ -173,6 +173,7 @@ instead of every session. A section named in a cross-reference is listed below.
   halves
 - `packages/entoli_menu/lib/AGENTS.md` — The menu bar on macOS and iPadOS
 - `packages/entoli_cloud/lib/AGENTS.md` — The user's iCloud
+- `packages/entoli_media/lib/AGENTS.md` — Where the library is, The call
 - `packages/entoli_paths/lib/AGENTS.md` — Where the app's data lives
 - `android/AGENTS.md` — Staying alive off screen, The workspaces in the Files
   app, Being the assistant, Waking for a trigger, The app icon, The debug
@@ -207,6 +208,8 @@ instead of every session. A section named in a cross-reference is listed below.
   honestly so, Self-update, and nothing Windows runs on this host
 - `.github/workflows/AGENTS.md` — Releasing
 - `tool/linux/AGENTS.md` — The Linux AppImage
+- `tool/media/AGENTS.md` — Where the binaries come from, The shim, Building
+  and testing, Licences
 - `docs/AGENTS.md` — how the user-facing docs in `docs/` are written
 
 ## Architecture

@@ -16,7 +16,8 @@ import "package:entoli_app/app/devices/project.dart";
 import "package:entoli_app/providers.dart";
 import "package:entoli_core/view/widgets/agent_picture.dart";
 
-import "../fakes.dart" show onePixelPng, testAttachment;
+import "../fakes.dart"
+    show onePixelPng, testAttachment, testProvider, testProviderId;
 import "../harness.dart";
 import "package:entoli_app/ui/settings/settings_category.dart";
 import "package:entoli_app/ui/widgets/tristate_switch.dart";
@@ -85,6 +86,46 @@ void main() {
         expect(find.text("researcher"), findsOneWidget);
         expect(find.byIcon(Icons.close), findsOneWidget);
         expect(find.byIcon(Icons.edit_outlined), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      "the editor writes a preferred LLM to metadata, and offers it to "
+      "custom agents alone",
+      (tester) async {
+        useWindow(tester, const Size(800, 1400));
+        await io(tester, () => app.seedProviders([testProvider]));
+        await pumpSettings(tester, app, SettingsCategory.agents);
+        await reloadLibrary(tester, app);
+
+        await tester.tap(find.text("Add agent"));
+        await settleIo(tester);
+        await tester.enterText(find.byType(TextField).at(0), "researcher");
+        await writePrompt(tester, "You research.", label: "System prompt");
+
+        expect(find.text("Preferred LLM"), findsOneWidget);
+        expect(find.text("Chat's model"), findsOneWidget);
+        await tester.enterText(find.byType(TextField).at(0), "general");
+        await tester.pump();
+        expect(find.text("Preferred LLM"), findsNothing);
+        await tester.enterText(find.byType(TextField).at(0), "researcher");
+        await tester.pump();
+        expect(find.text("Preferred LLM"), findsOneWidget);
+
+        await pickModel(tester, "Test · qwen-2.5");
+        await tester.tap(find.text("Save"));
+        await settleIo(tester, least: 15);
+
+        final source = File(
+          "${app.config.promptsDir(CompletionKind.agent)}/researcher.md",
+        ).readAsStringSync();
+        final agent = AgentDefinition.of(
+          PromptDocument.parse(CompletionKind.agent, "researcher", source),
+        );
+        expect(agent.preferredLlm, (
+          providerId: testProviderId,
+          modelId: "qwen-2.5",
+        ));
       },
     );
 

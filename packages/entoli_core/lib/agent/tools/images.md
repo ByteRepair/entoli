@@ -51,7 +51,8 @@ takes one (`LlmProvider.takesPdfs`: Anthropic's API and OpenAI's own).
 The second is because the model is not the endpoint: Gemini reads PDFs and
 its OpenAI-compatible layer documents no way to send one, and most compatible
 servers reject the part outright. Unknown is no here, unlike images, for the
-same reason. Elsewhere a PDF is named with a pointer to a command.
+same reason. Elsewhere a PDF is named with a pointer to the `pdf` tool, to
+the skill that opens it when that can be loaded, or to a command.
 
 **Every request resends every image and PDF in the conversation**, so they
 are kept newest first up to `fileBudgetBytes`, one budget for both, and the
@@ -67,8 +68,8 @@ so the projection hangs it on that result as it does a screenshot. The type
 comes from the magic number alone (`readBlockTypeOf`), never the name: a block
 the provider cannot decode is one more request that fails every turn it stays
 in. Where the model cannot take it, or the agent has no `saveResource` (a
-sub-agent), the read succeeds with the path and a pointer to a command, since
-the file is there and the path is what a command needs; over the size a
+sub-agent), the read succeeds with the path and the pointer, since the file is
+there and the path is what a tool or a command needs; over the size a
 request can carry, it fails saying how to shrink it. The chip it leaves in the
 reply is the cost of the record: a reload has to find the same bytes the model
 saw, and the workspace file may have changed or gone since.

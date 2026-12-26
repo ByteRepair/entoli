@@ -30,6 +30,7 @@ import "../model/project.dart" show defaultProjectDir, homeProject;
 import "../model/prompt_library.dart";
 import "../model/shell.dart";
 import "../model/web_search.dart";
+import "../model/media_tools.dart";
 import "../store/linked_instructions_store.dart";
 import "../store/prompts/prompt_sources.dart" show promptDirsOf;
 import "../store/prompts/skill_package.dart";
@@ -70,6 +71,7 @@ class BuiltinBackend implements AgentBackend {
     required this.registry,
     required this.shell,
     required this.webSearch,
+    this.mediaTools,
     this.browser = const UnavailableAgentBrowser(),
     this.integrations,
     this.mcp,
@@ -131,6 +133,10 @@ class BuiltinBackend implements AgentBackend {
 
   /// Web search and fetch: `DuckDuckGoSearch`, or a test's fake.
   final WebSearch webSearch;
+
+  /// The bundled PDF, media and image libraries; null where this build has
+  /// none, which withholds their tools.
+  final MediaPorts? mediaTools;
 
   /// The browser the `browser_*` tools drive, one tab per chat. Its tools are
   /// offered on a turn where Settings > Agent Browser has picked one.
@@ -426,6 +432,7 @@ class BuiltinBackend implements AgentBackend {
           commands: shell.canRunCommands,
           disabled: settings.disabled,
           browser: browser.configured,
+          media: mediaTools != null,
         ),
         agent: AgentDefinition.of(file),
       );
@@ -464,6 +471,8 @@ class BuiltinBackend implements AgentBackend {
         conversation: [...history, ?prompt],
         compactions: compactions,
         parentChat: settings.parentChat,
+        participant: participant,
+        omada: settings.omada,
       );
       // Before revival, which runs sub-agents ahead of the agent's own cancel.
       unawaited(stop.future.then((_) => delegation?.cancel()));
@@ -628,16 +637,20 @@ class BuiltinBackend implements AgentBackend {
         oneShot: seat.oneShot,
         library: library,
         // An Omada room's participants: the library's agents, already
-        // tier-walked. Null — a direct room, Athena alone — keeps the
-        // roster tool and `end_turn` off the list.
+        // tier-walked. Non-null is what says the turn is a room's, even with
+        // no library; null — a direct room, Athena alone — keeps the roster
+        // tool and `end_turn` off the list.
         roomParticipants: seat.ifAttended(
-          () => settings.omada ? library?.entries(CompletionKind.agent) : null,
+          () => settings.omada
+              ? (library?.entries(CompletionKind.agent) ?? const [])
+              : null,
         ),
         // A sub-agent asks as the chat's agent does: its banner is shown in
         // the chat, naming it.
         approveMode: settings.approveMode,
         classifierFor: _resolveClassifier,
         goal: seat.ifAttended(() => settings.goal),
+        plan: seat.ifAttended(() => settings.plan),
         goalReviewer: seat.ifAttended(
           () => settings.goal == null
               ? null
@@ -656,6 +669,7 @@ class BuiltinBackend implements AgentBackend {
         delegation: delegation,
         inbox: _inboxes.of(conversation),
         webSearch: webSearch,
+        mediaTools: mediaTools,
         browser: turnBrowser,
         connectors: [...reachable, ...servers],
         switchable: switchable,

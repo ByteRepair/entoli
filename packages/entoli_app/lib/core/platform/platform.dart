@@ -10,6 +10,7 @@ import "package:entoli_core/model/app_secrets.dart";
 import "package:entoli_core/model/background_work.dart";
 import "package:entoli_core/model/chat_store.dart";
 import "package:entoli_core/model/models.dart";
+import "package:entoli_core/model/media_tools.dart";
 import "package:entoli_core/model/prompt_library.dart";
 import "package:entoli_core/model/trigger_manager.dart"
     show TriggerRegistryFactory;
@@ -83,6 +84,7 @@ BuiltinBackend createBackend(
   SettingsEditor? editSettings,
   McpServerEditor? editMcp,
   AgentBrowser browser = const UnavailableAgentBrowser(),
+  MediaPorts? mediaTools,
   DeviceIntegrations? integrations,
   McpServers? mcp,
   required List<LlmProvider> Function() endpoints,
@@ -93,6 +95,7 @@ BuiltinBackend createBackend(
     config: config,
     shell: shell,
     webSearch: DuckDuckGoSearch(),
+    mediaTools: mediaTools,
     browser: browser,
     integrations: integrations,
     mcp: mcp,
@@ -158,6 +161,7 @@ LocalPrefill? createLocalPrefill(
           commands: shell.canRunCommands,
           disabled: const {},
           browser: backend.browser.configured,
+          media: backend.mediaTools != null,
         ),
         // The same skills a turn's prompt lists, off the same library a
         // turn reads — a warm-up built without them caches a prefix no

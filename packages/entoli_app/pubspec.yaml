@@ -42,6 +42,8 @@ dependencies:
   # Where commands run: the shells, proot, iSH and the bundled tools.
   entoli_shell:
     path: ../entoli_shell
+  entoli_media:
+    path: ../entoli_media
   # Where this platform keeps the app's data and its cache.
   entoli_paths:
     path: ../entoli_paths

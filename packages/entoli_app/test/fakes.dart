@@ -1051,7 +1051,8 @@ class FakeBackend implements AgentBackend {
   /// Why a compaction with no [scriptedSummary] came back empty.
   static const compactFailure = "The summarizer gave back an empty summary.";
 
-  final List<({String? instructions, int historyLength})> compactionCalls = [];
+  final List<({String? instructions, int historyLength, TurnSettings settings})>
+  compactionCalls = [];
 
   /// When set, `compact` answers only once it completes: a summarizer still
   /// reading.
@@ -1069,6 +1070,7 @@ class FakeBackend implements AgentBackend {
     compactionCalls.add((
       instructions: instructions,
       historyLength: history.length,
+      settings: settings,
     ));
     await compactHold?.future;
     if (scriptedSummary == null) return const NotCompacted(compactFailure);

@@ -78,6 +78,19 @@ void main() {
       expect(prompt, isNot(contains("/goal")));
     });
 
+    test("shows the model what a resume said", () {
+      final s = suggester();
+
+      expect(
+        s.prompt(_thread(5, last: "/goal resume")),
+        contains("The user resumed the goal"),
+      );
+      expect(
+        s.prompt(_thread(5, last: "/plan resume")),
+        contains("The user resumed the plan"),
+      );
+    });
+
     test("leaves a command's output alone", () async {
       expect(await suggester().suggest(_thread(5, last: "!ls")), isNull);
       expect(backend.questions, isEmpty);

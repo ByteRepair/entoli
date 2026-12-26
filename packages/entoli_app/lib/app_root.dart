@@ -43,6 +43,7 @@ import "package:entoli_files/entoli_files.dart"
 import "package:entoli_links/entoli_links.dart"
     show InAppSignInPages, PluginLinkLauncher, incomingLinks;
 import "package:entoli_menu/entoli_menu.dart" show nativeMenuBar;
+import "package:entoli_media/entoli_media.dart" show NativeTools;
 import "package:entoli_scanner/entoli_scanner.dart" show PluginCodeScanner;
 import "package:entoli_share/entoli_share.dart" show PluginShareSheet;
 import "package:entoli_sync_transport/entoli_sync_transport.dart" show RtcLink;
@@ -130,6 +131,7 @@ class AppSession {
     this.overrides,
     this.terminals,
     this._artifacts,
+    this._mediaTools,
   );
 
   final ProviderContainer container;
@@ -145,6 +147,9 @@ class AppSession {
 
   /// The environments the app carries, for the session a restore starts.
   final List<TerminalEnvironment> terminals;
+
+  /// The bundled libraries this session opened; closed when it goes.
+  final NativeTools? _mediaTools;
 
   /// [overrides] replace the session's own for the same providers. The first
   /// of [terminals] that runs on this device is where commands run.
@@ -251,9 +256,15 @@ class AppSession {
     // after the first turn. Null wherever the model is not this device's to
     // answer with.
     final appleFm = platform.createAppleFm();
+    // Null where this build carries no bundled media libraries, and then the
+    // pdf, media and image_edit tools are simply not offered. Started here and
+    // awaited below with the engine: dlopen and the worker isolate take a
+    // moment, and nothing above needs the answer.
+    final mediaFuture = NativeTools.open();
     final toolset = await tools;
     final engine = await localEngine;
     final browser = platform.createAgentBrowser(config, cache);
+    final media = await mediaFuture;
     final integrations = DeviceIntegrations(
       config,
       deviceIntegrations(),
@@ -330,18 +341,23 @@ class AppSession {
             required conversation,
             required compactions,
             required parentChat,
+            required participant,
+            required omada,
           }) => delegation(
             ref,
             project: project,
             conversation: conversation,
             compactions: compactions,
             parentChat: parentChat,
+            participant: participant,
+            omada: omada,
           ),
       editSettings: (change) => editSettings(change),
       editMcp: AgentMcpEditor(() => mcpLists, mcp),
       endpoints: () => endpoints(),
       cutsUtterances: voice.hasModelCatalog,
       browser: browser,
+      mediaTools: media,
       integrations: integrations,
       mcp: mcp,
     );
@@ -519,6 +535,8 @@ class AppSession {
           required conversation,
           required compactions,
           required parentChat,
+          required participant,
+          required omada,
         }) => container
             .read(subAgentRoomsProvider)
             .delegationFor(
@@ -527,6 +545,8 @@ class AppSession {
               conversation: conversation,
               compactions: compactions,
               parentChat: parentChat,
+              participant: participant,
+              omada: omada,
               sessions: ChildSessions(
                 container.read(chatRepositoryProvider),
                 ChatControllerSessionChats(container),
@@ -635,6 +655,7 @@ class AppSession {
       overrides,
       terminals,
       artifactServer,
+      media,
     );
   }
 
@@ -649,6 +670,7 @@ class AppSession {
     // Before the backend is told to stop, which would abort them.
     await interruptLiveTurns(container);
     await container.read(agentBackendProvider).shutdown();
+    _mediaTools?.close();
     await repo.cards.save();
     // Before the container goes: each is a subprocess holding a gigabyte of the
     // phone's memory, and nothing else would ever kill them.

@@ -4,7 +4,6 @@ import "package:flutter_riverpod/misc.dart" show ProviderListenable;
 import "../model/agent_browser.dart" show AgentBrowser, BrowserTab;
 import "../model/l10n/translation.dart";
 import "../model/models.dart";
-import "../model/plan.dart" show PlanSection;
 import "../model/room/room_state.dart" show ChatViewState;
 import "reader.dart" show SettingReader;
 
@@ -174,6 +173,10 @@ class Run {
 
   bool get failed => (result?.returnCode ?? 0) != 0;
 
+  /// The card the run draws: the result's, or the call's where the result
+  /// carries none; none where the call failed.
+  ToolCard? get shownCard => failed ? null : (result?.shownCard ?? call?.card);
+
   /// As a detail with nothing to follow shows it: done arriving.
   Run get settled => Run(
     chatId: chatId,
@@ -303,34 +306,9 @@ final class DiffNode extends ActivityNode {
   final List<String> added;
 }
 
-final class PlanNode extends ActivityNode {
-  const PlanNode(
-    super.activity,
-    super.run, {
-    required this.title,
-    required this.sections,
-    required this.progress,
-  });
-
-  final String title;
-
-  /// The plan as the file has it now; null until read, or where it cannot be.
-  final List<PlanSection>? sections;
-
-  /// How far along it is, or why that is not known.
-  final String progress;
-
-  /// The plan's own page rather than a detail.
-  @override
-  Future<void> open(
-    TranscriptHandOff handOff, {
-    ProviderListenable<LiveMessage>? source,
-  }) => handOff.openPlan(run.chatId);
-}
-
-/// A tool run whose result carries a card: the call's own [label], and the
-/// [card] drawn under it. A build with no renderer for [card] draws the
-/// label alone, as though the result had none.
+/// A tool run that shows a card: the call's own [label], and the [card] drawn
+/// under it. A build with no renderer for [card] draws the label alone, as
+/// though the result had none.
 final class CardNode extends ActivityNode {
   const CardNode(
     super.activity,

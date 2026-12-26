@@ -59,10 +59,17 @@ each under `model/room/`:
   reads the same write off disk. A query, `reset` and `dispose` act on
   nothing read, and are outside the rule; a call's event (`CallNotes.event`)
   goes on the log at once and waits only to show it.
-- **`RoomCommand`** — a `/skill` the room runs as code. `GoalChanges` and
-  `Compactions` are the two, each holding both moments a command has: sent,
-  and a turn opening on it. Adding one is a class and its line in
-  `ChatRoom._command`.
+- **`RoomCommand`** — a `/skill` the room runs as code. `GoalChanges`,
+  `PlanChanges` and `Compactions` are the three, each holding both moments a
+  command has: sent, and a turn opening on it. Adding one is a class and its
+  line in `ChatRoom._command`.
+- **`TrackedWork`** — the base a chat's tracked work extends: the goal and the
+  plan kinds share its verb dispatch (what a command does is the command's,
+  `WorkCommand.onWork`), its record-after-a-message write, fold and answered
+  row. **`TrackedWorks`** holds the two and wires each to the other, so the
+  newest takes the chat over: a mark that starts work writes the other kind's
+  clear in the same append. The room talks to it for both. See "Tracked
+  work" in `packages/entoli_core/lib/model/goals.md`.
 - **`ThreadChanges`**, **`Background`** — moving between threads; and what
   was left running, listed and told to the agent when it ends.
 - **`Rewrites`** — the changes that replace the conversation whole (a
@@ -83,10 +90,10 @@ each under `model/room/`:
   it. `SoloSettings` is a room of one.
 
 A piece is named in the plural for the things it keeps or makes (`Turns`,
-`Steers`, `Answers`, `HeldStops`, `Withdrawals`, `GoalChanges`, `Compactions`,
-`Rewrites`, `CallNotes`, `TurnWaits`, `RoomReactions`, `IntegrationAnswers`,
-`ThreadChanges`), or in the singular for the one thing it is (`Floor`,
-`Sitting`, `Opening`, `Loading`, `Background`).
+`Steers`, `Answers`, `HeldStops`, `Withdrawals`, `GoalChanges`, `PlanChanges`,
+`Compactions`, `Rewrites`, `CallNotes`, `TurnWaits`, `RoomReactions`,
+`IntegrationAnswers`, `ThreadChanges`), or in the singular for the one thing it
+is (`Floor`, `Sitting`, `Opening`, `Loading`, `Background`).
 
 The user is not a class: nothing in the room calls them. Their verbs are the
 room's public methods, reached through `TurnDriver`.
@@ -126,8 +133,9 @@ file in a session of its own, and every reply names its author.
   participant answering is told the user wants that agent to do the work,
   and hands it over with `task` — a sub-agent, headless and off the record,
   its output readable by its delegator alone. In a direct chat that is every
-  mention but Athena's own; in an Omada chat there is none, every agent
-  being a participant, and `task` is dropped.
+  mention but Athena's own. In an Omada chat every library agent is a
+  participant, so mentions talk to members and none delegates; members may
+  still call `task` for foreground sub-agents that stay their own.
 - **What a participant may use is its own.** A participant's turn and a
   sub-agent's both run as the agent's `AgentDefinition`, so its `tools:` list
   holds in either role; see "Tools per agent" in

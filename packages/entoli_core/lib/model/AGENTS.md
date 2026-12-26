@@ -10,7 +10,7 @@ two logs" (whose `ChatMerge` body is in `packages/entoli_core/lib/model/sync/AGE
 a message". Read it when changing `conv.jsonl`, its records or its threads.
 The rest of its subsections are in `packages/entoli_core/lib/model/projection.md` ("The projection",
 "One accumulation", "Compaction"), `packages/entoli_core/lib/model/goals.md` ("Callbacks, and the wired
-skill", "Goals") and `packages/entoli_core/lib/model/resuming.md` ("Carrying on an interrupted turn").
+skill", "Tracked work", "Goals", "Plans") and `packages/entoli_core/lib/model/resuming.md` ("Carrying on an interrupted turn").
 
 ## Starting a chat, and naming it
 

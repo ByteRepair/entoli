@@ -1,8 +1,9 @@
 name: Bundled tools
 description: >
   Builds the tools Entoli ships inside the Android app — proot and its loader
-  for every ABI, llama.cpp's server for arm64 — and uploads them as the
-  `bundled-tools` artifact, which android-build-setup stages on its own runner.
+  for every ABI, llama.cpp's server for arm64, and the media libraries for
+  arm64 — and uploads them as the `bundled-tools` artifact, which
+  android-build-setup stages on its own runner.
 
 outputs:
   abis:
@@ -26,7 +27,7 @@ runs:
         path: tool/android/dist
         # This file is in the key: whether it fetches the Hexagon SDK decides
         # whether arm64 has an NPU backend, and nothing under tool/ says so.
-        key: bundled-tools-${{ steps.abis.outputs.list }}-${{ hashFiles('tool/android/versions.sh', 'tool/android/build.sh', 'tool/android/talloc-config.h', '.github/actions/bundled-tools/action.yml') }}
+        key: bundled-tools-${{ steps.abis.outputs.list }}-${{ hashFiles('tool/android/versions.sh', 'tool/android/build.sh', 'tool/android/talloc-config.h', 'tool/media/versions.sh', 'tool/media/build.sh', 'tool/media/shim/*', '.github/actions/bundled-tools/action.yml') }}
 
     - name: Install Ninja
       if: steps.cache.outputs.cache-hit != 'true'
@@ -51,6 +52,15 @@ runs:
         for abi in ${{ steps.abis.outputs.list }}; do
           tool/android/build.sh "$abi"
         done
+
+    - name: Build the media libraries
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        set -euo pipefail
+        tool/media/build.sh android-arm64
+        mkdir -p tool/android/dist/arm64-v8a
+        cp -a build/media/android-arm64/*.so* tool/android/dist/arm64-v8a/
 
     - name: Save the built tools
       if: github.ref_type != 'tag' && steps.cache.outputs.cache-hit != 'true'
