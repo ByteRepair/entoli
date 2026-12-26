@@ -97,19 +97,25 @@ choice, which `AutoConnect` leaves alone until a Connect or a restart. The
 straight back. It is the last message before the link closes, and the reader
 closes first: closing the sender's end at once loses it.
 
-**The token goes only to a host that proves it holds it.** Whoever is on the
-network hears a broadcast, café Wi-Fi or a carrier's 10/8, and a stale saved
-address may now be someone else's, while the token admits offers at the peer
-and is its relay room's name. So a reconnect's probe, over HTTP as
+**The token goes only to a host that proves it holds it, and never crosses the
+wire.** Whoever is on the network hears a broadcast, café Wi-Fi or a carrier's
+10/8, and a stale saved address may now be someone else's, while the token
+admits offers at the peer. So the token is derived from the pair's secret
+under its own label (`ReconnectToken`), not as the relay room's name
+(`RelaySignaler.roomFor`), and a reconnect's probe, over HTTP as
 `POST /entoli/probe` or in the broadcast, is a fresh nonce and an HMAC of it
 under the token (`SignalingRoutes.probeFor`); the host answers, with its own
 HMAC under a different label, only for a token it holds, and the dialler
-checks that before the offer is sent. An impostor learns an HMAC over a random
-nonce, and a host that answers nobody else is no use for reflecting traffic. This stops impostors, not an
-observer on the path, who reads the cleartext offer either way. A host that
-answers the probe 404 is a build from before it, and with nothing else
-reached the dial says so as a version mismatch. Pairing by code still probes
-`/entoli/health`: there is no token yet, and the code came by the QR.
+checks that before the offer is sent. The offer carries the probe's nonce and
+an HMAC of the nonce and SDP under the token (`offerProof`), not the token, so
+an observer learns a proof for one probe and one offer, not the token: it
+cannot find the relay room or make an offer of its own, and an offer it
+captured can be replayed but fails its handshake without the pairing secret.
+An impostor learns an HMAC over a random nonce, and a host that answers nobody
+else is no use for reflecting traffic. A host that answers the probe 404 is a
+build from before it, and with nothing else reached the dial says so as a
+version mismatch. Pairing by code still probes `/entoli/health`: there is no
+token yet, and the code came by the QR.
 
 ## When something on the wire goes wrong
 

@@ -19,6 +19,7 @@ import "meeting.dart";
 import "peers.dart";
 import "signaling/lan_signaler.dart";
 import "signaling/relay_signaler.dart";
+import "signaling/reconnect_token.dart";
 
 /// Sends the answer to an offer back the way the offer came.
 typedef Reply = FutureOr<void> Function(String answer);
@@ -119,7 +120,7 @@ class PeerConnections {
     for (final device in devices) {
       final secret = await registry.pairingSecret(device.id);
       if (secret != null) {
-        _reconnects[RelaySignaler.roomFor(secret)] = (
+        _reconnects[ReconnectToken.of(secret)] = (
           deviceId: device.id,
           psk: secret,
         );
@@ -158,17 +159,16 @@ class PeerConnections {
 
   /// Whether a device holding [psk] would be let in again. False after a
   /// revoke, which is the whole point of one.
-  bool admits(String psk) =>
-      _reconnects.containsKey(RelaySignaler.roomFor(psk));
+  bool admits(String psk) => _reconnects.containsKey(ReconnectToken.of(psk));
 
   void _allowReconnect(String deviceId, String psk) {
-    final token = RelaySignaler.roomFor(psk);
+    final token = ReconnectToken.of(psk);
     _reconnects[token] = (deviceId: deviceId, psk: psk);
     server?.allowReconnect(token);
   }
 
   void refuseReconnect(String psk) {
-    final token = RelaySignaler.roomFor(psk);
+    final token = ReconnectToken.of(psk);
     _reconnects.remove(token);
     server?.refuseReconnect(token);
   }

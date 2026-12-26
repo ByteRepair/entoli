@@ -15,13 +15,23 @@ void main() {
   Future<SignalingReply> offer({
     String? code,
     String? token,
+    String nonce = "n1",
     String sdp = "v=0 offer",
     String method = "POST",
+    bool proof = true,
   }) => routes.handle(
     SignalingRequest(
       method,
       "/entoli/offer",
-      body: jsonEncode({"code": ?code, "token": ?token, "sdp": sdp}),
+      body: jsonEncode({
+        "code": ?code,
+        if (token != null && proof) ...{
+          "nonce": nonce,
+          "proof": SignalingRoutes.offerProof(token, nonce, sdp),
+        },
+        if (token != null && !proof) "token": token,
+        "sdp": sdp,
+      }),
     ),
   );
 
@@ -72,6 +82,32 @@ void main() {
     expect((await offer(token: "other")).status, 403);
     routes.refuseReconnect("tok");
     expect((await offer(token: "tok")).status, 403);
+
+    // The raw token is no longer what an offer carries.
+    routes.allowReconnect("tok");
+    expect((await offer(token: "tok", proof: false)).status, 403);
+  });
+
+  test("a proof for another offer or nonce is refused", () async {
+    routes.allowReconnect("tok");
+    answerWith("v=0 answer");
+
+    Future<SignalingReply> attempt(String proof, String sdp) => routes.handle(
+      SignalingRequest(
+        "POST",
+        "/entoli/offer",
+        body: jsonEncode({"nonce": "n1", "proof": proof, "sdp": sdp}),
+      ),
+    );
+
+    expect(
+      (await attempt(
+        SignalingRoutes.offerProof("tok", "n1", "one"),
+        "two",
+      )).status,
+      403,
+    );
+    expect((await offer(token: "tok", nonce: "n1")).status, 200);
   });
 
   test("a reconnect token dials without a pairing window open", () async {

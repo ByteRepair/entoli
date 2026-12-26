@@ -64,12 +64,17 @@ class SignalingRoutes {
   /// [label] is "probe", the host's "host", so neither answer can be replayed
   /// as the other.
   static String proof(String token, String label, String nonce) =>
-      base64Url.encode(
-        Hmac(
-          sha256,
-          utf8.encode(token),
-        ).convert(utf8.encode("$label:$nonce")).bytes,
-      );
+      _hmac(token, "$label:$nonce");
+
+  /// What a dialler proves its offer of [sdp] with, under the token its probe
+  /// carried [nonce] for: the token itself never crosses the LAN, and a proof
+  /// cannot be moved to another offer.
+  static String offerProof(String token, String nonce, String sdp) =>
+      _hmac(token, "offer:$nonce:$sdp");
+
+  static String _hmac(String token, String message) => base64Url.encode(
+    Hmac(sha256, utf8.encode(token)).convert(utf8.encode(message)).bytes,
+  );
 
   /// Which requests carry a body worth reading; the server binds a well-known
   /// port on every interface, so a POST elsewhere is the ordinary case.
@@ -85,9 +90,9 @@ class SignalingRoutes {
     };
   }
 
-  /// Answers a probe only for a token this host holds, so a dialler sends its
-  /// token to the peer and nobody else; stops an impostor, not an observer on
-  /// the path.
+  /// Answers a probe only for a token this host holds, so a dialler's nonce and
+  /// proof go to the host that holds the token and to nobody else; stops an
+  /// impostor, not an observer on the path.
   SignalingReply _probe(SignalingRequest request) {
     if (request.method != "POST") {
       return const SignalingReply(405);
@@ -126,35 +131,45 @@ class SignalingRoutes {
     );
   }
 
+  /// The token whose [offerProof] of [sdp] under [nonce] is [proof], or null
+  /// where none the host holds made it.
+  String? _tokenFor(String nonce, String sdp, String proof) {
+    for (final token in _tokens) {
+      if (offerProof(token, nonce, sdp) == proof) return token;
+    }
+    return null;
+  }
+
   static final _random = Random.secure();
 
-  /// Validates the code or reconnect token only, gating who can make the host
-  /// do work; the pairing secret in the handshake authenticates everything the
-  /// channel later needs.
+  /// Validates the code or the proof of a reconnect token only, gating who can
+  /// make the host do work; the pairing secret in the handshake authenticates
+  /// everything the channel later needs.
   Future<SignalingReply> _offer(SignalingRequest request) async {
     if (request.method != "POST") {
       return const SignalingReply(405);
     }
     final body = jsonDecode(request.body) as Map<String, dynamic>;
     final sdp = body["sdp"] as String?;
-    final token = body["token"] as String?;
-    final accepted =
+    final nonce = body["nonce"];
+    final proof = body["proof"];
+    final byToken = sdp == null || nonce is! String || proof is! String
+        ? null
+        : _tokenFor(nonce, sdp, proof);
+    final byCode =
         sdp != null &&
-        ((token != null && _tokens.contains(token)) ||
-            (_code != null && _code!.isNotEmpty && body["code"] == _code));
-    if (!accepted) return const SignalingReply(403);
+        _code != null &&
+        _code!.isNotEmpty &&
+        body["code"] == _code;
+    if (sdp == null || (!byCode && byToken == null)) {
+      return const SignalingReply(403);
+    }
 
     final id = "${_nextId++}";
     final answered = _pending[id] = Completer<String>();
     // Which token let it in travels with it: a reconnect's handshake runs
     // against that pair's secret, and only the caller knows which that is.
-    _offers.add(
-      IncomingOffer(
-        id: id,
-        sdp: sdp,
-        token: _tokens.contains(token) ? token : null,
-      ),
-    );
+    _offers.add(IncomingOffer(id: id, sdp: sdp, token: byToken));
     try {
       final answer = await answered.future.timeout(
         patience,

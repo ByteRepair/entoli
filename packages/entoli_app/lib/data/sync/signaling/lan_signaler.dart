@@ -24,9 +24,10 @@ class LanSignaler {
   final Duration probeTimeout;
 
   /// Probes every `host:port` in [addresses] at once and posts [offer] —
-  /// under [code], or for a reconnect the [token] derived from this pair's
-  /// secret — to each that answers, in the order they answered, until one
-  /// takes it; returns the answer SDP and the address that gave it.
+  /// under [code], or for a reconnect a proof made with the [token] derived
+  /// from this pair's secret — to each that answers, in the order they
+  /// answered, until one takes it; returns the answer SDP and the address that
+  /// gave it.
   Future<({String answer, String address})> exchange({
     required List<String> addresses,
     String code = "",
@@ -37,15 +38,31 @@ class LanSignaler {
     Object? last;
     String? offerSdp;
     final heard = <_Probed>{};
+    var probe = const <String, String>{};
+    bool Function(Object?) isAnswer = (_) => true;
+    if (token.isNotEmpty) {
+      final made = SignalingRoutes.probeFor(token);
+      probe = made.probe;
+      isAnswer = made.isAnswer;
+    }
     await for (final (address, probed) in Stream.fromFutures(
-      addresses.toSet().map((address) => _probe(address, token)),
+      addresses.toSet().map(
+        (address) => _probe(address, token, probe, isAnswer),
+      ),
     )) {
       heard.add(probed);
       if (probed != _Probed.ok) continue;
       offerSdp ??= await offer();
       try {
         return (
-          answer: await _exchange(address, code, token, offerSdp, timeout),
+          answer: await _exchange(
+            address,
+            code,
+            token,
+            probe["nonce"] ?? "",
+            offerSdp,
+            timeout,
+          ),
           address: address,
         );
       } catch (error) {
@@ -77,7 +94,12 @@ class LanSignaler {
   /// proved it holds [token], where there is one.
   // shortcut: the timeout abandons the connect rather than cancelling it, so
   // a dead address holds a socket until the OS gives up; fine at a /24.
-  Future<(String, _Probed)> _probe(String address, String token) async {
+  Future<(String, _Probed)> _probe(
+    String address,
+    String token,
+    Map<String, String> probe,
+    bool Function(Object?) isAnswer,
+  ) async {
     try {
       if (token.isEmpty) {
         final response = await client
@@ -85,7 +107,6 @@ class LanSignaler {
             .timeout(probeTimeout);
         return (address, _Probed.of(response.statusCode));
       }
-      final (:probe, :isAnswer) = SignalingRoutes.probeFor(token);
       final response = await client
           .post(
             Uri.parse("http://$address${SignalingRoutes.probePath}"),
@@ -109,6 +130,7 @@ class LanSignaler {
     String address,
     String code,
     String token,
+    String nonce,
     String offerSdp,
     Duration timeout,
   ) async {
@@ -119,7 +141,10 @@ class LanSignaler {
           headers: const {"content-type": "application/json"},
           body: jsonEncode({
             if (code.isNotEmpty) "code": code,
-            if (token.isNotEmpty) "token": token,
+            if (token.isNotEmpty) ...{
+              "nonce": nonce,
+              "proof": SignalingRoutes.offerProof(token, nonce, offerSdp),
+            },
             "sdp": offerSdp,
           }),
         )
