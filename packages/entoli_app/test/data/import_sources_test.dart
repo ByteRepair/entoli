@@ -1178,30 +1178,34 @@ void main() {
 
     test("a database with a WAL beside it opens from a copy", () async {
       final v1 = p.join(root, "state.sqlite");
-      // Left un-checkpointed: the -wal file holds the rows.
+      // Left open and un-checkpointed: the -wal file holds the rows, and a
+      // final close checkpoints and removes it on some SQLite builds.
       final db = sqlite.sqlite3.open(v1);
-      db
-        ..execute("PRAGMA journal_mode = WAL")
-        ..execute("INSERT INTO projection_threads VALUES (?, ?, ?)", [
-          "t9",
-          "p1",
-          "WAL chat",
-        ])
-        ..execute(
-          "INSERT INTO projection_thread_messages VALUES (?, ?, ?, ?, ?)",
-          ["m9", "t9", "user", "Held in the wal", 1767261609000],
-        );
-      db.dispose();
-      final wal = File("$v1-wal");
-      expect(wal.existsSync(), isTrue);
-      final walBefore = wal.readAsBytesSync();
-      final beside = Directory(root).listSync().map((e) => e.path).toSet();
+      try {
+        db
+          ..execute("PRAGMA journal_mode = WAL")
+          ..execute("INSERT INTO projection_threads VALUES (?, ?, ?)", [
+            "t9",
+            "p1",
+            "WAL chat",
+          ])
+          ..execute(
+            "INSERT INTO projection_thread_messages VALUES (?, ?, ?, ?, ?)",
+            ["m9", "t9", "user", "Held in the wal", 1767261609000],
+          );
+        final wal = File("$v1-wal");
+        expect(wal.existsSync(), isTrue);
+        final walBefore = wal.readAsBytesSync();
+        final beside = Directory(root).listSync().map((e) => e.path).toSet();
 
-      final scan = (await source.scan()).single;
-      expect(scan.conversations, 5);
-      expect(wal.readAsBytesSync(), walBefore);
-      // Nothing new beside the user's database: no -wal, -shm or journal.
-      expect(Directory(root).listSync().map((e) => e.path).toSet(), beside);
+        final scan = (await source.scan()).single;
+        expect(scan.conversations, 5);
+        expect(wal.readAsBytesSync(), walBefore);
+        // Nothing new beside the user's database: no -wal, -shm or journal.
+        expect(Directory(root).listSync().map((e) => e.path).toSet(), beside);
+      } finally {
+        db.dispose();
+      }
     });
 
     test("a database without a messages table is reported", () async {
