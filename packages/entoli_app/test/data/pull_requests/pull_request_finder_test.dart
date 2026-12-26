@@ -25,16 +25,55 @@ PullRequest _pr(int number, PullRequestState state) => PullRequest(
 );
 
 /// Real git worktrees, and a `gh` that knows [onBranch] by the branch it is
-/// asked from and [atUrl] by address.
+/// asked from, [atUrl] by address, and [onCommit] by the commit a PR carries.
 void main() {
   late AppConfig config;
   late GitRepo repo;
   late String workspace;
   final onBranch = <String, PullRequest>{};
   final atUrl = <String, PullRequest>{};
+  final onCommit = <String, PullRequest>{};
   late FakeShell shell;
 
+  ShellResult prJson(PullRequest found) => ShellResult(
+    returnCode: 0,
+    output: jsonEncode({
+      ...found.toJson(),
+      "state": found.state.name.toUpperCase(),
+    }),
+  );
+
   ShellResult gh(String command) {
+    if (command == "git rev-parse HEAD") {
+      return ShellResult(
+        returnCode: 0,
+        output: repo.git(["rev-parse", "HEAD"], from: shell.cwds.last),
+      );
+    }
+    if (command.startsWith("gh api ")) {
+      final sha = RegExp(
+        r"/commits/([0-9a-f]+)/pulls",
+      ).firstMatch(command)?.group(1);
+      final found = onCommit[sha];
+      if (found == null) return const ShellResult(returnCode: 0, output: "[]");
+      return ShellResult(
+        returnCode: 0,
+        output: jsonEncode([
+          {
+            "html_url": found.url,
+            "number": found.number,
+            "title": found.title,
+            "state": found.state == PullRequestState.merged
+                ? "closed"
+                : found.state.name,
+            "merged_at": found.state == PullRequestState.merged
+                ? "2026-01-01T00:00:00Z"
+                : null,
+            "head": {"sha": sha},
+          },
+        ]),
+      );
+    }
     final url = RegExp("https://[^ ']+").stringMatch(command);
     final found = url != null
         ? atUrl[url]
@@ -45,17 +84,14 @@ void main() {
     if (found == null) {
       return const ShellResult(returnCode: 1, output: "no pull requests found");
     }
-    final state = found.state.name.toUpperCase();
-    return ShellResult(
-      returnCode: 0,
-      output: jsonEncode({...found.toJson(), "state": state}),
-    );
+    return prJson(found);
   }
 
   final chat = makeState("c1");
   setUp(() {
     onBranch.clear();
     atUrl.clear();
+    onCommit.clear();
     config = tempConfig();
     workspace = config.workspaceDir(chat.id);
     repo = GitRepo(p.join(tempDir().path, "repo"));
@@ -80,6 +116,22 @@ void main() {
 
     expect(await find(), [five]);
   });
+
+  test(
+    "a branch with no PR of its own finds the one its head commit is on",
+    () async {
+      addWorktree("worktree", "pr-787-review");
+      final pr = _pr(7, PullRequestState.open);
+      final head = repo.git([
+        "rev-parse",
+        "HEAD",
+      ], from: p.join(workspace, "worktree"));
+      onCommit[head] = pr;
+      atUrl[pr.url] = pr;
+
+      expect(await find(), [pr]);
+    },
+  );
 
   test("those whose worktree is gone, by address until merged", () async {
     final closed = _pr(1, PullRequestState.closed);
