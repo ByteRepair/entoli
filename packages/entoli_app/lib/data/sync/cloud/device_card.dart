@@ -21,8 +21,8 @@ class DeviceCard {
 
   static const _prefix = "device/";
 
-  /// Card version: v2 with protocol 16, so a pre-libsodium card is refused
-  /// rather than paired into a secret neither side can derive.
+  /// Card version: v2 under the libsodium exchange, so a pre-libsodium card is
+  /// refused rather than paired into a secret neither side can derive.
   static const _signed = "entoli-cloud-card-v2";
   static final _signedBytes = utf8.encode(_signed);
 

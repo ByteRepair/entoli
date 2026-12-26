@@ -100,7 +100,7 @@ void main() {
       );
     });
 
-    test("a card from before protocol 16 is passed over", () async {
+    test("a card from before libsodium is passed over", () async {
       await phone.cloud.refresh();
       final theirCard =
           jsonDecode(board.notes[DeviceCard.noteOf(phone.id)]!)

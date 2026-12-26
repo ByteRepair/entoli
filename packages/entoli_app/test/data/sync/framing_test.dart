@@ -229,8 +229,8 @@ void main() {
     expect(
       () => strict.parse(
         jsonEncode({
-          "v": SyncIdentity.protocolVersion,
-          "min": SyncIdentity.protocolVersion,
+          "v": 16,
+          "min": 16,
           "role": "i",
           "id": "x",
           "pk": "x",
