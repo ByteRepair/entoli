@@ -44,7 +44,7 @@ class _PlanTaskTile extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final (icon, colour, status) = taskLook(task.status, scheme);
-    final title = Text("${task.index}. ${task.text}");
+    final title = Text(task.label);
     final leading = Tooltip(
       message: status.said(context.tr),
       child: Icon(icon, color: colour),

@@ -87,24 +87,29 @@ strip that reads as an answer cut off. What is behind all this is "Running a
 command yourself".
 
 
-## A goal, on screen
+## The work, on screen
 
-`/goal` is dressed as the callback it is, the one dress every callback shares;
-what differs is the send button, which `callbackSendLabel` names from the
-callback the core says is typed — "Set goal", "Pause goal", "Clear goal" — as it
-names `/compact` "Compact". A label per callback, since a button saying
-"Compact" over `/goal pause` was the dress claiming more than was true.
+`/goal` and `/plan` are dressed as the callbacks they are, the one dress every
+callback shares; what differs is the send button, which `callbackSendLabel`
+names from the callback the core says is typed — "Set goal", "Pause goal",
+"Clear goal", "Resume plan" — as it names `/compact` "Compact". A label per
+callback, since a button saying "Compact" over `/goal pause` was the dress
+claiming more than was true.
 
-The goal shows twice. **Where it stands now** is the row above the composer —
-`GoalStrip` — with its pause or resume and its clear, each sent as the `/goal`
-command it is. **Where it moved** is a `GoalMarkRow` in the conversation for
-each `goal` record, after the message it names: an activity label in the reply's
-gutter, "Goal set: …", "Goal paused: …", "Goal met: …", and "Goal answered: …"
-for a command that changed nothing, opening the same kind of drawer every
-activity has. The drawer says the state the goal was left in, why — the user's
-pause, the reviewer's verdict — and the goal prompt as the model was given it.
-Off the log, so a restart draws the same rows and a rewind takes them away with
-their message.
+The chat's tracked work shows twice. **Where it stands now** is the row above
+the composer — `WorkStrip` — one strip for the work the chat holds, a goal or
+a plan and never both: the goal's status and objective, or the plan's state,
+title and "n of m tasks done", with its pause or resume where it has one, and
+clear, each button sent as the `/goal` or `/plan` command it is. A cleared plan
+draws nothing. **Where it moved** is a `MarkRow` in the conversation for each
+`goal` or `plan` record, after the message it names: an activity label in the
+reply's gutter, "Goal set: …", "Plan paused: …", "Plan cleared: …" — "Replaced
+by a goal." and "Replaced by a plan." among the reasons — and "Plan answered:
+…" for a command that changed nothing, opening the same kind of drawer every
+activity has. The drawer says the state the work was left in, why — the user's
+pause, the reviewer's verdict — and for a goal the prompt as the model was
+given it. Off the log, so a restart draws the same rows and a rewind takes them
+away with their message.
 
 
 ## The task list, on screen

@@ -338,7 +338,8 @@ messages before it and what they steered into earlier turns, the reply that
 message answers, what they steered in while the turn ran, and what they
 answered when a call was put to them (`UserAnswer`, off the result's
 `decidedBy`) — with the chat's active `/goal`
-objective, the plan's task in progress (`planInProgress` over `readPlan`), and
+objective, the plan's task in progress (`PlanDocument.inProgress` over
+`readPlanForStop`), and
 the calls the agent made before this one since the last compaction, their
 arguments and what the sandbox refused them, never their output. That is Claude
 Code's choice and for its reasons: the agent's prose is left out so it cannot

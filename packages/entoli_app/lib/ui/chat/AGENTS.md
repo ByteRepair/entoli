@@ -7,7 +7,7 @@ its schedule, Omada's routing, retry rounds — is
 
 What the page draws in its composer and above the conversation is in
 `packages/entoli_app/lib/ui/chat/widgets/AGENTS.md` — read it for "Replying to a
-passage", "A command the user ran", "A goal, on screen", "The task list, on
+passage", "A command the user ran", "The work, on screen", "The task list, on
 screen", "What is running, on screen" and "The agent's browser, on screen".
 
 ## What the turn's extraction kept

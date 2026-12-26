@@ -4,7 +4,7 @@ import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/model/goal.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/transcript/transcript.dart";
-import "package:entoli_core/view/chat/widgets/goal_mark_row.dart";
+import "package:entoli_core/view/chat/widgets/transcript_row.dart";
 
 import "../harness.dart" show makeState;
 
@@ -21,7 +21,10 @@ void main() {
     ProviderScope(
       child: MaterialApp(
         home: Scaffold(
-          body: GoalMarkRow(row: GoalRow(mark, key: "g")),
+          body: TranscriptRowView(
+            GoalRow(mark, key: "g"),
+            message: (_) => const SizedBox.shrink(),
+          ),
         ),
       ),
     ),

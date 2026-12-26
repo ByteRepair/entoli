@@ -36,16 +36,15 @@ knowing only the one below:
   than a kind of activity: `LabelNode` (the one muted line — `Edition.warning`
   when it warns, `colorScheme.error` when it failed — a thought's tail
   streaming under it), `DiffNode` (a small write or edit as its lines),
-  `PlanNode`, `OutputNode` (a card for what the turn made). A node knows its
+  `OutputNode` (a card for what the turn made). A node knows its
   activity and run, and what pressing it opens: `node.open(handOff, source:)`
-  goes through the UI's `TranscriptHandOff` — the plan's page for a `PlanNode`,
-  the artifact or skill for an `OutputNode`, and otherwise an `OpensDetail`,
+  goes through the UI's `TranscriptHandOff` — the artifact or skill for an
+  `OutputNode`, and otherwise an `OpensDetail`,
   whose `detail(reader)` is the `ActivityDetail` — title, glyph, command,
   status, sections, actions, and a sub-agent's `NestedTranscript`. A running
   pill opens the same way (`Opens`), so nothing switches over what a press
-  opens. A `PlanNode` carries the plan as the file has it and its progress line,
-  read where the node is built. A new node kind is a compile error until it is
-  drawn. Glyphs are `TranscriptGlyph`s, which the UI maps to its pictures.
+  opens. A new node kind is a compile error until it is drawn. Glyphs are
+  `TranscriptGlyph`s, which the UI maps to its pictures.
 - **The layout** (`message.dart`). `MessageLayout.blocks(reader, moment)` is
   what `_rows` used to decide in the bubble: a `BubbleBlock` (its tint, files,
   what was said, what trails it — the spinner with its line, a running
@@ -55,8 +54,9 @@ knowing only the one below:
   says spoke (`Speaker`) are all here.
 - **The rows** (`transcript.dart`). `Transcript.of` walks the thread into
   `MessageRow`s and the lines between them — the mode flips, a compaction's
-  divider, a goal's mark (`GoalRow`, whose label and detail are the core's
-  too) — each under a `key` stable across a streamed delta.
+  divider, a mark on the chat's tracked work (`GoalRow`, `PlanRow`, a `WorkRow`
+  whose label and detail are the core's too) — each under a `key` stable across
+  a streamed delta.
   `MessageActions` is what can be done to a message and does it: the
   threads and the steps between them, delete and its question, edit,
   regenerate, react — every rule of when each is on offer.
@@ -115,16 +115,17 @@ a call.
 
 ## Cards
 
-A tool result can carry a card (`ToolResult.card`): a small view drawn under
-the call's label, like a forecast, an agenda or a timer counting down. It is
-what the user sees beside `output`. The model never reads the card. It reads
-`output`, and after it `cardShownNote` (in the projection), which says a card
-is on screen. Without that line the model reads the results back in full,
-since as far as it knows the user has not seen them. The line goes after the
-output, the last thing read before the reply, like `fileToolReminder`. The core
-cannot see which kinds the view can draw, so a card no renderer here knows
-still gets the line. A tool's card is one the app ships or a skill's, which
-carries the layout it is drawn from.
+A tool result can carry a card (`ToolResult.card`), or the call itself one
+(`ToolCall.card`) shown from the moment the call starts, before a result
+exists: a small view drawn under the call's label, like a forecast, an agenda
+or a timer counting down. It is what the user sees beside `output`. The model
+never reads the card. It reads `output`, and after it `cardShownNote` (in the
+projection), which says a card is on screen. Without that line the model reads
+the results back in full, since as far as it knows the user has not seen them.
+The line goes after the output, the last thing read before the reply, like
+`fileToolReminder`. The core cannot see which kinds the view can draw, so a
+card no renderer here knows still gets the line. A tool's card is one the app
+ships or a skill's, which carries the layout it is drawn from.
 
 - **The record** is `ToolCard`: a `kind`, a `version`, the card's own JSON
   and, for a skill's, its layout, kept in `conv.jsonl` with the result, so a reloaded chat, a mirror and
@@ -141,8 +142,9 @@ carries the layout it is drawn from.
   integration's tool returns `ToolAnswer(data, card: …)` from `perform`, and
   only `data` reaches the model.
 - **The node.** The message's assembler wraps the label in a `CardNode`
-  where the result has a `shownCard` (a card on a result that did not fail),
-  and gives that run a row of its own. No tool's activity knows about cards.
+  where the run has a `shownCard` (the result's card, or the call's where the
+  result carries none; none where the call failed), and gives that run a row
+  of its own. No tool's activity knows about cards.
 - **The drawing** is `view/chat/cards/`. A `CardRenderer` per kind is its kind
   and its data's `from`, and builds the widget from what `from` reads, in
   the chat it is in, for a card that acts on its chat (the MCP setup card). `CardCatalog` maps kinds to
@@ -207,7 +209,9 @@ on the agent: a press is not told to the model. Telling it, as the app's
 notification, is a later decision. Whatever changes its height, `CardFrame`
 eases it there (`UnfoldResize`), so no card animates its own change.
 
-The app ships four: `entoli.agenda` (`calendar_events`), `entoli.countdown`
-(`clock_set_timer`), `entoli.search` (`websearch`) and `entoli.weather`
-(`weather`).
+The app ships five: `entoli.agenda` (`calendar_events`), `entoli.countdown`
+(`clock_set_timer`), `entoli.plan` (`present_plan`), `entoli.search`
+(`websearch`) and `entoli.weather` (`weather`). The plan's is the one a call
+carries rather than a result: `present_plan` snapshots `PLAN.md` into it, so
+the plan the user was shown stays as it was put when the file moves on.
 

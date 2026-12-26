@@ -10,6 +10,7 @@ import "builtin_project.dart";
 import "chat_log.dart";
 import "goal.dart";
 import "model_capability.dart";
+import "plan.dart";
 import "models.dart";
 import "permission.dart";
 import "provider_usage.dart";
@@ -288,6 +289,17 @@ class GoalEvent extends AgentEvent {
   final String? reason;
 }
 
+/// The turn moved the chat's plan: activated by Go, or done when its last task
+/// was ticked. The room writes it to the log as a `plan` record after the
+/// reply, its [title] naming the plan the mark is about. See "Plans" in
+/// `packages/entoli_core/lib/model/goals.md`.
+class PlanEvent extends AgentEvent {
+  const PlanEvent(this.change, {this.title, this.reason});
+  final PlanChange change;
+  final String? title;
+  final String? reason;
+}
+
 /// The agent ran out of steps without finishing — not an [ErrorEvent], so no
 /// [ErrorPart] is added and the turn ends as [TurnEnd.stepLimit].
 class StepLimitEvent extends AgentEvent {
@@ -481,6 +493,10 @@ class TurnSettings {
   /// behind it.
   final GoalReader? goal;
 
+  /// The chat's plan, read the same way: a pause or a clear mid-turn lands
+  /// before the next nudge.
+  final PlanReader? plan;
+
   const TurnSettings({
     this.memory = MemorySettings.off,
     this.model,
@@ -508,6 +524,7 @@ class TurnSettings {
     this.madeUsingEntoli = AppSettings.defaultMadeUsingEntoli,
     this.policy = noPolicy,
     this.goal,
+    this.plan,
   });
 }
 

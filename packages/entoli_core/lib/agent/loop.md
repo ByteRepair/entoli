@@ -31,20 +31,22 @@ tool call
 is a format error it retries — so the one behaviour the old name would have
 predicted is the one this does backwards.
 
-The exceptions are work known to be unfinished, by a tool or by the provider.
-Before a reply with no tool call ends the turn, the loop asks the tools it
+The exceptions are work known to be unfinished, by the plan, by a tool or by
+the provider. Before a reply with no tool call ends the turn, and while no goal
+stands, the loop reads the plan once (`PlanStop.read`: its state first, then
+`PLAN.md`, then the state again, so a `/plan pause` or `/plan clear` mid-turn
+is read here): where `PLAN.md` has work left and the plan is active — approved
+and its work taken, or with no record, a task in progress — the plan's
+tasks-left note is the first answer, where the turn was handed the plan's
+tools; `plan_done` says what is left. Failing that, the loop asks the tools it
 offered (`AgentTool.beforeStop`), and failing them reads the reply's
 `LlmStop`; the first answer goes in as a `<system-notification>` steer and the
 turn carries on — at most `maxStopNudges` (two) times a turn, and never on the
-last step: the budget is the loop's, what is unfinished is the tool's or the
-provider's.
-
-The tools' is the plan's today:
-where `PLAN.md` has a task in progress (`planUnderWay`) — approved and its
-work taken — a stop is in the middle rather than an answer, and `plan_done`
-says what is left. A model that stopped to report progress
-was the "why did you stop?" every long task ended in; one that means to stop
-still can, and one that needs the user asks with `ask_user`. See "The plan" in `packages/entoli_core/lib/agent/tools/AGENTS.md`.
+last step: the budget is the loop's, what is unfinished is the plan's, the
+tool's or the provider's. A model that stopped to report progress was the "why
+did you stop?" every long task ended in; one that means to stop still can, and
+one that needs the user asks with `ask_user`. See "The plan" in
+`packages/entoli_core/lib/agent/tools/AGENTS.md`.
 
 The provider's is `LlmStop.unfinished`: a reply the model itself labelled as
 not its answer. Only Codex CLI can say so — its messages carry a `phase`, and
@@ -54,7 +56,9 @@ nothing guesses it from the words: a model that announces work and stops is
 the prompt's to prevent ("Finishing a turn" says a reply either acts or ends).
 
 Past those, a goal. Where the chat has an active one (see "Goals" in
-`packages/entoli_core/lib/model/goals.md`), the stop is put to `GoalReviewer`:
+`packages/entoli_core/lib/model/goals.md`) — the one work a stop reads, since a
+goal that is active takes it over from the plan's tasks-left note — the stop is
+put to `GoalReviewer`:
 one call, no tools, a text digest of the conversation's last 40,000 characters —
 text because the reviewer may be another provider, and a transcript of tool
 calls it was never offered is a request some refuse. The model is the classifier

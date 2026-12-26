@@ -497,6 +497,12 @@ void main() {
         kind: jobEndedEvent,
         data: {"jobId": 1, "exitCode": 2, "tail": "boom"},
       ),
+      const ChatRecord.plan(
+        afterMessageId: "m1",
+        change: PlanChange.activated,
+        title: "Ship it",
+        reason: "Approved",
+      ),
     ];
 
     final back = records

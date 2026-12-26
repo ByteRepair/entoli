@@ -27,10 +27,9 @@ class SharedChatHost implements TranscriptHost {
 
   final Provider<ChatViewState> _view;
 
-  late final _plan = FutureProvider<List<PlanSection>?>((ref) async {
-    final sections = planSectionsFrom(await store.readPlan(chat.state.id));
-    return sections.isEmpty ? null : sections;
-  });
+  late final _plan = FutureProvider<PlanDocument?>(
+    (ref) async => PlanDocument.of(await store.readPlan(chat.state.id)),
+  );
 
   late final _subAgent = FutureProvider.family<Message?, SubAgentCall>(
     (ref, call) async => exchangeIn(
@@ -65,8 +64,7 @@ class SharedChatHost implements TranscriptHost {
   ProviderListenable<ChatViewState> view(String chatId) => _view;
 
   @override
-  ProviderListenable<AsyncValue<List<PlanSection>?>> plan(String chatId) =>
-      _plan;
+  ProviderListenable<AsyncValue<PlanDocument?>> plan(String chatId) => _plan;
 
   @override
   ProviderListenable<LiveMessage> subAgent(SubAgentCall call) =>

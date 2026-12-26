@@ -2,11 +2,12 @@ import "../agent_backend.dart";
 import "../chat_repository.dart";
 import "../goal.dart";
 import "../models.dart";
+import "../plan.dart";
 
 /// A participant that takes turns, in a session the backend keys by the
 /// handle.
 class Agent {
-  Agent(this._repo, this.conversation, this.handle, {this.goal});
+  Agent(this._repo, this.conversation, this.handle, {this.goal, this.plan});
 
   final ChatRepository _repo;
   final ConversationRef conversation;
@@ -14,6 +15,9 @@ class Agent {
 
   /// The room's goal as it stands, read at every stop.
   final GoalReader? goal;
+
+  /// The room's plan as it stands, read at every stop.
+  final PlanReader? plan;
 
   /// Answer [say]; [history] ends before it, [replaces] says the session holds
   /// a thread [say] does not continue, and [mayDecline] allows `end_turn`.
@@ -36,6 +40,7 @@ class Agent {
     mayDecline: mayDecline,
     steers: steers,
     goal: goal,
+    plan: plan,
   );
 
   /// Carry on the turn [history] ends in.
@@ -52,5 +57,6 @@ class Agent {
     participant: handle,
     steers: steers,
     goal: goal,
+    plan: plan,
   );
 }

@@ -22,6 +22,7 @@ import "draft_files.dart";
 import "goal.dart";
 import "keyed_queue.dart";
 import "models.dart";
+import "plan.dart";
 import "permission.dart";
 import "project.dart";
 import "wired_skill.dart";
@@ -591,7 +592,7 @@ class ChatRepository {
     var said = text;
     if (wiredSkillFromText(text) case final wired?) {
       if (wired.skill != WiredSkill.goal) return null;
-      if (goalCommandOf(wired.arguments) case GoalSet(:final objective)) {
+      if (GoalCommand.parse(wired.arguments) case GoalSet(:final objective)) {
         said = objective;
       } else {
         return null;
@@ -692,6 +693,7 @@ class ChatRepository {
     bool mayDecline = false,
     SteerInbox? steers,
     GoalReader? goal,
+    PlanReader? plan,
   }) async* {
     if (replaces && conversation.isChat) {
       await _backend.resetSession(conversation);
@@ -707,6 +709,7 @@ class ChatRepository {
         conversation.chatId,
         participant: participant,
         goal: goal,
+        plan: plan,
       ),
       steers: steers,
     );
@@ -721,6 +724,7 @@ class ChatRepository {
     required String participant,
     SteerInbox? steers,
     GoalReader? goal,
+    PlanReader? plan,
   }) async* {
     yield* _backend.resumeTurn(
       conversation,
@@ -731,6 +735,7 @@ class ChatRepository {
         conversation.chatId,
         participant: participant,
         goal: goal,
+        plan: plan,
       ),
       steers: steers,
     );
@@ -803,6 +808,7 @@ class ChatRepository {
     String chatId, {
     String? participant,
     GoalReader? goal,
+    PlanReader? plan,
   }) async {
     final settings = _settings();
     // Hiding the composer is not the only way a turn starts: a resume, a
@@ -878,6 +884,7 @@ class ChatRepository {
       projectFolder: folder,
       policy: () => _policyOf(chatId, folder),
       goal: goal,
+      plan: plan,
       turnMaxSteps: projectSettings.turnMaxSteps ?? settings.turnMaxSteps,
       responseLength: settings.responseLength,
       capResponseLength: settings.capResponseLength,

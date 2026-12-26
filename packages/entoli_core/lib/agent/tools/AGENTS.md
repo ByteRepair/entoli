@@ -405,9 +405,9 @@ The plan is a `PLAN.md` in the chat's own workspace — the directory the model
 works in, so the model can read it and edit it around the tools, and the
 project workspace stays work another conversation picks up. The file is also
 the model's own writing: the tools are line edits over it, never a
-re-serialization, and the parser (`packages/entoli_core/lib/model/plan.dart`)
-is deliberately liberal — a bare bullet is a pending task — so a plan the model
-wrote by hand still reads.
+re-serialization, and its parser (`PlanDocument` in
+`packages/entoli_core/lib/model/plan.dart`) is deliberately liberal — a bare
+bullet is a pending task — so a plan the model wrote by hand still reads.
 
 **A task is a title and a plan.** The title is a bullet at the start of a
 line; its details are the lines indented under it, a markdown list item's
@@ -422,21 +422,31 @@ one, by number or by enough of its text to identify it (ambiguous is refused
 with the candidates, not guessed), and **takes the next** — marks it in
 progress and answers its details — so working through a plan is one call per
 task. Go on `present_plan` takes the first the same way, so the work starts
-from what the user approved with no call spent asking for it. `plan_next`
-remains for picking a plan back up. The trio rides the floor beside the file
-tools — no shell needed, so a turn without one has them — and is dropped for a
-sub-agent through the `oneShot` flag.
+from what the user approved with no call spent asking for it, and yields a
+`PlanEvent(activated)` so the room records the plan's start after the reply.
+The last `plan_done` yields `PlanEvent(done)`. `plan_next` remains for picking
+a plan back up. The trio rides the floor beside the file tools — no shell
+needed, so a turn without one has them — and is dropped for a sub-agent through
+the `oneShot` flag.
+
+**The plan's lifecycle is the log's** — active, paused, done, cleared — and
+`PlanStop.read` is how a stop reads it for the tasks-left note: only an active
+plan (or one with no record and a task in progress) carries on. A turn not
+handed the plan's tools gets no note, and an active goal takes the stop over
+from the plan's: the note is asked only while none is, a chat holding
+one tracked work at a time. The user's verbs land mid-turn like `/goal`'s. See
+"Plans" in `packages/entoli_core/lib/model/goals.md`.
 
 `present_plan` is the end of planning, and it is the ask tool with a fixed
 question: it raises `QuestionRequestEvent` with Go, or changes typed into the
 panel's own answer field (see "Questions"), on the
-`answer` completer. It publishes nothing. The chat draws the call itself as
-the plan (`PresentPlanUI`, read off the file — see "The plan, on screen" in
-`packages/entoli_core/lib/view/chat/AGENTS.md`), so the plan is on screen
-above the panel without a
-page to open. It used to render the plan into an artifact, which made a card
-of every plan whether a page helped or not; a diagram is now the model's call,
-made with `artifact`. The panel takes the composer's place exactly as for
+`answer` completer. It publishes nothing. The call carries the plan as a
+`PlanCard` snapshot of `PLAN.md` taken before the question is raised (see "The
+plan, on screen" in `packages/entoli_core/lib/view/chat/AGENTS.md`), so the
+plan is on screen above the panel without a page to open. It used to render the
+plan into an artifact, which made a card of every plan whether a page helped or
+not; a diagram is now the model's call, made with `artifact`. The panel takes
+the composer's place exactly as for
 `ask_user`, and a sync mirror renders it the same way — the questions travel
 as the request's document (`planApprovalQuestionsJson`), since the call's own
 arguments name a title, not a question. The verdict is the tool's result, so
@@ -484,14 +494,14 @@ is the one rule enforced, the call refused otherwise, since it is what keeps
 a step from being passed over unmarked.
 
 **A turn that stops with its own list unfinished is told so once**, through
-`beforeStop` beside the plan's. Its own: `Turn.todos` is what this turn's calls
-wrote, so a one-line question is not sent back to a job an earlier reply left.
-Once, because the loop keeps a budget per tool
-(`stopNudges`, the plan's two, the list's one) inside its own, so a stop after
-the reminder is taken as meant. The reminder names the ways out — drop a task,
-clear the list, or say which are left and why — and the description asks for
-the same. It is the model's own report and nothing checks it; the reminder and
-the open tasks still on screen are what keep it honest.
+`beforeStop`, after the plan's tasks-left note. Its own: `Turn.todos` is what
+this turn's calls wrote, so a one-line question is not sent back to a job an
+earlier reply left. Once, because the loop keeps a budget per tool
+(`stopNudges`: the list's one) inside its own, so a stop after the reminder is
+taken as meant. The reminder names the ways out — drop a task, clear the list,
+or say which are left and why — and the description asks for the same. It is
+the model's own report and nothing checks it; the reminder and the open tasks
+still on screen are what keep it honest.
 
 **Compaction carries an open list.** Where the newest list is behind the
 marker, has nothing written after it and still has tasks open, the summary

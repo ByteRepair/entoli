@@ -7,7 +7,6 @@ import "package:file/file.dart";
 import "package:uuid/uuid.dart";
 
 import "../model/l10n/translation.dart";
-import "../model/log.dart" show logFailure;
 import "../model/agent_backend.dart";
 import "../model/agent_definition.dart";
 import "../model/agent_browser.dart";
@@ -15,10 +14,12 @@ import "../model/ask.dart";
 import "../model/file_tools.dart";
 import "../model/formatting.dart" show tokenCount;
 import "../model/goal.dart";
+import "../model/log.dart" show logFailure;
 import "../model/todo.dart";
 import "../model/models.dart";
 import "../model/permission.dart";
-import "../model/plan.dart" show planInProgress, writesPlan;
+import "../model/plan.dart"
+    show PlanReader, PlanState, planDoneToolName, writesPlan;
 import "../model/profile.dart";
 import "../model/project_folder.dart";
 import "../model/prompt_library.dart";
@@ -48,7 +49,7 @@ import "templates.dart";
 import "integrations/integration.dart";
 import "tools/agent_tool.dart";
 import "tools/grant_nudge.dart";
-import "tools/plan_tools.dart" show readPlan;
+import "tools/plan_tools.dart" show PlanStop, readPlanForStop;
 import "tools/registry.dart";
 import "tools/tool_scopes.dart";
 import "tools/skill_tool.dart" show SkillTool;
@@ -247,6 +248,7 @@ class BuiltinAgent implements Turn {
     this.dataDir,
     this.claimInstruction,
     this.goal,
+    this.plan,
     this.goalReviewer,
     Asked? asked,
   }) : asked = asked ?? Asked(),
@@ -260,6 +262,13 @@ class BuiltinAgent implements Turn {
   /// turn never writes it: what a review finds goes out as a [GoalEvent]. See
   /// "Goals" in `packages/entoli_core/lib/model/goals.md`.
   final GoalReader? goal;
+
+  /// The chat's plan, read at each stop; null for a turn that keeps none.
+  final PlanReader? plan;
+
+  /// The chat's plan as this turn's tools read it.
+  @override
+  PlanState? get planState => plan?.call();
 
   /// Who decides, at a stop, whether [goal] is met; null reviews nothing.
   final GoalReviewer? goalReviewer;
@@ -724,14 +733,14 @@ class BuiltinAgent implements Turn {
 
   /// The plan's task in progress, read once and kept until a call that can
   /// write the plan has run; a `bash` rewriting it is missed until the next
-  /// writer.
-  Future<String?> _planTask() => _planTaskHeld ??= readPlan(this).then(
-    (plan) => planInProgress(plan)?.text,
-    onError: (Object e) {
-      logFailure("agent", "plan unreadable for the classifier", "$e");
-      return null;
-    },
-  );
+  /// writer. A plan the user paused or ended has no current task.
+  Future<String?> _planTask() async {
+    if (planState case PlanState(isActive: false)) return null;
+    return _planTaskHeld ??= readPlanForStop(
+      this,
+    ).then((plan) => plan?.inProgress?.text);
+  }
+
   Future<String?>? _planTaskHeld;
 
   /// Whether the call last dispatched could write the plan, which makes
@@ -952,9 +961,9 @@ class BuiltinAgent implements Turn {
   /// report, and not a loop against a model that means to stop.
   static const maxStopNudges = 2;
 
-  /// What to tell a reply that ended with no tool call, where its work is not
-  /// done: the first offered tool's word on what is left, or else the
-  /// provider's.
+  /// What to tell a reply that ended with no tool call, where the plan has no
+  /// note of its own: the first offered tool's word on what is left, or else
+  /// the provider's.
   Future<String?> _unfinished(LlmStop stop) async {
     for (final tool in _tools) {
       // By name: the tools are built afresh each step.
@@ -1083,31 +1092,37 @@ class BuiltinAgent implements Turn {
       }
 
       // A reply with no tool calls is the finished answer, except work known to
-      // be unfinished — a plan under way with tasks left, or a reply the
-      // provider marked as not its answer: the model is told, a bounded number
-      // of times, and stopping to ask is `ask_user`'s. Past those, a goal: a
-      // reply the reviewer finds short is sent back with the reason, each
-      // send-back a step.
+      // be unfinished: the plan's tasks-left note, another tool's nudge, or a
+      // reply the provider marked as not its answer. The model is told, a
+      // bounded number of times, and stopping to ask is `ask_user`'s. Past
+      // those, a goal: a reply the reviewer finds short is sent back with the
+      // reason, each send-back a step. One tracked work speaks at a stop: an
+      // active goal takes it over from the plan, which a chat holds beside no
+      // goal — a `PLAN.md` with no record gives way the same way.
       if (completion.message.toolCalls.isEmpty) {
-        final left = _nudges < maxStopNudges && !last
-            ? await _unfinished(completion.stop)
-            : null;
-        if (left != null) {
-          _nudges++;
-          yield _nudge(left);
-          continue;
+        final standing = _standingGoal();
+        if (_nudges < maxStopNudges && !last) {
+          final left =
+              (_planHanded && standing == null
+                  ? (await PlanStop.read(this))?.note(offer)
+                  : null) ??
+              await _unfinished(completion.stop);
+          if (left != null) {
+            _nudges++;
+            yield _nudge(left);
+            continue;
+          }
         }
-        if (last) break;
-        if (_activeGoal() case final asked?) {
-          // The reply that stopped is in the session before the reviewer
-          // reads it.
-          _sayWhatWasSaid();
-          yield StatusEvent(englishWords.transcript.checkingTheGoal);
-          final review = await _reviewGoal(asked);
-          yield const StatusEvent(null);
-          if (review != null) yield review.event;
-          if (review != null && review.carriesOn && !_cancelled) continue;
-        }
+        final asked = goalReviewer == null ? null : standing;
+        if (last || asked == null) break;
+        // The reply that stopped is in the session before the reviewer reads
+        // it.
+        _sayWhatWasSaid();
+        yield StatusEvent(englishWords.transcript.checkingTheGoal);
+        final review = await _reviewGoal(asked);
+        yield const StatusEvent(null);
+        if (review != null) yield review.event;
+        if (review != null && review.carriesOn && !_cancelled) continue;
         break;
       }
 
@@ -1144,14 +1159,16 @@ class BuiltinAgent implements Turn {
   /// since the last.
   int _stalls = 0;
 
-  /// The chat's goal, where it is one to review.
-  ChatGoal? _activeGoal() => goalReviewer == null ? null : _standingGoal();
-
   /// The chat's goal while it is active, reviewed or not.
   ChatGoal? _standingGoal() => switch (goal?.call()) {
     final asked? when asked.isActive => asked,
     _ => null,
   };
+
+  /// Whether this turn was handed the plan's tools, asked of `plan_done` (the
+  /// task list shares their group): a sub-agent, or an agent without them, is
+  /// not given the plan's tasks-left note.
+  bool get _planHanded => _tools.any((tool) => tool.name == planDoneToolName);
 
   /// The stop just made, put to the reviewer against [asked]: met or blocked
   /// ends the goal's run and the turn, short of it the turn carries on with the
@@ -1164,7 +1181,7 @@ class BuiltinAgent implements Turn {
       goalReviewer!.review(asked.objective, session.messages),
     );
     if (verdict == null || _cancelled) return null;
-    final current = _activeGoal();
+    final current = _standingGoal();
     if (current == null || current.objective != asked.objective) return null;
     final objective = current.objective;
     GoalEvent ends(GoalChange change, String reason) =>
