@@ -2226,12 +2226,21 @@ class FakeSecretStore implements SecretStore {
 }
 
 /// The libsodium instance the suite shares: the library is loaded once here.
-final Future<Sodium> testSodium = Future.sync(SodiumInit.init);
+///
+/// A value rather than a Future: the first widget test's fake clock would be
+/// the Future's zone, and awaiting it from the next test's clock never resumes.
+final Sodium testSodium = _initTestSodium();
+
+Sodium _initTestSodium() {
+  final sodium = SodiumInit.init();
+  if (sodium is Sodium) return sodium;
+  throw UnsupportedError("libsodium initialises asynchronously here");
+}
 
 /// [identity]'s libsodium state, for a test that drives a hub or a card. It is
 /// disposed when the test ends.
 Future<SyncCrypto> testCrypto(SyncIdentity identity) async {
-  final crypto = await SyncCrypto.load(await testSodium, identity);
+  final crypto = await SyncCrypto.load(testSodium, identity);
   addTearDown(crypto.dispose);
   return crypto;
 }

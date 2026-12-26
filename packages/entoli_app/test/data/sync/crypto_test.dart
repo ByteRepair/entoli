@@ -26,7 +26,7 @@ void main() {
   });
 
   test("the exchange key is its own key, not the seed's twin", () async {
-    final sodium = await testSodium;
+    final sodium = testSodium;
     final identity = await SyncIdentity.load(FakeSecretStore());
     final crypto = await testCrypto(identity);
 
