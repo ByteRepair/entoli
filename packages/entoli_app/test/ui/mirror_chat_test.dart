@@ -11,6 +11,8 @@ import "package:entoli_app/ui/chat/chat_settings_page.dart";
 import "package:entoli_app/data/sync/sync_hub.dart" show RemoteChatEntry;
 import "package:entoli_core/model/ask.dart";
 import "package:entoli_core/model/chat_meta.dart";
+import "package:entoli_core/model/chat_repository.dart"
+    show RemoteChats, RemoteWriteFailed;
 import "package:entoli_core/model/permission.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/room/room_state.dart";
@@ -18,7 +20,7 @@ import "package:entoli_app/ui/chat/chat_page.dart";
 import "package:entoli_app/ui/chat/widgets/composer.dart";
 import "package:entoli_app/ui/chat/widgets/view_only_bar.dart";
 import "package:entoli_app/ui/sidebar/sidebar.dart";
-import "package:entoli_app/providers.dart";
+import "package:entoli_app/providers.dart" hide RemoteChats;
 import "package:entoli_app/ui/selection.dart";
 
 import "../fakes.dart";
@@ -347,7 +349,7 @@ void main() {
     /// is the device's name alone, since its default project has no name.
     Future<void> pickRemote(WidgetTester tester) async {
       app.listDevicesApart();
-      await app.pump(tester, const Sidebar());
+      await app.pump(tester, Sidebar(data: app.sidebarData));
       await settleIo(tester);
       await tester.tap(find.byIcon(Icons.unfold_more));
       await settleIo(tester);
@@ -362,7 +364,7 @@ void main() {
         project: null,
       ));
       app.container.read(selectedChatIdProvider.notifier).select(chatId);
-      await app.pump(tester, const Sidebar());
+      await app.pump(tester, Sidebar(data: app.sidebarData));
       await settleIo(tester);
     }
 
@@ -424,6 +426,28 @@ void main() {
       expect(find.byWidgetPredicate((w) => w is PopupMenuItem), findsNothing);
     });
 
+    testWidgets("a write the home device refuses says so", (tester) async {
+      app = appWith(online: true);
+      app.repo.remote = _RefusingRemote(state);
+      await pickRemote(tester);
+
+      await tester.longPress(find.text("On the desktop"));
+      await settleIo(tester);
+      await tester.tap(find.text("Rename"));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.byType(TextField),
+        ),
+        "Renamed",
+      );
+      await tester.tap(find.widgetWithText(FilledButton, "Rename"));
+      await settleIo(tester);
+
+      expect(find.textContaining("refused the change"), findsOneWidget);
+    });
+
     testWidgets("tapping one selects it", (tester) async {
       app = appWith(online: true);
       await pickRemote(tester);
@@ -433,4 +457,18 @@ void main() {
       expect(app.container.read(selectedChatIdProvider), chatId);
     });
   });
+}
+
+/// A mirror whose home device refuses every write.
+class _RefusingRemote extends Fake implements RemoteChats {
+  _RefusingRemote(this.state);
+
+  final ChatState state;
+
+  @override
+  ChatState? stateOf(String chatId) => chatId == state.id ? state : null;
+
+  @override
+  Future<void> retitle(String chatId, String title) async =>
+      throw const RemoteWriteFailed("The chat's device refused the change.");
 }

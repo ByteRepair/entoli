@@ -18,7 +18,8 @@ import "package:entoli_core/model/tristate.dart";
 import "package:entoli_core/model/work_folders.dart";
 import "package:entoli_app/providers.dart";
 import "package:entoli_app/ui/chat/chat_page.dart";
-import "package:entoli_app/app/chat_groups.dart" show pinnedHeading;
+import "package:entoli_app/app/sidebar/sidebar_chat.dart";
+import "package:entoli_app/app/sidebar/sidebar_project.dart" show pinnedHeading;
 import "package:entoli_app/ui/memory/memory_page.dart";
 import "package:entoli_app/ui/sidebar/project_palette.dart";
 import "package:entoli_app/ui/sidebar/project_settings_page.dart";
@@ -52,7 +53,10 @@ void main() {
       bars,
       Row(
         children: [
-          const SizedBox(width: sidebarWidth, child: Sidebar()),
+          SizedBox(
+            width: sidebarWidth,
+            child: Sidebar(data: app.sidebarData),
+          ),
           if (beside != null) Expanded(child: beside),
         ],
       ),
@@ -69,7 +73,7 @@ void main() {
       underSystemBars(
         bars,
         Scaffold(
-          drawer: const Drawer(child: Sidebar()),
+          drawer: Drawer(child: Sidebar(data: app.sidebarData)),
           body: const SizedBox.shrink(),
           appBar: AppBar(
             leading: Builder(
@@ -184,7 +188,6 @@ void main() {
 
   // What a turn opening does: the chat's state is saved with a new updatedAt.
   testWidgets("a chat's new message moves its row up the list", (tester) async {
-    app.container.read(chatListRefreshProvider);
     final older = await io(tester, () => app.seedChat(title: "older"));
     final newer = await io(tester, () => app.seedChat(title: "newer"));
     await io(tester, () async {
@@ -210,6 +213,35 @@ void main() {
       tester.getTopLeft(listed("older")).dy,
       lessThan(tester.getTopLeft(listed("newer")).dy),
     );
+  });
+
+  testWidgets("deleting a project drops its chats from the lists", (
+    tester,
+  ) async {
+    await io(tester, () => app.repo.createProject("work"));
+    final chat = await io(
+      tester,
+      () => app.seedChat(title: "at work", project: "work"),
+    );
+    app.container
+        .read(selectedProjectProvider.notifier)
+        .select(localProject("work"));
+    await pumpBeside(tester);
+    expect(listed("at work"), findsOneWidget);
+    await io(tester, () => app.container.read(chatListProvider.future));
+
+    await io(tester, () => app.repo.deleteProject("work"));
+    await settleIo(tester);
+
+    expect(
+      app.sidebarData.visible().any((c) => c.state.id == chat.state.id),
+      isFalse,
+    );
+    expect(
+      await io(tester, () => app.container.read(chatListProvider.future)),
+      isEmpty,
+    );
+    expect(listed("at work"), findsNothing);
   });
 
   testWidgets("the new chat button closes the drawer it was pressed in", (
@@ -518,17 +550,22 @@ void main() {
     });
 
     test("running chats sort ahead of newer ones", () {
-      ChatState chat(String id, int year) => ChatState(
-        id: id,
-        title: id,
-        createdAt: DateTime(year),
-        updatedAt: DateTime(year),
-      );
-      final sorted = chatsByRecency(
-        [chat("a", 2025), chat("b", 2023), chat("c", 2024)],
-        {"b"},
-      );
-      expect(sorted.map((c) => c.id), ["b", "a", "c"]);
+      SidebarChat chat(String id, int year, {bool running = false}) =>
+          SidebarChat.local(
+            ChatState(
+              id: id,
+              title: id,
+              createdAt: DateTime(year),
+              updatedAt: DateTime(year),
+            ),
+            running: running,
+          );
+      final sorted = chatsByRecency([
+        chat("a", 2025),
+        chat("b", 2023, running: true),
+        chat("c", 2024),
+      ]);
+      expect(sorted.map((c) => c.state.id), ["b", "a", "c"]);
     });
 
     // A chat the sidebar does not list would be open with nothing saying so.

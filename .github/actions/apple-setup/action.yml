@@ -1,7 +1,8 @@
 name: Apple build setup
 description: >
   Selects Xcode 27.1, sets up Flutter, and builds the EntoliMLX XCFramework
-  both Apple Runners link from `tool/apple/mlx/dist/`.
+  both Apple Runners link from `tool/apple/mlx/dist/`, and the EntoliMedia
+  XCFramework they link from `tool/media/dist/`.
 
 inputs:
   slice:
@@ -9,6 +10,9 @@ inputs:
     required: true
   flutter:
     description: Whether to set up Flutter too; a job that only builds MLX does not.
+    default: "true"
+  media:
+    description: Whether to build the media XCFramework too.
     default: "true"
 
 runs:
@@ -52,3 +56,36 @@ runs:
 
     - shell: bash
       run: test -f tool/apple/mlx/dist/EntoliMLX.xcframework/Info.plist
+
+    - name: Restore the media framework
+      id: media-cache
+      if: inputs.media == 'true'
+      uses: actions/cache/restore@v6.1.0
+      with:
+        path: tool/media/dist/
+        key: apple-media-${{ inputs.slice }}-${{ steps.xcode.outputs.build }}-${{ hashFiles('tool/media/versions.sh', 'tool/media/build.sh', 'tool/media/shim/*') }}
+
+    # The iOS slice carries both device and simulator, so one xcframework
+    # serves either destination.
+    - name: Build the media framework
+      if: inputs.media == 'true' && steps.media-cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        set -euo pipefail
+        if [ "${{ inputs.slice }}" = ios ]; then
+          tool/media/build.sh ios-device-arm64 ios-simulator-arm64
+        else
+          tool/media/build.sh macos-arm64
+        fi
+
+    - name: Save the media framework
+      if: inputs.media == 'true' && github.ref_type != 'tag' && steps.media-cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v6.1.0
+      with:
+        path: tool/media/dist/
+        key: ${{ steps.media-cache.outputs.cache-primary-key }}
+
+    - name: Check the media framework
+      if: inputs.media == 'true'
+      shell: bash
+      run: test -f tool/media/dist/EntoliMedia.xcframework/Info.plist

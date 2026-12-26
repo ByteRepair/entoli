@@ -40,24 +40,21 @@ void main() {
   );
 
   /// The runner with its callbacks and fake driver captured for assertions.
-  (TriggerRunner, List<Trigger>, List<String>, FakeTurnSender) runner(
+  (TriggerRunner, List<Trigger>, FakeTurnSender) runner(
     ChatRepository repository, {
     ReminderAlarms? alarms,
   }) {
     final stamped = <Trigger>[];
-    final listed = <String>[];
     final driver = FakeTurnSender();
     return (
       TriggerRunner(
         repo: repository,
         sender: driver,
         alarms: alarms ?? const UnavailableReminderAlarms(),
-        onListChanged: listed.add,
         tr: () => AppLanguage.english.translations,
         onTriggerFired: (t) async => stamped.add(t),
       ),
       stamped,
-      listed,
       driver,
     );
   }
@@ -74,13 +71,12 @@ void main() {
 
   test("runs the prompt in a new chat in the trigger's project", () async {
     final repository = repo();
-    final (run, _, listed, driver) = runner(repository);
+    final (run, _, driver) = runner(repository);
     final result = await run.run(trigger(), "", const []);
 
     final chat = await repository.openChat(result.chatId);
     expect(chat.state.title, "Morning sweep");
     expect(chat.state.project, isNull);
-    expect(listed, [result.chatId]);
     expect(driver.calls.single.chatId, result.chatId);
     // No fire reason, no added line: the user set this prompt, and it sends
     // as written.
@@ -94,7 +90,7 @@ void main() {
       final repository = repo();
       final chat = await repository.createChat();
       await repository.saveState(chat.state);
-      final (run, stamped, _, driver) = runner(repository);
+      final (run, stamped, driver) = runner(repository);
       repository.remote = _Mirrored(chat);
       final result = await run.run(
         trigger(chatId: chat.state.id),
@@ -110,7 +106,7 @@ void main() {
   test("a named project is resolved against the ones that exist", () async {
     final repository = repo();
     await repository.createProject("work");
-    final (run, _, _, _) = runner(repository);
+    final (run, _, _) = runner(repository);
     final result = await run.run(
       Trigger(
         id: "r1",
@@ -131,7 +127,7 @@ void main() {
     "writes meta.json with headless, approveMode never, and the TTL",
     () async {
       final repository = repo();
-      final (run, _, _, _) = runner(repository);
+      final (run, _, _) = runner(repository);
       final result = await run.run(
         Trigger(
           id: "r1",
@@ -156,7 +152,7 @@ void main() {
 
   test("no TTL of its own leaves the chat's to inherit", () async {
     final repository = repo();
-    final (run, _, _, _) = runner(repository);
+    final (run, _, _) = runner(repository);
     final result = await run.run(trigger(), "", const []);
 
     final meta = ChatMeta.parse(
@@ -175,7 +171,6 @@ void main() {
       repo: repository,
       sender: driver,
       alarms: const UnavailableReminderAlarms(),
-      onListChanged: (_) {},
       tr: () => AppLanguage.english.translations,
       onTriggerFired: (t) async {
         expect(t.lastFiredAt, firedAt);
@@ -193,7 +188,7 @@ void main() {
 
   test("returns the driver's outcome and snippet", () async {
     final repository = repo();
-    final (run, _, _, driver) = runner(repository);
+    final (run, _, driver) = runner(repository);
     driver.outcome = TurnOutcome.error;
     driver.snippet = "partial reply";
     final result = await run.run(trigger(), "", const []);
@@ -206,7 +201,7 @@ void main() {
     test("sends into the chat rather than making one, not headless", () async {
       final repository = repo();
       final chat = await repository.createChat(title: "workshop");
-      final (run, stamped, listed, driver) = runner(repository);
+      final (run, stamped, driver) = runner(repository);
       final result = await run.run(
         trigger(chatId: chat.state.id),
         "",
@@ -218,15 +213,13 @@ void main() {
       // The existing chat keeps its meta; a trigger turn has an ask_user owner.
       final meta = await repository.loadMeta(chat.state.id);
       expect(meta.approveMode, isNot(ApproveMode.never));
-      // No sidebar entry to make: the chat exists already.
-      expect(listed, isEmpty);
       expect(stamped.single.lastFiredAt, isNotNull);
     });
 
     test("words the reason into the prompt", () async {
       final repository = repo();
       final chat = await repository.createChat(title: "workshop");
-      final (run, _, _, driver) = runner(repository);
+      final (run, _, driver) = runner(repository);
       await run.run(
         trigger(chatId: chat.state.id),
         "file build.log changed",
@@ -247,7 +240,7 @@ void main() {
         final chatId = chat.state.id;
         await repository.deleteChat(chatId);
         final alarms = FakeReminderAlarms();
-        final (run, stamped, _, driver) = runner(repository, alarms: alarms);
+        final (run, stamped, driver) = runner(repository, alarms: alarms);
         final result = await run.run(trigger(chatId: chatId), "", const []);
 
         // No turn ran; the manager owns the disarm from the fire's own copy.
@@ -264,7 +257,7 @@ void main() {
 
   group("a trigger naming a member", () {
     test("the chatless fire puts the mention ahead of the prompt", () async {
-      final (run, _, _, driver) = runner(repo());
+      final (run, _, driver) = runner(repo());
       await run.run(trigger(member: "researcher"), "", const []);
 
       // The sigil is kept on the head; the composer resolves it into the
@@ -275,7 +268,7 @@ void main() {
     test("the same-chat fire is worded the one way", () async {
       final repository = repo();
       final chat = await repository.createChat(title: "room");
-      final (run, _, _, driver) = runner(repository);
+      final (run, _, driver) = runner(repository);
       await run.run(
         trigger(chatId: chat.state.id, member: "researcher"),
         "schedule: 9:00",

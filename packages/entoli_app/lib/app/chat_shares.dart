@@ -51,7 +51,7 @@ class ChatShares {
       project: project,
     );
     if (id == null) return null;
-    _ref.invalidate(chatListProvider);
+    await _ref.read(chatRepositoryProvider).reportStored(id);
     _ref.read(selectedProjectProvider.notifier).select(localProject(project));
     _ref.read(selectedChatIdProvider.notifier).select(id);
     return id;

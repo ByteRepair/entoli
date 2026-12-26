@@ -37,3 +37,4 @@ jobs:
         with:
           slice: ${{ matrix.slice }}
           flutter: "false"
+          media: "false"

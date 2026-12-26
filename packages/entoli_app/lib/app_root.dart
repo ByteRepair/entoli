@@ -18,6 +18,7 @@ import "package:entoli_core/model/app_secrets.dart";
 import "package:entoli_core/model/chat_intents.dart" show ChatIntentAction;
 import "package:entoli_core/model/intent_action.dart" show IntentRegistry;
 import "package:entoli_core/model/app_settings.dart" show AppSettings;
+import "package:entoli_core/model/artifact.dart";
 import "package:entoli_core/model/trigger_manager.dart"
     show TriggerRegistryFactory;
 import "package:entoli_core/model/delegation.dart" show DelegationFactory;
@@ -25,6 +26,7 @@ import "package:entoli_core/model/sub_sessions.dart" show ChildSessions;
 import "package:entoli_core/model/project.dart" show everyProject;
 import "package:entoli_core/model/prompt_library.dart";
 import "package:entoli_core/model/sync/identity.dart";
+import "package:sodium/sodium.dart";
 import "package:entoli_core/view/theme.dart";
 import "package:entoli_core/agent/integrations/device_integrations.dart";
 import "package:entoli_core/agent/mcp/auth/mcp_sign_in.dart";
@@ -42,6 +44,7 @@ import "package:entoli_files/entoli_files.dart"
 import "package:entoli_links/entoli_links.dart"
     show InAppSignInPages, PluginLinkLauncher, incomingLinks;
 import "package:entoli_menu/entoli_menu.dart" show nativeMenuBar;
+import "package:entoli_media/entoli_media.dart" show NativeTools;
 import "package:entoli_scanner/entoli_scanner.dart" show PluginCodeScanner;
 import "package:entoli_share/entoli_share.dart" show PluginShareSheet;
 import "package:entoli_sync_transport/entoli_sync_transport.dart" show RtcLink;
@@ -51,6 +54,7 @@ import "package:entoli_webview/entoli_webview.dart" show PluginWebView;
 import "package:flutter_localizations/flutter_localizations.dart";
 
 import "app/app_menus.dart";
+import "core/platform/artifact_server.dart";
 import "core/platform/background_work.dart";
 import "core/platform/form_factor.dart" show isApple, isPhone;
 import "core/platform/clipboard_files.dart";
@@ -63,6 +67,7 @@ import "data/backup.dart" show recoverRestore;
 import "data/builtin/llm/providers/cli.dart" show CliProvider;
 import "data/local/file_trigger_store.dart";
 import "data/prompts/bundled_skills.dart";
+import "data/sync/crypto.dart";
 import "data/sync/file_devices.dart";
 import "data/sync/offline_copy.dart";
 import "data/sync/sync_hub.dart";
@@ -122,10 +127,21 @@ List<Override> overridesOver(List<Override> app, List<Override> own) {
 /// all reached through. One per run of the app — and a second one when a backup
 /// is restored: see [AppRoot].
 class AppSession {
-  AppSession._(this.container, this._sweep, this.overrides, this.terminals);
+  AppSession._(
+    this.container,
+    this._sweep,
+    this.overrides,
+    this.terminals,
+    this._artifacts,
+    this._mediaTools,
+  );
 
   final ProviderContainer container;
   final Timer _sweep;
+
+  /// The loopback server artifacts are served from for this session; null if
+  /// it could not bind.
+  final ArtifactServer? _artifacts;
 
   /// What the app bound over the session's providers, for the session a
   /// restore starts.
@@ -134,12 +150,41 @@ class AppSession {
   /// The environments the app carries, for the session a restore starts.
   final List<TerminalEnvironment> terminals;
 
+  /// The bundled libraries this session opened; closed when it goes.
+  final NativeTools? _mediaTools;
+
   /// [overrides] replace the session's own for the same providers. The first
   /// of [terminals] that runs on this device is where commands run.
   static Future<AppSession> start(
     AppRestart relaunch, {
     List<Override> overrides = const [],
     List<TerminalEnvironment> terminals = builtInTerminals,
+  }) async {
+    final mediaFuture = NativeTools.open().then<NativeTools?>(
+      (tools) => tools,
+      onError: (Object error, StackTrace _) {
+        logFailure("media", "cannot open the media library", error);
+        return null;
+      },
+    );
+    try {
+      return await _start(
+        relaunch,
+        overrides: overrides,
+        terminals: terminals,
+        mediaFuture: mediaFuture,
+      );
+    } catch (_) {
+      (await mediaFuture)?.close();
+      rethrow;
+    }
+  }
+
+  static Future<AppSession> _start(
+    AppRestart relaunch, {
+    required List<Override> overrides,
+    required List<TerminalEnvironment> terminals,
+    required Future<NativeTools?> mediaFuture,
   }) async {
     // Started here and awaited below: on Android it is a channel round trip
     // that nothing between depends on.
@@ -197,7 +242,8 @@ class AppSession {
             .lock(),
       ),
     );
-    final store = platform.createChatStore(config);
+    final revisions = ArtifactRevisions();
+    final store = platform.createChatStore(config, revisions: revisions);
     // One library per project: the default's is the base set every other
     // project inherits, and a project's own overrides same-named default
     // entries for that project alone. Built once at startup so nothing
@@ -238,9 +284,15 @@ class AppSession {
     // after the first turn. Null wherever the model is not this device's to
     // answer with.
     final appleFm = platform.createAppleFm();
+    // Null where this build carries no bundled media libraries, and then the
+    // pdf, media and image_edit tools are simply not offered. Started in
+    // [start] so a failed launch closes the worker, and awaited below with the
+    // engine: dlopen and the worker isolate take a moment, and nothing above
+    // needs the answer.
     final toolset = await tools;
     final engine = await localEngine;
     final browser = platform.createAgentBrowser(config, cache);
+    final media = await mediaFuture;
     final integrations = DeviceIntegrations(
       config,
       deviceIntegrations(),
@@ -333,6 +385,7 @@ class AppSession {
       endpoints: () => endpoints(),
       cutsUtterances: voice.hasModelCatalog,
       browser: browser,
+      mediaTools: media,
       integrations: integrations,
       mcp: mcp,
     );
@@ -381,12 +434,17 @@ class AppSession {
     // and the keyring probe must not be raced by a second first read.
     await secretsLoaded;
     final identity = await SyncIdentity.load(secretStore);
+    final crypto = await SyncCrypto.load(await SodiumInit.init(), identity);
     final registry = FileDeviceRegistry(config, secretStore);
     // Assigned two statements down, and read only from a running app — the
     // hub has to exist before the container that overrides its provider.
     late final ProviderContainer settingsHome;
+    // Started after the startup awaits, so a startup failure cannot leak it;
+    // the opener reads it lazily, after this session is built.
+    ArtifactServer? artifactServer;
     final syncHub = SyncHub(
       identity: identity,
+      crypto: crypto,
       registry: registry,
       settings: () => settingsHome.read(appSettingsProvider),
       turnPassword: () => secrets.turnPassword,
@@ -416,9 +474,17 @@ class AppSession {
           (project) => PromptLibraryNotifier(project, libraries[project]),
         ),
         linkLauncherProvider.overrideWithValue(launcher),
-        linkOpenerProvider.overrideWithValue(
-          PlatformLinkOpener(store, launcher, const PluginWebView(), syncHub),
-        ),
+        linkOpenerProvider.overrideWith((ref) {
+          final opener = PlatformLinkOpener(
+            store,
+            launcher,
+            const PluginWebView(),
+            artifactServer,
+            syncHub,
+          );
+          ref.onDispose(opener.dispose);
+          return opener;
+        }),
         appLinksProvider.overrideWithValue(incomingLinks()),
         shareSheetProvider.overrideWithValue(const PluginShareSheet()),
         codeScannerProvider.overrideWithValue(const PluginCodeScanner()),
@@ -545,7 +611,6 @@ class AppSession {
     container.read(keepChatsOfflineProvider);
     container.read(remoteTurnDriverProvider);
     container.read(localPrefillTriggerProvider);
-    container.read(chatListRefreshProvider);
     container.read(pullRequestWatchProvider);
     container.listen(placeSelectedProjectProvider, (_, _) {});
     container.listen(startupToolsInstallProvider, (_, _) {});
@@ -605,11 +670,21 @@ class AppSession {
             logFailure("inbox", "could not wake chats at launch", e);
           }),
     );
+    try {
+      artifactServer = await ArtifactServer.start(
+        config: config,
+        revisions: revisions,
+      );
+    } catch (e) {
+      logFailure("artifact", "could not start the artifact server", e);
+    }
     return AppSession._(
       container,
       Timer.periodic(const Duration(minutes: 30), (_) => unawaited(sweep())),
       overrides,
       terminals,
+      artifactServer,
+      media,
     );
   }
 
@@ -624,6 +699,7 @@ class AppSession {
     // Before the backend is told to stop, which would abort them.
     await interruptLiveTurns(container);
     await container.read(agentBackendProvider).shutdown();
+    _mediaTools?.close();
     await repo.cards.save();
     // Before the container goes: each is a subprocess holding a gigabyte of the
     // phone's memory, and nothing else would ever kill them.
@@ -633,6 +709,7 @@ class AppSession {
     // A local server is a program of the user's machine, left behind
     // otherwise.
     await container.read(mcpServersProvider).closeAll();
+    await _artifacts?.stop();
     container.dispose();
     // The sessions queued their drafts while the container went; let them land
     // before a backup restore swaps the data directory.

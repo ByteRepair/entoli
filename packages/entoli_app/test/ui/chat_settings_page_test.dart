@@ -7,6 +7,7 @@ import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/chat_meta.dart";
 import "package:entoli_core/model/confinement.dart";
 import "package:entoli_core/model/conversation_ref.dart";
+import "package:entoli_core/model/permission.dart";
 import "package:entoli_core/model/project_settings.dart";
 import "package:entoli_core/model/tristate.dart";
 import "package:entoli_app/ui/chat/chat_settings_page.dart";
@@ -157,6 +158,38 @@ void main() {
     );
     await save(tester);
     expect((await saved(tester, id)).sandbox, isFalse);
+  });
+
+  testWidgets("a chat's rules can grant the network", (tester) async {
+    final id = await seed(tester);
+    await open(tester, id);
+    await scrollTo(tester, find.text("Add rule"));
+    await tester.tap(find.text("Add rule"));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.widgetWithText(TextField, "Command"),
+      "git push *",
+    );
+    await tester.pump();
+    await tester.ensureVisible(find.text("Network access"));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text("Network access"));
+    await tester.pump();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.widgetWithText(FilledButton, "Save"),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await save(tester);
+
+    final meta = await saved(tester, id);
+    expect(meta.permissions.single.pattern, "git push *");
+    expect(meta.permissions.single.decision, PermissionDecision.allow);
+    expect(meta.permissions.single.network, isTrue);
+    expect(find.textContaining("Network access"), findsOneWidget);
   });
 
   testWidgets("a chat's model resets to the global default, not a provider's", (

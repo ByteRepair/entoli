@@ -17,6 +17,7 @@ import "../app/chat_edits.dart";
 import "../app/devices/chat.dart";
 import "package:entoli_core/model/availability.dart";
 import "package:entoli_core/view/translation.dart";
+import "package:entoli_core/view/widgets/busy.dart" show guarded;
 import "chat/share_chat_dialog.dart";
 import "selection.dart";
 
@@ -34,15 +35,18 @@ Future<void> runOnChat(
   WidgetRef ref,
   ChatState chat,
   AppAction command,
-) => switch (command) {
-  AppAction.pinChat =>
-    ref.read(chatEditsProvider).setPinned(chat, !chat.pinned),
-  AppAction.renameChat => renameChat(context, ref, chat),
-  AppAction.moveChat => moveChat(context, ref, chat),
-  AppAction.shareChat => shareChat(context, ref, chat),
-  AppAction.deleteChat => deleteChat(context, ref, chat),
-  _ => throw ArgumentError.value(command, "command", "not a chat command"),
-};
+) => guarded(
+  context,
+  () => switch (command) {
+    AppAction.pinChat =>
+      ref.read(chatEditsProvider).setPinned(chat, !chat.pinned),
+    AppAction.renameChat => renameChat(context, ref, chat),
+    AppAction.moveChat => moveChat(context, ref, chat),
+    AppAction.shareChat => shareChat(context, ref, chat),
+    AppAction.deleteChat => deleteChat(context, ref, chat),
+    _ => throw ArgumentError.value(command, "command", "not a chat command"),
+  },
+);
 
 /// Says why not where [command] may not run on [chat].
 bool _mayRun(

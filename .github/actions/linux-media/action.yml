@@ -1,0 +1,44 @@
+name: Build the Linux media libraries
+description: >
+  Builds the media shim and the FFmpeg libraries it loads with
+  `tool/media/build.sh linux-x64` and uploads the stage as the `media-linux`
+  artifact, which linux-appimage installs into the bundle.
+
+runs:
+  using: composite
+  steps:
+    - name: Restore the built media libraries
+      id: media-cache
+      uses: actions/cache/restore@v6.1.0
+      with:
+        path: build/media/linux-x64
+        key: linux-media-${{ hashFiles('tool/media/versions.sh', 'tool/media/build.sh', 'tool/media/shim/*') }}
+
+    - name: Build the media libraries
+      if: steps.media-cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: tool/media/build.sh linux-x64
+
+    - name: Save the built media libraries
+      if: github.ref_type != 'tag' && steps.media-cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v6.1.0
+      with:
+        path: build/media/linux-x64
+        key: ${{ steps.media-cache.outputs.cache-primary-key }}
+
+    # Tarred because upload-artifact drops the exec bit and the soname symlinks.
+    - name: Pack the stage
+      shell: bash
+      run: |
+        set -euo pipefail
+        test -f build/media/linux-x64/libentoli_media.so
+        mkdir -p dist
+        tar -C build/media/linux-x64 -cf dist/media-linux.tar .
+
+    - uses: actions/upload-artifact@v7.0.2
+      with:
+        name: media-linux
+        path: dist/media-linux.tar
+        if-no-files-found: error
+        compression-level: 0
+        retention-days: 1

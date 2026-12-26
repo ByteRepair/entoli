@@ -6,12 +6,22 @@ title over its own timestamp, which is a date the reader has to compare against
 eleven others to place; the heading places all of them at once, and the row is
 the title and nothing else.
 
-`groupChatsByDate` is the whole of it, in the core's
-`packages/entoli_app/lib/app/chat_groups.dart`, away from the widget so the
-boundaries can be tested at a date of the test's choosing — `now` is a parameter
-for that reason. It takes the headings in the order the chats come in rather
-than ranking them, which is sound because the list is sorted newest first: from
-there a chat can only ever land in the group it is already in or one further
+The sidebar is a view over `SidebarData`
+(`packages/entoli_app/lib/app/sidebar/sidebar_data.dart`). It owns one
+`SidebarChat` per chat — the synced `ChatState` beside its `SidebarChatMeta`
+(running, temporary, pull requests, kept, mutable) — and the listeners that
+keep it current: the repository's changes, the paired devices' `RemoteChatEntry`s
+and the backend's running turns and browser tabs. The view is handed the
+reference and reads it; selection, search and the rest of the UI state stay in
+the view. `SidebarChat` and `SidebarProject` (`sidebar_chat.dart`,
+`sidebar_project.dart`) are plain data; a change replaces the item and notifies.
+
+`SidebarProject.sections` is the whole of the date grouping, in
+`packages/entoli_app/lib/app/sidebar/sidebar_project.dart`, away from the widget
+so the boundaries can be tested at a date of the test's choosing — `now` is a
+parameter for that reason. It takes the headings in the order the chats come in
+rather than ranking them, which is sound because the list is sorted newest first:
+from there a chat can only ever land in the group it is already in or one further
 down. Days are counted on a UTC calendar, since a local day either side of a
 clock change is 23 or 25 hours and yesterday would round to today.
 
@@ -47,11 +57,12 @@ answer a project the user has only just arrived in with "nothing matches".
 The list is one flat `SlidingList` over headings and families rather than a
 sliver per group: each entry carries a key — a heading its text, a family its
 chat's id — so a chat that changes date group keeps its element.
-`chatListRefreshProvider` re-reads the list on `Deleted`, `Moved` and
-`StateChanged`, the last being what a turn opening writes when it stamps the
-chat's `updatedAt`: that is what brings a chat back to the top after a message.
-`Appended` is deliberately not heard: a reply streams log records many times a
-second and none of them is drawn in the list.
+`SidebarData` applies the repository's `StateChanged`, `Moved`, `Deleted` and
+`ProjectsChanged` events to its items; `StateChanged` is what a turn opening
+writes when it stamps the chat's `updatedAt`, which brings a chat back to the
+top after a message. `Appended` is deliberately not heard: a reply streams log
+records many times a second and none of them is drawn in the list. No writer
+invalidates the list; the same events drive `ChatList` for its other readers.
 
 When the order of the rows that stayed changes, a row is painted at its old
 place and slides to the new one over 220ms, easing out, and takes no time where
@@ -71,8 +82,9 @@ unchanged and so leave the moved row unpainted.
 
 ## Projects
 
-The sidebar shows one project at a time. `chatListProvider` holds every chat in
-every project (one store read), and the sidebar filters on
+The sidebar shows one project at a time. `SidebarData` holds every chat in every
+project (read from the store once, then kept current), and `SidebarData.project`
+gives the shown one's chats, on whichever device. The selection is
 `selectedProjectProvider`, where a new chat goes unless the new-chat screen
 picked another device's copy of the same project (`NewChatSession.place`).
 Switching projects clears the selected chat, no longer in the list.
@@ -83,7 +95,7 @@ A chat the agent started with `start_session` (see "Sub-sessions" in
 `packages/entoli_core/lib/agent/subagents.md`) is drawn inside the row of the
 chat that started it: the two in one outlined card, the sub-sessions a step
 in, newest first. A hairline rather than paper's lift, since what is picked
-inside is the slip and a lifted thing holds no second lift. `familiesOf`
+inside is the slip and a lifted thing holds no second lift. `SidebarProject`
 gathers them, off `ChatState.parent`; the family is dated by whatever in it
 changed last, so a sub-session at work keeps its parent near the top. One
 whose parent is not in the list — deleted, or in another project — stands as
@@ -97,13 +109,13 @@ sub-sessions, and one that does not is shown for the sub-sessions that do.
 A chat can be pinned from its sidebar context menu. Pinned chats sit under a
 "Pinned" heading ahead of every date group, newest first among themselves, and
 a single pinned chat still gets the heading — the pin is a fact the user set,
-not a date the reader has to place. `groupChatsByDate` partitions on
+not a date the reader has to place. `SidebarProject.sections` partitions on
 `ChatState.pinned` before it groups by date, so the pinned group is always
 drawn first and the date groups follow in the order they were already in.
 
 `pinned` lives on `ChatState` rather than `ChatMeta` for the same reason
-`tempTtlExpiresAt` does: the sidebar list holds `ChatState`s and reads the
-flag off them without loading `meta.json` per chat per refresh. Pinning is not
+`tempTtlExpiresAt` does: the sidebar holds `SidebarChat`s over `ChatState` and
+reads the flag off them without loading `meta.json` per chat per refresh. Pinning is not
 a setting override — it is a state of the chat, like the TTL anchor — so it
 belongs beside it.
 
@@ -151,10 +163,12 @@ reach.
 
 ## A chat that is running
 
-A chat with a turn in flight has a spinner in its row's leading slot, off the
-backend's `runningTurns`. The slot is reserved whether or not anything runs, so
-a turn starting or ending never moves the title; the docked sidebar is
-`sidebarWidth` wide to make up the room.
+A chat with a turn in flight has a spinner in its row's leading slot, off
+`SidebarChatMeta.running`: `SidebarData` sets it from the backend's
+`runningTurns` and the browser's open tabs here, and for a mirror from
+`RemoteChatEntry.running`, the home device's turn state. The slot is reserved
+whether or not anything runs, so a turn starting or ending never moves the
+title; the docked sidebar is `sidebarWidth` wide to make up the room.
 
 ## A chat's pull requests
 
@@ -197,9 +211,10 @@ room holds would undo the last lookup.
 A paired device's chat with a copy here has a badge at the end of its row,
 before the hourglass of a temporary one. While that copy is in use the row is
 not called offline, and its menu works. With the device away, its chats not
-kept here leave the list, and its projects with none kept the switcher
-(`openableRemotesProvider`): all but the chat being read, until it is left. See
-"A chat kept offline" in `packages/entoli_app/lib/data/sync/mirroring.md`.
+kept here leave the list (`SidebarData.project`, with the chat being read kept
+until it is left), and its projects with none kept the switcher
+(`openableRemotesProvider`). See "A chat kept offline" in
+`packages/entoli_app/lib/data/sync/mirroring.md`.
 
 ## The combined project view
 
@@ -240,8 +255,10 @@ and its chat count. Below another rule are the chats of every project, the
 paired devices' included whichever way projects are listed, each tagged with
 its own: running ones first, then by when each was last touched.
 Typing narrows both, projects by name and chats by title, the chats kept in the
-same order. Picking a chat switches to its project first, since the sidebar
-lists one project and would otherwise deny the chat on screen.
+same order. It reads the same `SidebarData` as the sidebar, so a project's count
+and running dot agree with the list behind it. Picking a chat switches to its
+project first, since the sidebar lists one project and would otherwise deny the
+chat on screen.
 
 A pick is returned to the opener rather than run in the palette: the palette's
 ref is disposed by then, and the drawer a picked chat closes is the opener's.

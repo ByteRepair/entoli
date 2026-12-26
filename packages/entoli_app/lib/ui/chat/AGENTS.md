@@ -253,8 +253,9 @@ and starters that device's, and the first message asks the device to make the
 chat.
 
 `NewChatSettingsPage` (`chat_settings_page.dart`) is the settings of a chat
-that does not exist yet: the model, the approve mode, the sandbox, the memory
-switch and the TTL, which are values and need nothing to hang on. Save hands
+that does not exist yet: the model, the approve mode, the sandbox, the
+permission rules, the memory switch and the TTL, which are values and need
+nothing to hang on. Save hands
 a `ChatMeta` back rather than writing a file, and the new-chat session holds
 it until `createChat` spends it. Its `ChatSettingsDraft` edits a copy, so a
 page backed out of leaves the screen with what it had.
@@ -269,11 +270,12 @@ whatever chat is created next, in whatever project.
 A chat's own page adds what a chat on disk has: its id, its workspace, the
 context (`ContextPage`, a card per participant with one bar of what fills
 its window, and under it a warning for each large instruction
-file the turn loaded) and Delete. Delete closes the pages over the chat first, and
-works where the chat has no `state.json` to read. A failed Save says so and
-leaves Save to try again. A mirrored chat's page leaves off what is its home
-device's — the model, the sandbox — is not saved while the
-device is away, and is read again when it comes back.
+file the turn loaded) and Delete. Delete works where the chat has no
+`state.json` to read, and closes the pages over it once the write has gone
+through: a refused delete leaves the page up to say so, as a failed Save leaves
+Save to try again. A mirrored chat's page leaves off what is its home
+device's — the model, the sandbox, the permission rules — is not saved while
+the device is away, and is read again when it comes back.
 
 `_EmptyChat` is the body of both empty screens — `_NewChat`'s, and a chat that
 exists with nothing said in it yet, which is what voice mode and a trigger can

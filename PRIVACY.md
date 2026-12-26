@@ -142,9 +142,9 @@ when an offline engine is available.
 Sync pairs two of your devices over an encrypted peer-to-peer connection. The
 data transmitted is the conversation: messages, attachments, and metadata.
 
-Sync traffic is end-to-end encrypted with ChaCha20-Poly1305 AEAD layered over
-WebRTC DTLS. The encryption keys are derived from a pairing secret you
-exchange out-of-band and never sent to any server.
+Sync traffic is end-to-end encrypted with libsodium's XChaCha20-Poly1305
+secretstream layered over WebRTC DTLS. The encryption keys are derived from a
+pairing secret you exchange out-of-band and never sent to any server.
 
 Pairing rendezvous goes through a relay URL you supply (or over your local
 network). The relay sees only opaque ciphertext and WebRTC signaling blobs; it
@@ -161,6 +161,14 @@ put there. We cannot read it; Apple handles it under its own privacy policy.
 
 The optional bundled model (llama.cpp) runs entirely on your device. Its
 server binds to localhost and makes no network calls.
+
+## PDFs, media and images
+
+PDF, audio, video and image processing uses the bundled PDFium, FFmpeg and
+ImageMagick and runs entirely on your device; those libraries make no network
+calls, and the files they read and write stay there. What the agent shows your
+model — extracted text, or a rendered page or thumbnail attached to a tool
+result — is sent to your chosen model provider like any other tool output.
 
 ## Permissions
 

@@ -19,15 +19,12 @@ every route hands over in one message.
 keeps message boundaries, so one `send` is one message at the far end, which is
 what `ByteChannel` promises. Text messages are dropped. The incoming stream is
 single-subscription so nothing that arrives before the reader attaches is lost
-(see "Two things a loopback channel will not tell you" in
+(see "One thing a loopback channel will not tell you" in
 `packages/entoli_app/lib/data/sync/turns.md`). Closing the channel closes the
 peer connection under it.
 
 `flutter_webrtc` is held below 1.6.2, whose Linux plugin segfaults on
-registration. `cryptography_flutter` is here too, though nothing in this package
-calls it: it registers itself as `Cryptography.instance` on Android and speeds
-up the ChaCha20 the framing layer runs on large frames. See "The handshake" in
-`packages/entoli_app/lib/data/sync/AGENTS.md` for the trap that comes with it.
+registration.
 
 Nothing here runs under `flutter test`: the Dart VM has no WebRTC engine, so
 this package has no `test/` and the channel is confirmed by hand between two

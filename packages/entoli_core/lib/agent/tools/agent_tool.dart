@@ -25,6 +25,7 @@ class AgentCapabilities {
     this.browser = false,
     this.integrations = false,
     this.mcp = false,
+    required this.media,
   });
 
   /// The full set, before a project's takes or a headless turn's narrow it.
@@ -38,6 +39,7 @@ class AgentCapabilities {
     trigger: true,
     integrations: true,
     mcp: true,
+    media: true,
   );
 
   /// Whether a command can run at all: the platform's fact, which a project
@@ -64,11 +66,16 @@ class AgentCapabilities {
   /// where the project does not take them away.
   final bool mcp;
 
+  /// Whether the bundled PDF, media and image tools are offered: the device
+  /// carries the libraries. A platform fact like [commands].
+  final bool media;
+
   /// What this device can offer, minus what [disabled] takes away — the
   /// project's takes, and a headless turn's.
   AgentCapabilities.forTurn({
     required bool commands,
     required Set<AgentCapability> disabled,
+    required bool media,
     bool browser = false,
   }) : this(
          commands: commands,
@@ -81,6 +88,7 @@ class AgentCapabilities {
          browser: browser,
          integrations: !disabled.contains(AgentCapability.integrations),
          mcp: !disabled.contains(AgentCapability.mcp),
+         media: media,
        );
 
   /// What a sub-agent runs under: unattended, so it asks nothing, publishes
@@ -95,6 +103,7 @@ class AgentCapabilities {
     trigger: false,
     integrations: integrations,
     mcp: mcp,
+    media: media,
   );
 }
 
@@ -252,6 +261,8 @@ enum ToolGroup {
   triggers,
   artifacts,
   images,
+  documents,
+  media,
   directories,
   settings,
 
@@ -274,6 +285,8 @@ enum ToolGroup {
       triggers => tr.catalog.triggers,
       artifacts => tr.model.artifacts,
       images => tr.catalog.images,
+      documents => tr.catalog.documents,
+      media => tr.catalog.media,
       directories => tr.catalog.directories,
       settings => tr.common.settings,
       integrations => tr.catalog.integrations,

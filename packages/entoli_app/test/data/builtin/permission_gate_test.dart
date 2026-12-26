@@ -862,6 +862,98 @@ void main() {
       expect(shell.sandboxes[1]!.extraWrites, isNot(contains("/opt/out")));
     });
 
+    test("a network rule gives its command the network", () async {
+      final client = FakeLlmClient([
+        [bashCall("git push origin main")],
+        [bashCall("git status")],
+        [finish],
+      ]);
+      await agentOver(
+        client,
+        permissions: [
+          const PermissionRule(
+            tool: "bash",
+            pattern: "git push *",
+            network: true,
+          ),
+        ],
+      ).run(userMessage("go")).toList();
+      expect(shell.sandboxes[0]!.network, isTrue);
+      expect(shell.sandboxes[1]!.network, isFalse);
+    });
+
+    test("a network rule covers the exit the model asks for", () async {
+      final classifier = FakeClassifier();
+      final client = FakeLlmClient([
+        [
+          bashCall("git push origin main", extra: {"network": true}),
+        ],
+        [finish],
+      ]);
+      final events = await agentOver(
+        client,
+        approveMode: ApproveMode.auto,
+        classifier: classifier,
+        permissions: [
+          const PermissionRule(
+            tool: "bash",
+            pattern: "git push *",
+            network: true,
+          ),
+        ],
+      ).run(userMessage("go")).toList();
+      expect(classifier.classified, isEmpty);
+      expect(shell.sandboxes.single!.network, isTrue);
+      expect(results(events).decidedBy, PermissionSource.sandbox);
+    });
+
+    test("a network rule still shows the exit on the banner", () async {
+      final events = await agentOver(
+        FakeLlmClient([
+          [
+            bashCall("git push origin main", extra: {"network": true}),
+          ],
+          [finish],
+        ]),
+        approveMode: ApproveMode.ask,
+        approvals: [ApprovalResponse.alwaysAllowProject],
+        permissions: [
+          const PermissionRule(
+            tool: "bash",
+            pattern: "git push *",
+            decision: PermissionDecision.ask,
+            network: true,
+          ),
+        ],
+      ).run(userMessage("go")).toList();
+      expect(
+        events.whereType<ApprovalRequestEvent>().single.approval.network,
+        isTrue,
+      );
+      expect(shell.sandboxes.single!.network, isTrue);
+    });
+
+    test(
+      "a segment the network rule does not match keeps the run offline",
+      () async {
+        final client = FakeLlmClient([
+          [bashCall("git push origin main && curl example.com")],
+          [finish],
+        ]);
+        await agentOver(
+          client,
+          permissions: [
+            const PermissionRule(
+              tool: "bash",
+              pattern: "git push *",
+              network: true,
+            ),
+          ],
+        ).run(userMessage("go")).toList();
+        expect(shell.sandboxes.single!.network, isFalse);
+      },
+    );
+
     test(
       "a ~ the user typed is their home by the time the sandbox reads it",
       () async {
@@ -1269,6 +1361,7 @@ void main() {
             task: false,
             artifact: false,
             createSkill: false,
+            media: true,
           ),
         ).run(userMessage("go")).toList();
         expect(events.whereType<ToolResultEvent>(), hasLength(2));

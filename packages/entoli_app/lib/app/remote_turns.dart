@@ -265,7 +265,6 @@ class RemoteTurnDriver implements RemoteTurns {
   }) async {
     final written = await _repo.saveState(state, reanchor: reanchor);
     _openOf(chatId)?.applyState(written);
-    _ref.invalidate(chatListProvider);
   }
 
   @override
@@ -276,7 +275,6 @@ class RemoteTurnDriver implements RemoteTurns {
   Future<void> retitle(String chatId, String title) async {
     await _repo.retitle(chatId, title);
     _openOf(chatId)?.applyTitle(title);
-    _ref.invalidate(chatListProvider);
   }
 
   @override
@@ -285,7 +283,6 @@ class RemoteTurnDriver implements RemoteTurns {
       _ref.read(selectedChatIdProvider.notifier).select(null);
     }
     await _repo.deleteChat(chatId);
-    _ref.invalidate(chatListProvider);
   }
 
   /// Its sub-agents' turns count: they write under the chat, which a copy
@@ -315,7 +312,6 @@ class RemoteTurnDriver implements RemoteTurns {
 
   @override
   Future<void> reload(String chatId) async {
-    _ref.invalidate(chatListProvider);
     // A room disposed of in the middle of a turn loses it.
     await idle(chatId);
     _chat(chatId).reload();
@@ -324,7 +320,6 @@ class RemoteTurnDriver implements RemoteTurns {
   @override
   Future<String> startChat(String? project, {ChatMeta? meta}) async {
     final chat = await _repo.createChat(project: project, meta: meta);
-    _ref.invalidate(chatListProvider);
     return chat.state.id;
   }
 

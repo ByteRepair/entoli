@@ -7,8 +7,8 @@ system model, triggers, background execution and the SwiftUI entry point. See
 ## Export compliance
 
 The app is in the middle row of Apple's table: **industry-standard algorithms
-not provided by the OS**. Sync's own layer is ChaCha20-Poly1305 with X25519
-and Ed25519 from the `cryptography` package, WebRTC brings its own DTLS and
+not provided by the OS**. Sync's own layer is libsodium (XChaCha20-Poly1305
+secretstream, X25519 and Ed25519), WebRTC brings its own DTLS and
 SRTP, and Dart's HTTPS is the engine's BoringSSL rather than `URLSession`. None
 of it is proprietary, so there is no CCATS; the one document that row asks for
 is a **French encryption declaration** (ANSSI), and only for distribution on
@@ -68,7 +68,9 @@ disk space (85F4.1, the guest's `df`), and `mach_absolute_time` as boot time
 (35F9.1, elapsed time). Its tracking and collected-data entries are empty
 because `PRIVACY.md` says so, and they follow it rather than this file. A new native library or plugin wants its
 undefined symbols checked against Apple's list (`nm -u` on the built
-binary) and a reason added here for any new category.
+binary) and a reason added here for any new category. `sodium` (libsodium by
+native assets) was checked this way: it adds `fstat`, already covered by
+C617.1, and otherwise only libc memory, locking and randomness calls.
 
 ## The Apple model
 

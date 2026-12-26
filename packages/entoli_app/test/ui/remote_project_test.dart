@@ -13,7 +13,7 @@ import "package:entoli_core/model/project_settings.dart";
 import "package:entoli_core/model/prompt_library.dart";
 import "package:entoli_core/model/shell.dart" show UnavailableShell;
 import "package:entoli_shell/host_project_folders.dart";
-import "package:entoli_app/app/chat_groups.dart" show pinnedHeading;
+import "package:entoli_app/app/sidebar/sidebar_project.dart" show pinnedHeading;
 import "package:entoli_app/app/project_groups.dart";
 import "package:entoli_app/app/remote_projects.dart";
 import "package:entoli_app/ui/widgets/search_field.dart" show ListHeading;
@@ -225,7 +225,7 @@ void main() {
   ) async {
     app = appWith(online: true);
     app.container.read(selectedProjectProvider.notifier).select(work);
-    await app.pump(tester, const Sidebar());
+    await app.pump(tester, Sidebar(data: app.sidebarData));
     await settleIo(tester);
 
     await tester.tap(find.byTooltip("Project settings"));
@@ -248,7 +248,7 @@ void main() {
       remoteProjects: {work: RemoteProject(ProjectSettings(), AppSettings())},
     );
     app.container.read(selectedProjectProvider.notifier).select(work);
-    await app.pump(tester, const Sidebar());
+    await app.pump(tester, Sidebar(data: app.sidebarData));
     await settleIo(tester);
 
     await tester.tap(find.byTooltip("Switch project"));
@@ -279,7 +279,7 @@ void main() {
       remotes: [chat("loose"), chat("kept to hand", pinned: true)],
     );
     app.container.read(selectedProjectProvider.notifier).select(work);
-    await app.pump(tester, const Sidebar());
+    await app.pump(tester, Sidebar(data: app.sidebarData));
     await settleIo(tester);
 
     final headings = tester
@@ -305,7 +305,7 @@ void main() {
         ..listen(placeSelectedProjectProvider, (_, _) {});
       container.read(selectedProjectProvider.notifier).select(work);
       container.read(selectedChatIdProvider.notifier).select(reading);
-      await app.pump(tester, const Sidebar());
+      await app.pump(tester, Sidebar(data: app.sidebarData));
 
       final remotes =
           container.read(remoteChatsProvider.notifier) as FakeRemoteChats;

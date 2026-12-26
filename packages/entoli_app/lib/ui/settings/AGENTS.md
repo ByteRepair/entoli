@@ -415,8 +415,9 @@ directly.
 
 The libraries are Flutter's own `showLicensePage`, not a list kept here. The
 registry already holds every package that ships, and the app adds its own
-AGPL (`registerAppLicence`, the entry the welcome tour shows) and the bundled
-font and voice licences to it — see "How a reply is set" in
+AGPL (`registerAppLicence`, the entry the welcome tour shows), the bundled
+media libraries' notices (FFmpeg's LGPL text and source offer among them) and
+the bundled font and voice licences to it — see "How a reply is set" in
 `packages/entoli_core/lib/view/chat/widgets/AGENTS.md` and "What listens and
 what speaks" in `packages/entoli_voice/lib/AGENTS.md`, both of which were written against a licence page that did not
 exist yet. The bundled skills join them one entry per skill that carries its

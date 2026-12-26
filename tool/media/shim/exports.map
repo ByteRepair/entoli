@@ -1,0 +1,11 @@
+/* GNU ld version script: the shim's static libraries (PDFium, ImageMagick)
+ * keep their default visibility, so the link has to hide everything but the
+ * three entry points entoli_media.h declares. */
+{
+  global:
+    entoli_media_call;
+    entoli_media_free;
+    entoli_media_cancel;
+  local:
+    *;
+};

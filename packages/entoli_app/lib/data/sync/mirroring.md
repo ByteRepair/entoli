@@ -75,20 +75,17 @@ smallest peers — and a `conv.jsonl` of any age is far past it: the chats this
 was first run against were 74KB, 256KB and 485KB, and every one of them
 mirrored as an empty chat. `SecureChannel` answers that once, for every
 message: one past `pieceBytes` (48KB) goes as consecutive frames with the
-`continued` bit (0x80) in the type byte of all but the last, and the far end
-joins them before handing the message up. The type byte is the AEAD's
-associated data, so the bit cannot be flipped, and the counter keeps the
-pieces in order; one message's pieces are one link of the send chain, so
-nothing lands between them. Above the framing only a snapshot's records are
-paged, 64 to a `recordAppend`, so that the mirror can say how far it has got:
-`MirrorChat` counts what it holds against `totalLines`, `PairedChats.loads`
-publishes the percentage, and the strip says "Downloading" while the page
-shows a spinner rather than an empty chat. The conversation itself is not
-redrawn until the last page is here: each page would replay a log longer
-than the last. The snapshot and every piece are
-queued in one go, so no append a turn makes meanwhile lands between them. A
-project's library is one `projectPrompts`, and a prompt's attachments ride
-inside it.
+`continued` bit (0x80) in the leading byte of all but the last, and the far end
+joins them before handing the message up — see "The framing layer" in
+`AGENTS.md`. Above the framing only a snapshot's records are paged, 64 to a
+`recordAppend`, so that the mirror can say how far it has got: `MirrorChat`
+counts what it holds against `totalLines`, `PairedChats.loads` publishes the
+percentage, and the strip says "Downloading" while the page shows a spinner
+rather than an empty chat. The conversation itself is not redrawn until the
+last page is here: each page would replay a log longer than the last. The
+snapshot and every piece are queued in one go, so no append a turn makes
+meanwhile lands between them. A project's library is one `projectPrompts`, and
+a prompt's attachments ride inside it.
 
 ### Attachments
 
@@ -96,11 +93,10 @@ An attachment's bytes are requested by `resourceRequest{id}` and answered by a
 run of `resourceChunk{id, bytesB64, done}` — base64 inside ordinary control
 frames, 32KB of source bytes each — not for the frame limit, which the
 framing takes care of, but so a file is never one base64 string at either end.
-Correlation stays trivial and every frame
-rides the same AEAD as the rest of the traffic; binary framing can come later
-with no protocol change, since the type byte already separates the streams. A
-resource that is not there answers with an empty final chunk, so the asking
-side gets a null rather than a hang.
+Correlation stays trivial and every frame rides the same secretstream as the
+rest of the traffic. A resource that is not there
+answers with an empty final chunk, so the asking side gets a null rather than a
+hang.
 
 **The other way, an attachment rides inside its prompt.** A mirror's `send`
 puts each attachment's bytes in `promptSend`'s (or `chatStart`'s) `files`,
@@ -113,7 +109,8 @@ ordered, reliable channel does not have.
 `SyncByteCache` holds what came back, bounded at 64MB of bytes rather than a
 count of entries — an image-heavy conversation is where the megabytes are. It
 belongs to `PairedChats` rather than to the page that shows them, so a mirror
-being dropped takes its bytes with it.
+being dropped takes its bytes with it. A drop stamps the chat or resource it
+names, so a fetch that started before it puts nothing back.
 
 **An artifact rides the same channel as one zip.** An artifact's files live
 under the home device's `artifacts/`, so opening one on a mirror asks for a
@@ -126,8 +123,13 @@ the empty-chunk "not there" answer. On the far side `unzipRemoteArtifact`
 writes the zip to a temp directory and every platform viewer is the one the
 local artifact already had. A re-publish invalidates the fetched zip the
 moment its record lands: the mirror sees it as the record naming the
-artifact again, and that record's arrival drops the cache entry, so the next
-open refetches.
+artifact again, drops the cache entry, and announces it on
+`SyncHub.artifactRepublished`. `MirroredArtifacts` runs each artifact's open
+and refresh in order: an announcement refetches an artifact that is mounted
+on the local `ArtifactServer` and remounts it, bumping its revision so an open
+page reloads; one that is not mounted is left for the next open to fetch. A
+reconnect announces an artifact whose zip is missing from the cache again, so
+a refresh that failed before the drop is retried.
 
 **The plan rides it too, and is never cached.** A mirror's plan card and plan
 page ask for `.plan/PLAN.md`, answered with the chat's `PLAN.md` read out of
@@ -243,14 +245,16 @@ sidebar's menu are the local ones, unchanged, and a mirror is never a branch in
 them. The home device runs each write through its own repository, which is the
 one place TTLs are anchored and files written.
 
-**A write waits for its echo.** `ChatWrites` sends it and returns when the
-`stateDiff`, `metaPatch` or `chatDeleted` it causes comes back, so a caller
-awaiting a save draws what the home device wrote rather than what was asked
-for — and the save button's spinner is the loading state. The home device
-answers a writer that does not follow the chat directly (`_answerWriter`),
-since those messages go to subscribers only. A home device gone ends the wait
-with nothing written, and a page reading a mirror whose device is away offers
-no writes at all.
+**A write waits for its reply.** `ChatWrites` sends it with a request id and
+returns when the `SyncReply` carrying that id comes back, after the `stateDiff`,
+`metaPatch` or `chatDeleted` it caused, so a caller awaiting a save draws what
+the home device wrote rather than what was asked for — and the save button's
+spinner is the loading state. The id is what tells the answer from the state
+changes a running turn broadcasts, which carry no id. The home device answers
+a writer that does not follow the chat directly (`_answerWriter`), since those
+messages go to subscribers only. A home device gone ends the wait with nothing
+written, and a page reading a mirror whose device is away offers no writes at
+all.
 
 **Nothing to hold for these.** A paired device is the user's own. What the home
 end does check is that the id is one of its chats (`_ours`) — a write naming any
@@ -296,16 +300,19 @@ proof and the hello's list of addresses made it 4; `disconnect` made it 10;
 `workspaceCall` made it 12; `chatStart`'s settings made it 15.
 A build before them
 drops the link on the first frame it cannot parse, or reads the first piece of
-a large message as a whole one, so the handshake refuses it up front with a
-version mismatch instead. Both devices update together. **Adding, removing or
-renaming a `SyncMessage` arm bumps `protocolVersion`.**
+a large message as a whole one, so **adding, removing or renaming a
+`SyncMessage` arm bumps `protocolVersion`**. The handshake agrees on the highest
+version both devices speak, and a build sends only what the agreed version
+carries; when a build can no longer speak an older version at all,
+`minProtocolVersion` goes up with it and a device still on the old one is
+refused with a mismatch.
 
 **A paired device's projects are in the project switcher**, named
 `Device · project` — and a device's default project is the device's name
 alone, since the local default has no name either and this would be the one
 place in the app that invented one. Picking one lists that device's chats in
-that project, with no date grouping: a mirror answers to no date this sidebar
-could place it under.
+that project, headed as this device's are from the home device's `updatedAt` in
+the `ChatState`.
 
 **A project is a `ProjectRef`: a device and a name, the device null for this
 one.** `work` on a laptop and `work` on a phone are different directories that
@@ -402,7 +409,9 @@ starters are that device's library.
 
 `remoteChatsProvider` bridges the hub's `ValueNotifier` into Riverpod, and is
 deliberately separate from `chatListProvider`, which reads the local store and
-stays sync-unaware. Two sources of truth, never merged.
+stays sync-unaware. Two sources of truth; the sidebar's `SidebarData` reads both
+into its one `SidebarChat` per chat, a mirror's `running` coming off its
+`RemoteChatEntry`.
 
 ### A sub-agent's transcript
 
@@ -428,12 +437,14 @@ its id now that one answers more than one call.
 `promptSend`, `chatStart`, `memoryCall`, `projectWrite`, `projectCreate`,
 `projectDelete` and `mcpSetup` carry a `requestId` and are answered by one
 `reply`: `ok`, the chat a start made, the entries a memory call read, and
-whether a server set up from a mirror's card then wants a sign-in.
+whether a server set up from a mirror's card then wants a sign-in. Chat writes
+(`stateWrite`, `metaWrite`, `retitle`, `chatDelete`) carry one too and are
+answered by a bare `ok` reply (see "Writing to a mirrored chat").
 `mcpSetup`, protocol 14, carries what that card took, secrets or a sign-in,
 to the chat's device, from a peer following the chat only, and only for a
 server that chat's project has (see "The agent adding one" in
-`packages/entoli_core/lib/agent/mcp/AGENTS.md`). The asker waits through the same echo list the chat writes use
-(`PeerRequests.reply` over `send`), so a device away or silent is a null after 30s and a
+`packages/entoli_core/lib/agent/mcp/AGENTS.md`). The asker waits through
+`PeerRequests.reply`, so a device away or silent is a null after 30s and a
 refusal is an answer at once rather than that wait. A home device's create
 and delete list the projects again before replying, so the asker can select
 what it made. A prompt that did not land says so in a snack bar

@@ -1,5 +1,4 @@
 import "package:entoli_core/model/l10n/translation.dart";
-import "package:entoli_core/model/models.dart" show ChatState;
 import "package:entoli_core/model/project.dart";
 import "package:entoli_core/transcript/translation.dart"
     show translationProvider;
@@ -24,18 +23,22 @@ typedef RemoteEntry = ({
   int count,
 });
 
+/// The chat on screen when it is a mirrored one whose device is away and has
+/// no copy kept: the sidebar keeps that one listed while it is open.
+final readingRemoteProvider = Provider<String?>((ref) {
+  final id = ref.watch(selectedChatIdProvider);
+  if (id == null) return null;
+  final reading = ref
+      .watch(remoteChatsProvider)
+      .any((entry) => entry.chatId == id && !entry.openable);
+  return reading ? id : null;
+});
+
 /// The paired devices' chats there are to open: all of a device connected,
 /// and of one away those kept here and the one being read.
 final openableRemotesProvider = Provider<List<RemoteChatEntry>>((ref) {
   final chats = ref.watch(remoteChatsProvider);
-  // Only one not openable, or opening any chat would list them anew.
-  final reading = ref.watch(
-    selectedChatIdProvider.select(
-      (id) => chats.any((entry) => entry.chatId == id && !entry.openable)
-          ? id
-          : null,
-    ),
-  );
+  final reading = ref.watch(readingRemoteProvider);
   return [
     for (final entry in chats)
       if (entry.openable || entry.chatId == reading) entry,
@@ -92,17 +95,4 @@ List<RemoteEntry> remoteEntries(
     (a, b) => a.label.toLowerCase().compareTo(b.label.toLowerCase()),
   );
   return entries;
-}
-
-({Map<String?, int> counts, Set<String?> busy}) projectCounts(
-  Iterable<ChatState> chats,
-  Set<String> running,
-) {
-  final counts = <String?, int>{};
-  final busy = <String?>{};
-  for (final chat in chats) {
-    counts[chat.project] = (counts[chat.project] ?? 0) + 1;
-    if (running.contains(chat.id)) busy.add(chat.project);
-  }
-  return (counts: counts, busy: busy);
 }

@@ -226,7 +226,6 @@ class LocalProject extends Project {
         .update((l) => l.withoutProject(name));
     _ref.invalidate(projectSettingsProvider(name));
     _ref.invalidate(projectListProvider);
-    _ref.invalidate(chatListProvider);
     return true;
   }
 }

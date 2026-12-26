@@ -310,6 +310,7 @@ void main() {
         commands: true,
         disabled: {if (noAsk) AgentCapability.ask},
         browser: browser,
+        media: false,
       ),
       browser: tab,
       seesImages: seesImages,

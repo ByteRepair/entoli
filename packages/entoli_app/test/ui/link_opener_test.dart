@@ -1,8 +1,14 @@
+import "dart:io";
+
+import "package:entoli_app/core/platform/artifact_server.dart";
 import "package:entoli_app/ui/link_opener.dart";
+import "package:entoli_core/model/artifact.dart";
+import "package:entoli_core/model/config.dart";
 import "package:entoli_core/view/web_view.dart";
 import "package:flutter/foundation.dart";
 import "package:flutter/material.dart";
 import "package:flutter_test/flutter_test.dart";
+import "package:path/path.dart" as p;
 
 import "../fakes.dart";
 import "../harness.dart";
@@ -93,6 +99,103 @@ void main() {
     expect(isOpenableLink(Uri.parse("mailto:a@b.c")), isTrue);
     expect(isOpenableLink(Uri.parse("file:///etc/passwd")), isFalse);
     expect(isOpenableLink(Uri.parse("javascript:alert(1)")), isFalse);
+  });
+
+  Future<ArtifactServer> serverFor(
+    WidgetTester tester,
+    AppConfig config,
+  ) async {
+    final dir = Directory(config.artifactDir("c1", "a1"))
+      ..createSync(recursive: true);
+    File(p.join(dir.path, "index.html")).writeAsStringSync("<p>hi</p>");
+    return io(
+      tester,
+      () =>
+          ArtifactServer.start(config: config, revisions: ArtifactRevisions()),
+    );
+  }
+
+  testWidgets("desktop opens an artifact over the loopback server", (
+    tester,
+  ) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    try {
+      final config = tempConfig();
+      final server = await serverFor(tester, config);
+      addTearDown(server.stop);
+      final launcher = FakeLinkLauncher();
+      app = TestApp.create(config: config);
+      await app.pump(
+        tester,
+        Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () =>
+                  PlatformLinkOpener(
+                    app.store,
+                    launcher,
+                    webView,
+                    server,
+                  ).openArtifact(
+                    context,
+                    "c1",
+                    "a1",
+                    entryFile: "index.html",
+                    title: "Report",
+                  ),
+              child: const Text("open artifact"),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text("open artifact"));
+      await settleIo(tester);
+
+      final url = launcher.external.single;
+      expect(url.scheme, "http");
+      expect(url.host, "127.0.0.1");
+      expect(url.path, "/default/c1/a1/index.html");
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
+  androidTest("the phone webview opens the same loopback artifact URL", (
+    tester,
+  ) async {
+    final config = tempConfig();
+    final server = await serverFor(tester, config);
+    addTearDown(server.stop);
+    app = TestApp.create(config: config);
+    await app.pump(
+      tester,
+      Scaffold(
+        body: Builder(
+          builder: (context) => TextButton(
+            onPressed: () =>
+                PlatformLinkOpener(
+                  app.store,
+                  FakeLinkLauncher(),
+                  webView,
+                  server,
+                ).openArtifact(
+                  context,
+                  "c1",
+                  "a1",
+                  entryFile: "index.html",
+                  title: "Report",
+                ),
+            child: const Text("open artifact"),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text("open artifact"));
+    await settleIo(tester);
+
+    expect(webView.url?.scheme, "http");
+    expect(webView.url?.path, "/default/c1/a1/index.html");
+    expect(find.text("Report"), findsOneWidget);
   });
 }
 

@@ -1013,6 +1013,7 @@ void main() {
         "index.html": utf8.encode("<p>v1</p>"),
       });
       final first = await away.hub.artifactBytes(state.id, artifactId);
+      final announced = away.hub.artifactRepublished.first;
 
       // A mid-turn re-publish rides `recordAppend` like any other part.
       (home.store as FakeChatStore).stageArtifact(state.id, artifactId, {
@@ -1047,6 +1048,7 @@ void main() {
             ),
       );
 
+      expect(await announced, (chatId: state.id, artifactId: artifactId));
       final second = await away.hub.artifactBytes(state.id, artifactId);
       expect(second, isNot(first));
       final files = [
@@ -1059,6 +1061,54 @@ void main() {
       );
     },
   );
+
+  test("a reconnect announces the artifacts its held records name", () async {
+    final state = _seedChat(home);
+    final artifactId = await home.store.createArtifact(
+      state.id,
+      "/nowhere",
+      "index.html",
+    );
+    await home.repo.append(state.id, [
+      ChatRecord.message(
+        id: "m2",
+        role: MessageRole.assistant,
+        createdAt: DateTime.now(),
+      ),
+      ChatRecord.part(
+        messageId: "m2",
+        index: 0,
+        part: MessagePart.artifact(
+          artifactId: artifactId,
+          entryFile: "index.html",
+          title: "t",
+        ),
+      ),
+    ]);
+
+    final links = loopbackPair();
+    await pair(links.$1, links.$2);
+    away.hub.followChat(state.id);
+    await waitForSync(
+      () =>
+          away.hub
+              .mirror(state.id)
+              ?.records
+              .any((r) => r is PartRecord && r.part is ArtifactPart) ??
+          false,
+    );
+    final announced = away.hub.artifactRepublished.first;
+
+    await links.$1.close();
+    await links.$2.close();
+    await waitForSync(
+      () =>
+          away.hub.peers.value[home.identity.id]?.status == PeerStatus.offline,
+    );
+    await redial();
+
+    expect(await announced, (chatId: state.id, artifactId: artifactId));
+  });
 
   test("a fetch for an unknown resource answers null, not a hang", () async {
     final state = _seedChat(home);
@@ -1564,7 +1614,7 @@ void main() {
     });
 
     test("the mirror's repository writes land at home, and wait "
-        "for the echo", () async {
+        "for the reply", () async {
       final state = await mirrored();
 
       await away.repo.saveMeta(state.id, ChatMeta(model: "m"));
@@ -1585,6 +1635,30 @@ void main() {
       await away.repo.deleteChat(state.id);
       expect(away.hub.mirror(state.id), isNull);
       expect(await home.store.loadState(state.id), isNull);
+    });
+
+    test("a change to the chat does not answer a pending write", () async {
+      final state = await mirrored();
+      final held = Completer<void>();
+      addTearDown(() {
+        if (!held.isCompleted) held.complete();
+      });
+      turns.beforeRetitle = () async {
+        final current = (await home.store.loadState(state.id))!;
+        await home.repo.saveState(current.copyWith(pinned: true));
+        await held.future;
+      };
+
+      var answered = false;
+      final writing = away.repo
+          .retitle(state.id, "Renamed")
+          .whenComplete(() => answered = true);
+      await waitForSync(() => away.hub.mirror(state.id)!.state.pinned);
+      expect(answered, isFalse);
+
+      held.complete();
+      await writing;
+      expect(away.hub.mirror(state.id)!.state.title, "Renamed");
     });
 
     test(
@@ -1615,6 +1689,46 @@ void main() {
     });
 
     test(
+      "a write home refuses ends rather than acting as if it landed",
+      () async {
+        final state = await mirrored();
+        // Gone from the home device without the mirror being told.
+        await home.store.delete(state.id);
+
+        await expectLater(
+          away.repo.retitle(state.id, "Renamed"),
+          throwsA(
+            isA<RemoteWriteFailed>().having(
+              (e) => e.reason,
+              "reason",
+              endsWith("refused the change."),
+            ),
+          ),
+        );
+      },
+    );
+
+    test(
+      "a write that fails at home is refused, not left to time out",
+      () async {
+        final state = await mirrored();
+        turns.beforeRetitle = () async => throw StateError("disk full");
+
+        await expectLater(
+          away.repo.retitle(state.id, "Renamed"),
+          throwsA(
+            isA<RemoteWriteFailed>().having(
+              (e) => e.reason,
+              "reason",
+              endsWith("refused the change."),
+            ),
+          ),
+        );
+        expect(away.hub.mirror(state.id)!.state.title, isNot("Renamed"));
+      },
+    );
+
+    test(
       "a write with the home device away gives up rather than hangs",
       () async {
         final state = _seedChat(home);
@@ -1626,7 +1740,16 @@ void main() {
         await links.$2.close();
         await waitForSync(() => !away.hub.isChatOnline(state.id));
 
-        await away.repo.saveMeta(state.id, ChatMeta(model: "m"));
+        await expectLater(
+          away.repo.saveMeta(state.id, ChatMeta(model: "m")),
+          throwsA(
+            isA<RemoteWriteFailed>().having(
+              (e) => e.reason,
+              "reason",
+              endsWith("did not answer."),
+            ),
+          ),
+        );
 
         expect((await home.store.loadMeta(state.id)).model, isNull);
       },
@@ -1958,7 +2081,7 @@ void main() {
 class _Turns implements RemoteTurns {
   _Turns(this.repo, this.config);
 
-  /// The writes are the repository's, run for real so their echo comes back.
+  /// The writes are the repository's, run for real so they land and answer.
   final ChatRepository repo;
   final AppConfig config;
   final attached = <List<Attachment>>[];
@@ -2052,6 +2175,10 @@ class _Turns implements RemoteTurns {
   void deleteThread(String chatId, String messageId) =>
       edits.add(("delete", chatId, messageId, null));
 
+  /// Runs at the start of [retitle], so a test can change the chat between
+  /// the write arriving and the home device applying it.
+  Future<void> Function()? beforeRetitle;
+
   @override
   Future<void> saveState(
     String chatId,
@@ -2064,8 +2191,10 @@ class _Turns implements RemoteTurns {
       repo.saveMeta(chatId, meta);
 
   @override
-  Future<void> retitle(String chatId, String title) =>
-      repo.retitle(chatId, title);
+  Future<void> retitle(String chatId, String title) async {
+    await beforeRetitle?.call();
+    await repo.retitle(chatId, title);
+  }
 
   @override
   Future<void> delete(String chatId) => repo.deleteChat(chatId);

@@ -6,6 +6,7 @@ import "dart:io";
 import "package:archive/archive.dart";
 import "package:flutter/foundation.dart";
 import "package:flutter/widgets.dart";
+import "package:flutter_test/flutter_test.dart" show addTearDown;
 import "package:path/path.dart" as p;
 import "package:entoli_core/agent/integrations/integration.dart";
 import "package:entoli_core/agent/integrations/location/location_integration.dart";
@@ -25,7 +26,10 @@ import "package:http/http.dart" as http;
 import "package:entoli_app/data/local/local_instance.dart";
 import "package:entoli_app/data/local/local_prefill.dart";
 import "package:entoli_core/model/sync/channel.dart";
+import "package:entoli_core/model/sync/identity.dart";
+import "package:entoli_app/data/sync/crypto.dart";
 import "package:entoli_app/data/sync/peers.dart" show PeerState;
+import "package:sodium/sodium.dart";
 import "package:entoli_app/data/sync/sync_hub.dart"
     show CopyProgress, RemoteChatEntry, RemoteProject;
 import "package:entoli_core/model/app_update.dart";
@@ -2219,6 +2223,26 @@ class FakeSecretStore implements SecretStore {
 
   @override
   bool get encrypted => false;
+}
+
+/// The libsodium instance the suite shares: the library is loaded once here.
+///
+/// A value rather than a Future: the first widget test's fake clock would be
+/// the Future's zone, and awaiting it from the next test's clock never resumes.
+final Sodium testSodium = _initTestSodium();
+
+Sodium _initTestSodium() {
+  final sodium = SodiumInit.init();
+  if (sodium is Sodium) return sodium;
+  throw UnsupportedError("libsodium initialises asynchronously here");
+}
+
+/// [identity]'s libsodium state, for a test that drives a hub or a card. It is
+/// disposed when the test ends.
+Future<SyncCrypto> testCrypto(SyncIdentity identity) async {
+  final crypto = await SyncCrypto.load(testSodium, identity);
+  addTearDown(crypto.dispose);
+  return crypto;
 }
 
 /// A cloud account's notes in memory. A phone's is made over the account's,

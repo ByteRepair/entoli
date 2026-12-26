@@ -10,7 +10,7 @@ import "package:entoli_app/app/new_chat_session.dart"
 import "package:entoli_app/app/voice/voice_seat.dart" show voiceSeatProvider;
 import "package:entoli_app/ui/app_shell.dart";
 import "package:entoli_app/ui/voice/voice_dock.dart" show VoiceDock;
-import "package:entoli_app/app/chat_groups.dart" show pinnedHeading;
+import "package:entoli_app/app/sidebar/sidebar_project.dart" show pinnedHeading;
 import "package:entoli_app/ui/sidebar/sidebar.dart";
 import "package:entoli_app/ui/selection.dart";
 import "package:entoli_core/model/l10n/translation.dart" show Phrase;

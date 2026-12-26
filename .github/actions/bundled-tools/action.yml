@@ -1,8 +1,9 @@
 name: Bundled tools
 description: >
   Builds the tools Entoli ships inside the Android app — proot and its loader
-  for every ABI, llama.cpp's server for arm64 — and uploads them as the
-  `bundled-tools` artifact, which android-build-setup stages on its own runner.
+  for every ABI, llama.cpp's server for arm64, and the media libraries for
+  arm64 — and uploads them as the `bundled-tools` artifact, which
+  android-build-setup stages on its own runner.
 
 outputs:
   abis:
@@ -28,6 +29,23 @@ runs:
         # whether arm64 has an NPU backend, and nothing under tool/ says so.
         key: bundled-tools-${{ steps.abis.outputs.list }}-${{ hashFiles('tool/android/versions.sh', 'tool/android/build.sh', 'tool/android/talloc-config.h', '.github/actions/bundled-tools/action.yml') }}
 
+    # Media caches are separate so a shim edit rebuilds only the media, not
+    # the Android toolchain and its Hexagon SDK download.
+    - name: Restore the built media libraries
+      id: media-cache
+      uses: actions/cache/restore@v6.1.0
+      with:
+        path: build/media/android-arm64
+        key: android-media-${{ hashFiles('tool/media/versions.sh', 'tool/media/build.sh', 'tool/media/shim/*') }}
+
+    - name: Restore the media sources
+      id: media-sources-cache
+      if: steps.media-cache.outputs.cache-hit != 'true'
+      uses: actions/cache/restore@v6.1.0
+      with:
+        path: tool/media/build
+        key: android-media-sources-${{ hashFiles('tool/media/versions.sh', 'tool/media/build.sh', 'tool/fetch.sh') }}
+
     - name: Install Ninja
       if: steps.cache.outputs.cache-hit != 'true'
       shell: bash
@@ -52,12 +70,40 @@ runs:
           tool/android/build.sh "$abi"
         done
 
+    - name: Build the media libraries
+      if: steps.media-cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        set -euo pipefail
+        tool/media/build.sh android-arm64
+
     - name: Save the built tools
       if: github.ref_type != 'tag' && steps.cache.outputs.cache-hit != 'true'
       uses: actions/cache/save@v6.1.0
       with:
         path: tool/android/dist
         key: ${{ steps.cache.outputs.cache-primary-key }}
+
+    - name: Save the media sources
+      if: github.ref_type != 'tag' && steps.media-cache.outputs.cache-hit != 'true' && steps.media-sources-cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v6.1.0
+      with:
+        path: tool/media/build
+        key: ${{ steps.media-sources-cache.outputs.cache-primary-key }}
+
+    - name: Save the built media libraries
+      if: github.ref_type != 'tag' && steps.media-cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v6.1.0
+      with:
+        path: build/media/android-arm64
+        key: ${{ steps.media-cache.outputs.cache-primary-key }}
+
+    - name: Stage the media libraries beside the tools
+      shell: bash
+      run: |
+        set -euo pipefail
+        mkdir -p tool/android/dist/arm64-v8a
+        cp -a build/media/android-arm64/*.so* tool/android/dist/arm64-v8a/
 
     - uses: actions/upload-artifact@v7.0.1
       with:

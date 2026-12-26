@@ -22,10 +22,10 @@ slot — two reminders firing together would otherwise overwrite each other's.
 Deciding *when* to create instead of *whether* to write buys the same thing and
 costs none of that.
 
-`ChatController` invalidates `chatListProvider` after it names a chat, and
-`createChat`'s caller does the same for the chat it just made — those are the
-only things that change what the sidebar shows. Refreshing it on
-every message would re-read every chat off disk to draw the same list.
+`retitle` reports a `StateChanged` like any other write and `createChat` does
+too, so `ChatList` and the sidebar's `SidebarData` see a new chat or a name
+without a caller telling them. `Appended` is not reported to the lists: refreshing
+them on every message would re-read every chat off disk to draw the same list.
 
 A chat is created as "New chat" and stays that way unless a **title LLM** is
 configured. When one is, `ChatRepository` sends the first message to it through

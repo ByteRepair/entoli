@@ -46,8 +46,8 @@ sealed class RepoEvent {
   const RepoEvent();
 }
 
-/// The chats this device mirrors from a paired one: reads answer from the mirror
-/// and writes complete once the home device echoes them back.
+/// The chats this device mirrors from a paired one: reads answer from the
+/// mirror and writes complete once the home device answers them.
 abstract interface class RemoteChats {
   /// The mirror's head, or null where [chatId] is not a mirror.
   ChatState? stateOf(String chatId);
@@ -57,6 +57,18 @@ abstract interface class RemoteChats {
   Future<void> saveMeta(String chatId, ChatMeta meta);
   Future<void> retitle(String chatId, String title);
   Future<void> delete(String chatId);
+}
+
+/// A write to a mirrored chat the home device did not take: it no longer has
+/// that chat, refused the change, or never answered. The reason is what a
+/// notice shows; the call ends without the write.
+class RemoteWriteFailed implements Exception {
+  const RemoteWriteFailed(this.reason);
+
+  final String reason;
+
+  @override
+  String toString() => reason;
 }
 
 class Appended extends RepoEvent {
@@ -658,6 +670,13 @@ class ChatRepository {
   }
 
   Future<ChatState?> loadState(String chatId) => _store.loadState(chatId);
+
+  /// Reports a chat written straight to the store, as an imported share is,
+  /// the way a save would, so everything following [changes] sees it.
+  Future<void> reportStored(String chatId) async {
+    final state = await loadState(chatId);
+    if (state != null) _changes.add(StateChanged(state));
+  }
 
   /// The chat's raw log, in order; the sync layer streams these to a mirror
   /// following from where it already is.

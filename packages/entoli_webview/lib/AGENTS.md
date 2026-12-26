@@ -17,8 +17,9 @@ page's title, so the link page's Copy link and Open in browser act on the
 page navigated to and the artifact page takes the page's own `<title>`.
 
 An artifact is a loopback `http://` URL the app serves from the artifact's
-directory (`packages/entoli_app/lib/core/platform/artifact_server.dart`), since
-Android's WebView refuses `file://`; to this view it is a URL like any other.
+directory (`packages/entoli_app/lib/core/platform/artifact_server.dart`) — the
+same URL desktop opens in the system browser — and to this view it is a URL
+like any other.
 
 `webview_flutter_android` is here for one setting the platform-neutral API
 cannot ask for: hybrid composition. The plugin's Android default draws into

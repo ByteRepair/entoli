@@ -655,6 +655,42 @@ void main() {
       expect(find.text("Shell commands (bash): podman *"), findsOneWidget);
       expect(find.text("No sandbox"), findsOneWidget);
     });
+
+    testWidgets("a rule can grant the network and keep the sandbox", (
+      tester,
+    ) async {
+      await pumpSettings(tester, app, SettingsCategory.terminal);
+      await scrollTo(tester, find.text("Add rule"));
+      await tester.tap(find.text("Add rule"));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.widgetWithText(TextField, "Command"),
+        "git push *",
+      );
+      await tester.pump();
+      await tester.ensureVisible(find.text("Network access"));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text("Network access"));
+      await tester.pump();
+      await tester.tap(find.text("Save"));
+      await io(tester, () async {});
+      await settleIo(tester);
+      await scrollTo(tester, find.text("Shell commands (bash): git push *"));
+
+      final rule = ProjectSettings.load(
+        app.config,
+        project: null,
+      ).permissions.single;
+      expect(rule.pattern, "git push *");
+      expect(rule.decision, PermissionDecision.allow);
+      expect(rule.network, isTrue);
+      expect(rule.unconfined, isFalse);
+      expect(
+        find.text("Run without approval · Network access"),
+        findsOneWidget,
+      );
+    });
   });
 
   group("a host that enforces no sandbox", () {
@@ -667,6 +703,7 @@ void main() {
             pattern: "podman *",
             decision: PermissionDecision.allow,
             writes: ["/run/user/1000/libpod"],
+            network: true,
           ),
         ];
       await io(tester, () => settings.save(app.config, project: null));
@@ -675,10 +712,12 @@ void main() {
       final row = find.text("Shell commands (bash): podman *");
       await scrollTo(tester, row);
       expect(find.textContaining("Also writes to"), findsNothing);
+      expect(find.textContaining("Network access"), findsNothing);
 
       await tester.tap(row);
       await tester.pumpAndSettle();
       expect(find.text("What it can write to"), findsNothing);
+      expect(find.text("Network access"), findsNothing);
       await tester.tap(find.text("Save"));
       await io(tester, () async {});
       await settleIo(tester);
@@ -688,6 +727,7 @@ void main() {
         project: null,
       ).permissions.single;
       expect(rule.writes, ["/run/user/1000/libpod"]);
+      expect(rule.network, isTrue);
     });
 
     testWidgets("a rule left on Default is refused, its folders doing nothing "

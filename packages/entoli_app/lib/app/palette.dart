@@ -1,19 +1,15 @@
 import "package:entoli_core/model/chat_search.dart";
 import "package:entoli_core/model/l10n/translation.dart";
-import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/project.dart";
 
 import "project_groups.dart";
+import "sidebar/sidebar_chat.dart";
 
-List<ChatState> chatsByRecency(
-  Iterable<ChatState> chats,
-  Set<String> running,
-) => chats.toList()
-  ..sort((a, b) {
-    final byRunning =
-        (running.contains(b.id) ? 1 : 0) - (running.contains(a.id) ? 1 : 0);
-    return byRunning != 0 ? byRunning : b.updatedAt.compareTo(a.updatedAt);
-  });
+List<SidebarChat> chatsByRecency(Iterable<SidebarChat> chats) =>
+    chats.toList()..sort((a, b) {
+      final byRunning = (b.meta.running ? 1 : 0) - (a.meta.running ? 1 : 0);
+      return byRunning != 0 ? byRunning : b.updatedAt.compareTo(a.updatedAt);
+    });
 
 /// The default project and the built-ins sit above the rule, the user's
 /// below it.
@@ -25,18 +21,20 @@ bool isUserProject(String? project) =>
   List<ProjectGroup> projects,
   List<ProjectGroup> mine,
   List<ProjectGroup> devices,
-  List<ChatState> chats,
+  List<SidebarChat> chats,
 })
 paletteListing({
   required Translations tr,
   required ProjectListing listing,
-  required List<ChatState> chats,
+  required List<SidebarChat> chats,
   required String query,
-  required Set<String> running,
 }) {
   final needle = searchNeedle(query);
   final groups = listing.groups;
-  final found = chatsByRecency(chatsMatching(chats, query), running);
+  final found = chatsByRecency([
+    for (final chat in chats)
+      if (titleMatches(chat.state, needle)) chat,
+  ]);
   if (needle.isEmpty) {
     return (
       searching: false,

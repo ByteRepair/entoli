@@ -173,6 +173,7 @@ instead of every session. A section named in a cross-reference is listed below.
   halves
 - `packages/entoli_menu/lib/AGENTS.md` — The menu bar on macOS and iPadOS
 - `packages/entoli_cloud/lib/AGENTS.md` — The user's iCloud
+- `packages/entoli_media/lib/AGENTS.md` — Where the library is, The call
 - `packages/entoli_paths/lib/AGENTS.md` — Where the app's data lives
 - `android/AGENTS.md` — Staying alive off screen, The workspaces in the Files
   app, Being the assistant, Waking for a trigger, The app icon, The debug
@@ -207,6 +208,8 @@ instead of every session. A section named in a cross-reference is listed below.
   honestly so, Self-update, and nothing Windows runs on this host
 - `.github/workflows/AGENTS.md` — Releasing
 - `tool/linux/AGENTS.md` — The Linux AppImage
+- `tool/media/AGENTS.md` — Where the binaries come from, The shim, Building
+  and testing, Licences
 - `docs/AGENTS.md` — how the user-facing docs in `docs/` are written
 
 ## Architecture

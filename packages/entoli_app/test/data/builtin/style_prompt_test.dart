@@ -28,6 +28,7 @@ void main() {
             task: false,
             artifact: true,
             createSkill: false,
+            media: true,
           ),
         ),
       );
