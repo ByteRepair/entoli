@@ -72,7 +72,10 @@ included.
 granted, and the offer's `AgentDefinition` decides it by `id` (see "Tools per
 agent" in `packages/entoli_core/lib/model/skills-and-agents.md`); a tool with none —
 `ask`, `task`, `end_turn`, `list_participants` — is the turn's machinery, which
-no list adds or takes. A tool that changes something the user owns is never
+no list adds or takes. `task` is the one withheld on its own: an agent whose
+file has a `tools:` list starts no sub-agent, since one it started would run
+past that list (see "Sub-agents" in `packages/entoli_core/lib/agent/subagents.md`).
+A tool that changes something the user owns is never
 machinery: `set_profile` and `set_tone` are grantable, and their own gate (the
 customization scope) still applies on top. `group` is also where the
 agent editor lists it. Two tools may share a name and differ by `id`, and

@@ -164,12 +164,16 @@ void main() {
             required conversation,
             required compactions,
             required parentChat,
+            required participant,
+            required omada,
           }) => rooms.delegationFor(
             ref,
             project: project,
             conversation: conversation,
             compactions: compactions,
             parentChat: parentChat,
+            participant: participant,
+            omada: omada,
             sessions: ChildSessions(
               repo,
               _RoomChats(chatRoom),
@@ -215,6 +219,8 @@ void main() {
   _Answered delegation({
     ConversationRef? ref,
     List<Message> conversation = const [],
+    String participant = "athena",
+    bool omada = false,
   }) => _Answered(
     backend.delegation!(
       ref ?? chat,
@@ -222,6 +228,8 @@ void main() {
       conversation: conversation,
       compactions: const [],
       parentChat: null,
+      participant: participant,
+      omada: omada,
     ),
   );
 
@@ -368,6 +376,27 @@ void main() {
 
       expect(result.returnCode, -1);
       expect(result.exceptionInfo, contains("No sub-agent is called s1"));
+    });
+
+    test("an Omada member's sub-agent stays theirs, and foreground", () async {
+      await wire([
+        [saidOnly("one")],
+      ]);
+      final mine = delegation(participant: "general", omada: true);
+      final result = await mine.start(
+        id: "s1",
+        agent: "general",
+        prompt: "look",
+        background: true,
+      );
+      expect(result.output, "one");
+
+      final theirs = await delegation(
+        participant: "athena",
+        omada: true,
+      ).message("s1", "hi", callId: "m1");
+      expect(theirs.returnCode, -1);
+      expect(theirs.exceptionInfo, contains("No sub-agent is called s1"));
     });
 
     test("runs under its agent's own tools", () async {
@@ -2352,12 +2381,42 @@ void main() {
   });
 
   group("a call that can be moved to the background", () {
-    Delegation raw() => backend.delegation!(
-      chat,
-      project: null,
-      conversation: const [],
-      compactions: const [],
-      parentChat: null,
+    Delegation raw({String participant = "athena", bool omada = false}) =>
+        backend.delegation!(
+          chat,
+          project: null,
+          conversation: const [],
+          compactions: const [],
+          parentChat: null,
+          participant: participant,
+          omada: omada,
+        );
+
+    test(
+      "an Omada member's call is theirs to stop, and not another's",
+      () async {
+        await wire([
+          [saidOnly("one")],
+        ]);
+        final hold = client.holds[0] = Completer<void>();
+        final action = await raw(
+          participant: "general",
+          omada: true,
+        ).start(id: "s1", agent: "general", prompt: "look");
+        await working("s1");
+
+        expect(action.canStop, isTrue);
+        expect(action.canBackground, isFalse);
+        expect(rooms.of(chatId).actionOf("s1")?.canStop, isTrue);
+
+        final theirs = await raw(omada: true).stop("s1");
+        expect(theirs.returnCode, -1);
+        expect(theirs.exceptionInfo, contains("No sub-agent is called s1"));
+
+        await action.stop();
+        hold.complete();
+        await action.result;
+      },
     );
 
     test(

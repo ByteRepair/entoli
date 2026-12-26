@@ -6,8 +6,6 @@ import "package:entoli_core/model/builtin_project.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/project.dart";
 import "package:entoli_core/model/settings/keys.dart";
-import "package:entoli_core/model/shell.dart" show isTildePath;
-import "package:entoli_core/model/work_folders.dart" show FolderRefusal;
 import "package:entoli_core/model/tristate.dart";
 import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/busy.dart";
@@ -30,10 +28,10 @@ import "../settings/general_settings.dart" show OmadaRows;
 import "../settings/llm_settings.dart" show MaxStepsRow;
 import "../settings/scoped.dart";
 import "../settings/terminal_settings.dart" show SandboxSettings;
-import "../widgets/add_button_row.dart";
 import "../widgets/destructive_button.dart";
-import "../widgets/editable_row.dart";
 import "../widgets/enabled_rows.dart";
+import "../widgets/folder_section.dart";
+import "../widgets/project_folder_field.dart";
 import "../widgets/prompted_row.dart";
 import "../widgets/resettable_field.dart";
 import "../widgets/section_header.dart";
@@ -390,8 +388,6 @@ class _MemoryChoice extends ConsumerWidget {
   }
 }
 
-/// The folder a project's work is in, which its turns are told of and may write
-/// to. See "Project folder" in `packages/entoli_app/lib/ui/settings/AGENTS.md`.
 class _ProjectFolder extends ConsumerWidget {
   const _ProjectFolder({required this.project});
 
@@ -403,18 +399,11 @@ class _ProjectFolder extends ConsumerWidget {
       projectSettingsProvider(project).select((s) => s.projectFolder),
     );
     final edits = ref.read(projectEditsProvider);
-    return _FolderSection(
+    return ProjectFolderField(
       project: project,
-      title: context.tr.shell.projectFolder,
-      description: context.tr.shell.theFolderThisProjectsWork,
-      empty: context.tr.shell.noFolderYet,
-      folders: [?folder],
-      pickLabel: folder == null
-          ? context.tr.shell.chooseFolder
-          : context.tr.shell.changeFolder,
-      pickIcon: Icons.folder_open_outlined,
+      folder: folder,
       onPick: () => edits.chooseProjectFolder(project),
-      onRemove: (_) => edits.clearProjectFolder(project),
+      onRemove: () => edits.clearProjectFolder(project),
     );
   }
 }
@@ -433,7 +422,7 @@ class _WorkFolders extends ConsumerWidget {
       projectSettingsProvider(project).select((s) => s.writableDirs),
     );
     final edits = ref.read(projectEditsProvider);
-    return _FolderSection(
+    return FolderSection(
       project: project,
       title: context.tr.shell.workFolders,
       description: context.tr.shell.foldersOutsideTheWorkspaceThat,
@@ -443,70 +432,6 @@ class _WorkFolders extends ConsumerWidget {
       pickIcon: Icons.create_new_folder_outlined,
       onPick: () => edits.addFolder(project),
       onRemove: (dir) => edits.removeFolder(project, dir),
-    );
-  }
-}
-
-/// Folders from the platform's picker, under a header: each removable, and one
-/// the turn would not be granted said so.
-class _FolderSection extends ConsumerWidget {
-  const _FolderSection({
-    required this.project,
-    required this.title,
-    required this.description,
-    required this.empty,
-    required this.folders,
-    required this.pickLabel,
-    required this.pickIcon,
-    required this.onPick,
-    required this.onRemove,
-  });
-
-  final String project;
-  final String title;
-  final String description;
-  final String empty;
-  final List<String> folders;
-  final String pickLabel;
-  final IconData pickIcon;
-  final Future<FolderRefusal?> Function() onPick;
-  final Future<void> Function(String folder) onRemove;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final edits = ref.read(projectEditsProvider);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SectionHeader(title, description: description),
-        if (folders.isEmpty)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-            child: mutedParagraph(context, empty),
-          ),
-        for (final folder in folders)
-          EditableRow(
-            title: folder,
-            // A `~` path is the turn's to resolve.
-            subtitle: isTildePath(folder)
-                ? null
-                : edits.refusal(project, folder)?.row.said(context.tr),
-            removeLabel: context.tr.shell.removeFolder(folder: folder),
-            onRemove: () => guarded(context, () => onRemove(folder)),
-          ),
-        AddButtonRow(
-          child: OutlinedButton.icon(
-            icon: Icon(pickIcon),
-            label: Text(pickLabel),
-            onPressed: () => guarded(context, () async {
-              final refused = await onPick();
-              if (refused != null && context.mounted) {
-                say(context, refused.message.said(context.tr));
-              }
-            }),
-          ),
-        ),
-      ],
     );
   }
 }

@@ -2,6 +2,8 @@
 // build-time generators can read it before build_runner, where the generated
 // parts do not exist yet. Strict YAML first, with the regex subset kept as the
 // fallback for legacy content already shipped that is not valid YAML.
+import "dart:convert";
+
 import "package:yaml/yaml.dart";
 
 /// One file's frontmatter and body: the top-level scalars (an agent's `tools`
@@ -215,6 +217,16 @@ class Frontmatter {
     if (value.length < 2) return value;
     final first = value[0];
     if ((first == '"' || first == "'") && value.endsWith(first)) {
+      // A double-quoted scalar escapes like JSON, so a JSON object written as
+      // a string reads back unescaped.
+      if (first == '"' && value.contains(r"\")) {
+        try {
+          final decoded = jsonDecode(value);
+          if (decoded is String) return decoded;
+        } on FormatException {
+          // Not JSON escapes: fall back to stripping the quotes.
+        }
+      }
       return value.substring(1, value.length - 1);
     }
     return value;
