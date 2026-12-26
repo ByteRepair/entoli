@@ -18,6 +18,7 @@ import "package:entoli_core/model/app_secrets.dart";
 import "package:entoli_core/model/chat_intents.dart" show ChatIntentAction;
 import "package:entoli_core/model/intent_action.dart" show IntentRegistry;
 import "package:entoli_core/model/app_settings.dart" show AppSettings;
+import "package:entoli_core/model/artifact.dart";
 import "package:entoli_core/model/trigger_manager.dart"
     show TriggerRegistryFactory;
 import "package:entoli_core/model/delegation.dart" show DelegationFactory;
@@ -51,6 +52,7 @@ import "package:entoli_webview/entoli_webview.dart" show PluginWebView;
 import "package:flutter_localizations/flutter_localizations.dart";
 
 import "app/app_menus.dart";
+import "core/platform/artifact_server.dart";
 import "core/platform/background_work.dart";
 import "core/platform/form_factor.dart" show isApple, isPhone;
 import "core/platform/clipboard_files.dart";
@@ -122,10 +124,20 @@ List<Override> overridesOver(List<Override> app, List<Override> own) {
 /// all reached through. One per run of the app — and a second one when a backup
 /// is restored: see [AppRoot].
 class AppSession {
-  AppSession._(this.container, this._sweep, this.overrides, this.terminals);
+  AppSession._(
+    this.container,
+    this._sweep,
+    this.overrides,
+    this.terminals,
+    this._artifacts,
+  );
 
   final ProviderContainer container;
   final Timer _sweep;
+
+  /// The loopback server artifacts are served from for this session; null if
+  /// it could not bind.
+  final ArtifactServer? _artifacts;
 
   /// What the app bound over the session's providers, for the session a
   /// restore starts.
@@ -197,7 +209,17 @@ class AppSession {
             .lock(),
       ),
     );
-    final store = platform.createChatStore(config);
+    final revisions = ArtifactRevisions();
+    final store = platform.createChatStore(config, revisions: revisions);
+    ArtifactServer? artifactServer;
+    try {
+      artifactServer = await ArtifactServer.start(
+        config: config,
+        revisions: revisions,
+      );
+    } catch (e) {
+      logFailure("artifact", "could not start the artifact server", e);
+    }
     // One library per project: the default's is the base set every other
     // project inherits, and a project's own overrides same-named default
     // entries for that project alone. Built once at startup so nothing
@@ -413,7 +435,13 @@ class AppSession {
         ),
         linkLauncherProvider.overrideWithValue(launcher),
         linkOpenerProvider.overrideWithValue(
-          PlatformLinkOpener(store, launcher, const PluginWebView(), syncHub),
+          PlatformLinkOpener(
+            store,
+            launcher,
+            const PluginWebView(),
+            artifactServer,
+            syncHub,
+          ),
         ),
         appLinksProvider.overrideWithValue(incomingLinks()),
         shareSheetProvider.overrideWithValue(const PluginShareSheet()),
@@ -602,6 +630,7 @@ class AppSession {
       Timer.periodic(const Duration(minutes: 30), (_) => unawaited(sweep())),
       overrides,
       terminals,
+      artifactServer,
     );
   }
 
@@ -625,6 +654,7 @@ class AppSession {
     // A local server is a program of the user's machine, left behind
     // otherwise.
     await container.read(mcpServersProvider).closeAll();
+    await _artifacts?.stop();
     container.dispose();
     // The sessions queued their drafts while the container went; let them land
     // before a backup restore swaps the data directory.

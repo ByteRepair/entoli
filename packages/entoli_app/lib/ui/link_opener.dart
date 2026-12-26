@@ -24,17 +24,26 @@ bool isOpenableLink(Uri url) =>
     const {"http", "https", "mailto", "tel"}.contains(url.scheme.toLowerCase());
 
 /// Opens links from rendered markdown, and artifacts the model rendered: on
-/// Android `http`/`https` open in the app's webview, on the phones artifacts
-/// do too (a webview blocks `file://`, so they are served over loopback);
-/// anything else goes to the external browser, and a mirror's artifact is
-/// fetched from its home device first.
+/// Android `http`/`https` open in the app's webview; artifacts are served from
+/// loopback on every platform, opening in the app's webview on the phones and
+/// the external browser on desktop. A mirror's artifact is fetched from its
+/// home device first.
 class PlatformLinkOpener implements LinkOpener {
-  PlatformLinkOpener(this._store, this._launcher, this._webView, [this._hub])
-    : _remote = _hub == null ? null : RemoteArtifacts(_hub);
+  PlatformLinkOpener(
+    this._store,
+    this._launcher,
+    this._webView, [
+    this._artifacts,
+    this._hub,
+  ]) : _remote = _hub == null ? null : RemoteArtifacts(_hub);
 
   final ChatStore _store;
   final LinkLauncher _launcher;
   final WebView _webView;
+
+  /// The app-wide loopback server artifacts are served from; null where the
+  /// session could not start one.
+  final ArtifactServer? _artifacts;
 
   /// Set in `main`, where the hub is built before the container is; null
   /// leaves every artifact on the local paths.
@@ -44,8 +53,8 @@ class PlatformLinkOpener implements LinkOpener {
   /// same null in tests that keeps sync-unaware callers on the local paths.
   final SyncHub? _hub;
 
-  /// Where an artifact opens in the app's own webview, served from loopback, on
-  /// the phones: iOS has no app that will open a file in Entoli's container.
+  /// Where an artifact opens in the app's own webview on the phones: iOS has
+  /// no app that will open a loopback URL in Entoli's container.
   static bool get _inAppArtifacts => isPhone;
 
   @override
@@ -97,87 +106,67 @@ class PlatformLinkOpener implements LinkOpener {
     required String entryFile,
     String? title,
   }) async {
-    // A mirrored chat's artifact is fetched from its home device first; the
-    // remote arm says which directory it landed in and whether to clean up.
-    if (await _remoteArtifact(
-      context,
-      chatId,
-      artifactId,
-      entryFile: entryFile,
-      title: title,
-    )) {
+    final server = _artifacts;
+    if (server == null) {
+      logFailure("open", "Artifact server is not running");
+      if (context.mounted) {
+        notify(context, context.tr.chat.couldNotOpenTheArtifact);
+      }
       return;
     }
-    final dir = await _store.artifactPath(chatId, artifactId);
+
+    final project = await _store.projectOf(chatId);
+    final remote = _remote;
+    if (remote != null && _hub?.stateOf(chatId) != null) {
+      final dir = await remote.fetch(chatId, artifactId, entryFile: entryFile);
+      if (dir == null) {
+        if (context.mounted) {
+          notify(context, context.tr.chat.couldNotOpenTheArtifact);
+        }
+        return;
+      }
+      server.mount(
+        project: project,
+        chatId: chatId,
+        artifactId: artifactId,
+        dir: dir,
+      );
+    } else {
+      final dir = await _store.artifactPath(
+        chatId,
+        artifactId,
+        project: project,
+      );
+      if (!File("$dir/$entryFile").existsSync()) {
+        logFailure("open", "Artifact entry file missing: $dir/$entryFile");
+        return;
+      }
+    }
+
+    final url = Uri.parse(
+      server.urlFor(
+        project: project,
+        chatId: chatId,
+        artifactId: artifactId,
+        entryFile: entryFile,
+      ),
+    );
     if (!_inAppArtifacts) {
-      await _openDesktopArtifact(chatId, artifactId, dir, entryFile);
+      await _launcher.openExternal(url);
       return;
     }
     if (!context.mounted) return;
-    _openInApp(context, dir, entryFile, title);
+    _openInApp(context, url, title);
   }
 
-  void _openInApp(
-    BuildContext context,
-    String dir,
-    String entryFile,
-    String? title,
-  ) => unawaited(
+  void _openInApp(BuildContext context, Uri url, String? title) => unawaited(
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => _ArtifactWebViewPage(
-          dir: dir,
-          entryFile: entryFile,
-          title: title,
-          webView: _webView,
-        ),
+        builder: (_) =>
+            _ArtifactWebViewPage(url: url, title: title, webView: _webView),
       ),
     ),
   );
-
-  /// The remote arm, where [chatId] is a mirror: fetch the zip, stage it, and
-  /// open it by the same viewer a local artifact takes; false hands the call
-  /// to the local paths.
-  Future<bool> _remoteArtifact(
-    BuildContext context,
-    String chatId,
-    String artifactId, {
-    required String entryFile,
-    String? title,
-  }) async {
-    final remote = _remote;
-    if (remote == null || _hub?.stateOf(chatId) == null) return false;
-    final dir = await remote.fetch(chatId, artifactId, entryFile: entryFile);
-    if (dir == null) {
-      if (!context.mounted) return true;
-      notify(context, context.tr.chat.couldNotOpenTheArtifact);
-      return true;
-    }
-    if (!_inAppArtifacts) {
-      await _launcher.openExternal(Uri.file("$dir/$entryFile"));
-      return true;
-    }
-    if (!context.mounted) return true;
-    _openInApp(context, dir, entryFile, title);
-    return true;
-  }
-
-  /// Desktop opens the artifact's entry file itself: the store injects the base
-  /// stylesheet at publish time, so `file://` resolves relative references
-  /// against the artifact directory, and copying it to a temp location would
-  /// break them.
-  Future<void> _openDesktopArtifact(
-    String chatId,
-    String artifactId,
-    String dir,
-    String entryFile,
-  ) async {
-    if (!File("$dir/$entryFile").existsSync()) {
-      logFailure("open", "Artifact entry file missing: $dir/$entryFile");
-      return;
-    }
-    await _launcher.openExternal(Uri.file("$dir/$entryFile"));
-  }
 }
 
 /// A web page in the app on Android, so a link tap keeps the user here; Copy
@@ -233,19 +222,17 @@ class _WebViewPageState extends State<_WebViewPage> {
   );
 }
 
-/// An artifact on a phone: its directory served on loopback while the page is
-/// open, so its relative references resolve. See "Artifacts" in
-/// `packages/entoli_core/lib/agent/AGENTS.md`.
+/// An artifact in the app's webview on the phones: the app-wide loopback server
+/// serves it, and the injected script reloads it when it is republished. See
+/// "Artifacts" in `packages/entoli_core/lib/agent/AGENTS.md`.
 class _ArtifactWebViewPage extends StatefulWidget {
   const _ArtifactWebViewPage({
-    required this.dir,
-    required this.entryFile,
+    required this.url,
     this.title,
     required this.webView,
   });
 
-  final String dir;
-  final String entryFile;
+  final Uri url;
   final String? title;
   final WebView webView;
 
@@ -254,66 +241,21 @@ class _ArtifactWebViewPage extends StatefulWidget {
 }
 
 class _ArtifactWebViewPageState extends State<_ArtifactWebViewPage> {
-  ArtifactServer? _server;
-  String? _error;
-
   /// What the page calls itself in its `<title>`, once it has loaded.
   String? _named;
 
   @override
-  void initState() {
-    super.initState();
-    _start();
-  }
-
-  Future<void> _start() async {
-    final ArtifactServer server;
-    try {
-      server = await ArtifactServer.start(widget.dir);
-    } catch (e) {
-      logFailure("artifact", "could not serve ${widget.dir}", e);
-      if (mounted) {
-        setState(
-          () => _error = context.tr.chat.failedToOpenTheArtifact(error: e),
-        );
-      }
-      return;
-    }
-    if (!mounted) return server.stop();
-    setState(() => _server = server);
-  }
-
-  @override
-  void dispose() {
-    _server?.stop();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final server = _server;
-    final error = _error;
-    return Scaffold(
-      appBar: PageBar(
-        title: _named ?? widget.title ?? context.tr.transcript.artifact,
-      ),
-      body: server != null
-          ? widget.webView.view(
-              url: Uri.parse("${server.baseUrl}/${widget.entryFile}"),
-              onNavigated: (_, title) {
-                if (title != null && title.isNotEmpty && title != _named) {
-                  setState(() => _named = title);
-                }
-              },
-            )
-          : Center(
-              child: error == null
-                  ? const CircularProgressIndicator()
-                  : Padding(
-                      padding: const EdgeInsets.all(32),
-                      child: Text(error),
-                    ),
-            ),
-    );
-  }
+  Widget build(BuildContext context) => Scaffold(
+    appBar: PageBar(
+      title: _named ?? widget.title ?? context.tr.transcript.artifact,
+    ),
+    body: widget.webView.view(
+      url: widget.url,
+      onNavigated: (_, title) {
+        if (title != null && title.isNotEmpty && title != _named) {
+          setState(() => _named = title);
+        }
+      },
+    ),
+  );
 }

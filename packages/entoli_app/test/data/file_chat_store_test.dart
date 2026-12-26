@@ -8,6 +8,7 @@ import "package:file/local.dart";
 import "package:file/memory.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:path/path.dart" as p;
+import "package:entoli_core/model/artifact.dart";
 import "package:entoli_core/model/config.dart";
 import "package:entoli_app/core/platform/host.dart" show deleteTree;
 import "package:entoli_shell/file_modes.dart";
@@ -599,10 +600,11 @@ void main() {
       expect(id, isNotEmpty);
       final dir = Directory(config.artifactDir("a1", id));
       expect(dir.existsSync(), isTrue);
-      // The base stylesheet is injected into the entry file at publish time.
+      // The published copy is the authored file; the server injects the base
+      // stylesheet when serving it.
       final entry = File(p.join(dir.path, "index.html")).readAsStringSync();
       expect(entry, contains("<h1>hi</h1>"));
-      expect(entry, contains("entoli-base-css"));
+      expect(entry, isNot(contains("entoli-base-css")));
       expect(
         File(p.join(dir.path, "css", "style.css")).readAsStringSync(),
         "body{color:red}",
@@ -667,11 +669,30 @@ void main() {
       );
       expect(
         File(p.join(dir.path, "index.html")).readAsStringSync(),
-        contains("entoli-base-css"),
+        isNot(contains("entoli-base-css")),
       );
       expect(File(p.join(dir.path, "new.txt")).readAsStringSync(), "new");
       expect(File(p.join(dir.path, "old.txt")).existsSync(), isFalse);
     });
+
+    test(
+      "createArtifact and updateArtifact bump the artifact revision",
+      () async {
+        final revisions = ArtifactRevisions();
+        final store = FileChatStore(config, revisions: revisions);
+        await store.saveState(makeState("a1"));
+        final src = p.join(config.workspaceDir("a1"), "report");
+        await Directory(src).create(recursive: true);
+        await File(p.join(src, "index.html")).writeAsString("<p>v1</p>");
+
+        final id = await store.createArtifact("a1", src, "index.html");
+        final key = ArtifactRevisions.key(chatId: "a1", artifactId: id);
+        expect(revisions.versionOf(key), 1);
+
+        await store.updateArtifact("a1", id, src, "index.html");
+        expect(revisions.versionOf(key), 2);
+      },
+    );
 
     test(
       "readArtifactZip carries the files named from the artifact root",

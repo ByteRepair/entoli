@@ -60,4 +60,31 @@ void main() {
       );
     });
   });
+
+  group("injectLiveReload", () {
+    test("inserts a polling script with the version and URL", () {
+      const html = "<html><body><p>hi</p></body></html>";
+      final out = injectLiveReload(
+        html,
+        versionUrl: "/default/c1/a1/index.html?__entoli_version=1",
+        version: 3,
+      );
+
+      expect(out, contains("<!-- entoli-live-reload -->"));
+      expect(out, contains("const version = 3;"));
+      expect(out, contains("__entoli_version=1"));
+      expect(out, contains("location.reload()"));
+      expect(
+        out.indexOf("entoli-live-reload"),
+        lessThan(out.indexOf("</body>")),
+      );
+    });
+
+    test("does not inject twice", () {
+      const html =
+          "<html><body><!-- entoli-live-reload --><script></script></body></html>";
+      final out = injectLiveReload(html, versionUrl: "/x", version: 1);
+      expect("<!-- entoli-live-reload -->".allMatches(out).length, 1);
+    });
+  });
 }

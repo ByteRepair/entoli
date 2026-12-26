@@ -20,15 +20,22 @@ import "../model/draft_files.dart";
 import "../model/chat_store.dart";
 import "../model/models.dart";
 import "../model/plan.dart" show planFileName;
-import "../model/artifact_style.dart";
+import "../model/artifact.dart";
 import "../model/project.dart";
 
 class FileChatStore implements ChatStore {
-  FileChatStore(this.config, {this.deleteTree, ReadOnlyDirs? readOnlyDirs})
-    : _write = RenameWriter(config.fs),
-      _readOnly = readOnlyDirs ?? ReadOnlyDirs.none();
+  FileChatStore(
+    this.config, {
+    this.deleteTree,
+    ReadOnlyDirs? readOnlyDirs,
+    this.revisions,
+  }) : _write = RenameWriter(config.fs),
+       _readOnly = readOnlyDirs ?? ReadOnlyDirs.none();
 
   final AppConfig config;
+
+  /// Bumped after each artifact publish so an open viewer reloads.
+  final ArtifactRevisions? revisions;
 
   FileSystem get _fs => config.fs;
 
@@ -540,6 +547,13 @@ class FileChatStore implements ChatStore {
       sourceDir,
       entryFile,
     );
+    revisions?.bump(
+      ArtifactRevisions.key(
+        project: project,
+        chatId: chatId,
+        artifactId: artifactId,
+      ),
+    );
     return artifactId;
   }
 
@@ -556,13 +570,19 @@ class FileChatStore implements ChatStore {
     final dir = _fs.directory(target);
     if (dir.existsSync()) await dir.delete(recursive: true);
     await _publish(target, sourceDir, entryFile);
+    revisions?.bump(
+      ArtifactRevisions.key(
+        project: project,
+        chatId: chatId,
+        artifactId: artifactId,
+      ),
+    );
   }
 
   /// Copies [source] — a directory, or a file standing for its parent — into
-  /// [target], then writes the base stylesheet into the entry file; see
-  /// "Artifacts" in `packages/entoli_core/lib/agent/AGENTS.md`. A missing entry
-  /// file is logged, since nothing downstream would otherwise say why an
-  /// artifact opened unstyled.
+  /// [target]; see "Artifacts" in `packages/entoli_core/lib/agent/AGENTS.md`. A
+  /// missing entry file is logged, since nothing downstream would otherwise
+  /// say why an artifact opened unstyled.
   Future<void> _publish(String target, String source, String entryFile) async {
     if (_fs.file(source).existsSync()) source = p.dirname(source);
     await _fs.directory(target).create(recursive: true);
@@ -574,9 +594,7 @@ class FileChatStore implements ChatStore {
         "Entry file missing from published artifact: "
             "$target/$entryFile",
       );
-      return;
     }
-    await file.writeAsString(injectBaseStyles(await file.readAsString()));
   }
 
   @override
