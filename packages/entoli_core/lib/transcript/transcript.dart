@@ -29,7 +29,7 @@ class Transcript {
   /// work after the message its record names. A reply that ended with `end_turn` is not a row: it is
   /// on the log, not the page. Nor is a reaction: it shows on the message it
   /// answers.
-  factory Transcript.of(String chatId, Chat chat, {String? compactFailure}) {
+  factory Transcript.of(String chatId, Chat chat, {Phrase? compactFailure}) {
     final rows = <TranscriptRow>[];
     var on = false;
     final byBoundary = {for (final c in chat.compactions) c.upToMessageId: c};
@@ -219,12 +219,12 @@ final class CompactionRow extends TranscriptRow {
   String get key => "compaction:$after";
 }
 
-/// The divider an automatic compaction would have left, saying why it did
-/// not — at the end of the thread.
+/// The divider a compaction would have left, saying why it did not — at the
+/// end of the thread.
 final class CompactionFailedRow extends TranscriptRow {
   const CompactionFailedRow(this.reason);
 
-  final String reason;
+  final Phrase reason;
 
   static final text = Phrase(
     (tr) => tr.transcript.couldNotCompactTheConversation,

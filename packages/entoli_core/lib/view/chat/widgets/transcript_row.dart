@@ -30,7 +30,7 @@ class TranscriptRowView extends StatelessWidget {
     ),
     CompactionFailedRow(:final reason) => ConversationSeparator(
       text: CompactionFailedRow.text.said(context.tr),
-      body: ErrorMessageText(reason),
+      body: ErrorMessageText(reason.said(context.tr)),
     ),
     final MessageRow row => message(row),
   };

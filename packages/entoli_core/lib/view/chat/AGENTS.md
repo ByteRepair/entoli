@@ -197,12 +197,13 @@ only evidence, the way the memory extraction's note is. A turn the user starts
 while one runs waits for it: started under it, the turn would send the session
 sized against the old window, and to a CLI program that is one stdin line.
 
-**An automatic compaction that fails is drawn too**, because failing without
-a word is the worst way it can fail: `ChatViewState.compactFailure` holds the
-reason, and the page appends a `CompactionFailedEntry` after the last
+**A compaction that does not land is drawn too**, because failing without a
+word is the worst way it can fail: `ChatViewState.compactFailure` holds the
+`Phrase` reason, and the page appends a `CompactionFailedRow` after the last
 message — a divider captioned "Could not compact the conversation" with the
 reason beneath it in `ErrorMessageText`'s error red. It is view state, not a log
-record: the next settle tries again and says so again if it fails, a turn
+record: an automatic one is said again at the next settle that fails, a
+`/compact` refused while a turn runs is cleared as that turn ends, a turn
 opening clears it, and so does a marker landing.
 
 
