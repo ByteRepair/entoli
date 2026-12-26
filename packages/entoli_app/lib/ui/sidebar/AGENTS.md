@@ -171,13 +171,16 @@ one job each:
 - `GitHubCli` (`packages/entoli_app/lib/data/pull_requests/`) asks `gh`, so a
   desktop with it installed and signed in has them and nothing else does. A
   branch with no PR of its own is asked about by the commit a worktree has
-  checked out, so a review checkout named for the review still finds the PR.
+  checked out, and only a PR whose head is that commit claims it, so a review
+  checkout named for the review still finds its PR while a base commit claims
+  none.
 - `PullRequestFinder`, beside it, knows which to ask about: the branch of each
   worktree in the chat's workspace (see "Project folder" in
-  `packages/entoli_app/lib/ui/settings/AGENTS.md`), and by address those found
-  before whose worktree is gone or on another branch. A worktree more than five
-  directories down is not looked for, a workspace being free to hold a whole
-  dependency tree.
+  `packages/entoli_app/lib/ui/settings/AGENTS.md`), or its head commit where
+  that branch is a local alias, and by address those found before whose
+  worktree is gone or on another branch. A worktree more than five directories
+  down is not looked for, a workspace being free to hold a whole dependency
+  tree.
 - `PullRequestWatch` (`packages/entoli_app/lib/app/pull_request_watch.dart`)
   knows when: as a turn starts, for what was merged since the last one, as it
   ends, for what it opened, as a chat is opened once thirty seconds have passed

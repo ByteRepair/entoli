@@ -32,16 +32,11 @@ void main() {
   late String workspace;
   final onBranch = <String, PullRequest>{};
   final atUrl = <String, PullRequest>{};
-  final onCommit = <String, PullRequest>{};
-  late FakeShell shell;
 
-  ShellResult prJson(PullRequest found) => ShellResult(
-    returnCode: 0,
-    output: jsonEncode({
-      ...found.toJson(),
-      "state": found.state.name.toUpperCase(),
-    }),
-  );
+  /// The PR a commit belongs to, and the head it has where that is not the
+  /// commit itself.
+  final onCommit = <String, ({PullRequest pr, String? head})>{};
+  late FakeShell shell;
 
   ShellResult gh(String command) {
     if (command == "git rev-parse HEAD") {
@@ -54,8 +49,9 @@ void main() {
       final sha = RegExp(
         r"/commits/([0-9a-f]+)/pulls",
       ).firstMatch(command)?.group(1);
-      final found = onCommit[sha];
-      if (found == null) return const ShellResult(returnCode: 0, output: "[]");
+      final entry = onCommit[sha];
+      if (entry == null) return const ShellResult(returnCode: 0, output: "[]");
+      final found = entry.pr;
       return ShellResult(
         returnCode: 0,
         output: jsonEncode([
@@ -69,7 +65,7 @@ void main() {
             "merged_at": found.state == PullRequestState.merged
                 ? "2026-01-01T00:00:00Z"
                 : null,
-            "head": {"sha": sha},
+            "head": {"sha": entry.head ?? sha},
           },
         ]),
       );
@@ -84,7 +80,13 @@ void main() {
     if (found == null) {
       return const ShellResult(returnCode: 1, output: "no pull requests found");
     }
-    return prJson(found);
+    return ShellResult(
+      returnCode: 0,
+      output: jsonEncode({
+        ...found.toJson(),
+        "state": found.state.name.toUpperCase(),
+      }),
+    );
   }
 
   final chat = makeState("c1");
@@ -104,6 +106,9 @@ void main() {
   void addWorktree(String path, String branch) =>
       repo.addWorktree(p.join(workspace, path), branch);
 
+  String headOf(String worktree) =>
+      repo.git(["rev-parse", "HEAD"], from: p.join(workspace, worktree));
+
   Future<List<PullRequest>> find([List<PullRequest> known = const []]) =>
       PullRequestFinder(config, shell).find(chat.copyWith(pullRequests: known));
 
@@ -118,20 +123,35 @@ void main() {
   });
 
   test(
-    "a branch with no PR of its own finds the one its head commit is on",
+    "a branch with no PR of its own finds the one whose head its commit is",
     () async {
       addWorktree("worktree", "pr-787-review");
       final pr = _pr(7, PullRequestState.open);
-      final head = repo.git([
-        "rev-parse",
-        "HEAD",
-      ], from: p.join(workspace, "worktree"));
-      onCommit[head] = pr;
+      onCommit[headOf("worktree")] = (pr: pr, head: null);
       atUrl[pr.url] = pr;
 
       expect(await find(), [pr]);
     },
   );
+
+  test("a commit that is not a PR's head does not claim that PR", () async {
+    addWorktree("worktree", "from-master");
+    final merged = _pr(7, PullRequestState.merged);
+    onCommit[headOf("worktree")] = (pr: merged, head: "f" * 40);
+    atUrl[merged.url] = merged;
+
+    expect(await find(), isEmpty);
+  });
+
+  test("a commit's PR whose view fails leaves what was known", () async {
+    addWorktree("worktree", "pr-787-review");
+    final pr = _pr(7, PullRequestState.open);
+    onCommit[headOf("worktree")] = (pr: pr, head: null);
+
+    // atUrl has no answer for the follow-up view, so nothing new is recorded
+    // and the chat keeps the PR it already had.
+    expect(await find([pr]), [pr]);
+  });
 
   test("those whose worktree is gone, by address until merged", () async {
     final closed = _pr(1, PullRequestState.closed);
