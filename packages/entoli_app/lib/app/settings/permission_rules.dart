@@ -64,8 +64,8 @@ final Map<PermissionDecision?, RuleOption> ruleDecisions = {
   ),
 };
 
-/// A rule's sandbox as the form asks it; the rule holds it as `unconfined`
-/// and `writes`.
+/// A rule's sandbox as the form asks it; the rule holds it as `unconfined`,
+/// `network` and `writes`.
 enum RuleScope { workspaces, folders, anywhere }
 
 RuleScope ruleScopeOf(PermissionRule rule) => rule.unconfined
@@ -101,7 +101,8 @@ String ruleSubtitle(
 }) => [
   if (rule.decision case final decision?)
     ruleDecisions[decision]!.label.said(tr),
-  if (sandboxed && rule.setsSandbox)
+  if (sandboxed && rule.setsSandbox) ...[
+    if (rule.network && !rule.unconfined) tr.settings.networkAccess,
     switch (ruleScopeOf(rule)) {
       RuleScope.workspaces => null,
       RuleScope.folders => tr.settings.alsoWritesToFolders(
@@ -109,6 +110,7 @@ String ruleSubtitle(
       ),
       RuleScope.anywhere => tr.settings.noSandbox,
     },
+  ],
 ].nonNulls.join(" · ");
 
 /// The sandbox question is asked only where [sandboxed]; elsewhere a rule
@@ -120,7 +122,8 @@ class PermissionRuleDraft {
       pattern = rule?.pattern ?? "",
       decision = rule == null ? PermissionDecision.allow : rule.decision,
       scope = rule == null ? RuleScope.workspaces : ruleScopeOf(rule),
-      folders = rule?.writes.join(", ") ?? "";
+      folders = rule?.writes.join(", ") ?? "",
+      network = rule?.network ?? false;
 
   /// Whether the form offers the sandbox's question: `Project.sandboxed`
   /// of the rule's project.
@@ -136,10 +139,17 @@ class PermissionRuleDraft {
   /// Comma-separated.
   String folders;
 
+  /// Kept while [takesScope] is false, so switching back restores it.
+  bool network;
+
   bool get takesScope =>
       PermissionRule.takesSandbox(tool) && decision != PermissionDecision.deny;
 
   bool get asksScope => sandboxed && takesScope;
+
+  bool get offersNetwork => asksScope && scope != RuleScope.anywhere;
+
+  bool get _keepsNetwork => takesScope && scope != RuleScope.anywhere;
 
   List<String> get folderList => [
     for (final dir in folders.split(","))
@@ -156,6 +166,7 @@ class PermissionRuleDraft {
       pattern: pattern.trim(),
       decision: decision,
       unconfined: scope == RuleScope.anywhere,
+      network: _keepsNetwork && network,
       writes: scope == RuleScope.folders ? folderList : const [],
     );
   }
@@ -165,7 +176,7 @@ class PermissionRuleDraft {
   Phrase? get problem {
     final made = rule;
     if (made.pattern.isEmpty || foldersMissing) return const Verbatim("");
-    // Folders kept for a sandboxed device do nothing on this one.
+    // Sandbox grants kept for a sandboxed device do nothing on this one.
     if (made.saysNothing || (!sandboxed && made.decision == null)) {
       return asksScope
           ? Phrase((tr) => tr.settings.withBothOnDefaultThis)

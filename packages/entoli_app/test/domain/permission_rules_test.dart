@@ -517,6 +517,33 @@ void main() {
         ),
       );
       expect(rule!.writes, isEmpty);
+      expect(rule.network, isFalse);
+    });
+
+    test("a network banner's always rule keeps the network grant", () {
+      final rule = ruleFromApproval(
+        ToolApproval(
+          id: "a",
+          toolName: "bash",
+          argumentsText: "git push origin main",
+          network: true,
+        ),
+      );
+      expect(rule!.tool, "bash");
+      expect(rule.pattern, "git push *");
+      expect(rule.decision, PermissionDecision.allow);
+      expect(rule.network, isTrue);
+
+      final fetch = ruleFromApproval(
+        ToolApproval(
+          id: "a",
+          toolName: "bash",
+          argumentsText: "curl https://example.com/data.json",
+          network: true,
+        ),
+      );
+      expect(fetch!.tool, "bash");
+      expect(fetch.network, isTrue);
     });
   });
 
@@ -539,15 +566,22 @@ void main() {
           pattern: "podman *",
           unconfined: true,
         ),
+        const PermissionRule(
+          tool: "bash",
+          pattern: "git fetch *",
+          network: true,
+        ),
       ];
       final back = permissionRulesFromJson(permissionRulesToJson(rules));
-      expect(back.length, 3);
+      expect(back.length, 4);
       expect(back[0].tool, "bash");
       expect(back[0].decision, PermissionDecision.deny);
       expect(back[0].unconfined, isFalse);
+      expect(back[0].network, isFalse);
       expect(back[1].writes, ["/tmp/x"]);
       expect(back[2].decision, isNull);
       expect(back[2].unconfined, isTrue);
+      expect(back[3].network, isTrue);
     });
 
     test("the old writes key is not read", () {
@@ -763,6 +797,50 @@ void main() {
         unconfined: true,
       );
       expect(rulesSandbox([denied], ["podman ps"]).unconfined, isFalse);
+    });
+
+    test("a network grant reaches only the commands its rule matches", () {
+      const networked = PermissionRule(
+        tool: "bash",
+        pattern: "git push *",
+        network: true,
+      );
+      expect(rulesSandbox([networked], ["git push origin"]).network, isTrue);
+      expect(
+        rulesSandbox([networked], ["git push origin", "head -1"]).network,
+        isTrue,
+        reason: "a read-only segment does not hold it back",
+      );
+      expect(
+        rulesSandbox([networked], ["git push origin", "touch x"]).network,
+        isFalse,
+      );
+      expect(
+        rulesSandbox(
+          [networked],
+          ["git push origin", "git ls-remote origin"],
+        ).network,
+        isFalse,
+        reason: "a read-only git command can still reach a remote",
+      );
+      expect(rulesSandbox([networked], ["npm install"]).network, isFalse);
+      expect(rulesSandbox([networked], const []).network, isFalse);
+    });
+
+    test("a network rule says something, and a deny grants nothing", () {
+      const networked = PermissionRule(
+        tool: "bash",
+        pattern: "git push *",
+        network: true,
+      );
+      expect(networked.saysNothing, isFalse);
+      const denied = PermissionRule(
+        tool: "bash",
+        pattern: "git push *",
+        decision: PermissionDecision.deny,
+        network: true,
+      );
+      expect(rulesSandbox([denied], ["git push origin"]).network, isFalse);
     });
   });
 }
