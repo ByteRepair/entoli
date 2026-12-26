@@ -75,8 +75,10 @@ mkdir -p "$work/src" "$work/yyjson"
 cd "$work"
 
 # ImageMagick was built with quantum depth 16 and no HDRI (repos/imagemagick);
-# its headers refuse to compile without the matching defines.
-defs=(-DMAGICKCORE_QUANTUM_DEPTH=16 -DMAGICKCORE_HDRI_ENABLE=0)
+# its headers refuse to compile without the matching defines. It was also built
+# static, which on Windows its headers take from _LIB: without it mingw's own
+# _DLL and _MT make them call the library dllimport.
+defs=(-DMAGICKCORE_QUANTUM_DEPTH=16 -DMAGICKCORE_HDRI_ENABLE=0 -D_LIB)
 sources=(
   "$here/shim/entoli_media.c"
   "$work/yyjson/yyjson.c"
@@ -145,6 +147,7 @@ for target in "${targets[@]}"; do
   # FFmpeg ships as separate shared libraries; every target links these.
   ffmpeg_libs=(-L"$ffmpeg/lib" -lavcodec -lavformat -lavutil -lswscale -lswresample)
 
+
   case $target in
     linux-x64)
       echo "==> linking libentoli_media.so (linux-x64)"
@@ -176,13 +179,17 @@ for target in "${targets[@]}"; do
 
     win-x64)
       echo "==> linking entoli_media.dll (win-x64)"
+      # PDFium's Windows archive is MSVC-ABI, so it is a DLL and the shim meets
+      # it across the C API, as it meets FFmpeg's DLLs; its import is resolved
+      # from the DLL itself. ImageMagick's URL coder calls urlmon, which its
+      # own Windows build links and the shim therefore has to.
       build_shared gcc g++ "$stage/entoli_media.dll" \
         -Wl,--exclude-all-symbols -Wl,--out-implib,"$work/entoli_media.dll.a" \
         -static-libstdc++ -static-libgcc \
-        "$pdfium/lib/pdfium.lib" "${magick_libs[@]}" "${ffmpeg_libs[@]}" \
-        -lm -lpthread
+        "$pdfium/bin/pdfium.dll" "${magick_libs[@]}" "${ffmpeg_libs[@]}" \
+        -lurlmon -lm -lpthread
       strip --strip-unneeded "$stage/entoli_media.dll"
-      cp -a "$ffmpeg/bin"/*.dll "$stage/"
+      cp -a "$ffmpeg/bin"/*.dll "$pdfium/bin/pdfium.dll" "$stage/"
       ;;
 
     macos-arm64|ios-device-arm64|ios-simulator-arm64)
@@ -223,9 +230,9 @@ for target in "${targets[@]}"; do
       fi
       echo "==> building EntoliMedia.framework ($target)"
       fw=$stage/EntoliMedia.framework
-      # macOS frameworks are versioned bundles: the binary and Info.plist live
-      # under Versions/A, and the names at the framework's root are symlinks to
-      # them. Xcode refuses a shallow one there; iOS takes either, and a shallow
+      # macOS frameworks are versioned bundles: its binary and Info.plist live
+      # under Versions/A, with the names at the framework's root as symlinks.
+      # Xcode refuses a shallow one there; iOS takes either, and a shallow
       # bundle is what its frameworks are.
       if [ "$target" = macos-arm64 ]; then
         contents=$fw/Versions/A

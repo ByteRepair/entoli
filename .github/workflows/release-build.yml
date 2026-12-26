@@ -601,9 +601,11 @@ jobs:
         shell: pwsh
         run: |
           $bundle = "build/windows/x64/runner/Release"
-          if (-not (Test-Path "$bundle/entoli_media.dll")) {
-            Write-Error "::error::the bundle has no entoli_media.dll next to entoli.exe"
-            exit 1
+          foreach ($dll in @("entoli_media.dll", "pdfium.dll")) {
+            if (-not (Test-Path "$bundle/$dll")) {
+              Write-Error "::error::the bundle has no $dll next to entoli.exe"
+              exit 1
+            }
           }
           $codecs = @(Get-ChildItem "$bundle/avcodec-*.dll" -ErrorAction SilentlyContinue)
           if ($codecs.Count -eq 0) {
