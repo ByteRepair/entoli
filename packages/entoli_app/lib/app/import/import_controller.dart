@@ -59,7 +59,7 @@ class ImportState {
 }
 
 /// Drives a run: the welcome tour's cards and the Settings page read and
-/// write the same selection here, scan the ticked sources and run them.
+/// write the same selection here, scan every source and run the ticked ones.
 class ImportController extends Notifier<ImportState> {
   @override
   ImportState build() => ImportState(sources: ref.watch(importSourcesProvider));
@@ -68,24 +68,24 @@ class ImportController extends Notifier<ImportState> {
     final selection = state.selection;
     final tools = {...selection.tools};
     on ? tools.add(tool) : tools.remove(tool);
+    final rescan = state.scan == null;
     state = state.copyWith(
-      // The review was of other tools: it goes with them.
+      // A scan covers every source, so a tick only filters the review. With no
+      // scan to filter, one is taken now.
       selection: selection.withTools(tools),
-      clearScan: true,
       clearReport: true,
       clearError: true,
     );
+    if (rescan) unawaited(scan());
   }
 
   void select(ImportSelection selection) =>
       state = state.copyWith(selection: selection, clearError: true);
 
-  /// Scans the ticked sources and keeps the result, so the review page can
-  /// show what each source found.
+  /// Scans every source and keeps the result, so the page can show what each
+  /// holds and the review follows the ticked tools.
   Future<ImportScan?> scan() async {
     if (state.active) return null;
-    final chosen = state.selection.tools;
-    if (chosen.isEmpty) return null;
     final tr = ref.read(translationProvider);
     state = state.copyWith(
       scanning: true,
@@ -98,8 +98,7 @@ class ImportController extends Notifier<ImportState> {
       final ledger = ref.read(importLedgerStoreProvider);
       await ledger.load();
       final scans = await Future.wait([
-        for (final source in state.sources)
-          if (chosen.contains(source.tool)) _scanTool(source),
+        for (final source in state.sources) _scanTool(source),
       ]);
       final joined = [for (final scan in scans) ...scan];
       if (ref.mounted) state = state.copyWith(scanning: false, scan: joined);

@@ -1343,7 +1343,6 @@ mcp.syncServersDescription,"The remote servers under Settings > MCP servers, wit
 devices.importFromOtherTools,"Import from other tools"
 devices.importFromOtherToolsDescription,"Bring chats, projects, instructions, skills, agents and MCP servers over from other agent tools on this computer."
 devices.entoliCanImportYourData,"Entoli can import your data from the following providers:"
-devices.importScan,"Scan"
 devices.importScanning,"Scanning…"
 devices.importRun,"Import"
 devices.importSkip,"Skip"

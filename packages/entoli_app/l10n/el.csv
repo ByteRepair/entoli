@@ -1310,7 +1310,6 @@ mcp.syncServersDescription,"Οι απομακρυσμένοι διακομιστ
 devices.importFromOtherTools,"Εισαγωγή από άλλα εργαλεία"
 devices.importFromOtherToolsDescription,"Μεταφέρετε συνομιλίες, έργα, οδηγίες, δεξιότητες, πράκτορες και διακομιστές MCP από άλλα εργαλεία πρακτόρων σε αυτόν τον υπολογιστή."
 devices.entoliCanImportYourData,"Το Entoli μπορεί να εισαγάγει τα δεδομένα σας από τους ακόλουθους παρόχους:"
-devices.importScan,"Σάρωση"
 devices.importScanning,"Σάρωση…"
 devices.importRun,"Εισαγωγή"
 devices.importSkip,"Παράλειψη"

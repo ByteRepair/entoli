@@ -12,6 +12,7 @@ import "package:entoli_core/view/widgets/provider_logo.dart";
 import "package:entoli_app/app/import/import_sources.dart";
 import "package:entoli_app/ui/settings/import_page.dart";
 import "package:entoli_app/ui/settings/settings_category.dart";
+import "package:entoli_app/ui/widgets/checkbox_card.dart";
 import "package:entoli_app/ui/widgets/live_log.dart";
 
 import "../harness.dart";
@@ -161,34 +162,51 @@ void main() {
     }
   });
 
-  testWidgets("scan shows counts, review trims the run, report shows", (
+  testWidgets("the page scans on open and the review follows the ticks", (
     tester,
   ) async {
     makeApp();
     await app.pump(tester, const ImportPage());
-
-    // Nothing ticked: Scan is off.
-    final scanButton = find.widgetWithText(FilledButton, "Scan");
-    expect(scanButton, findsOneWidget);
-    expect(tester.widget<FilledButton>(scanButton).onPressed, isNull);
-
-    await tester.tap(find.text("Claude"));
-    await tester.pump();
-    expect(tester.widget<FilledButton>(scanButton).onPressed, isNotNull);
-
-    await tester.tap(scanButton);
     await settleIo(tester);
-    expect(claude.scans, 1);
-    expect(codex.scans, 0);
 
-    expect(find.textContaining("3 chats"), findsOneWidget);
-    expect(find.textContaining("1 already imported"), findsOneWidget);
+    // Every source is scanned as the page opens, ticked or not.
+    expect(claude.scans, 1);
+    expect(codex.scans, 1);
+    expect(find.text("3 chats"), findsNothing);
+    expect(find.textContaining("3 chats"), findsNWidgets(2));
+    // Nothing to review until a card is ticked.
+    expect(find.text("What to import"), findsNothing);
+
+    final claudeCard = find.widgetWithText(CheckboxCard, "Claude");
+    await tester.tap(claudeCard);
+    await tester.pump();
+    expect(find.text("What to import"), findsOneWidget);
+    // Each kind is numbered.
+    expect(find.text("3 chats"), findsOneWidget);
+    expect(find.text("0 instructions"), findsOneWidget);
+    expect(find.text("1 skill"), findsOneWidget);
+    expect(find.text("0 MCP servers"), findsOneWidget);
     // The project list shows the folder's name.
     expect(find.text("app"), findsOneWidget);
     expect(find.text("/work/app"), findsOneWidget);
 
+    // Unticking filters the review without scanning again.
+    await tester.tap(claudeCard);
+    await tester.pump();
+    expect(find.text("What to import"), findsNothing);
+    expect(claude.scans, 1);
+  });
+
+  testWidgets("review trims the run, report shows", (tester) async {
+    makeApp();
+    await app.pump(tester, const ImportPage());
+    await settleIo(tester);
+
+    await tester.tap(find.widgetWithText(CheckboxCard, "Claude"));
+    await tester.pump();
+
     // Untick Chats: the run leaves them out.
-    await tester.tap(find.text("Chats"));
+    await tester.tap(find.text("3 chats"));
     await tester.pump();
     final importButton = find.widgetWithText(FilledButton, "Import");
     await tester.ensureVisible(importButton);
@@ -212,11 +230,10 @@ void main() {
   ) async {
     makeApp(failKinds: {ImportKind.chats});
     await app.pump(tester, const ImportPage());
-
-    await tester.tap(find.text("Claude"));
-    await tester.pump();
-    await tester.tap(find.widgetWithText(FilledButton, "Scan"));
     await settleIo(tester);
+
+    await tester.tap(find.widgetWithText(CheckboxCard, "Claude"));
+    await tester.pump();
 
     final importButton = find.widgetWithText(FilledButton, "Import");
     await tester.ensureVisible(importButton);
@@ -249,13 +266,12 @@ void main() {
   ) async {
     makeApp(claudeScanFails: true);
     await app.pump(tester, const ImportPage());
-
-    await tester.tap(find.text("Claude"));
-    await tester.pump();
-    await tester.tap(find.text("Codex"));
-    await tester.pump();
-    await tester.tap(find.widgetWithText(FilledButton, "Scan"));
     await settleIo(tester);
+
+    await tester.tap(find.widgetWithText(CheckboxCard, "Claude"));
+    await tester.pump();
+    await tester.tap(find.widgetWithText(CheckboxCard, "Codex"));
+    await tester.pump();
 
     final issue = find.textContaining("Bad state: claude scan failed");
     expect(issue, findsOneWidget);
@@ -268,28 +284,39 @@ void main() {
       findsOneWidget,
     );
     expect(find.text("Could not read"), findsOneWidget);
-    expect(find.textContaining("3 chats"), findsOneWidget);
+    expect(find.text("3 chats"), findsOneWidget);
   });
 
   testWidgets("what to import is split by source, not shared", (tester) async {
     makeApp();
     await app.pump(tester, const ImportPage());
-
-    await tester.tap(find.text("Claude"));
-    await tester.pump();
-    await tester.tap(find.text("Codex"));
-    await tester.pump();
-    await tester.tap(find.widgetWithText(FilledButton, "Scan"));
     await settleIo(tester);
 
-    // Each card carries its own counts; the review no longer repeats them.
-    expect(find.textContaining("3 chats"), findsNWidgets(2));
+    final claudeCard = find.widgetWithText(CheckboxCard, "Claude");
+    await tester.tap(claudeCard);
+    await tester.pump();
+    await tester.tap(find.widgetWithText(CheckboxCard, "Codex"));
+    await tester.pump();
+
+    // Each card and each review row carries its own counts.
+    expect(find.textContaining("3 chats"), findsNWidgets(4));
+    expect(find.text("3 chats"), findsNWidgets(2));
     // Each source lists its own project.
     expect(find.text("app"), findsOneWidget);
     expect(find.text("site"), findsOneWidget);
 
-    // Unticking Chats under Claude leaves Codex's tick alone.
-    await tester.tap(find.text("Chats").first);
+    // Unticking a card drops its group at once, without scanning again.
+    await tester.tap(claudeCard);
+    await tester.pump();
+    expect(find.text("app"), findsNothing);
+    expect(find.text("site"), findsOneWidget);
+    expect(find.text("3 chats"), findsOneWidget);
+    expect(claude.scans, 1);
+
+    // Tick it back, then untick Chats under Claude: Codex's tick is its own.
+    await tester.tap(claudeCard);
+    await tester.pump();
+    await tester.tap(find.text("3 chats").first);
     await tester.pump();
     final importButton = find.widgetWithText(FilledButton, "Import");
     await tester.ensureVisible(importButton);
@@ -302,26 +329,19 @@ void main() {
     expect(codex.lastChoice?.skillsAgents, isTrue);
   });
 
-  testWidgets("scanning holds the buttons until it answers", (tester) async {
+  testWidgets("scanning holds the cards until it answers", (tester) async {
     final gate = Completer<void>();
     makeApp(scanGate: gate);
-    await app.pump(tester, const ImportPage());
-
-    await tester.tap(find.text("Claude"));
-    await tester.pump();
-    await tester.tap(find.widgetWithText(FilledButton, "Scan"));
+    await app.pump(tester, const ImportPage(), settle: false);
     await tester.pump();
 
     expect(find.text("Scanning…"), findsOneWidget);
-    expect(
-      tester
-          .widget<FilledButton>(find.widgetWithText(FilledButton, "Scanning…"))
-          .onPressed,
-      isNull,
-    );
+    final card = find.widgetWithText(CheckboxCard, "Claude");
+    expect(tester.widget<CheckboxCard>(card).enabled, isFalse);
 
     gate.complete();
     await settleIo(tester);
-    expect(find.textContaining("3 chats"), findsOneWidget);
+    expect(find.text("Scanning…"), findsNothing);
+    expect(find.textContaining("3 chats"), findsNWidgets(2));
   });
 }

@@ -36,13 +36,14 @@ class _ImportPageState extends ConsumerState<ImportPage> {
   @override
   void initState() {
     super.initState();
-    final tools = widget.tools;
-    if (tools == null || tools.isEmpty) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final controller = ref.read(importControllerProvider.notifier);
-      final selection = ref.read(importControllerProvider).selection;
-      controller.select(selection.withTools({...tools}));
+      final tools = widget.tools;
+      if (tools != null && tools.isNotEmpty) {
+        final selection = ref.read(importControllerProvider).selection;
+        controller.select(selection.withTools({...tools}));
+      }
       unawaited(controller.scan());
     });
   }
@@ -52,11 +53,6 @@ class _ImportPageState extends ConsumerState<ImportPage> {
     final selection = ref.read(importControllerProvider).selection;
     controller.select(change(selection));
   }
-
-  Future<void> _scan() => guarded(
-    context,
-    () => ref.read(importControllerProvider.notifier).scan(),
-  );
 
   Future<void> _run() =>
       guarded(context, () => ref.read(importControllerProvider.notifier).run());
@@ -107,28 +103,6 @@ class _ImportPageState extends ConsumerState<ImportPage> {
                       ),
                     ),
                   const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      FilledButton(
-                        onPressed: busy || selection.tools.isEmpty
-                            ? null
-                            : _scan,
-                        child: Text(
-                          state.scanning
-                              ? tr.devices.importScanning
-                              : tr.devices.importScan,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      if (scan == null && report == null)
-                        TextButton(
-                          onPressed: busy
-                              ? null
-                              : () => Navigator.of(context).pop(false),
-                          child: Text(tr.devices.importSkip),
-                        ),
-                    ],
-                  ),
                   BusyBar.showing(state.active),
                   if (state.error case final error?)
                     Padding(
@@ -140,7 +114,7 @@ class _ImportPageState extends ConsumerState<ImportPage> {
                       report: report,
                       onDone: () => Navigator.of(context).pop(true),
                     )
-                  else if (scan != null) ...[
+                  else if (scan != null && selection.tools.isNotEmpty) ...[
                     const SizedBox(height: 8),
                     _Review(
                       scan: scan,
@@ -150,7 +124,32 @@ class _ImportPageState extends ConsumerState<ImportPage> {
                       onRun: _run,
                       onSkip: () => Navigator.of(context).pop(false),
                     ),
-                  ],
+                  ] else
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Row(
+                        children: [
+                          TextButton(
+                            onPressed: busy
+                                ? null
+                                : () => Navigator.of(context).pop(false),
+                            child: Text(tr.devices.importSkip),
+                          ),
+                          if (state.scanning) ...[
+                            const SizedBox(width: 8),
+                            Text(
+                              tr.devices.importScanning,
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(
+                                    color: Theme.of(
+                                      context,
+                                    ).colorScheme.onSurfaceVariant,
+                                  ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
                 ],
               ),
             ),
@@ -183,11 +182,14 @@ class _Review extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tr = context.tr;
-    // A source that is not installed and left no lines to say why has nothing
-    // to pick: its card says so.
+    // Only the ticked sources, and of those only one with something to pick or
+    // a line to say why it has nothing: a source that is not installed says so
+    // on its card.
     final sources = [
       for (final tool in scan)
-        if (tool.found || tool.issues.isNotEmpty) tool,
+        if (selection.tools.contains(tool.tool) &&
+            (tool.found || tool.issues.isNotEmpty))
+          tool,
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -243,6 +245,10 @@ class _SourceOptions extends StatelessWidget {
   Widget build(BuildContext context) {
     final tr = context.tr;
     final projects = tool.projects;
+    final skillsAgents = [
+      if (tool.skills > 0) tr.devices.importSkillsCount(n: tool.skills),
+      if (tool.agents > 0) tr.devices.importAgentsCount(n: tool.agents),
+    ];
     return Padding(
       padding: const EdgeInsets.only(top: 12),
       child: Column(
@@ -252,22 +258,24 @@ class _SourceOptions extends StatelessWidget {
           if (tool.issues.isNotEmpty) _issueBlock(tool.issues),
           const SizedBox(height: 4),
           _option(
-            tr.devices.importChats,
+            tr.devices.importChatsCount(n: tool.conversations),
             value: choice.chats,
             onChanged: (v) => onChoice((c) => c.copyWith(chats: v)),
           ),
           _option(
-            tr.devices.importInstructions,
+            tr.devices.importInstructionsCount(n: tool.instructions),
             value: choice.instructions,
             onChanged: (v) => onChoice((c) => c.copyWith(instructions: v)),
           ),
           _option(
-            tr.devices.importSkillsAgents,
+            skillsAgents.isEmpty
+                ? tr.devices.importSkillsAgents
+                : skillsAgents.join(" · "),
             value: choice.skillsAgents,
             onChanged: (v) => onChoice((c) => c.copyWith(skillsAgents: v)),
           ),
           _option(
-            tr.devices.importMcpServers,
+            tr.devices.importMcpCount(n: tool.mcpServers),
             value: choice.mcp,
             onChanged: (v) => onChoice((c) => c.copyWith(mcp: v)),
           ),
