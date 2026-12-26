@@ -1,10 +1,12 @@
 import "dart:convert";
 import "dart:io";
+import "dart:typed_data";
 
 import "package:entoli_app/data/sync/cloud/cloud_signal.dart";
 import "package:entoli_app/data/sync/cloud/cloud_dialer.dart";
 import "package:entoli_app/data/sync/cloud/cloud_sync.dart";
 import "package:entoli_app/data/sync/cloud/device_card.dart";
+import "package:entoli_app/data/sync/crypto.dart";
 import "package:entoli_app/data/sync/file_devices.dart";
 import "package:entoli_core/model/sync/devices.dart";
 import "package:entoli_core/model/sync/identity.dart";
@@ -56,9 +58,10 @@ void main() {
 
     test("a pair that has a secret keeps it", () async {
       await phone.cloud.refresh();
-      final card = await DeviceCard.read(
+      final card = DeviceCard.read(
         DeviceCard.noteOf(phone.id),
         board.notes[DeviceCard.noteOf(phone.id)]!,
+        mac.crypto,
       );
       await mac.registry.setPairingSecret(phone.id, "by hand");
       await mac.registry.add(card!.device);
@@ -69,8 +72,8 @@ void main() {
     });
 
     test("a card older than a month is passed over", () async {
-      board.notes[DeviceCard.noteOf(phone.id)] = await DeviceCard.write(
-        phone.identity,
+      board.notes[DeviceCard.noteOf(phone.id)] = DeviceCard.write(
+        phone.crypto,
         name: "iPhone",
         sleeps: true,
         day: DateTime.now().subtract(const Duration(days: 40)),
@@ -92,7 +95,33 @@ void main() {
       });
 
       expect(
-        await DeviceCard.read(DeviceCard.noteOf(phone.id), forged),
+        DeviceCard.read(DeviceCard.noteOf(phone.id), forged, mac.crypto),
+        isNull,
+      );
+    });
+
+    test("a card from before libsodium is passed over", () async {
+      await phone.cloud.refresh();
+      final theirCard =
+          jsonDecode(board.notes[DeviceCard.noteOf(phone.id)]!)
+              as Map<String, dynamic>;
+
+      expect(
+        DeviceCard.read(
+          DeviceCard.noteOf(phone.id),
+          jsonEncode({
+            ...theirCard,
+            "signature": base64Encode(
+              phone.crypto.sign(
+                Uint8List.fromList([
+                  ...utf8.encode("entoli-cloud-card-v1"),
+                  ...base64Decode(theirCard["exchangeKey"] as String),
+                ]),
+              ),
+            ),
+          }),
+          mac.crypto,
+        ),
         isNull,
       );
     });
@@ -149,8 +178,8 @@ void main() {
 
     test("a device silent just now rests until the app is reopened", () async {
       final gone = await SyncIdentity.load(FakeSecretStore());
-      board.notes[DeviceCard.noteOf(gone.id)] = await DeviceCard.write(
-        gone,
+      board.notes[DeviceCard.noteOf(gone.id)] = DeviceCard.write(
+        await testCrypto(gone),
         name: "Other Mac",
         sleeps: false,
         day: DateTime.now(),
@@ -244,10 +273,10 @@ void main() {
 
 /// A device on the board, which answers every offer.
 class _Device {
-  _Device(FakeCloudBoard board, this.identity, String name) {
+  _Device(FakeCloudBoard board, this.identity, this.crypto, String name) {
     cloud = CloudSync(
       board: board,
-      identity: identity,
+      crypto: crypto,
       registry: registry,
       enabled: () => enabled,
       deviceName: () => name,
@@ -259,10 +288,13 @@ class _Device {
     );
   }
 
-  static Future<_Device> create(FakeCloudBoard board, String name) async =>
-      _Device(board, await SyncIdentity.load(FakeSecretStore()), name);
+  static Future<_Device> create(FakeCloudBoard board, String name) async {
+    final identity = await SyncIdentity.load(FakeSecretStore());
+    return _Device(board, identity, await testCrypto(identity), name);
+  }
 
   final SyncIdentity identity;
+  final SyncCrypto crypto;
   final registry = FakeDeviceRegistry();
   late final CloudSync cloud;
   bool enabled = true;

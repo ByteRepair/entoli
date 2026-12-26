@@ -11,11 +11,14 @@ signed for it and nothing is elsewhere. Off with Enable iCloud Sync, an
 advanced setting, on by default and drawn only where there is a board.
 
 **A device leaves a card** (`DeviceCard`): its identity's public key, an
-X25519 public key derived from the same seed and signed by it, its name and
-the day. Reading another's card pairs with it, with the secret both work out
-by X25519, so there are no codes to compare: being in the account is the
-proof. A pair that has a secret keeps it. A card a month old is a device that
-is gone, so nothing pairs with it, and a running device renews its own daily.
+X25519 exchange key derived from the identity seed under its own label and then
+through libsodium's `crypto_box` seed derivation, a signature over that key
+alone, its name and the day. Reading another's card pairs with it: both sides
+derive the same secret with `crypto_kx`, the lower device id as the client and
+the key both take the client's sending one, so there are no codes to compare:
+being in the account is the proof. A pair that has a secret
+keeps it. A card a month old is a device that is gone, so nothing pairs with
+it, and a running device renews its own daily.
 
 **A device paired this way cannot be unpaired or renamed while iCloud Sync is
 on** (`SyncHub.cloudKeeps`): the Sync page draws neither for it. The record's

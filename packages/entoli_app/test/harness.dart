@@ -610,24 +610,28 @@ Future<SyncHub> testSyncHub({
   RelayDial? relayDial,
   CloudBoard? cloudBoard,
   PeerLinkFactory? createLink,
-}) async => SyncHub(
-  identity: await SyncIdentity.load(FakeSecretStore()),
-  registry: devices ?? FakeDeviceRegistry(),
-  settings: settings ?? AppSettings.new,
-  lanSignaling: () => null,
-  // The VM has no WebRTC engine, so a route that gets as far as a peer
-  // connection fails here the way it would without the plugin.
-  createLink:
-      createLink ??
-      ({required iceServers}) =>
-          throw UnsupportedError("no peer connection under test"),
-  hostname: hostname,
-  // Nothing to dial by default, so a test that forgets one fails rather
-  // than reaching the network from whatever URL it configured.
-  relayDial: relayDial ?? FakeRelaySignaling().dial,
-  cloudBoard: cloudBoard,
-  settingsLedger: FileSettingsLedger(MemoryFileSystem(), "/sync/settings"),
-);
+}) async {
+  final identity = await SyncIdentity.load(FakeSecretStore());
+  return SyncHub(
+    identity: identity,
+    crypto: await testCrypto(identity),
+    registry: devices ?? FakeDeviceRegistry(),
+    settings: settings ?? AppSettings.new,
+    lanSignaling: () => null,
+    // The VM has no WebRTC engine, so a route that gets as far as a peer
+    // connection fails here the way it would without the plugin.
+    createLink:
+        createLink ??
+        ({required iceServers}) =>
+            throw UnsupportedError("no peer connection under test"),
+    hostname: hostname,
+    // Nothing to dial by default, so a test that forgets one fails rather
+    // than reaching the network from whatever URL it configured.
+    relayDial: relayDial ?? FakeRelaySignaling().dial,
+    cloudBoard: cloudBoard,
+    settingsLedger: FileSettingsLedger(MemoryFileSystem(), "/sync/settings"),
+  );
+}
 
 /// Put a whole chat on disk as its state, then the records a turn would have
 /// appended; there is no whole-log write instead — see `ChatStore.append`.

@@ -9,12 +9,12 @@ and approves. The exception is a chat kept offline while that device is away.
 
 | Threat | Answer |
 |---|---|
-| Passive eavesdropping (Wi-Fi, ISP) | DTLS (mandatory in WebRTC, no opt-out) + app-layer ChaCha20-Poly1305 on every message. Defense in depth: a libwebrtc regression leaks nothing readable. |
+| Passive eavesdropping (Wi-Fi, ISP) | DTLS (mandatory in WebRTC, no opt-out) + app-layer libsodium `crypto_secretstream_xchacha20poly1305` on every message. Defense in depth: a libwebrtc regression leaks nothing readable. |
 | Malicious signaling relay / TURN | Relays shuttle opaque ciphertext. After the handshake everything is AEAD — chat records, titles, even signaling envelopes — under keys the relay never sees. |
-| MITM during pairing | The pairing secret travels out-of-band (QR / typed code, 128-bit). The handshake mixes it into HKDF over the full transcript (psk, both ephemeral X25519 keys, both Ed25519 identity keys). Both screens show the resulting SAS; an altered key changes it visibly. |
+| MITM during pairing | The pairing secret travels out-of-band (QR / typed code, 128-bit). The handshake mixes it, as the key of a BLAKE2b hash (`crypto_generichash`), over the `crypto_kx` keys derived from both ephemeral X25519 keys; the transcript both sides sign carries both ephemeral and both Ed25519 identity keys. Both screens show the resulting SAS; an altered key changes it visibly. |
 | Impersonation on reconnect | Each device has a persistent Ed25519 keypair. Peer keys are pinned in `devices.json`; reconnects verify the peer's identity via signed transcript, the handshake refuses an id that is not the hash of the signing key, and `requirePeerId` refuses a different key. |
-| Stolen/replayed pairing payload | Pairing secrets are single-use for fresh pairs; reconnect tokens are derived per-pair. Channel keys are per-connection via ephemeral X25519. |
-| Message injection/replay/ordering | AEAD nonces are monotonic per-direction counters; a replayed or reordered frame fails its MAC. Role enforcement at dispatch disconnects on violation. |
+| Stolen/replayed pairing payload | Pairing secrets are single-use for fresh pairs; reconnect tokens are derived per-pair. Channel keys are per-connection via ephemeral `crypto_kx` keys. |
+| Message injection/replay/ordering | secretstream numbers every message in a direction; a replayed or reordered frame fails its tag. Role enforcement at dispatch disconnects on violation. |
 | The cloud account's provider | iCloud holds public keys, signed, and SDP; the pairing secret is worked out from them on each device and never put there. A provider that swapped a whole card for one of its own would be paired with: comparing the fingerprints is what shows it. |
 | Somebody else in the user's Apple Account | Not answered: with iCloud Sync on, a device signed in to the account is the user's. |
 | Compromised paired device | Devices are individually revocable. Mirrors are RAM-only on the viewing device, and a chat kept offline is under `sync/`, which no backup carries and unpairing deletes. |
@@ -27,50 +27,40 @@ message is the handshake itself — no plaintext `hello` before it.
 `handshake.dart` runs over a fresh `ByteChannel` before any application
 message. Three plaintext messages:
 
-    initiator -> joiner  {"v","role":"i","id","pk","eph","name"}
-    joiner -> initiator  {"v","role":"j", ...same..., "sig"}
-    initiator -> joiner  {"v","role":"i","sig"}
+    initiator -> joiner  {"v","min","role":"i","id","pk","eph","name"}
+    joiner -> initiator  {"v","min","role":"j", ...same..., "sig"}
+    initiator -> joiner  {"v","min","role":"i","sig"}
 
-Both sides sign the transcript (both ephemeral keys, both identity keys, in
-fixed role order) with their Ed25519 identity key. Channel keys are
-HKDF-SHA256 over the X25519 shared secret and the pairing secret; the pairing
-secret never crossed the network. The SAS (eight base32 characters, forty
-bits) is derived beside the keys for human confirmation — one 40-bit integer
+Both sides sign the transcript (both version ranges, the agreed version, both
+ephemeral keys, both identity keys, in fixed role order) with their Ed25519
+identity key (`crypto_sign`). Channel keys are `crypto_kx` over the two ephemeral X25519
+keys, under a BLAKE2b hash keyed by the pairing secret
+(`crypto_generichash`); the pairing secret never crossed the network. The SAS
+(sixteen base32 characters in four groups, eighty bits) is derived beside the
+keys, keyed by the same secret, for human confirmation — two 40-bit integers
 read out five bits at a time.
 
-**`v` is the protocol version, and a mismatch is refused before anything
-else.** `SyncIdentity.protocolVersion` is bumped by any change an older build
-could not read. `parse` reads `v` before any other field, so a newer build's
-differently-shaped hello still reads as a mismatch; the side that finds it
-sends back a bare `{"v","role"}` before giving up, so the other side refuses
-too instead of timing out. Both throw `ProtocolMismatchException`, whose
-message — "Protocol version mismatch, please update Entoli on both devices" —
-is what the pairing page and the device's row show.
+The handshake and the channel are all libsodium's, through `SyncCrypto`
+(`crypto.dart`): the `Sodium` instance, the signing and exchange keys seeded
+from the identity, and the one place `crypto_kx` roles are chosen. The identity
+seed itself is still `package:cryptography`'s (`entoli_core`), and
+`package:crypto` stays for plain hashes — device id, relay room, reconnect
+token, LAN probe proof.
 
-That HKDF is asked for `DartHmac` by name. `cryptography_flutter`, a
-dependency of `entoli_sync_transport`, declares a `dartPluginClass`, so on
-Android it installs itself as `Cryptography.instance` with nothing in the app
-calling it, and a plain `Hmac.sha256()` then runs over
-a method channel into `javax.crypto`. HKDF's extract step keys its HMAC with
-the salt rather than the secret, this handshake passes no salt, and Java's
-`SecretKeySpec` throws on a zero-length key — so pairing a phone died at the
-last step of a handshake the desktop had already completed. Pure Dart pads an
-empty HMAC key like every other short one, so pinning it changes no bytes and
-needs no protocol bump.
-
-Nothing catches this in `flutter test`: the plugin reports itself absent on the
-Dart VM, so the suite takes the pure-Dart path whichever implementation the
-code names. Only a real device reaches the other one. The rule to carry
-forward is about HKDF rather than about Android — **a derivation with an empty
-salt must name a Dart HMAC**, and a new one that writes `Hmac.sha256()` will
-pass every test here and fail on a phone.
-
-The rest of the plugin is left alone deliberately. It only claims ChaCha20 on
-Android — its Ed25519 and X25519 are Cupertino-only — and only for payloads
-over 2000 bytes, which is resource chunks and not control frames; below that,
-and everywhere the plugin is inert, `cryptography` runs ChaCha20 in a
-background isolate. Overriding `Cryptography.instance` app-wide would cost
-both of those to fix two call sites.
+**`v` and `min` are the protocol versions a build speaks, and they are read
+before anything else.** `SyncIdentity.protocolVersion` is the highest, bumped
+by any change an older build could not read; `minProtocolVersion` is the
+oldest it still speaks, raised with it when this build can no longer speak the
+older one at all. The two devices use the highest version both ranges contain,
+and both ranges and the agreed version are signed with the transcript, so a
+build that only adds what an older one ignores still connects to a device that
+has not updated yet. `parse` reads the range before any other field, so a peer whose range
+does not meet ours is told it is a mismatch rather than what field it lacks;
+the side that finds it sends back a bare `{"v","min","role"}` before giving
+up, so the other side refuses too instead of timing out. Both throw
+`ProtocolMismatchException`, whose message — "Protocol version mismatch, please
+update Entoli on both devices" — is what the pairing page and the device's row
+show.
 
 Role order in that transcript is the whole of what makes the two signatures
 comparable: signing local-then-remote has each side hashing its own ordering
@@ -96,30 +86,25 @@ next connection.
 
 ## The framing layer
 
-`framing.dart` wraps a `ByteChannel` in ChaCha20-Poly1305 AEAD. Every frame:
+`framing.dart` wraps a `ByteChannel` in libsodium's
+`crypto_secretstream_xchacha20poly1305`: one stream each way, from the two keys
+the handshake derived. The first message of a direction is its 24-byte header;
+every message after it is one cipher message — the nonce, counter and tag the
+library's own, on a 64-bit counter that never needs a rekey.
 
-    [type: 1 byte][counter: 4 bytes BE][AEAD(cleartext)]
+A message past 48KB is several cipher messages, the `continued` bit set in the
+leading byte of all but the last — see "A conversation does not fit in one
+frame" in `mirroring.md`. That leading byte is inside the encrypted plaintext,
+so it is authenticated with the piece.
 
-A message past 48KB is several frames, the type's high bit set on all but the
-last — see "A conversation does not fit in one frame" in `mirroring.md`.
-
-Counters are per-direction and monotonic — a replayed, reordered or spliced
-frame fails its MAC.
-
-**Frames leave one at a time.** Sealing is asynchronous and callers do not
-wait for each other — a turn publishes what it is doing while the records it
-wrote are still going out — so `_dispatch` queues, and `_seal` takes its
-counter once rather than reading it on both sides of the await. Without
-either, two seals in flight took the same counter and two frames went out
-under one nonce: a broken MAC at the far end, and in ChaCha20-Poly1305 the one
-thing a nonce must never do. It survived every test that sent one message at a
-time, and showed up the first time a real turn ran — which sends several. The header is read with `ByteData.sublistView(frame)`
-rather than through `frame.buffer`: a frame off a real data channel is a view
-into a larger receive buffer, and going through the buffer ignores where the
-view starts. The type byte (control or binary) is associated data, so
-a control message can never be mistaken for a resource chunk. `SecureChannel`
-exposes `sendJson` / `jsonIncoming` for the NDJSON control protocol and
-`sendBinary` for 16KB resource chunks.
+**Frames leave in the order they were handed over.** Sealing is asynchronous
+and callers do not wait for each other — a turn publishes what it is doing
+while the records it wrote are still going out — so `send` chains the
+producers and the cipher messages chain onto `_sending`. Without that, two
+sends in flight at once interleave, and the far end closes with
+`FrameAuthenticationException` — which is also what a replayed, reordered or
+spliced frame gets. `SecureChannel` exposes `sendJson` / `jsonIncoming` for the
+NDJSON protocol; resource bytes ride `resourceChunk` messages as base64.
 
 ## Two rendezvous transports
 
@@ -212,8 +197,10 @@ listing that three features read — `_dispatch` answers itself.
 
 - **Who speaks first.** Handshake initiator = `!weOffered`, per route.
 - **Who may dial again.** A pairing window arms its one-time code; every
-  completed pair also arms a reconnect token derived from the pair's secret,
-  so paired devices redial without re-pairing while the app's server is up.
+  completed pair also arms a reconnect token derived from the pair's secret
+  under its own label — not as the relay room's name — so paired devices
+  redial without re-pairing while the app's server is up, and a proof of the
+  token is what an offer carries.
 - **What the relay learns.** Nothing readable. Rooms are derived from pairing
   secrets; SDP blobs are opaque; channel keys come from material that never
   crossed any network.
@@ -231,7 +218,7 @@ See `mirroring.md` — how a followed chat is mirrored, kept offline and written
 
 ## Driving a turn from the other end
 
-See `turns.md` — how a mirror drives a turn on the home device, the state it carries, and the two things a loopback channel will not tell you. The pairing secret's base64 handling is in `signaling/AGENTS.md`. Read it when changing driven turns or the turn protocol.
+See `turns.md` — how a mirror drives a turn on the home device, the state it carries, and the one thing a loopback channel will not tell you. The pairing secret's base64 handling is in `signaling/AGENTS.md`. Read it when changing driven turns or the turn protocol.
 
 ## Keeping a connection through the screen going dark
 

@@ -138,7 +138,7 @@ sealed class SyncMessage with _$SyncMessage {
     @Default(false) bool done,
   }) = SyncResourceChunk;
 
-  /// Liveness. Thirty seconds unanswered drops the peer to offline.
+  /// Liveness. Fifteen seconds unanswered drops the peer to offline.
   const factory SyncMessage.ping() = SyncPing;
 
   const factory SyncMessage.pong() = SyncPong;
@@ -262,27 +262,33 @@ sealed class SyncMessage with _$SyncMessage {
   }) = SyncThreadDelete;
 
   // ---- Writing the chat itself, from any paired device. -----------------
-  // Answered by the ordinary state, meta or deletion message, which is what
-  // the asking side waits on.
+  // Answered by a [SyncReply] carrying [requestId], so the writer tells the
+  // answer from the state changes a turn broadcasts. Null where the sender
+  // does not wait for one.
 
   const factory SyncMessage.stateWrite({
     required String chatId,
     required ChatState state,
     @Default(false) bool reanchor,
+    String? requestId,
   }) = SyncStateWrite;
 
   const factory SyncMessage.metaWrite({
     required String chatId,
     required ChatMeta meta,
+    String? requestId,
   }) = SyncMetaWrite;
 
   const factory SyncMessage.retitle({
     required String chatId,
     required String title,
+    String? requestId,
   }) = SyncRetitle;
 
-  const factory SyncMessage.chatDelete({required String chatId}) =
-      SyncChatDelete;
+  const factory SyncMessage.chatDelete({
+    required String chatId,
+    String? requestId,
+  }) = SyncChatDelete;
 
   /// Make a chat in [project] and say [text] in it, under [meta] where the
   /// new-chat screen picked settings before there was a chat to hold them.
@@ -296,9 +302,9 @@ sealed class SyncMessage with _$SyncMessage {
     @Default(<SyncFile>[]) List<SyncFile> files,
   }) = SyncChatStart;
 
-  /// The answer to a request by its [requestId]: [ok] where it went through,
-  /// [chatId] the chat a [SyncChatStart] made, and [entries] the [MemoryEntry]
-  /// JSON a [SyncMemoryCall] read.
+  /// The answer to a request or a chat write by its [requestId]: [ok] where it
+  /// went through, [chatId] the chat a [SyncChatStart] made, and [entries] the
+  /// [MemoryEntry] JSON a [SyncMemoryCall] read.
   const factory SyncMessage.reply({
     required String requestId,
     @Default(true) bool ok,

@@ -363,12 +363,10 @@ native plugin, so a peer connection needs an engine with the plugin registered
 and the Dart VM has neither. `testSyncHub` binds a `PeerLinkFactory` that
 throws. It is confirmed by hand, between two running instances.
 
-That gap has already cost two bugs that every loopback test passed — the frame
-header read through `frame.buffer`, and the hello exchange subscribing after it
-sent. Both are written up in `packages/entoli_app/lib/data/sync/AGENTS.md`; both
-would have been silent again. Anything changed in `framing.dart` or in
-`SyncHub._establish` is worth confirming between two instances before it is
-believed.
+That gap has already cost a bug every loopback test passed; it is written up in
+`packages/entoli_app/lib/data/sync/turns.md`. Anything changed in `framing.dart`
+or in `SyncHub._establish` is worth confirming between two instances before it
+is believed.
 
 ## The live test
 

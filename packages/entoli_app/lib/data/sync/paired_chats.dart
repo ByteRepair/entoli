@@ -321,6 +321,16 @@ class PairedChats {
     if (!listEquals(next, entries.value)) entries.value = next;
   }
 
+  String _nameOf(MirrorChat mirror) =>
+      _peers.states.value[mirror.peerId]?.name ?? mirror.deviceName;
+
+  /// The name the book has for the device holding mirrored [chatId], or the
+  /// mirror's creation-time name; null where [chatId] is not a mirror.
+  String? deviceNameOf(String chatId) => switch (_mirrors[chatId]) {
+    final mirror? => _nameOf(mirror),
+    null => null,
+  };
+
   RemoteChatEntry _entryOf(MirrorChat mirror) {
     final chatId = mirror.state.id;
     final copy = offline.copyOf(chatId);
@@ -332,7 +342,7 @@ class PairedChats {
       // through [PeerState], and every row it names follows at the next
       // rebuild it lands in. The mirror's creation name is the fallback
       // for a device that is not in the book.
-      deviceName: _peers.states.value[mirror.peerId]?.name ?? mirror.deviceName,
+      deviceName: _nameOf(mirror),
       state: local ? copy!.head : mirror.state,
       online: _peers.hasLive(mirror.peerId),
       running: mirror.running,

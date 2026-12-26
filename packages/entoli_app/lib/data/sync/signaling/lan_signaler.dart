@@ -24,9 +24,10 @@ class LanSignaler {
   final Duration probeTimeout;
 
   /// Probes every `host:port` in [addresses] at once and posts [offer] —
-  /// under [code], or for a reconnect the [token] derived from this pair's
-  /// secret — to each that answers, in the order they answered, until one
-  /// takes it; returns the answer SDP and the address that gave it.
+  /// under [code], or for a reconnect a proof made with the [token] derived
+  /// from this pair's secret — to each that answers, in the order they
+  /// answered, until one takes it; returns the answer SDP and the address that
+  /// gave it.
   Future<({String answer, String address})> exchange({
     required List<String> addresses,
     String code = "",
@@ -35,17 +36,33 @@ class LanSignaler {
     Duration timeout = const Duration(seconds: 45),
   }) async {
     Object? last;
-    String? offerSdp;
+    String? prepared;
     final heard = <_Probed>{};
+    final made = token.isEmpty ? null : SignalingRoutes.probeFor(token);
     await for (final (address, probed) in Stream.fromFutures(
-      addresses.toSet().map((address) => _probe(address, token)),
+      addresses.toSet().map((address) => _probe(address, made)),
     )) {
       heard.add(probed);
       if (probed != _Probed.ok) continue;
-      offerSdp ??= await offer();
+      if (prepared == null) {
+        final sdp = await offer();
+        prepared = jsonEncode({
+          if (code.isNotEmpty) "code": code,
+          if (made != null) ...{
+            "nonce": made.probe["nonce"]!,
+            "proof": SignalingRoutes.offerProof(
+              token,
+              made.probe["nonce"]!,
+              sdp,
+            ),
+          },
+          "sdp": sdp,
+        });
+      }
+      final offerBody = prepared;
       try {
         return (
-          answer: await _exchange(address, code, token, offerSdp, timeout),
+          answer: await _exchange(address, offerBody, timeout),
           address: address,
         );
       } catch (error) {
@@ -74,23 +91,25 @@ class LanSignaler {
   }
 
   /// The address and what it answered: [_Probed.ok] only from a host that
-  /// proved it holds [token], where there is one.
+  /// proved it holds the token [made] was probed for, where there is one.
   // shortcut: the timeout abandons the connect rather than cancelling it, so
   // a dead address holds a socket until the OS gives up; fine at a /24.
-  Future<(String, _Probed)> _probe(String address, String token) async {
+  Future<(String, _Probed)> _probe(
+    String address,
+    ({Map<String, String> probe, bool Function(Object?) isAnswer})? made,
+  ) async {
     try {
-      if (token.isEmpty) {
+      if (made == null) {
         final response = await client
             .get(Uri.parse("http://$address${SignalingRoutes.healthPath}"))
             .timeout(probeTimeout);
         return (address, _Probed.of(response.statusCode));
       }
-      final (:probe, :isAnswer) = SignalingRoutes.probeFor(token);
       final response = await client
           .post(
             Uri.parse("http://$address${SignalingRoutes.probePath}"),
             headers: const {"content-type": "application/json"},
-            body: jsonEncode(probe),
+            body: jsonEncode(made.probe),
           )
           .timeout(probeTimeout);
       if (response.statusCode != 200) {
@@ -98,7 +117,7 @@ class LanSignaler {
       }
       return (
         address,
-        isAnswer(jsonDecode(response.body)) ? _Probed.ok : _Probed.refused,
+        made.isAnswer(jsonDecode(response.body)) ? _Probed.ok : _Probed.refused,
       );
     } catch (_) {
       return (address, _Probed.unreached);
@@ -107,9 +126,7 @@ class LanSignaler {
 
   Future<String> _exchange(
     String address,
-    String code,
-    String token,
-    String offerSdp,
+    String body,
     Duration timeout,
   ) async {
     final uri = Uri.parse("http://$address${SignalingRoutes.offerPath}");
@@ -117,11 +134,7 @@ class LanSignaler {
         .post(
           uri,
           headers: const {"content-type": "application/json"},
-          body: jsonEncode({
-            if (code.isNotEmpty) "code": code,
-            if (token.isNotEmpty) "token": token,
-            "sdp": offerSdp,
-          }),
+          body: body,
         )
         .timeout(timeout);
     if (response.statusCode != 200) {

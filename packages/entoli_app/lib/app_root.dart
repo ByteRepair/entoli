@@ -26,6 +26,7 @@ import "package:entoli_core/model/sub_sessions.dart" show ChildSessions;
 import "package:entoli_core/model/project.dart" show everyProject;
 import "package:entoli_core/model/prompt_library.dart";
 import "package:entoli_core/model/sync/identity.dart";
+import "package:sodium/sodium.dart";
 import "package:entoli_core/view/theme.dart";
 import "package:entoli_core/agent/integrations/device_integrations.dart";
 import "package:entoli_core/agent/mcp/auth/mcp_sign_in.dart";
@@ -66,6 +67,7 @@ import "data/backup.dart" show recoverRestore;
 import "data/builtin/llm/providers/cli.dart" show CliProvider;
 import "data/local/file_trigger_store.dart";
 import "data/prompts/bundled_skills.dart";
+import "data/sync/crypto.dart";
 import "data/sync/file_devices.dart";
 import "data/sync/offline_copy.dart";
 import "data/sync/sync_hub.dart";
@@ -432,6 +434,7 @@ class AppSession {
     // and the keyring probe must not be raced by a second first read.
     await secretsLoaded;
     final identity = await SyncIdentity.load(secretStore);
+    final crypto = await SyncCrypto.load(await SodiumInit.init(), identity);
     final registry = FileDeviceRegistry(config, secretStore);
     // Assigned two statements down, and read only from a running app — the
     // hub has to exist before the container that overrides its provider.
@@ -441,6 +444,7 @@ class AppSession {
     ArtifactServer? artifactServer;
     final syncHub = SyncHub(
       identity: identity,
+      crypto: crypto,
       registry: registry,
       settings: () => settingsHome.read(appSettingsProvider),
       turnPassword: () => secrets.turnPassword,

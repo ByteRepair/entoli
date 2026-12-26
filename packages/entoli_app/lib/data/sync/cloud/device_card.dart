@@ -1,12 +1,11 @@
 import "dart:convert";
+import "dart:typed_data";
 
-import "package:cryptography/cryptography.dart";
-import "package:cryptography/dart.dart";
 import "package:entoli_core/model/link_bytes.dart";
 import "package:entoli_core/model/sync/devices.dart";
 import "package:entoli_core/model/sync/identity.dart";
 
-import "../key_derivation.dart";
+import "../crypto.dart";
 
 /// What a device leaves on the cloud board for the user's others to pair with
 /// it by: its public keys and its name, signed. Two devices that read each
@@ -21,9 +20,11 @@ class DeviceCard {
   });
 
   static const _prefix = "device/";
-  static const _signed = "entoli-cloud-card-v1";
-  static const _exchangeInfo = "entoli-cloud-exchange-v1";
-  static const _secretInfo = "entoli-cloud-pair-v1";
+
+  /// Card version: v2 under the libsodium exchange, so a pre-libsodium card is
+  /// refused rather than paired into a secret neither side can derive.
+  static const _signed = "entoli-cloud-card-v2";
+  static final _signedBytes = utf8.encode(_signed);
 
   /// The device as pairing with it files it.
   final PairedDevice device;
@@ -38,29 +39,23 @@ class DeviceCard {
 
   static const _life = Duration(days: 30);
 
-  final List<int> _exchangeKey;
+  final Uint8List _exchangeKey;
 
   static String noteOf(String deviceId) => "$_prefix$deviceId";
 
-  /// The text of [identity]'s card, the same for the whole of [day].
-  static Future<String> write(
-    SyncIdentity identity, {
+  /// The text of [crypto]'s card, the same for the whole of [day].
+  static String write(
+    SyncCrypto crypto, {
     required String name,
     required bool sleeps,
     required DateTime day,
-  }) async {
-    final keys = await _exchangeKeys(identity);
-    final exchangeKey = (await keys.extractPublicKey()).bytes;
-    // The Dart one, whose signature is the same every time. The platform's
-    // is not, and devices would go on posting new cards at each other.
-    final signature = await DartEd25519().sign(
-      _toSign(exchangeKey),
-      keyPair: identity.keyPair,
-    );
+  }) {
+    final exchangeKey = crypto.exchangePublicKey;
+    final signature = crypto.sign(_toSign(exchangeKey));
     return jsonEncode({
-      "publicKey": identity.publicKeyB64,
+      "publicKey": crypto.publicKeyB64,
       "exchangeKey": base64Encode(exchangeKey),
-      "signature": base64Encode(signature.bytes),
+      "signature": base64Encode(signature),
       "name": name,
       "sleeps": sleeps,
       "day": DateTime.utc(day.year, day.month, day.day).toIso8601String(),
@@ -68,32 +63,31 @@ class DeviceCard {
   }
 
   /// The cards among [notes], by the id of the device whose each is.
-  static Future<Map<String, DeviceCard>> allIn(
+  static Map<String, DeviceCard> allIn(
     Map<String, String> notes,
-  ) async {
-    final cards = <String, DeviceCard>{};
-    for (final MapEntry(key: note, value: text) in notes.entries) {
-      final card = await read(note, text);
-      if (card != null) cards[card.device.id] = card;
-    }
-    return cards;
-  }
+    SyncCrypto crypto,
+  ) => Map.fromEntries([
+    for (final MapEntry(key: note, value: text) in notes.entries)
+      if (read(note, text, crypto) case final card?)
+        MapEntry(card.device.id, card),
+  ]);
 
   /// The card in a note, or null where the note is not one or does not prove
   /// itself the device's it names.
-  static Future<DeviceCard?> read(String note, String text) async {
+  static DeviceCard? read(String note, String text, SyncCrypto crypto) {
     if (!note.startsWith(_prefix)) return null;
     try {
       final json = jsonDecode(text) as Map<String, dynamic>;
       final publicKey = base64Decode(json["publicKey"] as String);
       final exchangeKey = base64Decode(json["exchangeKey"] as String);
+      if (exchangeKey.length != crypto.sodium.crypto.kx.publicKeyBytes) {
+        return null;
+      }
       final id = SyncIdentity.idOf(publicKey);
-      final isTheirs = await Ed25519().verify(
+      final isTheirs = crypto.verify(
         _toSign(exchangeKey),
-        signature: Signature(
-          base64Decode(json["signature"] as String),
-          publicKey: SimplePublicKey(publicKey, type: KeyPairType.ed25519),
-        ),
+        base64Decode(json["signature"] as String),
+        publicKey,
       );
       if (!isTheirs || note != noteOf(id)) return null;
       return DeviceCard._(
@@ -108,36 +102,22 @@ class DeviceCard {
         postedOn: DateTime.parse(json["day"] as String),
         exchangeKey: exchangeKey,
       );
+    } on StateError {
+      // A disposed crypto is not a card that is not there.
+      rethrow;
     } catch (_) {
       return null;
     }
   }
 
-  Future<String> pairingSecret(SyncIdentity identity) async {
-    final shared = await X25519().sharedSecretKey(
-      keyPair: await _exchangeKeys(identity),
-      remotePublicKey: SimplePublicKey(_exchangeKey, type: KeyPairType.x25519),
+  String pairingSecret(SyncCrypto crypto) {
+    final secret = crypto.sharedKeyWith(
+      _exchangeKey,
+      weAreLowerId: crypto.id.compareTo(device.id) < 0,
     );
-    final ids = [identity.id, device.id]..sort();
-    final secret = await deriveKey(
-      await shared.extractBytes(),
-      "$_secretInfo/${ids.join("/")}",
-    );
-    return encodeLinkBytes(await secret.extractBytes());
+    return encodeLinkBytes(secret);
   }
 
-  /// Derived from the identity rather than kept beside it, so the device
-  /// has one key to hold.
-  static Future<SimpleKeyPair> _exchangeKeys(SyncIdentity identity) async =>
-      X25519().newKeyPairFromSeed(
-        await (await deriveKey(
-          await identity.keyPair.extractPrivateKeyBytes(),
-          _exchangeInfo,
-        )).extractBytes(),
-      );
-
-  static List<int> _toSign(List<int> exchangeKey) => [
-    ...utf8.encode(_signed),
-    ...exchangeKey,
-  ];
+  static Uint8List _toSign(List<int> exchangeKey) =>
+      Uint8List.fromList([..._signedBytes, ...exchangeKey]);
 }
