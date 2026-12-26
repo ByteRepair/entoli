@@ -546,13 +546,9 @@ class FileChatStore implements ChatStore {
       config.artifactDir(chatId, artifactId, project: project),
       sourceDir,
       entryFile,
-    );
-    revisions?.bump(
-      ArtifactRevisions.key(
-        project: project,
-        chatId: chatId,
-        artifactId: artifactId,
-      ),
+      project: project,
+      chatId: chatId,
+      artifactId: artifactId,
     );
     return artifactId;
   }
@@ -565,25 +561,33 @@ class FileChatStore implements ChatStore {
     String entryFile, {
     String? project,
   }) async {
+    final id = p.basename(artifactId);
+    if (id != artifactId || id.isEmpty) return;
     project = project ?? await projectOf(chatId);
-    final target = config.artifactDir(chatId, artifactId, project: project);
+    final target = config.artifactDir(chatId, id, project: project);
     final dir = _fs.directory(target);
     if (dir.existsSync()) await dir.delete(recursive: true);
-    await _publish(target, sourceDir, entryFile);
-    revisions?.bump(
-      ArtifactRevisions.key(
-        project: project,
-        chatId: chatId,
-        artifactId: artifactId,
-      ),
+    await _publish(
+      target,
+      sourceDir,
+      entryFile,
+      project: project,
+      chatId: chatId,
+      artifactId: id,
     );
   }
 
   /// Copies [source] — a directory, or a file standing for its parent — into
-  /// [target]; see "Artifacts" in `packages/entoli_core/lib/agent/AGENTS.md`. A
-  /// missing entry file is logged, since nothing downstream would otherwise
-  /// say why an artifact opened unstyled.
-  Future<void> _publish(String target, String source, String entryFile) async {
+  /// [target] and bumps [revisions]; see "Artifacts" in
+  /// `packages/entoli_core/lib/agent/AGENTS.md`. A missing entry file is logged.
+  Future<void> _publish(
+    String target,
+    String source,
+    String entryFile, {
+    required String? project,
+    required String chatId,
+    required String artifactId,
+  }) async {
     if (_fs.file(source).existsSync()) source = p.dirname(source);
     await _fs.directory(target).create(recursive: true);
     await _copyDir(_fs.directory(source), target, links: false);
@@ -594,7 +598,15 @@ class FileChatStore implements ChatStore {
         "Entry file missing from published artifact: "
             "$target/$entryFile",
       );
+      return;
     }
+    revisions?.bump(
+      ArtifactRevisions.key(
+        project: project,
+        chatId: chatId,
+        artifactId: artifactId,
+      ),
+    );
   }
 
   @override
@@ -646,8 +658,7 @@ class FileChatStore implements ChatStore {
 
 /// A link is never followed, which a link back up would make endless: it is
 /// copied as the link, or with [links] false left out — for an artifact, where
-/// what one points at is the workspace's. A share would then offer it, and the
-/// stylesheet written into an entry file that is one would land there.
+/// what one points at is the workspace's.
 Future<void> _copyDir(
   Directory source,
   String target, {

@@ -56,6 +56,25 @@ void main() {
     expect(body, contains("entoli-base-css"));
     expect(body, contains("entoli-live-reload"));
     expect(headers.value(HttpHeaders.cacheControlHeader), "no-store");
+    expect(headers.contentType?.mimeType, "text/html");
+  });
+
+  test("serves an htm entry as HTML and injects the viewer", () async {
+    final dir = Directory(config.artifactDir("c1", "htm"))
+      ..createSync(recursive: true);
+    File(p.join(dir.path, "report.HTM")).writeAsStringSync("<p>upper</p>");
+    final server = await start();
+    addTearDown(server.stop);
+    final url = server.urlFor(
+      chatId: "c1",
+      artifactId: "htm",
+      entryFile: "report.HTM",
+    );
+    final (status, body, headers) = await get(Uri.parse(url));
+    expect(status, 200);
+    expect(headers.contentType?.mimeType, "text/html");
+    expect(body, contains("entoli-base-css"));
+    expect(body, contains("entoli-live-reload"));
   });
 
   test("injects at serve time without altering the stored artifact", () async {
@@ -83,6 +102,21 @@ void main() {
     final (status, body, _) = await get(url);
     expect(status, 200);
     expect(body, "body{}");
+  });
+
+  test("unmount returns an artifact to its local directory", () async {
+    final server = await start();
+    addTearDown(server.stop);
+    final staged = Directory(p.join(tmp.path, "staged"))..createSync();
+    File(p.join(staged.path, "index.html")).writeAsStringSync("<p>staged</p>");
+    server.mount(chatId: "c1", artifactId: "a1", dir: staged.path);
+    final url = Uri.parse(
+      server.urlFor(chatId: "c1", artifactId: "a1", entryFile: "index.html"),
+    );
+    expect((await get(url)).$2, contains("staged"));
+
+    server.unmount(chatId: "c1", artifactId: "a1");
+    expect((await get(url)).$2, contains("<p>hi</p>"));
   });
 
   test("the version endpoint reflects a republish bump", () async {

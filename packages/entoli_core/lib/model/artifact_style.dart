@@ -250,20 +250,19 @@ $_reloadMarker
 (() => {
   const version = $version;
   async function poll() {
-    try {
-      const response = await fetch(${jsonEncode(versionUrl)}, {cache: "no-store"});
-      if (response.ok && Number(await response.text()) !== version) {
-        location.reload();
-        return;
-      }
-    } catch (_) {}
+    if (document.visibilityState === "visible") {
+      try {
+        const response = await fetch(${jsonEncode(versionUrl)}, {cache: "no-store"});
+        if (response.ok && Number(await response.text()) !== version) {
+          location.reload();
+          return;
+        }
+      } catch (_) {}
+    }
     setTimeout(poll, 1000);
   }
   setTimeout(poll, 1000);
 })();
 </script>""";
-  final bodyEnds = RegExp(r"</body\s*>", caseSensitive: false).allMatches(html);
-  if (bodyEnds.isEmpty) return "$html\n$script";
-  final at = bodyEnds.last.start;
-  return "${html.substring(0, at)}$script\n${html.substring(at)}";
+  return "$html\n$script";
 }

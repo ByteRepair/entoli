@@ -211,15 +211,6 @@ class AppSession {
     );
     final revisions = ArtifactRevisions();
     final store = platform.createChatStore(config, revisions: revisions);
-    ArtifactServer? artifactServer;
-    try {
-      artifactServer = await ArtifactServer.start(
-        config: config,
-        revisions: revisions,
-      );
-    } catch (e) {
-      logFailure("artifact", "could not start the artifact server", e);
-    }
     // One library per project: the default's is the base set every other
     // project inherits, and a project's own overrides same-named default
     // entries for that project alone. Built once at startup so nothing
@@ -403,6 +394,9 @@ class AppSession {
     // Assigned two statements down, and read only from a running app — the
     // hub has to exist before the container that overrides its provider.
     late final ProviderContainer settingsHome;
+    // Started after the startup awaits, so a startup failure cannot leak it;
+    // the opener reads it lazily, after this session is built.
+    ArtifactServer? artifactServer;
     final syncHub = SyncHub(
       identity: identity,
       registry: registry,
@@ -434,8 +428,8 @@ class AppSession {
           (project) => PromptLibraryNotifier(project, libraries[project]),
         ),
         linkLauncherProvider.overrideWithValue(launcher),
-        linkOpenerProvider.overrideWithValue(
-          PlatformLinkOpener(
+        linkOpenerProvider.overrideWith(
+          (ref) => PlatformLinkOpener(
             store,
             launcher,
             const PluginWebView(),
@@ -625,6 +619,14 @@ class AppSession {
             logFailure("inbox", "could not wake chats at launch", e);
           }),
     );
+    try {
+      artifactServer = await ArtifactServer.start(
+        config: config,
+        revisions: revisions,
+      );
+    } catch (e) {
+      logFailure("artifact", "could not start the artifact server", e);
+    }
     return AppSession._(
       container,
       Timer.periodic(const Duration(minutes: 30), (_) => unawaited(sweep())),

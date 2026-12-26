@@ -108,10 +108,7 @@ class PlatformLinkOpener implements LinkOpener {
   }) async {
     final server = _artifacts;
     if (server == null) {
-      logFailure("open", "Artifact server is not running");
-      if (context.mounted) {
-        notify(context, context.tr.chat.couldNotOpenTheArtifact);
-      }
+      _failedToOpen(context, "the artifact server is not running");
       return;
     }
 
@@ -138,9 +135,12 @@ class PlatformLinkOpener implements LinkOpener {
         project: project,
       );
       if (!File("$dir/$entryFile").existsSync()) {
-        logFailure("open", "Artifact entry file missing: $dir/$entryFile");
+        if (context.mounted) {
+          _failedToOpen(context, "the artifact entry file is missing");
+        }
         return;
       }
+      server.unmount(project: project, chatId: chatId, artifactId: artifactId);
     }
 
     final url = Uri.parse(
@@ -167,6 +167,11 @@ class PlatformLinkOpener implements LinkOpener {
       ),
     ),
   );
+
+  void _failedToOpen(BuildContext context, String reason) {
+    logFailure("open", reason);
+    notify(context, context.tr.chat.failedToOpenTheArtifact(error: reason));
+  }
 }
 
 /// A web page in the app on Android, so a link tap keeps the user here; Copy

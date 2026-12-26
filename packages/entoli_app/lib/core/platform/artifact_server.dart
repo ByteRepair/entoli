@@ -6,7 +6,11 @@ import "package:entoli_core/model/artifact.dart";
 import "package:entoli_core/model/artifact_style.dart";
 import "package:entoli_core/model/config.dart";
 import "package:entoli_core/model/content_type.dart";
+import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/project.dart" show defaultProjectDir;
+import "package:entoli_core/model/workspace.dart" show confinedPath;
+
+const _versionQuery = "__entoli_version";
 
 /// Serves published artifacts over HTTP on a loopback port for both the
 /// desktop browser and the phones' in-app WebView. One instance serves the
@@ -28,7 +32,10 @@ class ArtifactServer {
   }) async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     final instance = ArtifactServer._(server, config, revisions);
-    server.listen(instance._handle);
+    server.listen(
+      instance._handle,
+      onError: (Object e) => logFailure("artifact", "server error", e),
+    );
     return instance;
   }
 
@@ -62,9 +69,36 @@ class ArtifactServer {
     _revisions.bump(key);
   }
 
+  /// Drop a staged mount when this artifact is opened from its local directory.
+  void unmount({
+    String? project,
+    required String chatId,
+    required String artifactId,
+  }) => _mounts.remove(
+    ArtifactRevisions.key(
+      project: project,
+      chatId: chatId,
+      artifactId: artifactId,
+    ),
+  );
+
   Future<void> _handle(HttpRequest request) async {
     final response = request.response
       ..headers.set(HttpHeaders.cacheControlHeader, "no-store");
+    try {
+      await _serve(request, response);
+    } catch (e) {
+      logFailure("artifact", "could not serve ${request.uri.path}", e);
+      try {
+        response
+          ..statusCode = HttpStatus.internalServerError
+          ..write("Could not serve the artifact.");
+        await response.close();
+      } catch (_) {}
+    }
+  }
+
+  Future<void> _serve(HttpRequest request, HttpResponse response) async {
     final segments = request.uri.pathSegments;
     if (segments.length < 3) return _notFound(response, request.uri.path);
 
@@ -86,10 +120,10 @@ class ArtifactServer {
       artifactId: artifactId,
     );
 
-    if (request.uri.queryParameters.containsKey("__entoli_version")) {
+    if (request.uri.queryParameters[_versionQuery] == "1") {
       response
         ..statusCode = HttpStatus.ok
-        ..headers.contentType = ContentType.parse("text/plain; charset=utf-8")
+        ..headers.contentType = ContentType("text", "plain", charset: "utf-8")
         ..write(_revisions.versionOf(key));
       await response.close();
       return;
@@ -101,32 +135,36 @@ class ArtifactServer {
         _artifactDir(project: project, chatId: chatId, artifactId: artifactId);
     if (rootDir == null) return _notFound(response, request.uri.path);
 
-    // Decoding happens before this check, so an encoded `..` is held to the
-    // artifact root here.
-    final resolved = p.normalize(p.joinAll([rootDir, ...relative]));
-    final file = File(resolved);
-    if (!p.isWithin(rootDir, resolved) || !file.existsSync()) {
-      return _notFound(response, request.uri.path);
-    }
+    final resolved = confinedPath(_config.fs, rootDir, relative);
+    if (resolved == null) return _notFound(response, request.uri.path);
+    final file = _config.fs.file(resolved);
+    if (!file.existsSync()) return _notFound(response, request.uri.path);
 
+    // Read the revision before the body: a republish between the two then
+    // leaves the page one reload behind rather than stamping old HTML with the
+    // new revision and never reloading.
+    final version = _revisions.versionOf(key);
     final type = contentTypeFor(file.path);
+    final isHtml = type == "text/html";
     response
       ..statusCode = HttpStatus.ok
-      ..headers.contentType = ContentType.parse(type);
+      ..headers.contentType = isHtml
+          ? ContentType("text", "html", charset: "utf-8")
+          : ContentType.parse(type);
 
-    if (type == "text/html") {
-      final versionUrl = request.uri
+    if (isHtml) {
+      final versionUrl = request.requestedUri
           .replace(
             queryParameters: {
-              ...request.uri.queryParameters,
-              "__entoli_version": "1",
+              ...request.requestedUri.queryParameters,
+              _versionQuery: "1",
             },
           )
           .toString();
       final html = injectLiveReload(
         injectBaseStyles(await file.readAsString()),
         versionUrl: versionUrl,
-        version: _revisions.versionOf(key),
+        version: version,
       );
       response.add(utf8.encode(html));
     } else {
@@ -142,7 +180,8 @@ class ArtifactServer {
   }) {
     try {
       return _config.artifactDir(chatId, artifactId, project: project);
-    } on ArgumentError {
+    } on ArgumentError catch (e) {
+      logFailure("artifact", "bad artifact project: $project", e);
       return null;
     }
   }
@@ -160,7 +199,8 @@ class ArtifactServer {
       segment != ".." &&
       !segment.contains("/") &&
       !segment.contains("\\") &&
-      !segment.contains("\x00");
+      !segment.contains("\x00") &&
+      segment == p.basename(segment);
 
   Future<void> stop() => _server.close(force: true);
 }

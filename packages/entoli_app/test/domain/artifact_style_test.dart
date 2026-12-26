@@ -70,14 +70,11 @@ void main() {
         version: 3,
       );
 
+      expect(out, startsWith(html));
       expect(out, contains("<!-- entoli-live-reload -->"));
       expect(out, contains("const version = 3;"));
       expect(out, contains("__entoli_version=1"));
       expect(out, contains("location.reload()"));
-      expect(
-        out.indexOf("entoli-live-reload"),
-        lessThan(out.indexOf("</body>")),
-      );
     });
 
     test("does not inject twice", () {
