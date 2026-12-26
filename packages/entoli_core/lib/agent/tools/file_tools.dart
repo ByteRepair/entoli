@@ -11,8 +11,8 @@ import "../../model/chat_store.dart" show attachmentFilename;
 import "../../model/file_tools.dart";
 import "../../model/shell.dart";
 import "../../model/tool_arg.dart";
-import "../../model/workspace.dart" show isUnder;
 import "../../model/mime.dart";
+import "../../model/media_tools.dart" show pdfToolName;
 import "../approval_gate.dart";
 import "../compact_prompt.dart" show charsPerToken;
 import "../llm/llm_client.dart";
@@ -20,7 +20,25 @@ import "../llm/readable_client.dart" show fileBudgetBytes;
 import "../memory/instructions.dart";
 import "../templates.dart" show sentenceList, substitute, systemProse;
 import "agent_tool.dart";
+import "pdf_tool.dart";
+import "skill_tool.dart";
 import "turn.dart";
+
+/// Where to send the model for a PDF it cannot read as itself: the `pdf` tool
+/// when it is handed, its skill when it can be loaded, else a command.
+String _pdfPointer(ToolOffer offer) {
+  const documents = DocumentsScope();
+  // A tool in a scope is handed only while its skill is loaded.
+  if (documents.isOpen(offer)) {
+    return PdfTool(offer).handed
+        ? "Use the `$pdfToolName` tool on that path to extract its text or "
+              "render its pages."
+        : "Read it with a command at that path instead.";
+  }
+  return SkillTool(offer).reaches(documents)
+      ? "Load the `${documents.skill}` skill to use its tools on that path."
+      : "Read it with a command at that path instead.";
+}
 
 /// The types `read` hands to the model as the file itself rather than decoding
 /// it as text.
@@ -51,11 +69,9 @@ const _pathArg = {
 };
 
 bool _inAttachments(Turn turn, String path) =>
-    turn.attachmentsDir != null && isUnder(path, turn.attachmentsDir!);
+    inAttachments(path, turn.attachmentsDir);
 
-String _readOnlyAttachment(String path) =>
-    "$path is an attachment, and attachments are read-only. Copy it with "
-    "$attachmentSaveToolName and change the copy.";
+String _readOnlyAttachment(String path) => readOnlyAttachment(path);
 
 Future<String?> _unread(
   Turn turn,
@@ -220,8 +236,7 @@ class ReadTool extends AgentTool {
           returnCode: 0,
           output: pdf
               ? "${args.path} is a PDF, which this model cannot read "
-                    "directly. Read it with a command at that path instead, "
-                    "such as `pdftotext`."
+                    "directly. ${_pdfPointer(offer)}"
               : "${args.path} is an image, which this model cannot view. "
                     "A command can work with it at that path.",
         );
@@ -231,7 +246,7 @@ class ReadTool extends AgentTool {
         return ShellResult.failed(
           "${args.path} is ${formatSize(bytes.length)}, "
           "over the ${formatSize(limit)} a request can carry. "
-          "${pdf ? "Split it" : "Downscale it"} with a command, then read the result.",
+          "${pdf ? "Split or render it" : "Downscale it"}, then read the result.",
         );
       }
       attached = await turn.saved(

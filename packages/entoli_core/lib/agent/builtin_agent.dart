@@ -33,6 +33,7 @@ import "../model/turn_recorder.dart";
 import "../model/web_search.dart";
 import "../model/app_settings.dart";
 import "../model/mcp_server_editor.dart";
+import "../model/media_tools.dart";
 import "approval_gate.dart";
 import "background_jobs.dart";
 import "../model/background_report.dart" show ChatInbox;
@@ -209,6 +210,7 @@ class BuiltinAgent implements Turn {
     this.roomParticipants,
     this.mayDecline = false,
     this.webSearch,
+    this.mediaTools,
     this.browser,
     this.connectors = const [],
     this.switchable = const [],
@@ -466,6 +468,11 @@ class BuiltinAgent implements Turn {
   @override
   final WebSearch? webSearch;
 
+  /// The bundled PDF, media and image libraries; null where this build has
+  /// none, which withholds their tools and skills.
+  @override
+  final MediaPorts? mediaTools;
+
   /// This chat's tab in the browser Settings > Agent Browser picked; null where
   /// none is picked and for a sub-agent, whose workers would share one window.
   @override
@@ -601,6 +608,7 @@ class BuiltinAgent implements Turn {
         caps.integrations &&
         (connectors.any((c) => c is Integration) || switchable.isNotEmpty),
     mcp: caps.mcp,
+    media: caps.media && mediaTools != null,
   );
 
   /// What this turn is offered: the one value the tool list, the dispatch and

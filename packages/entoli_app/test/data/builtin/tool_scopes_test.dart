@@ -23,6 +23,7 @@ ToolOffer _offer({bool browser = true, Set<String> loaded = const {}}) =>
         commands: true,
         disabled: const {},
         browser: browser,
+        media: true,
       ),
       editsSettings: true,
       editsMcp: true,

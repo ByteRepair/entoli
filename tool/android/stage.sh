@@ -26,12 +26,12 @@ for dir in "$src"/*/; do
     *) continue ;;
   esac
   shopt -s nullglob
-  libs=("$dir"*.so)
+  libs=("$dir"*.so*)
   shopt -u nullglob
   [ ${#libs[@]} -gt 0 ] || continue
   rm -rf "${dest:?}/$abi"
   mkdir -p "$dest/$abi"
-  cp "${libs[@]}" "$dest/$abi/"
+  cp -a "${libs[@]}" "$dest/$abi/"
   echo "staged $abi: $(basename -a "${libs[@]}" | tr '\n' ' ')"
   staged=$((staged + 1))
 done

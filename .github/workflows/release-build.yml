@@ -270,6 +270,9 @@ jobs:
             need "^lib/$abi/libggml-htp-" "DSP libraries for the NPU backend"
           done
 
+          need "^lib/arm64-v8a/libentoli_media.so$" "libentoli_media.so for arm64-v8a"
+          need "^lib/arm64-v8a/libavcodec.so" "libavcodec.so for arm64-v8a"
+
       - uses: ./.github/actions/upload-built
         with:
           file: dist/${{ env.AAB }}
@@ -288,8 +291,19 @@ jobs:
 
       - uses: ./.github/actions/linux-llama
 
+  linux-media:
+    needs: version
+    if: inputs.linux
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ inputs.tag }}
+
+      - uses: ./.github/actions/linux-media
+
   linux:
-    needs: [version, llama-linux]
+    needs: [version, llama-linux, linux-media]
     if: inputs.linux
     runs-on: ubuntu-latest
     steps:
@@ -431,6 +445,7 @@ jobs:
             echo "::error::The exported ipa lost WorkspaceProvider.entitlements"
             exit 1
           fi
+          tool/apple/check-media.sh "$check/Payload/Runner.app"
           mkdir -p dist
           cp "$built" "dist/$IPA"
 
@@ -517,6 +532,9 @@ jobs:
           flutter build macos --release --build-number="${{ needs.version.outputs.code }}"
           tool/macos/make-dmg.sh build/macos/Build/Products/Release/Entoli.app "dist/$DMG" --sign "$IDENTITY" --profile "$PROFILE"
 
+      - name: Check the media framework in the app
+        run: tool/apple/check-media.sh build/macos/Build/Products/Release/Entoli.app/Contents
+
       # The status decides, not notarytool's exit, so a rejection still prints
       # Apple's log. Three hours: the team's first submission outlasted one.
       - name: Notarize the DMG
@@ -567,8 +585,31 @@ jobs:
 
       - uses: ./.github/actions/flutter-setup
 
+      - uses: msys2/setup-msys2@v2.35.0
+        with:
+          msystem: MINGW64
+          install: make mingw-w64-x86_64-gcc
+
+      - name: Build the media libraries
+        shell: msys2 {0}
+        run: ./tool/media/build.sh win-x64
+
       # Not the version code: FILEVERSION's 16-bit field overflows on it.
       - run: flutter build windows --release --build-number=0
+
+      - name: Check the media libraries are in the bundle
+        shell: pwsh
+        run: |
+          $bundle = "build/windows/x64/runner/Release"
+          if (-not (Test-Path "$bundle/entoli_media.dll")) {
+            Write-Error "::error::the bundle has no entoli_media.dll next to entoli.exe"
+            exit 1
+          }
+          $codecs = @(Get-ChildItem "$bundle/avcodec-*.dll" -ErrorAction SilentlyContinue)
+          if ($codecs.Count -eq 0) {
+            Write-Error "::error::the bundle has no FFmpeg avcodec DLL next to entoli.exe"
+            exit 1
+          }
 
       - shell: pwsh
         run: ./tool/windows/make-msi.ps1 "build/windows/x64/runner/Release" "dist/$env:MSI" -Version "${{ needs.version.outputs.version }}"
