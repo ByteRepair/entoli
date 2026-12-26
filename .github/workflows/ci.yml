@@ -105,10 +105,18 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
 
-      - name: Cache the fetched sources
-        uses: actions/cache@v6.1.0
+      - name: Restore the fetched sources
+        id: sources-cache
+        uses: actions/cache/restore@v6.1.0
         with:
           path: tool/media/build/
-          key: media-sources-${{ hashFiles('tool/media/versions.sh', 'tool/media/build.sh', 'tool/media/shim/*') }}
+          key: media-sources-${{ hashFiles('tool/media/versions.sh', 'tool/media/build.sh', 'tool/fetch.sh') }}
 
       - run: tool/media/test.sh linux-x64
+
+      - name: Save the fetched sources
+        if: github.ref_type != 'tag' && steps.sources-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6.1.0
+        with:
+          path: tool/media/build/
+          key: ${{ steps.sources-cache.outputs.cache-primary-key }}

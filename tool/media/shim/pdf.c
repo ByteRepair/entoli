@@ -169,7 +169,10 @@ static int pdf_save(FPDF_DOCUMENT doc, const char *path, char **err) {
   if (!w.f) { em_set_err(err, "Cannot write %s: %s", path, strerror(errno)); return -1; }
   w.ok = 1;
   int saved = FPDF_SaveAsCopy(doc, &w.base, 0), closed = fclose(w.f);
-  if (!saved || !w.ok || closed != 0) { em_set_err(err, "Cannot save %s.", path); return -1; }
+  if (!saved || !w.ok || closed != 0) {
+    em_set_err(err, "Cannot save %s.", path);
+    return -1;
+  }
   return 0;
 }
 
@@ -179,7 +182,7 @@ static int pdf_info(const Json *j, Sb *out) {
   char *path = NULL, *err = NULL;
   PdfDoc doc;
   memset(&doc, 0, sizeof(doc));
-  if (json_get_str(j, j->root, "path", &path) != 0 || !path)
+  if (json_get_str(j->root, "path", &path) != 0 || !path)
     FAIL("pdf.info needs a path.");
   if (pdf_open(path, &doc, &err) != 0) goto done;
   Sb res;
@@ -234,10 +237,10 @@ static int pdf_extract_text(const Json *j, Sb *out) {
   int *selected = NULL;
   Sb text;
   sb_init(&text);
-  if (json_get_str(j, j->root, "path", &path) != 0 || !path)
+  if (json_get_str(j->root, "path", &path) != 0 || !path)
     FAIL("pdf.extract_text needs a path.");
-  if (json_member(j, j->root, "pages") >= 0 &&
-      json_get_str(j, j->root, "pages", &spec) != 0)
+  if (json_member(j->root, "pages") != NULL &&
+      json_get_str(j->root, "pages", &spec) != 0)
     FAIL("pages must be a string, such as \"1-3,5\".");
   if (pdf_open(path, &doc, &err) != 0) goto done;
   int pages = FPDF_GetPageCount(doc.doc), count = 0;
@@ -289,15 +292,15 @@ static int pdf_render(const Json *j, Sb *out) {
   int *selected = NULL, written = 0;
   Sb files;
   sb_init(&files);
-  if (json_get_str(j, j->root, "path", &path) != 0 || !path)
+  if (json_get_str(j->root, "path", &path) != 0 || !path)
     FAIL("pdf.render needs a path.");
-  if (json_get_str(j, j->root, "out_dir", &out_dir) != 0 || !out_dir)
+  if (json_get_str(j->root, "out_dir", &out_dir) != 0 || !out_dir)
     FAIL("pdf.render needs out_dir.");
-  if (json_member(j, j->root, "pages") >= 0 &&
-      json_get_str(j, j->root, "pages", &spec) != 0)
+  if (json_member(j->root, "pages") != NULL &&
+      json_get_str(j->root, "pages", &spec) != 0)
     FAIL("pages must be a string, such as \"1-3,5\".");
-  json_get_str(j, j->root, "format", &format);
-  int dpi = json_int(j, json_member(j, j->root, "dpi"), 150);
+  json_get_str(j->root, "format", &format);
+  int dpi = json_int(json_member(j->root, "dpi"), 150);
   if (dpi < 72) dpi = 72;
   if (dpi > 600) dpi = 600;
   const char *f = format && *format ? format : "png", *encoder = "png", *ext = "png";
@@ -376,20 +379,23 @@ done:
 /* ---- pdf.merge ---- */
 
 static int pdf_merge(const Json *j, Sb *out) {
-  int inputs_tok = json_member(j, j->root, "inputs");
-  int ninputs = json_array_len(j, inputs_tok);
+  const yyjson_val *inputs = json_member(j->root, "inputs");
+  int ninputs = json_array_len(inputs);
   char *output = NULL, *err = NULL;
   FPDF_DOCUMENT merged = NULL;
-  if (ninputs < 2 || json_get_str(j, j->root, "output", &output) != 0 || !output)
+  if (ninputs < 2 || json_get_str(j->root, "output", &output) != 0 || !output)
     FAIL("pdf.merge needs inputs (two or more PDFs) and output.");
   merged = FPDF_CreateNewDocument();
   if (!merged) FAIL("Cannot create a PDF document.");
   int index = 0;
   for (int i = 0; i < ninputs; i++) {
     if (em_cancelled()) { reply_fail(out, "Stopped."); goto done; }
-    int tok = json_array_at(j, inputs_tok, i);
+    const yyjson_val *tok = json_array_at(inputs, i);
     char *input = NULL;
-    if (json_string_dup(j, tok, &input) != 0 || !input) continue;
+    if (json_string_dup(tok, &input) != 0 || !input) {
+      em_set_err(&err, "pdf.merge inputs must be strings.");
+      goto done;
+    }
     PdfDoc src;
     memset(&src, 0, sizeof(src));
     int opened = pdf_open(input, &src, &err);

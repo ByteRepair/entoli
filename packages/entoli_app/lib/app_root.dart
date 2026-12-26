@@ -151,6 +151,32 @@ class AppSession {
     List<Override> overrides = const [],
     List<TerminalEnvironment> terminals = builtInTerminals,
   }) async {
+    final mediaFuture = NativeTools.open().then<NativeTools?>(
+      (tools) => tools,
+      onError: (Object error, StackTrace _) {
+        logFailure("media", "cannot open the media library", error);
+        return null;
+      },
+    );
+    try {
+      return await _start(
+        relaunch,
+        overrides: overrides,
+        terminals: terminals,
+        mediaFuture: mediaFuture,
+      );
+    } catch (_) {
+      (await mediaFuture)?.close();
+      rethrow;
+    }
+  }
+
+  static Future<AppSession> _start(
+    AppRestart relaunch, {
+    required List<Override> overrides,
+    required List<TerminalEnvironment> terminals,
+    required Future<NativeTools?> mediaFuture,
+  }) async {
     // Started here and awaited below: on Android it is a channel round trip
     // that nothing between depends on.
     final cacheDir = platform.cacheDir();
@@ -249,10 +275,10 @@ class AppSession {
     // answer with.
     final appleFm = platform.createAppleFm();
     // Null where this build carries no bundled media libraries, and then the
-    // pdf, media and image_edit tools are simply not offered. Started here and
-    // awaited below with the engine: dlopen and the worker isolate take a
-    // moment, and nothing above needs the answer.
-    final mediaFuture = NativeTools.open();
+    // pdf, media and image_edit tools are simply not offered. Started in
+    // [start] so a failed launch closes the worker, and awaited below with the
+    // engine: dlopen and the worker isolate take a moment, and nothing above
+    // needs the answer.
     final toolset = await tools;
     final engine = await localEngine;
     final browser = platform.createAgentBrowser(config, cache);

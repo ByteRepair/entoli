@@ -1269,6 +1269,7 @@ void main() {
             task: false,
             artifact: false,
             createSkill: false,
+            media: true,
           ),
         ).run(userMessage("go")).toList();
         expect(events.whereType<ToolResultEvent>(), hasLength(2));

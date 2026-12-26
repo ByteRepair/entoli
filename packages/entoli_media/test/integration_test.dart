@@ -109,7 +109,7 @@ void main() {
         String op,
         Map<String, Object?> args,
       ) async {
-        final outcome = await tools.call(op, args);
+        final outcome = await tools.call(op, args).outcome;
         expect(outcome.ok, isTrue, reason: "$op: ${outcome.error}");
         expect(outcome.result, isA<Map>(), reason: op);
         return (outcome.result as Map).cast<String, Object?>();
@@ -131,6 +131,47 @@ void main() {
         "path": p.join(dir.path, "dot.png"),
       });
       expect(identify["width"], 1);
+    },
+    skip: shim == null ? "no build/media shim; run tool/media/build.sh" : null,
+  );
+
+  test(
+    "a rewrite stages its output and lands at its destination",
+    () async {
+      final tools = (await NativeTools.open(path: shim!))!;
+      addTearDown(tools.close);
+      final dir = Directory.systemTemp.createTempSync("entoli-media-test");
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final input = p.join(dir.path, "dot.png");
+      File(input).writeAsBytesSync(_png);
+      final staging = p.join(dir.path, ".entoli-tmp");
+      final output = p.join(dir.path, "big.png");
+      final outcome = await tools.call(ImageOp.resize.op, {
+        "path": input,
+        "output": output,
+        "width": 2,
+        "height": 2,
+      }, stagingRoot: staging).outcome;
+      expect(outcome.ok, isTrue, reason: outcome.error);
+      expect((outcome.result as Map)["output"], output);
+      expect(File(output).existsSync(), isTrue);
+      final left = Directory(staging).existsSync()
+          ? Directory(staging).listSync()
+          : const <FileSystemEntity>[];
+      expect(left, isEmpty);
+
+      // A failed write leaves an existing destination untouched and cleans up.
+      final before = File(output).readAsBytesSync();
+      final failed = await tools.call(ImageOp.convert.op, {
+        "path": p.join(dir.path, "missing.png"),
+        "output": output,
+      }, stagingRoot: staging).outcome;
+      expect(failed.ok, isFalse);
+      expect(File(output).readAsBytesSync(), before);
+      final leftAfter = Directory(staging).existsSync()
+          ? Directory(staging).listSync()
+          : const <FileSystemEntity>[];
+      expect(leftAfter, isEmpty);
     },
     skip: shim == null ? "no build/media shim; run tool/media/build.sh" : null,
   );

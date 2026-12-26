@@ -12,7 +12,7 @@ runs:
       uses: actions/cache/restore@v6.1.0
       with:
         path: build/media/linux-x64
-        key: linux-media-${{ hashFiles('tool/media/versions.sh', 'tool/media/build.sh', 'tool/media/shim/*', '.github/actions/linux-media/action.yml') }}
+        key: linux-media-${{ hashFiles('tool/media/versions.sh', 'tool/media/build.sh', 'tool/media/shim/*') }}
 
     - name: Build the media libraries
       if: steps.media-cache.outputs.cache-hit != 'true'

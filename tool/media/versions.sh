@@ -34,10 +34,10 @@ IMAGEMAGICK_SHA256_LINUX_X64=53d8abe136386b88094d7062afdfc8f6f2eda98e674f9ae474e
 IMAGEMAGICK_SHA256_MACOS_ARM64=5331e4610a698dc37f1e64a81bc6c69beec03b296e923807d403f12b2e370cdd
 IMAGEMAGICK_SHA256_WIN_X64=397123c196f3ec9bf27e58958e58d50fbef0bf611468802ed1ea91f473d1bd1a
 
-# The shim parses requests with jsmn (MIT), fetched at build time.
-JSMN_VERSION=1.1.0
-JSMN_URL="https://github.com/zserge/jsmn/archive/refs/tags/v$JSMN_VERSION.tar.gz"
-JSMN_SHA256=5f0913a10657fe7ec8d5794ccf00a01000e3e1f2f1e1f143c34a0f7b47edcb38
+# The shim parses requests with yyjson (MIT), fetched at build time.
+YYJSON_VERSION=0.13.0
+YYJSON_URL="https://github.com/ibireme/yyjson/archive/refs/tags/$YYJSON_VERSION.tar.gz"
+YYJSON_SHA256=34e0f62a2bc11ab20d601e8ca1cc2b2079503aa45119a19133d89d19b94a0fae
 
 # The OS the scripts run on, as build.sh names it: linux, mac or win.
 host_os() {
