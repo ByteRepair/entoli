@@ -262,7 +262,12 @@ enum SegmentReach {
 /// the segment stands down; nothing downstream vouches for what it cannot
 /// tokenize.
 class SegmentProfile {
-  const SegmentProfile._(this.reach, {this.modelable = true, this.url});
+  const SegmentProfile._(
+    this.reach, {
+    this.modelable = true,
+    this.url,
+    this.reachesNetwork = true,
+  });
 
   /// The parse failed: treat as [SegmentReach.other] everywhere.
   const SegmentProfile.unmodeled()
@@ -275,6 +280,12 @@ class SegmentProfile {
   /// The URL for a [SegmentReach.network] segment, scheme-normalized so the
   /// same consult takes it whatever spelling named the host.
   final String? url;
+
+  /// Whether this segment could reach a host: assumed true unless proven not
+  /// to, since "reads only" is not "offline" (`git ls-remote`).
+  final bool reachesNetwork;
+
+  bool get nonModifying => modelable && reach == SegmentReach.nonModifying;
 }
 
 /// Classifies [segment] as the whole-command parse reads it
@@ -300,14 +311,19 @@ SegmentProfile profileSegment(String segment) {
     return SegmentProfile._(SegmentReach.network, url: url);
   }
   if (program == "env" && words.length == 1) {
-    return const SegmentProfile._(SegmentReach.nonModifying);
+    return const SegmentProfile._(
+      SegmentReach.nonModifying,
+      reachesNetwork: false,
+    );
   }
   if (program == "git") {
     return _gitProfile(_gitWords(words));
   }
   if (program == "sed") {
+    final reads = _sedReadsOnly(words);
     return SegmentProfile._(
-      _sedReadsOnly(words) ? SegmentReach.nonModifying : SegmentReach.other,
+      reads ? SegmentReach.nonModifying : SegmentReach.other,
+      reachesNetwork: !reads,
     );
   }
   // `uniq IN OUT` writes OUT; with one file or none it only reads.
@@ -317,7 +333,10 @@ SegmentProfile profileSegment(String segment) {
   }
   if (nonModifyingPrograms.contains(program) &&
       !anyGuardedArg(guardedFlags[program], words.skip(1))) {
-    return const SegmentProfile._(SegmentReach.nonModifying);
+    return const SegmentProfile._(
+      SegmentReach.nonModifying,
+      reachesNetwork: false,
+    );
   }
   return const SegmentProfile._(SegmentReach.other);
 }
@@ -380,28 +399,7 @@ final _sedScript = () {
 
 /// Whether [segment] is proven to read and write nothing: the one answer to
 /// "only reads" that the sandbox's rules and the read-only shell share.
-bool readsOnly(String segment) {
-  final profile = profileSegment(segment);
-  return profile.modelable && profile.reach == SegmentReach.nonModifying;
-}
-
-/// Whether [segment] could reach a host: not proven non-modifying, or a git
-/// command that asks a remote (`git ls-remote`, `git remote show`) though it
-/// writes nothing — "reads only" is not "offline". With [profile] supplied,
-/// [segment] need not be profiled again.
-bool reachesNetwork(String segment, [SegmentProfile? profile]) {
-  final read = profile ?? profileSegment(segment);
-  if (!read.modelable || read.reach != SegmentReach.nonModifying) return true;
-  final words = plainCommand(segment)?.words;
-  if (words == null || words.isEmpty || words.first.toLowerCase() != "git") {
-    return false;
-  }
-  final git = _gitWords(words);
-  if (git.length < 2) return false;
-  final sub = git[1].toLowerCase();
-  return sub == "ls-remote" ||
-      (sub == "remote" && git.length > 2 && git[2].toLowerCase() == "show");
-}
+bool readsOnly(String segment) => profileSegment(segment).nonModifying;
 
 /// Whether `git` [words] are a plain use of one of [subcommands]: no `-c`
 /// (configuration in the command decides what later git tools run), no
@@ -450,7 +448,15 @@ SegmentProfile _gitProfile(List<String> words) {
   if (sub == "worktree" && tail.isNotEmpty && tail.first != "list") {
     return const SegmentProfile._(SegmentReach.other);
   }
-  return const SegmentProfile._(SegmentReach.nonModifying);
+  final remoteQuery =
+      sub == "ls-remote" ||
+      (sub == "remote" &&
+          tail.isNotEmpty &&
+          tail.first.toLowerCase() == "show");
+  return SegmentProfile._(
+    SegmentReach.nonModifying,
+    reachesNetwork: remoteQuery,
+  );
 }
 
 /// Output every command throws away through: no write.

@@ -236,13 +236,11 @@ class ApprovalGate {
     final rules = policy.permissions;
     final sandbox = analysis == null ? null : await confinementOf(analysis);
     final segments = analysis?.modelableSegments;
-    final requestedExit = exit;
     // A rule's network grant already gives a network request what it asks for;
     // it stays on the banner when one is shown.
-    final coveredExit =
-        requestedExit == SandboxExit.network && sandbox?.network == true
+    final coveredExit = exit == SandboxExit.network && sandbox?.network == true
         ? null
-        : requestedExit;
+        : exit;
     final ruled = rulesDecideTraced(
       rules,
       toolName,
@@ -267,7 +265,7 @@ class ApprovalGate {
     // Whether a sandbox holds the command: its own, or the OS's on the app.
     final held = sandbox != null || (analysis != null && shell.heldByOs);
     // The OS's holds nothing back from the network.
-    final online = sandbox == null || coveredExit != null || sandbox.network;
+    final online = sandbox == null || exit != null || sandbox.network;
     // No mode judges a held command, so a rule that could match a part it
     // cannot read has to stand here.
     bool hides(PermissionDecision decision) =>
@@ -291,14 +289,7 @@ class ApprovalGate {
     if (decidingMode != ApproveMode.never &&
         (verdict?.decided == PermissionDecision.ask ||
             hides(PermissionDecision.ask))) {
-      yield* _ask(
-        call,
-        toolName,
-        run,
-        outcome,
-        argumentsText,
-        exit: requestedExit,
-      );
+      yield* _ask(call, toolName, run, outcome, argumentsText, exit: exit);
       return;
     }
     if (verdict?.decided == PermissionDecision.allow) {
@@ -318,14 +309,7 @@ class ApprovalGate {
     }
     switch (decidingMode) {
       case ApproveMode.ask:
-        yield* _ask(
-          call,
-          toolName,
-          run,
-          outcome,
-          argumentsText,
-          exit: requestedExit,
-        );
+        yield* _ask(call, toolName, run, outcome, argumentsText, exit: exit);
       case ApproveMode.auto:
         yield* _classify(
           call,

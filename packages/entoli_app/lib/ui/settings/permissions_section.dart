@@ -173,7 +173,7 @@ class _PermissionRuleDialogState extends State<PermissionRuleDialog> {
                     onSubmitted: (_) => _save(),
                   ),
                 ],
-                if (_draft.scope != RuleScope.anywhere)
+                if (_draft.offersNetwork)
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     title: Text(tr.settings.networkAccess),

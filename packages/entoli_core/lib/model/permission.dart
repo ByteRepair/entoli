@@ -12,12 +12,7 @@ import "models.dart"
         ToolCallPart,
         ToolResult;
 import "safe_command.dart"
-    show
-        SegmentReach,
-        fetchFamilyPrograms,
-        fetchUrls,
-        profileSegment,
-        reachesNetwork;
+    show SegmentReach, fetchFamilyPrograms, fetchUrls, profileSegment;
 import "shell.dart" show bashToolName, pathInside;
 import "sandbox_exit.dart";
 import "shell_command_analysis.dart"
@@ -417,16 +412,14 @@ class PermissionRule {
       }
     }
     final profile = profileSegment(segment);
-    final reads =
-        profile.modelable && profile.reach == SegmentReach.nonModifying;
     if (segmentUnconfined) {
       matched = true;
-    } else if (!reads) {
+    } else if (!profile.nonModifying) {
       unconfined = false;
     }
     if (segmentNetwork) {
       networkMatched = true;
-    } else if (reachesNetwork(segment, profile)) {
+    } else if (profile.reachesNetwork) {
       network = false;
     }
   }
@@ -701,16 +694,17 @@ PermissionRule? ruleFromApproval(ToolApproval? approval) {
       // A command that is one fetch is a network subject, not a command-prefix
       // one: the standing answer is the same `webfetch *` a webfetch banner
       // writes.
-      final segments = ShellCommandAnalysis.parse(command).modelableSegments;
-      if (!approval.network &&
-          segments != null &&
-          segments.length == 1 &&
-          profileSegment(segments.single).reach == SegmentReach.network) {
-        return const PermissionRule(
-          tool: webfetchToolName,
-          pattern: "*",
-          decision: PermissionDecision.allow,
-        );
+      if (!approval.network) {
+        final segments = ShellCommandAnalysis.parse(command).modelableSegments;
+        if (segments != null &&
+            segments.length == 1 &&
+            profileSegment(segments.single).reach == SegmentReach.network) {
+          return const PermissionRule(
+            tool: webfetchToolName,
+            pattern: "*",
+            decision: PermissionDecision.allow,
+          );
+        }
       }
       return PermissionRule(
         tool: bashToolName,

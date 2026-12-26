@@ -147,6 +147,10 @@ class PermissionRuleDraft {
 
   bool get asksScope => sandboxed && takesScope;
 
+  bool get offersNetwork => asksScope && scope != RuleScope.anywhere;
+
+  bool get _keepsNetwork => takesScope && scope != RuleScope.anywhere;
+
   List<String> get folderList => [
     for (final dir in folders.split(","))
       if (dir.trim().isNotEmpty) dir.trim(),
@@ -162,7 +166,7 @@ class PermissionRuleDraft {
       pattern: pattern.trim(),
       decision: decision,
       unconfined: scope == RuleScope.anywhere,
-      network: takesScope && scope != RuleScope.anywhere && network,
+      network: _keepsNetwork && network,
       writes: scope == RuleScope.folders ? folderList : const [],
     );
   }
