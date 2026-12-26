@@ -304,8 +304,8 @@ renaming a `SyncMessage` arm bumps `protocolVersion`.**
 `Device · project` — and a device's default project is the device's name
 alone, since the local default has no name either and this would be the one
 place in the app that invented one. Picking one lists that device's chats in
-that project, with no date grouping: a mirror answers to no date this sidebar
-could place it under.
+that project, headed as this device's are from the home device's `updatedAt` in
+the `ChatState`.
 
 **A project is a `ProjectRef`: a device and a name, the device null for this
 one.** `work` on a laptop and `work` on a phone are different directories that
@@ -402,7 +402,9 @@ starters are that device's library.
 
 `remoteChatsProvider` bridges the hub's `ValueNotifier` into Riverpod, and is
 deliberately separate from `chatListProvider`, which reads the local store and
-stays sync-unaware. Two sources of truth, never merged.
+stays sync-unaware. Two sources of truth; the sidebar's `SidebarData` reads both
+into its one `SidebarChat` per chat, a mirror's `running` coming off its
+`RemoteChatEntry`.
 
 ### A sub-agent's transcript
 

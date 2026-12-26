@@ -42,7 +42,6 @@ class TriggerRunner implements TriggerRuns {
     required this.repo,
     required this.sender,
     required this.alarms,
-    required this.onListChanged,
     required this.onTriggerFired,
     required this.tr,
     this.clock = const Clock(),
@@ -55,9 +54,6 @@ class TriggerRunner implements TriggerRuns {
   /// gone; completions are the manager's.
   final ReminderAlarms alarms;
   final Clock clock;
-
-  /// The sidebar learns about the new chat when its first state lands.
-  final void Function(String chatId) onListChanged;
 
   /// Stamps [Trigger.lastFiredAt] through whoever owns the list, before the
   /// turn runs.
@@ -90,7 +86,6 @@ class TriggerRunner implements TriggerRuns {
       meta: trigger.meta,
     );
     await onTriggerFired(trigger.copyWith(lastFiredAt: clock.now()));
-    onListChanged(chat.state.id);
     final result = await sender.send(
       chat.state.id,
       prompted(trigger.prompt, reason, member: trigger.member),

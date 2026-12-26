@@ -19,7 +19,6 @@ class PullRequestWatch {
     this._repo,
     this._finder,
     this._turns, {
-    required this._onChanged,
     this._clock = const Clock(),
   }) : _running = _turns.value {
     _turns.addListener(_turnsChanged);
@@ -33,7 +32,6 @@ class PullRequestWatch {
   final ChatRepository _repo;
   final PullRequestFinder _finder;
   final ValueListenable<Set<String>> _turns;
-  final VoidCallback _onChanged;
   final Clock _clock;
 
   Set<String> _running;
@@ -108,7 +106,6 @@ class PullRequestWatch {
       final found = await _finder.find(chat);
       if (_disposed || listEquals(found, chat.pullRequests)) return;
       await _repo.setPullRequests(chatId, found);
-      if (!_disposed) _onChanged();
     } on Object catch (e) {
       logFailure("pull requests", "could not refresh $chatId", e);
     } finally {
@@ -130,7 +127,6 @@ final pullRequestWatchProvider = Provider<PullRequestWatch>((ref) {
     ref.watch(chatRepositoryProvider),
     PullRequestFinder(ref.watch(appConfigProvider), ref.watch(shellProvider)),
     ref.watch(agentBackendProvider).runningTurns,
-    onChanged: () => ref.invalidate(chatListProvider),
     clock: ref.watch(clockProvider),
   );
   ref.onDispose(watch.dispose);

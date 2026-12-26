@@ -161,9 +161,11 @@ is printing, and its card offers Stop and Run in the background.
 
 ## The agent's browser, on screen
 
-The sidebar's spinner (and the project palette's) reads `busyChatsProvider`,
-a turn running *or* a browser tab open: a chat whose browser is up is active
-between turns, and with the browser hidden nothing else on screen says so.
+The sidebar's spinner (and the project palette's) reads `SidebarChatMeta.running`,
+which `SidebarData` sets from `busyChatsProvider` — a turn running *or* a browser
+tab open — and for a mirror from `RemoteChatEntry.running`. A chat whose browser
+is up is active between turns, and with the browser hidden nothing else on
+screen says so.
 
 `browserRunning` gives the first pill of `RunningStrip`, standing alone, for as
 long as the chat has a browser tab open — which is not turn-scoped: the tab

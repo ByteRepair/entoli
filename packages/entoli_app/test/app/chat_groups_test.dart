@@ -2,32 +2,42 @@ import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/model/chat_search.dart";
 import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/models.dart";
-import "package:entoli_app/app/chat_groups.dart";
+import "package:entoli_app/app/project_groups.dart";
+import "package:entoli_app/app/sidebar/sidebar_chat.dart";
+import "package:entoli_app/app/sidebar/sidebar_project.dart";
 
 void main() {
   final now = DateTime(2026, 8, 17, 14, 30);
+  final tr = AppLanguage.english.translations;
 
-  ChatState chat(String title, DateTime updatedAt) => ChatState(
-    id: title,
-    title: title,
-    createdAt: DateTime(2026),
-    updatedAt: updatedAt,
+  SidebarChat chat(
+    String title,
+    DateTime updatedAt, {
+    bool pinned = false,
+    String? parent,
+  }) => SidebarChat.local(
+    ChatState(
+      id: title,
+      title: title,
+      createdAt: DateTime(2026),
+      updatedAt: updatedAt,
+      pinned: pinned,
+      parent: parent,
+    ),
   );
 
-  /// A pinned chat: the one shape `groupChatsByDate` reads the flag from.
-  ChatState pinnedChat(
-    String title, {
-    DateTime? updatedAt,
-    bool pinned = true,
-  }) => chat(title, updatedAt ?? now).copyWith(pinned: pinned);
+  List<SidebarSection> grouped(
+    Iterable<SidebarChat> chats, {
+    String query = "",
+  }) => SidebarProject(
+    const ProjectGroup(null, here: true),
+    chats.toList(),
+  ).sections(query: query, now: now, tr: tr);
 
   /// The headings in the order they are drawn, which is the order the chats
   /// come in rather than a rank of their own.
-  List<String> headingsOf(Iterable<ChatState> chats) => groupChatsByDate(
-    chats,
-    now: now,
-    tr: AppLanguage.english.translations,
-  ).map((g) => g.heading).toList();
+  List<String> headingsOf(Iterable<SidebarChat> chats) =>
+      grouped(chats).map((g) => g.heading).toList();
 
   group("grouping", () {
     test("the day, then the days, then the weeks, then the month", () {
@@ -49,20 +59,16 @@ void main() {
     });
 
     test("a heading holds every chat of its own age, newest first", () {
-      final groups = groupChatsByDate(
-        [
-          chat("older", DateTime(2026, 8, 17, 9)),
-          chat("newer", DateTime(2026, 8, 17, 13)),
-          chat("yesterday's", DateTime(2026, 8, 16, 20)),
-        ],
-        now: now,
-        tr: AppLanguage.english.translations,
-      );
+      final groups = grouped([
+        chat("older", DateTime(2026, 8, 17, 9)),
+        chat("newer", DateTime(2026, 8, 17, 13)),
+        chat("yesterday's", DateTime(2026, 8, 16, 20)),
+      ]);
 
       expect(groups, hasLength(2));
       expect(groups.first.heading, "Today");
-      expect(groups.first.chats.map((c) => c.title), ["newer", "older"]);
-      expect(groups.last.chats.single.title, "yesterday's");
+      expect(groups.first.chats.map((c) => c.state.title), ["newer", "older"]);
+      expect(groups.last.chats.single.state.title, "yesterday's");
     });
 
     // The month alone would put August 2025 and August 2026 under one heading.
@@ -90,33 +96,22 @@ void main() {
     });
 
     test("nothing groups to nothing", () {
-      expect(
-        groupChatsByDate(
-          const [],
-          now: now,
-          tr: AppLanguage.english.translations,
-        ),
-        isEmpty,
-      );
+      expect(grouped(const []), isEmpty);
     });
 
     // Pinned chats get their own heading ahead of every date group, newest
     // first, even a lone one: pinned is a fact the user set, not a date.
     group("pinned", () {
       test("a pinned chat sits under Pinned", () {
-        final groups = groupChatsByDate(
-          [pinnedChat("kept")],
-          now: now,
-          tr: AppLanguage.english.translations,
-        );
+        final groups = grouped([chat("kept", now, pinned: true)]);
         expect(groups, hasLength(1));
         expect(groups.first.heading, pinnedHeading.english);
-        expect(groups.first.chats.single.title, "kept");
+        expect(groups.first.chats.single.state.title, "kept");
       });
 
       test("Pinned comes before every date group", () {
         final headings = headingsOf([
-          pinnedChat("kept", updatedAt: DateTime(2026, 4, 9)),
+          chat("kept", DateTime(2026, 4, 9), pinned: true),
           chat("today", now),
         ]);
         expect(headings.first, pinnedHeading.english);
@@ -124,27 +119,25 @@ void main() {
       });
 
       test("pinned chats sort newest first within the group", () {
-        final groups = groupChatsByDate(
-          [
-            pinnedChat("older", updatedAt: DateTime(2026, 8, 17, 9)),
-            pinnedChat("newer", updatedAt: DateTime(2026, 8, 17, 13)),
-          ],
-          now: now,
-          tr: AppLanguage.english.translations,
-        );
+        final groups = grouped([
+          chat("older", DateTime(2026, 8, 17, 9), pinned: true),
+          chat("newer", DateTime(2026, 8, 17, 13), pinned: true),
+        ]);
         expect(groups, hasLength(1));
         expect(groups.first.heading, pinnedHeading.english);
-        expect(groups.first.chats.map((c) => c.title), ["newer", "older"]);
+        expect(groups.first.chats.map((c) => c.state.title), [
+          "newer",
+          "older",
+        ]);
       });
 
       test("unpinned chats keep their date grouping", () {
-        final groups = groupChatsByDate(
-          [pinnedChat("kept"), pinnedChat("released", pinned: false)],
-          now: now,
-          tr: AppLanguage.english.translations,
-        );
+        final groups = grouped([
+          chat("kept", now, pinned: true),
+          chat("released", now),
+        ]);
         expect(groups.map((g) => g.heading), [pinnedHeading.english, "Today"]);
-        expect(groups.last.chats.single.title, "released");
+        expect(groups.last.chats.single.state.title, "released");
       });
     });
   });
@@ -155,52 +148,41 @@ void main() {
       chat("Shelling out", DateTime(2026, 8, 16)),
       chat("", DateTime(2026, 8, 15)),
     ];
+    List<String> matched(String query) => chatsMatching([
+      for (final c in chats) c.state,
+    ], query).map((c) => c.title).toList();
 
     test("matches part of a title, whatever the case", () {
-      expect(chatsMatching(chats, "SHELL").map((c) => c.title), [
-        "Porting the shell",
-        "Shelling out",
-      ]);
+      expect(matched("SHELL"), ["Porting the shell", "Shelling out"]);
     });
 
     test("an empty query, or one of spaces, keeps everything", () {
-      expect(chatsMatching(chats, ""), hasLength(3));
-      expect(chatsMatching(chats, "   "), hasLength(3));
+      expect(matched(""), hasLength(3));
+      expect(matched("   "), hasLength(3));
     });
 
     // What is searched is what the row shows, so a chat the title model never
     // named is found under the name it is drawn with.
     test("an untitled chat is found by what it is shown as", () {
-      expect(chatsMatching(chats, "untitled"), hasLength(1));
+      expect(matched("untitled"), hasLength(1));
     });
 
     test("nothing matching is empty rather than everything", () {
-      expect(chatsMatching(chats, "compiler"), isEmpty);
+      expect(matched("compiler"), isEmpty);
     });
   });
 
   group("sub-sessions", () {
-    ChatState session(String title, String parent, DateTime updatedAt) =>
-        chat(title, updatedAt).copyWith(parent: parent);
-
-    List<ChatGroup> grouped(Iterable<ChatState> chats, {String query = ""}) =>
-        groupChatsByDate(
-          chats,
-          now: now,
-          tr: AppLanguage.english.translations,
-          query: query,
-        );
-
     test("are drawn inside the chat that started them, newest first", () {
       final [today] = grouped([
         chat("parent", DateTime(2026, 8, 17, 9)),
-        session("tests", "parent", DateTime(2026, 8, 17, 10)),
-        session("docs", "parent", DateTime(2026, 8, 17, 12)),
+        chat("tests", DateTime(2026, 8, 17, 10), parent: "parent"),
+        chat("docs", DateTime(2026, 8, 17, 12), parent: "parent"),
         chat("other", DateTime(2026, 8, 17, 11)),
       ]);
 
-      expect(today.chats.map((c) => c.title), ["parent", "other"]);
-      expect(today.families.first.sessions.map((c) => c.title), [
+      expect(today.chats.map((c) => c.state.title), ["parent", "other"]);
+      expect(today.chats.first.sessions.map((c) => c.state.title), [
         "docs",
         "tests",
       ]);
@@ -209,36 +191,36 @@ void main() {
     test("one at work keeps its parent where its own date would put it", () {
       final groups = grouped([
         chat("parent", DateTime(2026, 8, 2)),
-        session("tests", "parent", DateTime(2026, 8, 17, 10)),
+        chat("tests", DateTime(2026, 8, 17, 10), parent: "parent"),
       ]);
 
       expect(groups.map((g) => g.heading), ["Today"]);
-      expect(groups.single.chats.single.title, "parent");
+      expect(groups.single.chats.single.state.title, "parent");
     });
 
     test("one whose parent is gone stands on its own", () {
       final [today] = grouped([
-        session("orphan", "deleted", DateTime(2026, 8, 17, 10)),
+        chat("orphan", DateTime(2026, 8, 17, 10), parent: "deleted"),
       ]);
 
-      expect(today.chats.single.title, "orphan");
-      expect(today.families.single.sessions, isEmpty);
+      expect(today.chats.single.state.title, "orphan");
+      expect(today.chats.single.sessions, isEmpty);
     });
 
     test("a search that finds one shows it under its parent alone", () {
       final chats = [
         chat("parent", DateTime(2026, 8, 17, 9)),
-        session("run the tests", "parent", DateTime(2026, 8, 17, 10)),
-        session("write docs", "parent", DateTime(2026, 8, 17, 11)),
+        chat("run the tests", DateTime(2026, 8, 17, 10), parent: "parent"),
+        chat("write docs", DateTime(2026, 8, 17, 11), parent: "parent"),
       ];
 
       final [found] = grouped(chats, query: "tests");
-      expect(found.chats.single.title, "parent");
-      expect(found.families.single.sessions.map((c) => c.title), [
+      expect(found.chats.single.state.title, "parent");
+      expect(found.chats.first.sessions.map((c) => c.state.title), [
         "run the tests",
       ]);
       final [byParent] = grouped(chats, query: "parent");
-      expect(byParent.families.single.sessions, hasLength(2));
+      expect(byParent.chats.first.sessions, hasLength(2));
     });
   });
 }

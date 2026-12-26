@@ -532,7 +532,6 @@ Future<void> finishWelcomeTour(ProviderContainer app) async {
     ]);
     app.read(selectedProjectProvider.notifier).select(localProject(null));
     app.read(selectedChatIdProvider.notifier).select(chat.state.id);
-    app.invalidate(chatListProvider);
   } catch (e) {
     logFailure("welcome", "could not start the welcome chat", e);
   }

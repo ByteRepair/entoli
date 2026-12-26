@@ -562,7 +562,10 @@ void main() {
       // The drawer is the frame's, as the shell has it.
       await openEmpty(
         tester,
-        page: const SidePanelFrame(panel: Sidebar(), child: ChatPage()),
+        page: SidePanelFrame(
+          panel: Sidebar(data: app.sidebarData),
+          child: const ChatPage(),
+        ),
       );
 
       await pick(tester, "work");

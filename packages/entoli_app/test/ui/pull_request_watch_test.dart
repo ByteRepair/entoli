@@ -29,12 +29,10 @@ final _merged = _open.copyWith(state: PullRequestState.merged);
 void main() {
   late TestApp app;
   late _Finder finder;
-  late int changes;
 
   setUp(() {
     app = TestApp.create();
     finder = _Finder();
-    changes = 0;
   });
   tearDown(() => app.dispose());
 
@@ -67,12 +65,7 @@ void main() {
 
   test("a chat's are looked up as its turn starts and as it ends", () async {
     final id = await newChat();
-    final watch = PullRequestWatch(
-      app.repo,
-      finder,
-      app.backend.runningTurns,
-      onChanged: () => changes++,
-    );
+    final watch = PullRequestWatch(app.repo, finder, app.backend.runningTurns);
     addTearDown(watch.dispose);
 
     app.backend.runningTurns.value = {id};
@@ -85,7 +78,6 @@ void main() {
     expect(await saved(id), [_merged]);
 
     expect(finder.asked, [id, id]);
-    expect(changes, 2);
   });
 
   test(
@@ -111,7 +103,6 @@ void main() {
         app.repo,
         finder,
         app.backend.runningTurns,
-        onChanged: () {},
         clock: Clock(() => now),
       );
       addTearDown(opened.dispose);
@@ -148,7 +139,6 @@ void main() {
           app.repo,
           finder,
           app.backend.runningTurns,
-          onChanged: () {},
         );
         async.flushMicrotasks();
         expect(finder.asked, isEmpty);

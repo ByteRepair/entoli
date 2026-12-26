@@ -49,6 +49,7 @@ import "package:entoli_core/model/model_registry.dart";
 import "package:entoli_core/model/local_llm.dart";
 import "package:entoli_core/model/local_model.dart";
 import "package:entoli_core/model/models.dart";
+import "package:entoli_core/model/offline_project.dart" show isOfflineProject;
 import "package:entoli_core/model/profile.dart";
 import "package:entoli_core/model/project_settings.dart";
 import "package:entoli_core/model/provider_usage.dart";
@@ -697,7 +698,6 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
   Future<void> setTempChatTtl(TempChatTtl? ttl) async {
     await _update((s) => s.doc.set(SettingKeys.tempChatTtl, ttl));
     await ref.read(chatRepositoryProvider).reanchorAllTtl();
-    ref.invalidate(chatListProvider);
   }
 
   /// Adds or updates an endpoint, writing [setKey] first for the rebuild that
@@ -1358,7 +1358,6 @@ final chatIntentsProvider = Provider<ChatIntents>(
     turns: ref.watch(turnControlProvider),
     presenter: ref.watch(chatPresenterProvider),
     editor: ref.watch(chatEditorProvider),
-    onListChanged: () => ref.invalidate(chatListProvider),
   ),
 );
 
@@ -1386,7 +1385,6 @@ final triggerManagerProvider = Provider<TriggerManager>((ref) {
       repo: ref.watch(chatRepositoryProvider),
       sender: ref.watch(turnSenderProvider),
       alarms: alarms,
-      onListChanged: (_) => ref.invalidate(chatListProvider),
       onTriggerFired: (trigger) =>
           ref.read(triggersProvider.notifier).replace(trigger),
       tr: () => ref.read(translationProvider),
@@ -1434,26 +1432,130 @@ final chatRepositoryProvider = Provider<ChatRepository>((ref) {
   return repo;
 });
 
-/// The sidebar's list of chats on disk, in every project; each says which
-/// project it is in.
-final chatListProvider = FutureProvider<List<ChatState>>(
-  (ref) => ref.watch(chatRepositoryProvider).listChats(),
-);
+/// The chats on disk, in every project, each saying which project it is in.
+/// Follows the repository's own changes, so no writer invalidates it.
+class ChatList extends AsyncNotifier<List<ChatState>> {
+  bool _reloading = false;
 
-/// Keeps the sidebar's list in step with what is written to the chats on disk,
-/// wherever the write came from; read once at startup.
-///
-/// [StateChanged] is what a turn opening writes when it stamps a chat's
-/// `updatedAt`; [Appended] is not heard, the list drawing `state.json` alone.
-final chatListRefreshProvider = Provider<void>((ref) {
-  final repo = ref.watch(chatRepositoryProvider);
-  final sub = repo.changes.listen((event) {
-    if (event is Deleted || event is Moved || event is StateChanged) {
-      ref.invalidate(chatListProvider);
+  @override
+  Future<List<ChatState>> build() async {
+    final repo = ref.watch(chatRepositoryProvider);
+    final pending = <RepoEvent>[];
+    var ready = false;
+    void onEvent(RepoEvent event) {
+      switch (event) {
+        case StateChanged() || Moved() || Deleted() || ProjectsChanged():
+          break;
+        case Appended() ||
+            MetaChanged() ||
+            CardStatesChanged() ||
+            ProjectSettingsChanged():
+          return;
+      }
+      final chats = state.value;
+      if (chats == null) {
+        if (state.hasError) {
+          unawaited(reload());
+        } else {
+          pending.add(event);
+        }
+        return;
+      }
+      if (!ready) {
+        pending.add(event);
+        return;
+      }
+      state = AsyncData(_apply(chats, event));
     }
-  });
-  ref.onDispose(sub.cancel);
-});
+
+    final sub = repo.changes.listen(onEvent);
+    ref.onDispose(sub.cancel);
+    listenSelf((_, next) {
+      if (next.hasError) {
+        ready = true;
+        pending.clear();
+        return;
+      }
+      if (!next.hasValue) return;
+      ready = true;
+      if (pending.isEmpty) return;
+      var chats = next.requireValue;
+      for (final event in [...pending]) {
+        chats = _apply(chats, event);
+      }
+      pending.clear();
+      state = AsyncData(chats);
+    });
+    try {
+      return await repo.listChats();
+    } catch (_) {
+      ready = true;
+      pending.clear();
+      rethrow;
+    }
+  }
+
+  /// Re-reads after a failed read; a write reports its own event instead.
+  Future<void> reload() async {
+    if (_reloading) return;
+    _reloading = true;
+    try {
+      state = AsyncData(await ref.read(chatRepositoryProvider).listChats());
+    } catch (e, stack) {
+      state = AsyncError(e, stack);
+    } finally {
+      _reloading = false;
+    }
+  }
+
+  static List<ChatState> _apply(List<ChatState> chats, RepoEvent event) {
+    switch (event) {
+      case StateChanged(:final state):
+        if (isOfflineProject(state.project)) return chats;
+        final next = [
+          for (final chat in chats)
+            if (chat.id != state.id) chat,
+          state,
+        ]..sort(_newestFirst);
+        return next;
+      case Moved(:final chatId, :final project):
+        if (isOfflineProject(project)) return chats;
+        if (!chats.any((chat) => chat.id == chatId)) return chats;
+        return [
+          for (final chat in chats)
+            chat.id == chatId ? chat.copyWith(project: project) : chat,
+        ];
+      case Deleted(:final chatId):
+        if (!chats.any((chat) => chat.id == chatId)) return chats;
+        return [
+          for (final chat in chats)
+            if (chat.id != chatId) chat,
+        ];
+      case ProjectsChanged(:final deleted):
+        if (deleted.isEmpty) return chats;
+        if (!chats.any((chat) => deleted.contains(chat.id))) return chats;
+        return [
+          for (final chat in chats)
+            if (!deleted.contains(chat.id)) chat,
+        ];
+      case Appended() ||
+          MetaChanged() ||
+          CardStatesChanged() ||
+          ProjectSettingsChanged():
+        return chats;
+    }
+  }
+
+  static int _newestFirst(ChatState a, ChatState b) =>
+      switch (b.updatedAt.compareTo(a.updatedAt)) {
+        0 => a.id.compareTo(b.id),
+        final order => order,
+      };
+}
+
+final chatListProvider = AsyncNotifierProvider<ChatList, List<ChatState>>(
+  ChatList.new,
+);
 
 /// The named projects that exist; the default project is null and not in it.
 final projectListProvider = FutureProvider(
@@ -1705,7 +1807,6 @@ class ProjectSettingsNotifier extends Notifier<ProjectSettings> {
   @protected
   Future<void> reanchor() async {
     await ref.read(chatRepositoryProvider).reanchorProjectTtl(project);
-    ref.invalidate(chatListProvider);
   }
 
   Future<void> _update(void Function(ProjectSettings) change) {

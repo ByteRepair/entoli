@@ -257,8 +257,6 @@ class ChatController extends Notifier<ChatViewState>
     if (title == null || chat == null) return;
     applyTitle(title);
     await repo.retitle(chatId, title);
-    if (!ref.mounted) return;
-    ref.invalidate(chatListProvider);
   }
 
   Future<void> _maybeSuggestReplies() async {

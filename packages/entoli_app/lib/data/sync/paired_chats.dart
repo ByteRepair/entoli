@@ -129,6 +129,7 @@ class RemoteChatEntry {
     required this.deviceName,
     required this.state,
     required this.online,
+    this.running = false,
     this.omada = false,
     this.kept = false,
     this.local = false,
@@ -139,6 +140,9 @@ class RemoteChatEntry {
   final String deviceName;
   final ChatState state;
   final bool online;
+
+  /// Whether a turn runs in it on its home device.
+  final bool running;
 
   /// Whether the chat's project runs Omada on its home device.
   final bool omada;
@@ -164,6 +168,7 @@ class RemoteChatEntry {
       other.deviceId == deviceId &&
       other.deviceName == deviceName &&
       other.online == online &&
+      other.running == running &&
       other.omada == omada &&
       other.kept == kept &&
       other.local == local &&
@@ -175,6 +180,7 @@ class RemoteChatEntry {
     deviceId,
     deviceName,
     online,
+    running,
     omada,
     kept,
     local,
@@ -326,6 +332,7 @@ class PairedChats {
       deviceName: _peers.states.value[mirror.peerId]?.name ?? mirror.deviceName,
       state: local ? copy!.head : mirror.state,
       online: _peers.hasLive(mirror.peerId),
+      running: mirror.running,
       omada:
           _omadaProjects[mirror.peerId]?.contains(mirror.state.project) ??
           false,

@@ -78,6 +78,8 @@ import "package:entoli_app/data/local/apple_fm.dart" show AppleFm;
 import "package:entoli_app/providers.dart";
 import "package:entoli_app/app/chat_controller.dart";
 import "package:entoli_app/app/l10n/language.dart";
+import "package:entoli_app/app/sidebar/sidebar_data.dart";
+import "package:entoli_app/app/sidebar/sidebar_provider.dart";
 import "package:entoli_app/ui/chat/chat_page.dart";
 import "package:entoli_app/app/mirror_controller.dart";
 import "package:entoli_app/ui/chat/widgets/composer.dart";
@@ -458,6 +460,9 @@ class TestApp {
   final ProviderContainer container;
 
   ChatRepository get repo => container.read(chatRepositoryProvider);
+
+  /// The sidebar's data, as the shell hands it to the view.
+  SidebarData get sidebarData => container.read(sidebarDataProvider);
 
   /// Loads [modelId] the way a turn would, under the default settings.
   Future<LocalInstance> serveLocal(

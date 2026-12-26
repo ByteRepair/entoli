@@ -657,6 +657,13 @@ class ChatRepository {
 
   Future<ChatState?> loadState(String chatId) => _store.loadState(chatId);
 
+  /// Reports a chat written straight to the store, as an imported share is,
+  /// the way a save would, so everything following [changes] sees it.
+  Future<void> reportStored(String chatId) async {
+    final state = await loadState(chatId);
+    if (state != null) _changes.add(StateChanged(state));
+  }
+
   /// The chat's raw log, in order; the sync layer streams these to a mirror
   /// following from where it already is.
   Future<List<ChatRecord>> readRecords(String chatId) =>

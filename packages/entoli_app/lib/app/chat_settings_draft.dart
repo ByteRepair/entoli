@@ -69,19 +69,14 @@ class ChatSettingsEditor {
   Future<void> save(ChatSettingsDraft draft) async {
     final chatId = draft.chatId!;
     final repo = _ref.read(chatRepositoryProvider);
-    try {
-      await repo.saveMeta(chatId, draft.meta);
-      // Anchored again at once, so the countdown shows without waiting for a
-      // turn; the write decides the anchor, so the bar is told what it wrote.
-      if (await repo.reanchorTtl(chatId) case final written?) {
-        // A mirror's controller hears it from the home device.
-        _ref.read(deviceChatProvider(chatId)).hosted?.applyState(written);
-      }
-      draft.edited = false;
-    } finally {
-      // The sidebar shows whatever half of a failed save landed.
-      _ref.invalidate(chatListProvider);
+    await repo.saveMeta(chatId, draft.meta);
+    // Anchored again at once, so the countdown shows without waiting for a
+    // turn; the write decides the anchor, so the bar is told what it wrote.
+    if (await repo.reanchorTtl(chatId) case final written?) {
+      // A mirror's controller hears it from the home device.
+      _ref.read(deviceChatProvider(chatId)).hosted?.applyState(written);
     }
+    draft.edited = false;
   }
 
   /// Works with no `state.json` to read, which is when a broken chat is
