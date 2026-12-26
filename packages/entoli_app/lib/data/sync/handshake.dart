@@ -14,21 +14,34 @@ import "crypto.dart";
 ///
 /// Three plaintext messages:
 ///
-///   initiator -> joiner  {"v","role":"i","id","pk","eph","name"}
-///   joiner -> initiator  {"v","role":"j", ...same..., "sig"}
-///   initiator -> joiner  {"v","role":"i","sig"}
+///   initiator -> joiner  {"v","min","role":"i","id","pk","eph","name"}
+///   joiner -> initiator  {"v","min","role":"j", ...same..., "sig"}
+///   initiator -> joiner  {"v","min","role":"i","sig"}
+///
+/// `v` is the highest protocol version each side speaks and `min` the oldest;
+/// both use the highest they share, so a build that only adds what an older
+/// one ignores still connects to one that has not updated yet. The agreed
+/// version is signed with the transcript.
 ///
 /// Every cryptographic step is libsodium's: ephemeral `crypto_kx` keypairs are
-/// exchanged, each side signs the transcript — both ephemeral keys and both
-/// identity keys, in fixed role order — with its Ed25519 identity key
-/// (`crypto_sign`), and both derive the channel keys with `crypto_kx` and a
-/// BLAKE2b hash keyed by the pairing secret. The pairing secret never crossed
-/// the network — it came in the QR or the typed code — so a machine in the
-/// middle that substitutes its own ephemeral keys derives different keys than
-/// either victim, and its first framed message fails to authenticate. The SAS
-/// derived beside the keys lets two humans confirm it by eye as well.
+/// exchanged, each side signs the transcript — the agreed version, both
+/// ephemeral keys and both identity keys, in fixed role order — with its
+/// Ed25519 identity key (`crypto_sign`), and both derive the channel keys
+/// with `crypto_kx` and a BLAKE2b hash keyed by the pairing secret. The
+/// pairing secret never crossed the network — it came in the QR or the typed
+/// code — so a machine in the middle that substitutes its own ephemeral keys
+/// derives different keys than either victim, and its first framed message
+/// fails to authenticate. The SAS derived beside the keys lets two humans
+/// confirm it by eye as well.
 class Handshake {
-  Handshake(this.crypto, {required this.pairingSecret, this.name = ""});
+  Handshake(
+    this.crypto, {
+    required this.pairingSecret,
+    this.name = "",
+    int? version,
+    int? minVersion,
+  }) : version = version ?? SyncIdentity.protocolVersion,
+       minVersion = minVersion ?? SyncIdentity.minProtocolVersion;
 
   static const _info = "entoli-channel-v1";
   static const _sigContext = "entoli-handshake-v1";
@@ -43,10 +56,21 @@ class Handshake {
   /// This device's name, as the other side's registry will hold it.
   final String name;
 
+  /// The highest protocol version this side speaks.
+  final int version;
+
+  /// The oldest it still speaks.
+  final int minVersion;
+
   PeerIdentity? _peer;
 
   /// Who we shook hands with. Null until [run] succeeds.
   PeerIdentity? get peer => _peer;
+
+  int? _agreedVersion;
+
+  /// The version the two sides settled on; null until [run] has both ranges.
+  int? get agreedVersion => _agreedVersion;
 
   String? _sasText;
 
@@ -65,20 +89,28 @@ class Handshake {
     final sodium = crypto.sodium;
     final eph = sodium.crypto.kx.keyPair();
     try {
-      final hello = {
-        "v": SyncIdentity.protocolVersion,
+      Map<String, Object> hello() => {
+        "v": version,
+        "min": minVersion,
         "role": initiator ? "i" : "j",
         "id": crypto.id,
         "pk": crypto.publicKeyB64,
         "eph": base64Encode(eph.publicKey),
         "name": name,
       };
-      Future<Map<String, dynamic>> receive({bool hello = true}) async {
+      Future<Map<String, dynamic>> receive({
+        bool hello = true,
+        int? agreed,
+      }) async {
         final line = utf8.decode(
           await reader.next().timeout(timeout, onTimeout: _timedOut),
         );
         try {
-          return parse(line, hello: hello);
+          final message = parse(line, hello: hello);
+          if (agreed != null && _agreedWith(message) != agreed) {
+            throw const HandshakeException("handshake version changed");
+          }
+          return message;
         } on ProtocolMismatchException {
           // Said back before giving up, so the other side reads a mismatch
           // too rather than waiting out its timeout. It may be gone already.
@@ -86,7 +118,8 @@ class Handshake {
             await raw.send(
               utf8.encode(
                 jsonEncode({
-                  "v": SyncIdentity.protocolVersion,
+                  "v": version,
+                  "min": minVersion,
                   "role": initiator ? "i" : "j",
                 }),
               ),
@@ -96,11 +129,13 @@ class Handshake {
         }
       }
 
-      if (initiator) await raw.send(utf8.encode(jsonEncode(hello)));
+      if (initiator) await raw.send(utf8.encode(jsonEncode(hello())));
       final remote = await receive();
       if (remote["role"] != (initiator ? "j" : "i")) {
         throw const HandshakeException("unexpected handshake role");
       }
+      final agreed = _agreedWith(remote);
+      _agreedVersion = agreed;
       final remotePk = base64Decode(remote["pk"] as String);
       final remoteEph = base64Decode(remote["eph"] as String);
       if (remotePk.length != sodium.crypto.sign.publicKeyBytes ||
@@ -120,9 +155,11 @@ class Handshake {
       );
 
       // Fixed order by role, so both sides hash the same bytes — local
-      // first would have each side signing its own ordering.
+      // first would have each side signing its own ordering. The agreed
+      // version is first after the context, so a peer cannot be talked into
+      // another one unnoticed.
       final transcript = Uint8List.fromList([
-        ...utf8.encode(_sigContext),
+        ...utf8.encode("$_sigContext:$agreed"),
         ...(initiator ? eph.publicKey : remoteEph),
         ...(initiator ? remoteEph : eph.publicKey),
         ...(initiator ? crypto.publicKey : remotePk),
@@ -139,7 +176,8 @@ class Handshake {
         await raw.send(
           utf8.encode(
             jsonEncode({
-              "v": SyncIdentity.protocolVersion,
+              "v": version,
+              "min": minVersion,
               "role": "i",
               "sig": base64Encode(crypto.sign(transcript)),
             }),
@@ -149,10 +187,13 @@ class Handshake {
       }
       await raw.send(
         utf8.encode(
-          jsonEncode({...hello, "sig": base64Encode(crypto.sign(transcript))}),
+          jsonEncode({
+            ...hello(),
+            "sig": base64Encode(crypto.sign(transcript)),
+          }),
         ),
       );
-      final last = await receive(hello: false);
+      final last = await receive(hello: false, agreed: agreed);
       if (last["role"] != "i" || !verify(last["sig"])) {
         throw const HandshakeException("initiator signature invalid");
       }
@@ -211,6 +252,7 @@ class Handshake {
             key: psk,
           );
       final derived = derive(_info, 64);
+      // libsodium's keyed BLAKE2b outputs 16..64 bytes; the SAS reads ten.
       _sasText = formatSas(derive(_sasInfo, 16));
 
       final first = SecureKey.fromList(
@@ -236,13 +278,12 @@ class Handshake {
   /// [hello] is the two opening messages, which carry an identity; the
   /// initiator's closing one is a signature and nothing else.
   ///
-  /// The version is read first, so a build whose messages have a different
-  /// shape is told it is a mismatch rather than what field it lacks.
-  static Map<String, dynamic> parse(String line, {bool hello = true}) {
+  /// The version range is read first, so a peer this build cannot agree with
+  /// is told it is a mismatch before anything about the message's shape is
+  /// looked at.
+  Map<String, dynamic> parse(String line, {bool hello = true}) {
     final json = jsonDecode(line) as Map<String, dynamic>;
-    if (json.containsKey("v") && json["v"] != SyncIdentity.protocolVersion) {
-      throw ProtocolMismatchException(json["v"]);
-    }
+    _agreedWith(json);
     for (final field in [
       "v",
       "role",
@@ -255,19 +296,53 @@ class Handshake {
     return json;
   }
 
+  /// The range of protocol versions a message says its sender speaks: `v` is
+  /// its highest, `min` its oldest, and a build that sends no `min` speaks
+  /// only its `v`.
+  ({int low, int high}) _rangeOf(Map<String, dynamic> json) {
+    if (!json.containsKey("v")) {
+      throw const HandshakeException("handshake message missing v");
+    }
+    final high = json["v"];
+    final low = json["min"] ?? high;
+    if (high is! int || low is! int || low > high) {
+      throw const HandshakeException("handshake message has no version");
+    }
+    return (low: low, high: high);
+  }
+
+  /// The highest version both this build and [json]'s sender speak, or a
+  /// mismatch where their ranges do not meet.
+  int _agreedWith(Map<String, dynamic> json) {
+    final theirs = _rangeOf(json);
+    final high = theirs.high < version ? theirs.high : version;
+    final low = theirs.low > minVersion ? theirs.low : minVersion;
+    if (low > high) {
+      throw ProtocolMismatchException(_spoken(theirs.low, theirs.high));
+    }
+    return high;
+  }
+
   static Never _timedOut() => throw const HandshakeException("timed out");
 
-  /// Eight characters of base32 without lookalikes, grouped 4+4 — the forty
-  /// bits the derivation gives, which an attacker gets no offline oracle for
-  /// and one online guess per connection attempt.
+  /// Sixteen characters of base32 without lookalikes, grouped 4+4+4+4 — the
+  /// eighty bits the derivation gives, which an attacker gets no offline
+  /// oracle for and one online guess per connection attempt.
   static String formatSas(List<int> bytes) {
     const alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
-    final bits = bytes.take(5).fold(0, (held, b) => (held << 8) | b);
-    final text = [
-      for (var shift = 35; shift >= 0; shift -= 5)
-        alphabet[(bits >> shift) & 31],
-    ].join();
-    return "${text.substring(0, 4)}-${text.substring(4)}";
+    final chars = <String>[];
+    for (var at = 0; at + 5 <= bytes.length && chars.length < 16; at += 5) {
+      final bits = bytes
+          .sublist(at, at + 5)
+          .fold(0, (held, b) => (held << 8) | b);
+      for (var shift = 35; shift >= 0; shift -= 5) {
+        chars.add(alphabet[(bits >> shift) & 31]);
+      }
+    }
+    final text = chars.join();
+    return [
+      for (var i = 0; i < text.length; i += 4) text.substring(i, i + 4),
+    ].join("-");
   }
 }
 
@@ -302,13 +377,17 @@ class HandshakeException implements Exception {
   String toString() => message;
 }
 
-/// The two devices speak different versions of [SyncIdentity.protocolVersion]:
-/// neither connects until both run a build that agrees. The message is what
+/// The two devices' protocol-version ranges do not meet: neither can speak a
+/// version the other understands, so neither connects. The message is what
 /// the pairing page and the device's row show.
 class ProtocolMismatchException extends HandshakeException {
   ProtocolMismatchException(Object? theirs)
     : super(
         "Protocol version mismatch, please update Entoli on both devices "
-        "(this one speaks ${SyncIdentity.protocolVersion}, the other $theirs).",
+        "(this one speaks "
+        "${_spoken(SyncIdentity.minProtocolVersion, SyncIdentity.protocolVersion)}"
+        ", the other $theirs).",
       );
 }
+
+String _spoken(int low, int high) => low == high ? "$high" : "$low-$high";

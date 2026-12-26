@@ -524,12 +524,15 @@ class _SasConfirm extends StatelessWidget {
         ],
         const SizedBox(height: 8),
         Center(
-          child: Text(
-            pairing.sas ?? "",
-            style: const TextStyle(
-              fontFamily: "monospace",
-              fontSize: 24,
-              letterSpacing: 4,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              pairing.sas ?? "",
+              style: const TextStyle(
+                fontFamily: "monospace",
+                fontSize: 24,
+                letterSpacing: 4,
+              ),
             ),
           ),
         ),

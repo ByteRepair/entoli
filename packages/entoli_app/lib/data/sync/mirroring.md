@@ -300,9 +300,12 @@ proof and the hello's list of addresses made it 4; `disconnect` made it 10;
 `workspaceCall` made it 12; `chatStart`'s settings made it 15.
 A build before them
 drops the link on the first frame it cannot parse, or reads the first piece of
-a large message as a whole one, so the handshake refuses it up front with a
-version mismatch instead. Both devices update together. **Adding, removing or
-renaming a `SyncMessage` arm bumps `protocolVersion`.**
+a large message as a whole one, so **adding, removing or renaming a
+`SyncMessage` arm bumps `protocolVersion`**. The handshake agrees on the highest
+version both devices speak, and a build sends only what the agreed version
+carries; when a build can no longer speak an older version at all,
+`minProtocolVersion` goes up with it and a device still on the old one is
+refused with a mismatch.
 
 **A paired device's projects are in the project switcher**, named
 `Device · project` — and a device's default project is the device's name

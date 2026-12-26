@@ -13,12 +13,18 @@ import "../../fakes.dart";
 
 const psk = "cGFpcmluZy1zZWNyZXQtZm9yLWEtdGVzdA";
 
-Future<Handshake> handshake({String name = "a", String secret = psk}) async =>
-    Handshake(
-      await testCrypto(await SyncIdentity.load(FakeSecretStore())),
-      pairingSecret: secret,
-      name: name,
-    );
+Future<Handshake> handshake({
+  String name = "a",
+  String secret = psk,
+  int? version,
+  int? minVersion,
+}) async => Handshake(
+  await testCrypto(await SyncIdentity.load(FakeSecretStore())),
+  pairingSecret: secret,
+  name: name,
+  version: version,
+  minVersion: minVersion,
+);
 
 /// Both ends of one encrypted channel over [a] and [b], handshaken for real.
 Future<(SecureChannel, SecureChannel)> openBoth(
@@ -96,7 +102,7 @@ void main() {
     }
 
     final ours = await sasWith(psk);
-    expect(ours, matches(RegExp(r"^[0-9A-Z]{4}-[0-9A-Z]{4}$")));
+    expect(ours, matches(RegExp(r"^[0-9A-Z]{4}(-[0-9A-Z]{4}){3}$")));
     expect(await sasWith(encodeLinkBytes(List.filled(32, 7))), isNot(ours));
   });
 
@@ -161,7 +167,8 @@ void main() {
   test("a different protocol version is refused, and told so", () async {
     final links = loopbackPair();
     final told = ChannelReader(links.$1);
-    final joined = (await handshake()).run(
+    final local = await handshake();
+    final joined = local.run(
       links.$2,
       initiator: false,
       reader: ChannelReader(links.$2),
@@ -173,8 +180,9 @@ void main() {
     final note =
         jsonDecode(utf8.decode(await told.next())) as Map<String, dynamic>;
     expect(note["v"], SyncIdentity.protocolVersion);
+    expect(note["min"], SyncIdentity.minProtocolVersion);
     expect(
-      () => Handshake.parse(jsonEncode(note..["v"] = 99)),
+      () => local.parse(jsonEncode({"v": 99, "min": 99, "role": "i"})),
       throwsA(
         isA<ProtocolMismatchException>().having(
           (e) => e.message,
@@ -182,6 +190,52 @@ void main() {
           contains("please update"),
         ),
       ),
+    );
+  });
+
+  test("two builds use the highest version both speak", () async {
+    Future<int?> agreed(Handshake a, Handshake b) async {
+      final links = loopbackPair();
+      final keys = await Future.wait([
+        a.run(links.$1, initiator: true, reader: ChannelReader(links.$1)),
+        b.run(links.$2, initiator: false, reader: ChannelReader(links.$2)),
+      ]);
+      for (final k in keys) {
+        k.dispose();
+      }
+      expect(a.agreedVersion, b.agreedVersion);
+      return a.agreedVersion;
+    }
+
+    // A build that speaks 16..17 with one still on 16: both use 16.
+    expect(
+      await agreed(
+        await handshake(version: 17, minVersion: 16),
+        await handshake(version: 16, minVersion: 16),
+      ),
+      16,
+    );
+    // Two that both speak the newer one use it.
+    expect(
+      await agreed(
+        await handshake(version: 17, minVersion: 16),
+        await handshake(version: 17, minVersion: 16),
+      ),
+      17,
+    );
+  });
+
+  test("ranges that do not meet are a mismatch", () async {
+    final links = loopbackPair();
+    final a = await handshake(version: 18, minVersion: 17);
+    final b = await handshake(version: 16, minVersion: 16);
+
+    await expectLater(
+      Future.wait([
+        a.run(links.$1, initiator: true, reader: ChannelReader(links.$1)),
+        b.run(links.$2, initiator: false, reader: ChannelReader(links.$2)),
+      ]),
+      throwsA(isA<ProtocolMismatchException>()),
     );
   });
 

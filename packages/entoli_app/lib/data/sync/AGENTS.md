@@ -27,17 +27,18 @@ message is the handshake itself — no plaintext `hello` before it.
 `handshake.dart` runs over a fresh `ByteChannel` before any application
 message. Three plaintext messages:
 
-    initiator -> joiner  {"v","role":"i","id","pk","eph","name"}
-    joiner -> initiator  {"v","role":"j", ...same..., "sig"}
-    initiator -> joiner  {"v","role":"i","sig"}
+    initiator -> joiner  {"v","min","role":"i","id","pk","eph","name"}
+    joiner -> initiator  {"v","min","role":"j", ...same..., "sig"}
+    initiator -> joiner  {"v","min","role":"i","sig"}
 
-Both sides sign the transcript (both ephemeral keys, both identity keys, in
-fixed role order) with their Ed25519 identity key (`crypto_sign`). Channel
-keys are `crypto_kx` over the two ephemeral X25519 keys, under a BLAKE2b hash
-keyed by the pairing secret (`crypto_generichash`); the pairing secret never
-crossed the network. The SAS (eight base32 characters, forty bits) is derived
-beside the keys, keyed by the same secret, for human confirmation — one 40-bit
-integer read out five bits at a time.
+Both sides sign the transcript (the agreed version, both ephemeral keys, both
+identity keys, in fixed role order) with their Ed25519 identity key
+(`crypto_sign`). Channel keys are `crypto_kx` over the two ephemeral X25519
+keys, under a BLAKE2b hash keyed by the pairing secret
+(`crypto_generichash`); the pairing secret never crossed the network. The SAS
+(sixteen base32 characters in four groups, eighty bits) is derived beside the
+keys, keyed by the same secret, for human confirmation — two 40-bit integers
+read out five bits at a time.
 
 The handshake and the channel are all libsodium's, through `SyncCrypto`
 (`crypto.dart`): the `Sodium` instance, the signing and exchange keys seeded
@@ -46,14 +47,20 @@ seed itself is still `package:cryptography`'s (`entoli_core`), and
 `package:crypto` stays for plain hashes — device id, relay room, reconnect
 token, LAN probe proof.
 
-**`v` is the protocol version, and a mismatch is refused before anything
-else.** `SyncIdentity.protocolVersion` is bumped by any change an older build
-could not read. `parse` reads `v` before any other field, so a newer build's
-differently-shaped hello still reads as a mismatch; the side that finds it
-sends back a bare `{"v","role"}` before giving up, so the other side refuses
-too instead of timing out. Both throw `ProtocolMismatchException`, whose
-message — "Protocol version mismatch, please update Entoli on both devices" —
-is what the pairing page and the device's row show.
+**`v` and `min` are the protocol versions a build speaks, and they are read
+before anything else.** `SyncIdentity.protocolVersion` is the highest, bumped
+by any change an older build could not read; `minProtocolVersion` is the
+oldest it still speaks, raised with it when this build can no longer speak the
+older one at all. The two devices use the highest version both ranges contain,
+and the agreed version is signed with the transcript, so a build that only
+adds what an older one ignores still connects to a device that has not updated
+yet. `parse` reads the range before any other field, so a peer whose range
+does not meet ours is told it is a mismatch rather than what field it lacks;
+the side that finds it sends back a bare `{"v","min","role"}` before giving
+up, so the other side refuses too instead of timing out. Both throw
+`ProtocolMismatchException`, whose message — "Protocol version mismatch, please
+update Entoli on both devices" — is what the pairing page and the device's row
+show.
 
 Role order in that transcript is the whole of what makes the two signatures
 comparable: signing local-then-remote has each side hashing its own ordering
@@ -190,8 +197,10 @@ listing that three features read — `_dispatch` answers itself.
 
 - **Who speaks first.** Handshake initiator = `!weOffered`, per route.
 - **Who may dial again.** A pairing window arms its one-time code; every
-  completed pair also arms a reconnect token derived from the pair's secret,
-  so paired devices redial without re-pairing while the app's server is up.
+  completed pair also arms a reconnect token derived from the pair's secret
+  under its own label — not as the relay room's name — so paired devices
+  redial without re-pairing while the app's server is up, and a proof of the
+  token is what an offer carries.
 - **What the relay learns.** Nothing readable. Rooms are derived from pairing
   secrets; SDP blobs are opaque; channel keys come from material that never
   crossed any network.

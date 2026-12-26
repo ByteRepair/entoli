@@ -15,9 +15,17 @@ import "../secret_store.dart";
 class SyncIdentity {
   SyncIdentity._(this.keyPair, this.publicKey, this.id);
 
-  /// Bumped by any change a build before it could not read: devices on
-  /// different numbers refuse each other at the handshake and say why.
+  /// The highest protocol version this build speaks: what it puts in a
+  /// handshake's `v`. Bumped by any change an older build could not read.
   static const protocolVersion = 17;
+
+  /// The oldest protocol version this build still speaks: what it puts in a
+  /// handshake's `min`. The two devices use the highest both ranges contain,
+  /// so a build that only adds what an older one ignores leaves this alone
+  /// and still connects to one that has not updated. Raise it with
+  /// [protocolVersion] when this build can no longer speak the old version at
+  /// all — an arm removed or renamed, or the handshake envelope changed.
+  static const minProtocolVersion = 17;
 
   final SimpleKeyPair keyPair;
   final Uint8List publicKey;
