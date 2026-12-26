@@ -186,7 +186,7 @@ void main() {
       app.container
           .read(selectedProjectProvider.notifier)
           .select(localProject("work"));
-      await app.pump(tester, const Scaffold(body: Sidebar()));
+      await app.pump(tester, Scaffold(body: Sidebar(data: app.sidebarData)));
       await pumpUntil(tester, find.text("Test chat r1"));
 
       await tester.tap(find.byTooltip("Project settings"));
@@ -208,7 +208,7 @@ void main() {
         store: _UnreadableStore(),
         remotes: [mirror("r1", null)],
       );
-      await app.pump(tester, const Scaffold(body: Sidebar()));
+      await app.pump(tester, Scaffold(body: Sidebar(data: app.sidebarData)));
       await settleIo(tester);
 
       expect(find.textContaining("no disk"), findsOneWidget);
@@ -226,7 +226,7 @@ void main() {
       app.container
           .read(selectedProjectProvider.notifier)
           .select(localProject("work"));
-      await app.pump(tester, const Scaffold(body: Sidebar()));
+      await app.pump(tester, Scaffold(body: Sidebar(data: app.sidebarData)));
       // The paired device's chat is listed before this device's are read.
       await settleUntil(
         tester,
@@ -274,7 +274,7 @@ void main() {
           "where the sidebar lists it (combined: $combined)", (tester) async {
         app = TestApp.create(remotes: [mirror("r1", "work")]);
         if (!combined) app.listDevicesApart();
-        await app.pump(tester, const Scaffold(body: Sidebar()));
+        await app.pump(tester, Scaffold(body: Sidebar(data: app.sidebarData)));
         await settleIo(tester);
         await tester.tap(find.byIcon(Icons.unfold_more));
         await settleIo(tester);

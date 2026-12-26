@@ -607,7 +607,6 @@ class AppSession {
     container.read(keepChatsOfflineProvider);
     container.read(remoteTurnDriverProvider);
     container.read(localPrefillTriggerProvider);
-    container.read(chatListRefreshProvider);
     container.read(pullRequestWatchProvider);
     container.listen(placeSelectedProjectProvider, (_, _) {});
     container.listen(startupToolsInstallProvider, (_, _) {});

@@ -15,6 +15,7 @@ import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/notice.dart" show say;
 import "package:entoli_core/view/widgets/side_panel_frame.dart";
 
+import "../app/sidebar/sidebar_provider.dart" show sidebarDataProvider;
 import "../providers.dart" show launchFailuresProvider;
 
 class AppShell extends ConsumerStatefulWidget {
@@ -60,7 +61,7 @@ class _AppShellState extends ConsumerState<AppShell> {
   Widget build(BuildContext context) => AppMenuSync(
     child: SettingsSyncPrompt(
       child: SidePanelFrame(
-        panel: const Sidebar(),
+        panel: Sidebar(data: ref.watch(sidebarDataProvider)),
         panelWidth: sidebarWidth,
         shown: ref.watch(sidebarShownProvider),
         onShow: () => ref.read(sidebarShownProvider.notifier).set(true),

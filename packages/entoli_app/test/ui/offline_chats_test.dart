@@ -33,6 +33,7 @@ void main() {
     required bool online,
     bool kept = true,
     bool local = false,
+    bool running = false,
     DateTime? expires,
   }) => RemoteChatEntry(
     chatId: "c",
@@ -40,6 +41,7 @@ void main() {
     deviceName: "Desktop",
     state: makeState("c").copyWith(tempTtlExpiresAt: expires),
     online: online,
+    running: running,
     kept: kept,
     local: local,
   );
@@ -51,7 +53,7 @@ void main() {
       device: "desk",
       project: null,
     ));
-    await app.pump(tester, const Scaffold(body: Sidebar()));
+    await app.pump(tester, Scaffold(body: Sidebar(data: app.sidebarData)));
   }
 
   final badge = find.byIcon(Icons.sync);
@@ -70,6 +72,18 @@ void main() {
   testWidgets("a chat not kept has none", (tester) async {
     await openSidebar(tester, entry(online: true, kept: false));
     expect(badge, findsNothing);
+  });
+
+  testWidgets("a mirror with a turn running spins in its row", (tester) async {
+    await openSidebar(tester, entry(online: true));
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+
+    final remotes =
+        app.container.read(remoteChatsProvider.notifier) as FakeRemoteChats;
+    remotes.set([entry(online: true, running: true)]);
+    await tester.pump();
+
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
   });
 
   testWidgets("a copy in use is not called offline", (tester) async {

@@ -347,7 +347,7 @@ void main() {
     /// is the device's name alone, since its default project has no name.
     Future<void> pickRemote(WidgetTester tester) async {
       app.listDevicesApart();
-      await app.pump(tester, const Sidebar());
+      await app.pump(tester, Sidebar(data: app.sidebarData));
       await settleIo(tester);
       await tester.tap(find.byIcon(Icons.unfold_more));
       await settleIo(tester);
@@ -362,7 +362,7 @@ void main() {
         project: null,
       ));
       app.container.read(selectedChatIdProvider.notifier).select(chatId);
-      await app.pump(tester, const Sidebar());
+      await app.pump(tester, Sidebar(data: app.sidebarData));
       await settleIo(tester);
     }
 

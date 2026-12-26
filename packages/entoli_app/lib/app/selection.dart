@@ -58,7 +58,6 @@ class SelectedChatId extends Notifier<String?> {
           .read(chatRepositoryProvider)
           .createChat(project: at.project, meta: meta);
       if (select) state = chat.state.id;
-      ref.invalidate(chatListProvider);
       return chat.state.id;
     } catch (e) {
       logFailure("chat", "could not start a chat", e);

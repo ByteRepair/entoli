@@ -109,7 +109,6 @@ final class ChatIntents {
     required this.turns,
     required this.presenter,
     required this.editor,
-    required this.onListChanged,
   });
 
   final ChatRepository repo;
@@ -118,9 +117,6 @@ final class ChatIntents {
   final TurnControl turns;
   final ChatPresenter presenter;
   final ChatEditor editor;
-
-  /// The sidebar learns about a chat made here.
-  final void Function() onListChanged;
 
   Future<List<IntentProject>> projects() async => [
     for (final dir in everyProject(await repo.listProjects()))
@@ -331,7 +327,6 @@ final class ChatIntents {
   Future<ChatState> _create(String? project) async {
     await _project(project);
     final chat = await repo.createChat(project: project);
-    onListChanged();
     return chat.state;
   }
 

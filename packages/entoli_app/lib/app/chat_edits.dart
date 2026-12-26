@@ -33,14 +33,12 @@ class ChatEdits implements ChatEditor {
         ? repo.pinChat(chat.id, chat)
         : repo.unpinChat(chat.id, chat));
     _open(chat)?.applyState(written);
-    _ref.invalidate(chatListProvider);
   }
 
   @override
   Future<void> retitle(ChatState chat, String title) async {
     await _ref.read(chatRepositoryProvider).retitle(chat.id, title);
     _open(chat)?.applyTitle(title);
-    _ref.invalidate(chatListProvider);
   }
 
   /// Never a mirror: its projects are its home device's. The open
@@ -50,7 +48,6 @@ class ChatEdits implements ChatEditor {
   Future<void> move(ChatState chat, String? project) async {
     await _ref.read(chatRepositoryProvider).moveChat(chat.id, project);
     _ref.read(heldChatProvider(chat.id)).reload();
-    _ref.invalidate(chatListProvider);
   }
 
   /// Lets an imported [chat] run; see `ChatRepository.enableChat`.
@@ -59,7 +56,6 @@ class ChatEdits implements ChatEditor {
         .read(chatRepositoryProvider)
         .enableChat(chat.id, chat, keepWorkspace: keepWorkspace);
     _open(chat)?.applyState(written);
-    _ref.invalidate(chatListProvider);
   }
 
   @override
@@ -68,7 +64,6 @@ class ChatEdits implements ChatEditor {
       _ref.read(selectedChatIdProvider.notifier).select(null);
     }
     await _ref.read(chatRepositoryProvider).deleteChat(id);
-    _ref.invalidate(chatListProvider);
   }
 }
 
