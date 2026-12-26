@@ -3,6 +3,7 @@ import "package:entoli_core/transcript/activity.dart" show TranscriptGlyph;
 import "package:entoli_core/transcript/transcript.dart"
     show goalGlyph, planGlyph;
 import "package:entoli_core/model/goal.dart";
+import "package:entoli_core/model/l10n/translation.dart" show Translations;
 import "package:entoli_core/model/plan.dart";
 import "package:entoli_core/view/widgets/action_icon.dart";
 import "package:entoli_core/view/chat/activity/glyphs.dart";
@@ -37,24 +38,26 @@ class WorkStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final tr = context.tr;
     final plan = this.plan?.live;
     if (plan != null) {
-      return _strip(context, _WorkRow.plan(context, plan, progress));
+      return _strip(theme, _WorkRow.plan(theme, tr, plan, progress));
     }
     if (goal case final goal?) {
-      return _strip(context, _WorkRow.goal(context, goal));
+      return _strip(theme, _WorkRow.goal(theme, tr, goal));
     }
     return const SizedBox.shrink();
   }
 
   /// The strip around one kind's [row]: the surface, its line, its controls.
-  Widget _strip(BuildContext context, _WorkRow row) => Tooltip(
+  Widget _strip(ThemeData theme, _WorkRow row) => Tooltip(
     message: row.tip,
     child: StripSurface(
       padding: const EdgeInsets.only(left: 12, top: 2, bottom: 2),
       child: Row(
         children: [
-          Expanded(child: row.line(context)),
+          Expanded(child: row.line(theme)),
           if (row.toggle case final toggle?)
             ActionIcon(
               icon: toggle.icon,
@@ -87,45 +90,43 @@ class _WorkRow {
 
   /// The plan's row: its state, its title and how far its tasks have got.
   factory _WorkRow.plan(
-    BuildContext context,
+    ThemeData theme,
+    Translations tr,
     PlanState plan,
     (int done, int total)? progress,
   ) {
-    final scheme = Theme.of(context).colorScheme;
+    final scheme = theme.colorScheme;
     final steers = plan.isActive || plan.isPaused;
     return _WorkRow(
       glyph: planGlyph(plan.status),
       colour: plan.isActive || plan.status == PlanStatus.done
           ? scheme.primary
           : scheme.onSurfaceVariant,
-      label: plan.status.label.said(context.tr),
+      label: plan.status.label.said(tr),
       text: [
-        plan.title ?? context.tr.transcript.plan,
+        plan.title ?? tr.transcript.plan,
         if (progress case (final done, final total))
-          context.tr.transcript.doneOfTotalTasksDone(done: done, total: total),
+          tr.transcript.doneOfTotalTasksDone(done: done, total: total),
       ].join(" · "),
-      tip: [plan.headline(context.tr), ?plan.reason].join(" · "),
+      tip: [plan.headline(tr), ?plan.reason].join(" · "),
       toggle: !steers
           ? null
           : (
               icon: plan.isActive ? Icons.pause : Icons.play_arrow,
               tooltip: plan.isActive
-                  ? context.tr.chat.pauseThePlan
-                  : context.tr.chat.resumeThePlan,
+                  ? tr.chat.pauseThePlan
+                  : tr.chat.resumeThePlan,
               command: plan.isActive
                   ? const PlanPause().text
                   : const PlanResume().text,
             ),
-      clear: (
-        tooltip: context.tr.chat.clearThePlan,
-        command: const PlanClear().text,
-      ),
+      clear: (tooltip: tr.chat.clearThePlan, command: const PlanClear().text),
     );
   }
 
   /// The goal's row: its status and objective.
-  factory _WorkRow.goal(BuildContext context, ChatGoal goal) {
-    final scheme = Theme.of(context).colorScheme;
+  factory _WorkRow.goal(ThemeData theme, Translations tr, ChatGoal goal) {
+    final scheme = theme.colorScheme;
     return _WorkRow(
       glyph: goalGlyph(goal.status),
       colour: switch (goal.status) {
@@ -133,24 +134,21 @@ class _WorkRow {
         GoalStatus.paused => scheme.onSurfaceVariant,
         GoalStatus.blocked => scheme.error,
       },
-      label: goal.status.label.said(context.tr),
+      label: goal.status.label.said(tr),
       text: goal.objective,
-      tip: [goal.headline(context.tr), ?goal.reason].join(" · "),
+      tip: [goal.headline(tr), ?goal.reason].join(" · "),
       toggle: goal.status == GoalStatus.met
           ? null
           : (
               icon: goal.isActive ? Icons.pause : Icons.play_arrow,
               tooltip: goal.isActive
-                  ? context.tr.chat.pauseTheGoal
-                  : context.tr.chat.resumeTheGoal,
+                  ? tr.chat.pauseTheGoal
+                  : tr.chat.resumeTheGoal,
               command: goal.isActive
                   ? const GoalPause().text
                   : const GoalResume().text,
             ),
-      clear: (
-        tooltip: context.tr.chat.clearTheGoal,
-        command: const GoalClear().text,
-      ),
+      clear: (tooltip: tr.chat.clearTheGoal, command: const GoalClear().text),
     );
   }
 
@@ -173,8 +171,7 @@ class _WorkRow {
 
   /// The row's line: a glyph, the state the work stands in, and what it is
   /// about.
-  Widget line(BuildContext context) {
-    final theme = Theme.of(context);
+  Widget line(ThemeData theme) {
     final quiet = theme.textTheme.bodySmall?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
     );

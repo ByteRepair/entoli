@@ -1100,7 +1100,7 @@ class BuiltinAgent implements Turn {
         if (_nudges < maxStopNudges && !last) {
           final left =
               (_planHanded && standing == null
-                  ? (await PlanStop.read(this)).note(offer)
+                  ? (await PlanStop.read(this))?.note(offer)
                   : null) ??
               await _unfinished(completion.stop);
           if (left != null) {

@@ -6,8 +6,6 @@ import "package:path/path.dart" as p;
 import "../model/ask.dart";
 import "../model/end_turn.dart";
 import "../model/file_tools.dart" show readToolName;
-import "../model/goal.dart";
-import "../model/plan.dart";
 import "../model/models.dart";
 import "../model/prompt_library.dart";
 import "../model/reaction.dart";
@@ -269,7 +267,7 @@ String _userText(
   if (reaction != null) return reactionTurnText(reaction);
   final said =
       message.mcpPrompt?.text ??
-      _workText(message.plainText) ??
+      wiredModelText(message.plainText) ??
       expandedPrompt(message.plainText, message.references, library).trim();
   final text = [
     if (message.voiceContext case final context?) voiceContextText(context),
@@ -288,28 +286,6 @@ String _userText(
       ? "(attached: $files)"
       : "(attached, read-only: $files)";
   return text.isEmpty ? note : "$text\n\n$note";
-}
-
-/// What the model reads for a `/goal` or `/plan` that hands it the work — the
-/// kickoff, or the word that it was resumed — or null for any other message.
-/// Worded here, off the text the log holds, so a reload and a resend read the
-/// same; the skill's body is the user's note and never reaches a model.
-String? _workText(String text) {
-  final wired = wiredSkillFromText(text);
-  if (wired == null) return null;
-  return switch (wired) {
-    (skill: WiredSkill.goal, :final arguments) => switch (GoalCommand.parse(
-      arguments,
-    )) {
-      GoalSet(:final objective) => goalKickoff(objective),
-      GoalResume() => goalResumedText,
-      _ => null,
-    },
-    (skill: WiredSkill.plan, :final arguments)
-        when PlanCommand.parse(arguments) is PlanResume =>
-      planResumedText,
-    _ => null,
-  };
 }
 
 final Future<Map<String, LlmAttachment>> _noFiles = Future.value(const {});

@@ -96,9 +96,10 @@ abstract class TrackedWork<
   @override
   Future<void> sent(String arguments) async {
     final command = commandOf(arguments);
-    switch (command.onWork(current)) {
+    final work = current;
+    switch (command.onWork(work)) {
       case WorkAnswers():
-        await answer(command.text);
+        await answer(command.text, work);
       case WorkMoves(:final change, :final entry):
         await write(change, entry);
       case WorkStarts(:final tooEarly):
@@ -139,12 +140,13 @@ abstract class TrackedWork<
     return written;
   }
 
-  /// A verb that changed nothing: [writeAnswered]'s row. In an empty chat the
-  /// record has nothing to stand after, so [command] is written down first.
+  /// A verb that changed nothing: [writeAnswered]'s row for [work] as it
+  /// stood. In an empty chat the record has nothing to stand after, so
+  /// [command] is written down first.
   @protected
-  Future<void> answer(String command) async {
+  Future<void> answer(String command, S? work) async {
     if (view.chat?.messages.isEmpty ?? false) await note(command);
-    await writeAnswered(current);
+    await writeAnswered(work);
   }
 
   /// Runs [command] as a turn while the room is idle; [tooEarly] is the status

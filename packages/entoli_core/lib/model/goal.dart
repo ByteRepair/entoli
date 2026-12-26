@@ -152,8 +152,8 @@ sealed class GoalCommand implements WorkCommand<ChatGoal, GoalChange, String> {
   @override
   String get text;
 
-  /// Whether it hands a turn to a model; setting a goal and resuming one do.
-  bool get runsModel => false;
+  @override
+  String? get modelText => null;
 }
 
 class GoalSet extends GoalCommand {
@@ -164,7 +164,7 @@ class GoalSet extends GoalCommand {
   String get text => "/goal $objective";
 
   @override
-  bool get runsModel => true;
+  String get modelText => goalKickoff(objective);
 
   @override
   WorkStep<GoalChange, String> onWork(ChatGoal? goal) => WorkStarts(
@@ -207,7 +207,7 @@ class GoalResume extends GoalCommand {
   String get text => "/goal resume";
 
   @override
-  bool get runsModel => true;
+  String get modelText => goalResumedText;
 
   @override
   WorkStep<GoalChange, String> onWork(ChatGoal? goal) => goal == null

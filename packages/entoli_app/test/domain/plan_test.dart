@@ -103,21 +103,22 @@ Some prose, with a list that is not the plan:
 
   group("PlanDocument.mark", () {
     const plan = "- [ ] one\n- [ ] two\n- [ ] three\n";
+    final document = PlanDocument(plan);
 
     test("sets the one line the index names", () {
       expect(
-        PlanDocument(plan).mark(2, PlanTaskStatus.done)?.text,
+        document.mark(2, PlanTaskStatus.done)?.text,
         "- [ ] one\n- [x] two\n- [ ] three\n",
       );
       expect(
-        PlanDocument(plan).mark(1, PlanTaskStatus.inProgress)?.text,
+        document.mark(1, PlanTaskStatus.inProgress)?.text,
         "- [~] one\n- [ ] two\n- [ ] three\n",
       );
-      expect(PlanDocument(plan).mark(1, PlanTaskStatus.pending)?.text, plan);
+      expect(document.mark(1, PlanTaskStatus.pending)?.text, plan);
     });
 
     test("null where the plan has no such task", () {
-      expect(PlanDocument(plan).mark(4, PlanTaskStatus.done), isNull);
+      expect(document.mark(4, PlanTaskStatus.done), isNull);
       expect(PlanDocument.empty.mark(1, PlanTaskStatus.done), isNull);
     });
 
@@ -133,41 +134,48 @@ Some prose, with a list that is not the plan:
 
   group("PlanDocument.find", () {
     const plan = "- [x] read the code\n- [~] write tests\n- [ ] add parser\n";
+    final document = PlanDocument(plan);
 
     test("finds by number, and by text prefix, case-insensitively", () {
-      expect(PlanDocument(plan).find("2")!.text, "write tests");
-      expect(PlanDocument(plan).find("0"), isNull);
-      expect(PlanDocument(plan).find("4"), isNull);
-      expect(PlanDocument(plan).find("add")!.index, 3);
-      expect(PlanDocument(plan).find("READ")!.index, 1);
+      expect(document.find("2")!.text, "write tests");
+      expect(document.find("0"), isNull);
+      expect(document.find("4"), isNull);
+      expect(document.find("add")!.index, 3);
+      expect(document.find("READ")!.index, 1);
     });
 
     test("ambiguous and missing are both null, for the caller to refuse", () {
-      const twinned = "- [ ] write tests\n- [ ] write docs\n- [ ] add parser\n";
-      expect(PlanDocument(twinned).find("wri"), isNull);
-      expect(PlanDocument(plan).find("nothing"), isNull);
-      expect(PlanDocument(plan).find("  "), isNull);
+      final twinned = PlanDocument(
+        "- [ ] write tests\n- [ ] write docs\n- [ ] add parser\n",
+      );
+      expect(twinned.find("wri"), isNull);
+      expect(document.find("nothing"), isNull);
+      expect(document.find("  "), isNull);
     });
   });
 
   group("PlanDocument.candidates", () {
     test("the substring fallback beside find", () {
-      const plan = "- [ ] re-read the code\n- [ ] add parser\n";
-      expect(PlanDocument(plan).candidates("read").map((t) => t.index), [1]);
-      expect(PlanDocument(plan).candidates("nothing"), isEmpty);
-      expect(PlanDocument(plan).candidates("  "), isEmpty);
+      final document = PlanDocument(
+        "- [ ] re-read the code\n- [ ] add parser\n",
+      );
+      expect(document.candidates("read").map((t) => t.index), [1]);
+      expect(document.candidates("nothing"), isEmpty);
+      expect(document.candidates("  "), isEmpty);
     });
   });
 
   group("PlanDocument.next and progress", () {
     test("the first pending task and the counts, up to nothing left", () {
-      const partial = "- [x] one\n- [~] two\n- [ ] three\n- [ ] four\n";
-      expect(PlanDocument(partial).next!.index, 3);
-      expect(PlanDocument(partial).progress, (1, 4));
+      final partial = PlanDocument(
+        "- [x] one\n- [~] two\n- [ ] three\n- [ ] four\n",
+      );
+      expect(partial.next!.index, 3);
+      expect(partial.progress, (1, 4));
 
-      const taken = "- [x] one\n- [~] two\n";
-      expect(PlanDocument(taken).next, isNull);
-      expect(PlanDocument(taken).progress, (1, 2));
+      final taken = PlanDocument("- [x] one\n- [~] two\n");
+      expect(taken.next, isNull);
+      expect(taken.progress, (1, 2));
 
       expect(PlanDocument.empty.next, isNull);
       expect(PlanDocument.empty.progress, (0, 0));
@@ -333,9 +341,7 @@ Some prose, with a list that is not the plan:
   group("PlanCard", () {
     test("reads back the plan it snapshotted", () {
       const text = "# Plan\n\n## Tasks\n\n- [ ] one\n  How one goes.\n";
-      final read = PlanCard.from(
-        const PlanCard(title: "The fix", plan: text).card,
-      );
+      final read = PlanCard.from(PlanCard(title: "The fix", plan: text).card);
 
       expect(read?.title, "The fix");
       expect(read?.plan, text);

@@ -41,6 +41,10 @@ void main() {
 
   setUp(() => session = BuiltinSession());
 
+  /// Writes [text] as a chat's `PLAN.md` in [workspace].
+  void writePlan(String workspace, String text) =>
+      File(p.join(workspace, "PLAN.md")).writeAsStringSync(text);
+
   /// [approvals] answers each request in order, else commands run unasked;
   /// [saveArtifact] enables the `artifact` tool.
   BuiltinAgent agentOver(
@@ -2566,9 +2570,10 @@ void main() {
   });
 
   group("what the classifier is told the user asked for", () {
-    void planUnderWay(BuiltinAgent agent) => File(
-      p.join(agent.workspace, "PLAN.md"),
-    ).writeAsStringSync("# Plan\n- [x] read the code\n- [~] run the tests\n");
+    void planUnderWay(BuiltinAgent agent) => writePlan(
+      agent.workspace,
+      "# Plan\n- [x] read the code\n- [~] run the tests\n",
+    );
 
     test(
       "the message the turn opened on, the goal and the plan's task",
@@ -2783,7 +2788,8 @@ void main() {
         [finish],
       ]);
       final (agent, workspace) = planAgent(client);
-      File(p.join(workspace, "PLAN.md")).writeAsStringSync(
+      writePlan(
+        workspace,
         "# Plan\n\n## Tasks\n\n- [ ] one\n  How one is done.\n- [ ] two\n",
       );
       final events = await agent.run(userMessage("go")).toList();
@@ -2800,7 +2806,7 @@ void main() {
         [finish],
       ]);
       final (done, doneWorkspace) = planAgent(exhausted);
-      File(p.join(doneWorkspace, "PLAN.md")).writeAsStringSync("- [x] one\n");
+      writePlan(doneWorkspace, "- [x] one\n");
       final doneEvents = await done.run(userMessage("go")).toList();
 
       expect(
@@ -2819,9 +2825,7 @@ void main() {
           [finish],
         ]);
         final (agent, workspace) = planAgent(client);
-        File(
-          p.join(workspace, "PLAN.md"),
-        ).writeAsStringSync("- [ ] one\n- [ ] two\n");
+        writePlan(workspace, "- [ ] one\n- [ ] two\n");
         final events = await agent.run(userMessage("go")).toList();
 
         expect(
@@ -2840,9 +2844,7 @@ void main() {
           [finish],
         ]);
         final (text, textWorkspace) = planAgent(byText);
-        File(
-          p.join(textWorkspace, "PLAN.md"),
-        ).writeAsStringSync("- [ ] read the code\n- [ ] add parser\n");
+        writePlan(textWorkspace, "- [ ] read the code\n- [ ] add parser\n");
         await text.run(userMessage("go")).toList();
 
         expect(
@@ -2857,9 +2859,7 @@ void main() {
           [finish],
         ]);
         final (ref, refWorkspace) = planAgent(ambiguous);
-        File(
-          p.join(refWorkspace, "PLAN.md"),
-        ).writeAsStringSync("- [ ] write tests\n- [ ] write docs\n");
+        writePlan(refWorkspace, "- [ ] write tests\n- [ ] write docs\n");
         final refEvents = await ref.run(userMessage("go")).toList();
 
         final result = refEvents.whereType<ToolResultEvent>().single.result;
@@ -2897,9 +2897,7 @@ void main() {
         [finish],
       ]);
       final (agent, workspace) = planAgent(client, answers: ["go"]);
-      File(
-        p.join(workspace, "PLAN.md"),
-      ).writeAsStringSync("- [ ] one\n- [ ] two\n");
+      writePlan(workspace, "- [ ] one\n- [ ] two\n");
       final events = await agent.run(userMessage("present it")).toList();
 
       expect(events.whereType<ArtifactEvent>(), isEmpty);
@@ -2933,7 +2931,7 @@ void main() {
         [finish],
       ]);
       final (agent, workspace) = planAgent(client, answers: ["go"]);
-      File(p.join(workspace, "PLAN.md")).writeAsStringSync("- [ ] one\n");
+      writePlan(workspace, "- [ ] one\n");
       final events = await agent.run(userMessage("present it")).toList();
 
       final activated = events.whereType<PlanEvent>().single;
@@ -2947,7 +2945,7 @@ void main() {
         [finish],
       ]);
       final (done, doneWorkspace) = planAgent(finishing);
-      File(p.join(doneWorkspace, "PLAN.md")).writeAsStringSync("- [~] one\n");
+      writePlan(doneWorkspace, "- [~] one\n");
       final doneEvents = await done.run(userMessage("done")).toList();
 
       final ended = doneEvents.whereType<PlanEvent>().single;
@@ -2965,7 +2963,7 @@ void main() {
           client,
           answers: ["merge tasks 1 and 2"],
         );
-        File(p.join(workspace, "PLAN.md")).writeAsStringSync("- [ ] one\n");
+        writePlan(workspace, "- [ ] one\n");
         final events = await agent.run(userMessage("present it")).toList();
 
         final result = events.whereType<ToolResultEvent>().single.result;
@@ -2977,7 +2975,7 @@ void main() {
           [finish],
         ]);
         final (held, heldWorkspace) = planAgent(unanswered);
-        File(p.join(heldWorkspace, "PLAN.md")).writeAsStringSync("- [ ] one\n");
+        writePlan(heldWorkspace, "- [ ] one\n");
         final heldEvents = await held.run(userMessage("present it")).toList();
 
         expect(
@@ -3025,9 +3023,7 @@ void main() {
         [finish],
       ]);
       final (agent, workspace) = planAgent(client);
-      File(
-        p.join(workspace, "PLAN.md"),
-      ).writeAsStringSync("- [x] one\n- [~] two\n- [ ] three\n");
+      writePlan(workspace, "- [x] one\n- [~] two\n- [ ] three\n");
 
       final events = await agent.run(userMessage("carry on")).toList();
 
@@ -3059,9 +3055,7 @@ void main() {
           client,
           plan: () => PlanState(title: "Ship it", status: status),
         );
-        File(
-          p.join(workspace, "PLAN.md"),
-        ).writeAsStringSync("- [~] one\n- [ ] two\n");
+        writePlan(workspace, "- [~] one\n- [ ] two\n");
 
         final events = await agent.run(userMessage("carry on")).toList();
 
@@ -3080,7 +3074,7 @@ void main() {
         client,
         plan: () => const PlanState(title: "Ship it"),
       );
-      File(p.join(workspace, "PLAN.md")).writeAsStringSync("- [ ] one\n");
+      writePlan(workspace, "- [ ] one\n");
 
       final events = await agent.run(userMessage("carry on")).toList();
 
@@ -3104,7 +3098,7 @@ void main() {
           return ok("");
         },
       );
-      File(p.join(agent.workspace, "PLAN.md")).writeAsStringSync("- [ ] one\n");
+      writePlan(agent.workspace, "- [ ] one\n");
 
       final events = await agent.run(userMessage("carry on")).toList();
 
@@ -3125,7 +3119,7 @@ void main() {
         goalReviewer: reviewer,
         plan: () => const PlanState(title: "Ship it"),
       );
-      File(p.join(workspace, "PLAN.md")).writeAsStringSync("- [x] one\n");
+      writePlan(workspace, "- [x] one\n");
 
       await agent.run(userMessage("carry on")).toList();
 
@@ -3146,7 +3140,7 @@ void main() {
         goal: FakeGoal(const ChatGoal(objective: "ship")).read,
         goalReviewer: reviewer,
       );
-      File(p.join(workspace, "PLAN.md")).writeAsStringSync("- [~] one\n");
+      writePlan(workspace, "- [~] one\n");
 
       final events = await agent.run(userMessage("carry on")).toList();
 
@@ -3254,9 +3248,7 @@ void main() {
         [finish],
       ]);
       final (agent, workspace) = planAgent(client);
-      File(
-        p.join(workspace, "PLAN.md"),
-      ).writeAsStringSync("- [ ] one\n- [ ] two\n");
+      writePlan(workspace, "- [ ] one\n- [ ] two\n");
 
       final events = await agent.run(userMessage("plan it")).toList();
 

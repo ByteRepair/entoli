@@ -24,7 +24,7 @@ final class PlanChanges
   /// The plan underway or ended, but not one the user cleared: a cleared
   /// plan's file is kept, and its commands answer as for none.
   @override
-  PlanState? stateOf(Chat chat) => PlanState.of(chat.planMarks)?.live;
+  PlanState? stateOf(Chat chat) => chat.planState?.live;
 
   @override
   WorkCommand<PlanState, PlanChange, String?> commandOf(String arguments) =>

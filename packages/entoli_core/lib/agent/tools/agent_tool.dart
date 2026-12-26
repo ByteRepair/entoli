@@ -377,24 +377,20 @@ String? sharedFragment(AgentTool tool, List<AgentTool> group, String what) {
   return "${names.map((n) => "`$n`").join("/")} $what";
 }
 
-/// [call] as reported, with [text] as what the label shows.
-ToolCallEvent toolCalled(LlmToolCall call, [String? text]) => ToolCallEvent(
-  ToolCall(
-    id: call.id,
-    name: call.name,
-    argumentsJson: call.argumentsJson,
-    argumentsText: text,
-    signature: call.signature,
-  ),
-);
-
-/// [call] as reported, with [card] drawn from the moment the call starts,
-/// before their result can carry a card of its own.
-ToolCallEvent toolCalledWithCard(
-  LlmToolCall call,
-  String? text,
-  ToolCard card,
-) => ToolCallEvent(toolCalled(call, text).call.copyWith(card: card));
+/// [call] as reported, with [text] as what the label shows and [card] drawn
+/// from the moment the call starts, before its result can carry a card of its
+/// own.
+ToolCallEvent toolCalled(LlmToolCall call, [String? text, ToolCard? card]) =>
+    ToolCallEvent(
+      ToolCall(
+        id: call.id,
+        name: call.name,
+        argumentsJson: call.argumentsJson,
+        argumentsText: text,
+        signature: call.signature,
+        card: card,
+      ),
+    );
 
 ToolResultEvent toolOk(LlmToolCall call, String output) =>
     ToolResultEvent(ToolResult(callId: call.id, returnCode: 0, output: output));

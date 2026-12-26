@@ -159,8 +159,8 @@ sealed class PlanCommand
   @override
   String get text;
 
-  /// Whether it hands a turn to a model; resuming one does.
-  bool get runsModel => false;
+  @override
+  String? get modelText => null;
 }
 
 class PlanShow extends PlanCommand {
@@ -196,7 +196,7 @@ class PlanResume extends PlanCommand {
   String get text => "/plan resume";
 
   @override
-  bool get runsModel => true;
+  String get modelText => planResumedText;
 
   /// Only a paused plan resumes: an active or finished one is answered.
   @override
@@ -306,6 +306,8 @@ final _bullet = RegExp(r"^[-*]\s+(.*)$");
 final _marker = RegExp(r"^\[([ xX~])\]\s*(.*)$");
 final _markerOnly = RegExp(r"\[[ xX~]\]");
 final _hashes = RegExp(r"^#+\s*");
+final _indent = RegExp(r"^\s");
+final _bulletHead = RegExp(r"^([-*]\s+)");
 
 /// How far a task's details are indented under its line: a markdown list
 /// item's continuation.
@@ -342,8 +344,7 @@ List<PlanSection> _sectionsFrom(String text) {
   }
 
   for (final line in text.split("\n")) {
-    if (open != null &&
-        (line.trim().isEmpty || line.startsWith(RegExp(r"\s")))) {
+    if (open != null && (line.trim().isEmpty || _indent.hasMatch(line))) {
       details.add(line);
       continue;
     }
@@ -526,7 +527,7 @@ class PlanDocument {
       };
       lines[i] = _markerOnly.hasMatch(lines[i])
           ? lines[i].replaceFirst(_markerOnly, marker)
-          : lines[i].replaceFirst(RegExp(r"^([-*]\s+)"), "\$1$marker ");
+          : lines[i].replaceFirst(_bulletHead, "\$1$marker ");
       return PlanDocument(lines.join("\n"));
     }
     return null;

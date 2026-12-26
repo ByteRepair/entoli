@@ -21,7 +21,7 @@ final class GoalChanges
   });
 
   @override
-  ChatGoal? stateOf(Chat chat) => ChatGoal.of(chat.goals);
+  ChatGoal? stateOf(Chat chat) => chat.goal;
 
   @override
   WorkCommand<ChatGoal, GoalChange, String> commandOf(String arguments) =>

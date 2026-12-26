@@ -35,18 +35,30 @@ WiredCall? wiredSkillFromText(String text) {
   };
 }
 
+/// What the callback [text] hands a model in place of itself — a goal's
+/// kickoff, or the words that say the work resumed — or null where no model
+/// answers it. Worded off the text the log holds, so a reload and a resend
+/// read the same; the skill's body is the user's note and never reaches a
+/// model.
+String? wiredModelText(String text) {
+  final wired = wiredSkillFromText(text);
+  return wired == null ? null : _modelText(wired);
+}
+
+String? _modelText(WiredCall wired) => switch (wired) {
+  (skill: WiredSkill.goal, :final arguments) => GoalCommand.parse(
+    arguments,
+  ).modelText,
+  (skill: WiredSkill.plan, :final arguments) => PlanCommand.parse(
+    arguments,
+  ).modelText,
+  _ => null,
+};
+
 /// Whether the callback [text] runs hands a turn to a model after all: a goal
 /// being set or resumed, or a plan resumed. Such a turn is resumable like any
 /// other.
-bool wiredRunsModel(String text) => switch (wiredSkillFromText(text)) {
-  (skill: WiredSkill.goal, :final arguments) => GoalCommand.parse(
-    arguments,
-  ).runsModel,
-  (skill: WiredSkill.plan, :final arguments) => PlanCommand.parse(
-    arguments,
-  ).runsModel,
-  _ => false,
-};
+bool wiredRunsModel(String text) => wiredModelText(text) != null;
 
 /// Whether a model answers the turn [text] opens: anything but a `!` command
 /// and a callback that hands nothing to a model (`/compact`, `/goal clear`).
@@ -54,9 +66,11 @@ bool wiredRunsModel(String text) => switch (wiredSkillFromText(text)) {
 /// Matched by name alone rather than against the library, since this runs on a
 /// reload where the frontmatter may have changed. The one cost is a user's own
 /// template skill shadowing a wired name.
-bool answeredByModel(String text) =>
-    shellBypassCommand(text) == null &&
-    (wiredSkillFromText(text) == null || wiredRunsModel(text));
+bool answeredByModel(String text) {
+  if (shellBypassCommand(text) != null) return false;
+  final wired = wiredSkillFromText(text);
+  return wired == null || _modelText(wired) != null;
+}
 
 /// A `!` command or a callback `/skill` rather than something said: neither
 /// addresses anyone or steers a running turn.

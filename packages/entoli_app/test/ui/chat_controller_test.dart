@@ -108,6 +108,17 @@ void main() {
 
   Future<Chat> restartedChat(String id) => app.repo.openChat(id);
 
+  /// A turn that reports what `present_plan` does on Go.
+  Future<void> activate(String id, ChatController controller) async {
+    app.backend.scriptedEvents = [
+      const PlanEvent(PlanChange.activated, title: "Ship it"),
+      const DoneEvent(),
+    ];
+    await controller.send("present it");
+    await waitIdle(id);
+    app.backend.scriptedEvents = const [DoneEvent()];
+  }
+
   List<Message> messagesOf(String id) => chatOf(id).messages;
 
   String titleOf(String id) => chatOf(id).state.title;
@@ -3250,13 +3261,7 @@ void main() {
 
     test("setting one clears the plan that stood before it", () async {
       final (id, controller) = await openChat();
-      app.backend.scriptedEvents = [
-        const PlanEvent(PlanChange.activated, title: "Ship it"),
-        const DoneEvent(),
-      ];
-      await controller.send("present it");
-      await waitIdle(id);
-      app.backend.scriptedEvents = const [DoneEvent()];
+      await activate(id, controller);
 
       await controller.send("/goal ship it");
       await waitIdle(id);
@@ -3279,17 +3284,6 @@ void main() {
 
   group("plan", () {
     PlanState? planOn(String id) => chatOf(id).planState;
-
-    /// A turn that reports what `present_plan` does on Go.
-    Future<void> activate(String id, ChatController controller) async {
-      app.backend.scriptedEvents = [
-        const PlanEvent(PlanChange.activated, title: "Ship it"),
-        const DoneEvent(),
-      ];
-      await controller.send("present it");
-      await waitIdle(id);
-      app.backend.scriptedEvents = const [DoneEvent()];
-    }
 
     test(
       "a turn that reports Go activates the plan, after its reply",

@@ -35,6 +35,10 @@ abstract interface class WorkCommand<
   /// The message that sends this command — the inverse of the parser.
   String get text;
 
+  /// What a model reads in place of this command — a goal's kickoff, or the
+  /// words that say the work resumed — or null where no model answers it.
+  String? get modelText;
+
   /// What this command does to [work] as it stands.
   WorkStep<C, D> onWork(S? work);
 }

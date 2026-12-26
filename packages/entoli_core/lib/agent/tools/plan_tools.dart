@@ -60,48 +60,41 @@ Future<PlanDocument?> readPlanForStop(Turn turn) =>
 final class PlanStop {
   const PlanStop._(this._open);
 
-  /// Nothing open: nothing of the plan's to say at this stop.
-  static const none = PlanStop._([]);
-
-  /// What [turn]'s plan makes of a stop, from its state and `PLAN.md`. The
-  /// state is read again after the file, so a pause or clear that landed
-  /// meanwhile stands.
-  static Future<PlanStop> read(Turn turn) async {
+  /// What [turn]'s plan makes of a stop, from its state and `PLAN.md`, or null
+  /// where nothing is open. The state is read again after the file, so a pause
+  /// or clear that landed meanwhile stands.
+  static Future<PlanStop?> read(Turn turn) async {
     // A paused plan waits on the user, and one that is done or cleared has
     // nothing left: neither reads the file. No record reads it, for the rule
     // that a file with a task in progress is carried on without one.
-    if (turn.planState case PlanState(isActive: false)) return PlanStop.none;
+    if (turn.planState case PlanState(isActive: false)) return null;
     final plan = await readPlanForStop(turn);
     final after = turn.planState;
-    if (after case PlanState(isActive: false)) return PlanStop.none;
+    if (after case PlanState(isActive: false)) return null;
+    // A plan with a record carries on while any task is open; one with no
+    // record — written before records existed, or without Go — only while a
+    // task is in progress, as it always was.
+    if (after == null && plan?.inProgress == null) return null;
     final tasks = plan?.tasks ?? const <PlanTask>[];
     final open = [
       for (final t in tasks)
         if (t.status != PlanTaskStatus.done) t.label,
     ];
-    // A plan with a record carries on while any task is open; one with no
-    // record — written before records existed, or without Go — only while a
-    // task is in progress, as it always was.
-    if (open.isEmpty || (after == null && plan?.inProgress == null)) {
-      return PlanStop.none;
-    }
+    if (open.isEmpty) return null;
     return PlanStop._(open);
   }
 
   /// The tasks still open, as the note names them: "2. Check the log".
   final List<String> _open;
 
-  /// The note the model is told when it stops with tasks left, or null when
-  /// none are open.
-  String? note(ToolOffer offer) => _open.isEmpty
-      ? null
-      : systemNotification([
-          "The approved plan still has ${_open.length} task(s) not done:",
-          ..._open,
-          "Carry on with the work. "
-              "${AskTool(offer).handed ? "If you are blocked or need a decision, ask the user with $askToolName; if" : "If"} "
-              "a task turned out unnecessary, mark it done and say why.",
-        ]);
+  /// The note the model is told when it stops with tasks left.
+  String note(ToolOffer offer) => systemNotification([
+    "The approved plan still has ${_open.length} task(s) not done:",
+    ..._open,
+    "Carry on with the work. "
+        "${AskTool(offer).handed ? "If you are blocked or need a decision, ask the user with $askToolName; if" : "If"} "
+        "a task turned out unnecessary, mark it done and say why.",
+  ]);
 }
 
 /// What a plan tool says where there is nothing to work from: no `PLAN.md` in
@@ -396,7 +389,7 @@ class PresentPlanTool extends AgentTool {
       yield toolFailed(call, _planMissing(plan));
       return;
     }
-    yield toolCalledWithCard(
+    yield toolCalled(
       call,
       args.title ?? planFileName,
       PlanCard(title: args.title, plan: plan.text).card,

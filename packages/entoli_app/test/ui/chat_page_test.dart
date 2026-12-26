@@ -1997,7 +1997,7 @@ void main() {
                   id: "pp-1",
                   name: presentPlanToolName,
                   argumentsJson: '{"title": "The fix"}',
-                  card: const PlanCard(
+                  card: PlanCard(
                     title: "The fix",
                     plan:
                         "# Plan\n\n## Tasks\n\n- [x] read the parser\n"

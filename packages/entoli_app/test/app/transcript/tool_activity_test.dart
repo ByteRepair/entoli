@@ -43,28 +43,19 @@ void main() {
       int returnCode, {
       ToolCard card = card,
       MessageMoment moment = MessageMoment.still,
-    }) => MessageLayout(
-      Message(
-        id: "m",
-        role: MessageRole.assistant,
-        createdAt: DateTime(2026),
-        parts: [
-          const ToolCallPart(
-            toolCall: ToolCall(id: "w1", name: "weather", argumentsJson: "{}"),
-          ),
-          ToolResultPart(
-            result: ToolResult(
-              callId: "w1",
-              returnCode: returnCode,
-              output: "",
-              card: card,
-            ),
-          ),
-        ],
+    }) => _blocksOf([
+      const ToolCallPart(
+        toolCall: ToolCall(id: "w1", name: "weather", argumentsJson: "{}"),
       ),
-      chatId: "c",
-      catalog: const TranscriptActivities(),
-    ).blocks(_NoSettings(), moment);
+      ToolResultPart(
+        result: ToolResult(
+          callId: "w1",
+          returnCode: returnCode,
+          output: "",
+          card: card,
+        ),
+      ),
+    ], moment: moment);
 
     test("is drawn as the card, on a row of its own", () {
       final [block] = blocksOf(0);
@@ -121,26 +112,17 @@ void main() {
     );
     const resultCard = ToolCard(kind: "entoli.weather", data: {});
 
-    List<MessageBlock> blocksOf({ToolResult? result}) => MessageLayout(
-      Message(
-        id: "m",
-        role: MessageRole.assistant,
-        createdAt: DateTime(2026),
-        parts: [
-          const ToolCallPart(
-            toolCall: ToolCall(
-              id: "pp",
-              name: presentPlanToolName,
-              argumentsJson: "{}",
-              card: callCard,
-            ),
-          ),
-          if (result != null) ToolResultPart(result: result),
-        ],
+    List<MessageBlock> blocksOf({ToolResult? result}) => _blocksOf([
+      const ToolCallPart(
+        toolCall: ToolCall(
+          id: "pp",
+          name: presentPlanToolName,
+          argumentsJson: "{}",
+          card: callCard,
+        ),
       ),
-      chatId: "c",
-      catalog: const TranscriptActivities(),
-    ).blocks(_NoSettings(), MessageMoment.still);
+      if (result != null) ToolResultPart(result: result),
+    ]);
 
     test("is drawn while the call is still running", () {
       final [block] = blocksOf();
@@ -183,6 +165,21 @@ void main() {
     });
   });
 }
+
+/// One assistant message of [parts], laid out for the tests below.
+List<MessageBlock> _blocksOf(
+  List<MessagePart> parts, {
+  MessageMoment moment = MessageMoment.still,
+}) => MessageLayout(
+  Message(
+    id: "m",
+    role: MessageRole.assistant,
+    createdAt: DateTime(2026),
+    parts: parts,
+  ),
+  chatId: "c",
+  catalog: const TranscriptActivities(),
+).blocks(_NoSettings(), moment);
 
 class _NoSettings implements SettingReader {
   @override
