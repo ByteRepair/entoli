@@ -67,14 +67,30 @@ class SignalingRoutes {
       _hmac(token, "$label:$nonce");
 
   /// What a dialler proves its offer of [sdp] with, under the token its probe
-  /// carried [nonce] for: the token itself never crosses the LAN, and a proof
-  /// cannot be moved to another offer.
+  /// carried [nonce] for: the token itself never crosses the LAN, and the SDP
+  /// is hashed first so a proof cannot be moved to another offer.
   static String offerProof(String token, String nonce, String sdp) =>
-      _hmac(token, "offer:$nonce:$sdp");
+      _offerProof(token, nonce, _digest(sdp));
+
+  static String _offerProof(String token, String nonce, String digest) =>
+      _hmac(token, "offer:$nonce:$digest");
+
+  static String _digest(String text) =>
+      base64Url.encode(sha256.convert(utf8.encode(text)).bytes);
 
   static String _hmac(String token, String message) => base64Url.encode(
     Hmac(sha256, utf8.encode(token)).convert(utf8.encode(message)).bytes,
   );
+
+  /// [a] and [b] compared without stopping at the first difference, for MACs.
+  static bool _same(String a, String b) {
+    if (a.length != b.length) return false;
+    var diff = 0;
+    for (var i = 0; i < a.length; i++) {
+      diff |= a.codeUnitAt(i) ^ b.codeUnitAt(i);
+    }
+    return diff == 0;
+  }
 
   /// Which requests carry a body worth reading; the server binds a well-known
   /// port on every interface, so a POST elsewhere is the ordinary case.
@@ -108,13 +124,10 @@ class SignalingRoutes {
   /// for the token [probe] was made with, or null for one it does not hold.
   Map<String, String>? answerProbe(Map<String, dynamic> probe) {
     final nonce = probe["nonce"];
-    if (nonce is! String || nonce.isEmpty) return null;
-    for (final token in _tokens) {
-      if (proof(token, "probe", nonce) == probe["proof"]) {
-        return {"proof": proof(token, "host", nonce)};
-      }
-    }
-    return null;
+    final claim = probe["proof"];
+    if (nonce is! String || nonce.isEmpty || claim is! String) return null;
+    final token = _matchingToken((t) => _same(proof(t, "probe", nonce), claim));
+    return token == null ? null : {"proof": proof(token, "host", nonce)};
   }
 
   /// A dialler's probe for [token], a fresh nonce and its proof, and whether a
@@ -127,15 +140,26 @@ class SignalingRoutes {
     final host = proof(token, "host", nonce);
     return (
       probe: {"nonce": nonce, "proof": proof(token, "probe", nonce)},
-      isAnswer: (reply) => reply is Map && reply["proof"] == host,
+      isAnswer: (reply) =>
+          reply is Map &&
+          reply["proof"] is String &&
+          _same(reply["proof"] as String, host),
     );
   }
 
-  /// The token whose [offerProof] of [sdp] under [nonce] is [proof], or null
+  /// The token whose [offerProof] of [sdp] under [nonce] is [claim], or null
   /// where none the host holds made it.
-  String? _tokenFor(String nonce, String sdp, String proof) {
+  String? _tokenFor(String nonce, String sdp, String claim) {
+    final digest = _digest(sdp);
+    return _matchingToken(
+      (token) => _same(_offerProof(token, nonce, digest), claim),
+    );
+  }
+
+  /// The first token this host holds that [matches] accepts, or null.
+  String? _matchingToken(bool Function(String token) matches) {
     for (final token in _tokens) {
-      if (offerProof(token, nonce, sdp) == proof) return token;
+      if (matches(token)) return token;
     }
     return null;
   }
@@ -151,19 +175,14 @@ class SignalingRoutes {
     }
     final body = jsonDecode(request.body) as Map<String, dynamic>;
     final sdp = body["sdp"] as String?;
+    if (sdp == null) return const SignalingReply(403);
+    final byCode = _code != null && _code!.isNotEmpty && body["code"] == _code;
     final nonce = body["nonce"];
-    final proof = body["proof"];
-    final byToken = sdp == null || nonce is! String || proof is! String
+    final claim = body["proof"];
+    final byToken = byCode || nonce is! String || claim is! String
         ? null
-        : _tokenFor(nonce, sdp, proof);
-    final byCode =
-        sdp != null &&
-        _code != null &&
-        _code!.isNotEmpty &&
-        body["code"] == _code;
-    if (sdp == null || (!byCode && byToken == null)) {
-      return const SignalingReply(403);
-    }
+        : _tokenFor(nonce, sdp, claim);
+    if (!byCode && byToken == null) return const SignalingReply(403);
 
     final id = "${_nextId++}";
     final answered = _pending[id] = Completer<String>();

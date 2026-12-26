@@ -98,7 +98,7 @@ class Handshake {
         "eph": base64Encode(eph.publicKey),
         "name": name,
       };
-      Future<Map<String, dynamic>> receive({
+      Future<({Map<String, dynamic> json, int agreed})> receive({
         bool hello = true,
         int? agreed,
       }) async {
@@ -107,7 +107,7 @@ class Handshake {
         );
         try {
           final message = parse(line, hello: hello);
-          if (agreed != null && _agreedWith(message) != agreed) {
+          if (agreed != null && message.agreed != agreed) {
             throw const HandshakeException("handshake version changed");
           }
           return message;
@@ -130,11 +130,12 @@ class Handshake {
       }
 
       if (initiator) await raw.send(utf8.encode(jsonEncode(hello())));
-      final remote = await receive();
+      final received = await receive();
+      final remote = received.json;
       if (remote["role"] != (initiator ? "j" : "i")) {
         throw const HandshakeException("unexpected handshake role");
       }
-      final agreed = _agreedWith(remote);
+      final agreed = received.agreed;
       _agreedVersion = agreed;
       final remotePk = base64Decode(remote["pk"] as String);
       final remoteEph = base64Decode(remote["eph"] as String);
@@ -166,8 +167,16 @@ class Handshake {
         ...(initiator ? remotePk : crypto.publicKey),
       ]);
 
-      bool verify(Object? sig) =>
-          crypto.verify(transcript, base64Decode(sig as String), remotePk);
+      bool verify(Object? signature) {
+        if (signature is! String) return false;
+        final Uint8List bytes;
+        try {
+          bytes = base64Decode(signature);
+        } on FormatException {
+          return false;
+        }
+        return crypto.verify(transcript, bytes, remotePk);
+      }
 
       if (initiator) {
         if (!verify(remote["sig"])) {
@@ -193,7 +202,7 @@ class Handshake {
           }),
         ),
       );
-      final last = await receive(hello: false, agreed: agreed);
+      final last = (await receive(hello: false, agreed: agreed)).json;
       if (last["role"] != "i" || !verify(last["sig"])) {
         throw const HandshakeException("initiator signature invalid");
       }
@@ -281,11 +290,13 @@ class Handshake {
   /// The version range is read first, so a peer this build cannot agree with
   /// is told it is a mismatch before anything about the message's shape is
   /// looked at.
-  Map<String, dynamic> parse(String line, {bool hello = true}) {
+  ({Map<String, dynamic> json, int agreed}) parse(
+    String line, {
+    bool hello = true,
+  }) {
     final json = jsonDecode(line) as Map<String, dynamic>;
-    _agreedWith(json);
+    final agreed = _agreedWith(json);
     for (final field in [
-      "v",
       "role",
       if (hello) ...["id", "pk", "eph"],
     ]) {
@@ -293,7 +304,7 @@ class Handshake {
         throw HandshakeException("handshake message missing $field");
       }
     }
-    return json;
+    return (json: json, agreed: agreed);
   }
 
   /// The range of protocol versions a message says its sender speaks: `v` is
@@ -318,7 +329,10 @@ class Handshake {
     final high = theirs.high < version ? theirs.high : version;
     final low = theirs.low > minVersion ? theirs.low : minVersion;
     if (low > high) {
-      throw ProtocolMismatchException(_spoken(theirs.low, theirs.high));
+      throw ProtocolMismatchException(
+        _spoken(theirs.low, theirs.high),
+        ours: _spoken(minVersion, version),
+      );
     }
     return high;
   }
@@ -330,19 +344,22 @@ class Handshake {
   /// oracle for and one online guess per connection attempt.
   static String formatSas(List<int> bytes) {
     const alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
-    final chars = <String>[];
-    for (var at = 0; at + 5 <= bytes.length && chars.length < 16; at += 5) {
-      final bits = bytes
+    final ten = List<int>.filled(10, 0);
+    for (var i = 0; i < bytes.length && i < 10; i++) {
+      ten[i] = bytes[i];
+    }
+    String word(int at) {
+      final bits = ten
           .sublist(at, at + 5)
           .fold(0, (held, b) => (held << 8) | b);
-      for (var shift = 35; shift >= 0; shift -= 5) {
-        chars.add(alphabet[(bits >> shift) & 31]);
-      }
+      return [
+        for (var shift = 35; shift >= 0; shift -= 5)
+          alphabet[(bits >> shift) & 31],
+      ].join();
     }
-    final text = chars.join();
-    return [
-      for (var i = 0; i < text.length; i += 4) text.substring(i, i + 4),
-    ].join("-");
+
+    final text = word(0) + word(5);
+    return [for (var i = 0; i < 16; i += 4) text.substring(i, i + 4)].join("-");
   }
 }
 
@@ -381,11 +398,11 @@ class HandshakeException implements Exception {
 /// version the other understands, so neither connects. The message is what
 /// the pairing page and the device's row show.
 class ProtocolMismatchException extends HandshakeException {
-  ProtocolMismatchException(Object? theirs)
+  ProtocolMismatchException(Object? theirs, {String? ours})
     : super(
         "Protocol version mismatch, please update Entoli on both devices "
         "(this one speaks "
-        "${_spoken(SyncIdentity.minProtocolVersion, SyncIdentity.protocolVersion)}"
+        "${ours ?? _spoken(SyncIdentity.minProtocolVersion, SyncIdentity.protocolVersion)}"
         ", the other $theirs).",
       );
 }

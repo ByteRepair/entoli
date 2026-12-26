@@ -12,7 +12,7 @@ import "connections.dart";
 import "meeting.dart";
 import "peers.dart";
 import "signaling/lan_signaler.dart" show SignalingException;
-import "signaling/reconnect_token.dart";
+import "signaling/tokens.dart";
 
 /// Reaching a device already paired, and being reached by one: one attempt
 /// per device at a time, each route tried in turn until one connects it.

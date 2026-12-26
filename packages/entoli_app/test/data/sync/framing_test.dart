@@ -223,6 +223,28 @@ void main() {
       ),
       17,
     );
+
+    // A mismatch names the range this side actually offered.
+    final strict = await handshake(version: 18, minVersion: 17);
+    expect(
+      () => strict.parse(
+        jsonEncode({
+          "v": SyncIdentity.protocolVersion,
+          "min": SyncIdentity.protocolVersion,
+          "role": "i",
+          "id": "x",
+          "pk": "x",
+          "eph": "x",
+        }),
+      ),
+      throwsA(
+        isA<ProtocolMismatchException>().having(
+          (e) => e.message,
+          "message",
+          contains("this one speaks 17-18, the other 16"),
+        ),
+      ),
+    );
   });
 
   test("ranges that do not meet are a mismatch", () async {

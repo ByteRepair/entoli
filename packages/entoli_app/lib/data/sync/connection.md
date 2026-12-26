@@ -11,10 +11,11 @@ device, which lets the offer past the signaling server — but the subscription
 that answers offers was started only by `startPairingWindow`. With no window
 open there was nothing listening, so the offer was accepted and never replied
 to, and the dialling side waited out its timeout. The subscription now lives
-as long as the server does. An offer carries the token it came in under, which
-is the only thing in the request that says which pair it is: that decides the
-secret its handshake runs against, and that it is a reconnect at all rather
-than a stranger to show a code to.
+as long as the server does. An offer carries the proof of the token it came in
+under (the token itself stays off the wire, as below), which is the only thing
+in the request that says which pair it is: that decides the secret its
+handshake runs against, and that it is a reconnect at all rather than a
+stranger to show a code to.
 
 **The address has to still be there tomorrow.** The signaling server binds
 `preferredSignalingPort` and falls back to an ephemeral one only where that is

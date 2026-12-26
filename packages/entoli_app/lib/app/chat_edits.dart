@@ -60,10 +60,10 @@ class ChatEdits implements ChatEditor {
 
   @override
   Future<void> delete(String id) async {
+    await _ref.read(chatRepositoryProvider).deleteChat(id);
     if (_ref.read(selectedChatIdProvider) == id) {
       _ref.read(selectedChatIdProvider.notifier).select(null);
     }
-    await _ref.read(chatRepositoryProvider).deleteChat(id);
   }
 }
 

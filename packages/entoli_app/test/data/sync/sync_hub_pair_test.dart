@@ -1701,10 +1701,30 @@ void main() {
             isA<RemoteWriteFailed>().having(
               (e) => e.reason,
               "reason",
-              "The chat's device refused the change.",
+              endsWith("refused the change."),
             ),
           ),
         );
+      },
+    );
+
+    test(
+      "a write that fails at home is refused, not left to time out",
+      () async {
+        final state = await mirrored();
+        turns.beforeRetitle = () async => throw StateError("disk full");
+
+        await expectLater(
+          away.repo.retitle(state.id, "Renamed"),
+          throwsA(
+            isA<RemoteWriteFailed>().having(
+              (e) => e.reason,
+              "reason",
+              endsWith("refused the change."),
+            ),
+          ),
+        );
+        expect(away.hub.mirror(state.id)!.state.title, isNot("Renamed"));
       },
     );
 
@@ -1726,7 +1746,7 @@ void main() {
             isA<RemoteWriteFailed>().having(
               (e) => e.reason,
               "reason",
-              "The chat's device did not answer.",
+              endsWith("did not answer."),
             ),
           ),
         );

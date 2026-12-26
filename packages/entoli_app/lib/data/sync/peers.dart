@@ -73,11 +73,17 @@ class LivePeer {
     this.channel, {
     required this.deviceId,
     required this.deviceName,
+    required this.protocolVersion,
     required this._onClose,
   });
 
   final SecureChannel channel;
   final String deviceId;
+
+  /// The version both devices agreed on in the handshake, the highest both
+  /// speak: what a change an older build cannot speak checks before sending
+  /// its new messages.
+  final int protocolVersion;
 
   /// The peer's name as the handshake gave it; establish-time only, as screens
   /// read the [PeerState] a rename updates, with this as their fallback.

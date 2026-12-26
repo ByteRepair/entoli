@@ -38,17 +38,9 @@ class LanSignaler {
     Object? last;
     String? offerSdp;
     final heard = <_Probed>{};
-    var probe = const <String, String>{};
-    bool Function(Object?) isAnswer = (_) => true;
-    if (token.isNotEmpty) {
-      final made = SignalingRoutes.probeFor(token);
-      probe = made.probe;
-      isAnswer = made.isAnswer;
-    }
+    final made = token.isEmpty ? null : SignalingRoutes.probeFor(token);
     await for (final (address, probed) in Stream.fromFutures(
-      addresses.toSet().map(
-        (address) => _probe(address, token, probe, isAnswer),
-      ),
+      addresses.toSet().map((address) => _probe(address, token, made)),
     )) {
       heard.add(probed);
       if (probed != _Probed.ok) continue;
@@ -59,7 +51,7 @@ class LanSignaler {
             address,
             code,
             token,
-            probe["nonce"] ?? "",
+            made?.probe["nonce"] ?? "",
             offerSdp,
             timeout,
           ),
@@ -97,11 +89,10 @@ class LanSignaler {
   Future<(String, _Probed)> _probe(
     String address,
     String token,
-    Map<String, String> probe,
-    bool Function(Object?) isAnswer,
+    ({Map<String, String> probe, bool Function(Object?) isAnswer})? made,
   ) async {
     try {
-      if (token.isEmpty) {
+      if (token.isEmpty || made == null) {
         final response = await client
             .get(Uri.parse("http://$address${SignalingRoutes.healthPath}"))
             .timeout(probeTimeout);
@@ -111,7 +102,7 @@ class LanSignaler {
           .post(
             Uri.parse("http://$address${SignalingRoutes.probePath}"),
             headers: const {"content-type": "application/json"},
-            body: jsonEncode(probe),
+            body: jsonEncode(made.probe),
           )
           .timeout(probeTimeout);
       if (response.statusCode != 200) {
@@ -119,7 +110,7 @@ class LanSignaler {
       }
       return (
         address,
-        isAnswer(jsonDecode(response.body)) ? _Probed.ok : _Probed.refused,
+        made.isAnswer(jsonDecode(response.body)) ? _Probed.ok : _Probed.refused,
       );
     } catch (_) {
       return (address, _Probed.unreached);

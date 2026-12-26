@@ -90,17 +90,14 @@ class ChatWrites implements RemoteChats, SyncFeature {
     String chatId,
     SyncMessage Function(String requestId) message,
   ) async {
+    final host = _chats.mirrorInUse(chatId)?.deviceName ?? "The chat's device";
     final reply = await _host.requests.reply(
       _chats.hostOf(chatId),
       chatId,
       message,
     );
-    if (reply == null) {
-      throw const RemoteWriteFailed("The chat's device did not answer.");
-    }
-    if (!reply.ok) {
-      throw const RemoteWriteFailed("The chat's device refused the change.");
-    }
+    if (reply == null) throw RemoteWriteFailed("$host did not answer.");
+    if (!reply.ok) throw RemoteWriteFailed("$host refused the change.");
   }
 
   // ------------------------------------------------------- the home device
@@ -145,7 +142,13 @@ class ChatWrites implements RemoteChats, SyncFeature {
       await _reply(peer, requestId, ok: false);
       return;
     }
-    await write(turns, current);
+    try {
+      await write(turns, current);
+    } catch (error) {
+      logFailure("sync", "a peer's write to $chatId failed", error);
+      await _reply(peer, requestId, ok: false);
+      return;
+    }
     await _answerWriter(peer, chatId);
     await _reply(peer, requestId);
   }

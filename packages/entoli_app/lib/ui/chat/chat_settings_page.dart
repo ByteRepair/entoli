@@ -117,11 +117,14 @@ class _ChatSettingsPageState extends ConsumerState<ChatSettingsPage> {
     }
   }
 
-  /// The pages go first, so nothing is left open on a chat that is gone.
+  /// The pages close once the chat is gone: a refused delete leaves this page
+  /// up to say so.
   Future<void> _delete() async {
     final editor = ref.read(chatSettingsEditorProvider);
-    Navigator.of(context).popUntil((route) => route.isFirst);
-    await guarded(context, () => editor.delete(widget.chatId));
+    await guarded(context, () async {
+      await editor.delete(widget.chatId);
+      if (mounted) Navigator.of(context).popUntil((route) => route.isFirst);
+    });
   }
 
   @override

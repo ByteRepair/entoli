@@ -1,4 +1,4 @@
-import "package:entoli_app/data/sync/signaling/reconnect_token.dart";
+import "package:entoli_app/data/sync/signaling/tokens.dart";
 import "package:entoli_app/data/sync/signaling/relay_signaler.dart";
 import "package:flutter_test/flutter_test.dart";
 

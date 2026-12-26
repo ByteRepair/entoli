@@ -110,6 +110,24 @@ void main() {
     expect((await offer(token: "tok", nonce: "n1")).status, 200);
   });
 
+  test("a captured proof cannot be moved to another offer", () async {
+    routes.allowReconnect("tok");
+    answerWith("v=0 answer");
+    final captured = SignalingRoutes.offerProof("tok", "n1", "a:b");
+
+    Future<SignalingReply> send(String nonce, String sdp) => routes.handle(
+      SignalingRequest(
+        "POST",
+        SignalingRoutes.offerPath,
+        body: jsonEncode({"nonce": nonce, "proof": captured, "sdp": sdp}),
+      ),
+    );
+
+    expect((await send("n1:a", "b")).status, 403);
+    // The offer it really proved still goes through.
+    expect((await send("n1", "a:b")).status, 200);
+  });
+
   test("a reconnect token dials without a pairing window open", () async {
     // No `arm`: a paired device redials on the token alone.
     routes.allowReconnect("tok");

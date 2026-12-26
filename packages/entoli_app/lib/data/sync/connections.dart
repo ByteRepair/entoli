@@ -19,7 +19,7 @@ import "meeting.dart";
 import "peers.dart";
 import "signaling/lan_signaler.dart";
 import "signaling/relay_signaler.dart";
-import "signaling/reconnect_token.dart";
+import "signaling/tokens.dart";
 
 /// Sends the answer to an offer back the way the offer came.
 typedef Reply = FutureOr<void> Function(String answer);
@@ -340,6 +340,7 @@ class PeerConnections {
         deviceName: (peerDevice?.name.isNotEmpty ?? false)
             ? peerDevice!.name
             : peer.name,
+        protocolVersion: handshake.agreedVersion!,
         onClose: () => _onPeerGone(deviceId),
       );
       final hello = _pump(live, channel);
