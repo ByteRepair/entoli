@@ -229,18 +229,28 @@ class ImportChoice {
   bool includesFolder(String? folder) =>
       folder == null || (projectFolders?.contains(folder) ?? true);
 
-  /// [allFolders] drops the folder subset, for a fresh scan whose folders may
-  /// differ from the last one's.
+  /// The same with [folder] picked or left out; [folders] are the source's
+  /// project folders, the set an unset subset stands for.
+  ImportChoice withFolder(String folder, bool on, Iterable<String> folders) {
+    final picked = {...(projectFolders ?? folders)};
+    on ? picked.add(folder) : picked.remove(folder);
+    return copyWith(projectFolders: picked);
+  }
+
+  /// The same with no folder picks: a fresh scan's folders may differ from
+  /// the last one's.
+  ImportChoice resetFolders() => copyWith(clearFolders: true);
+
   ImportChoice copyWith({
     Set<String>? projectFolders,
-    bool allFolders = false,
+    bool clearFolders = false,
     bool? chats,
     bool? instructions,
     bool? skillsAgents,
     bool? mcp,
     bool? setProjectFolders,
   }) => ImportChoice(
-    projectFolders: allFolders ? null : projectFolders ?? this.projectFolders,
+    projectFolders: clearFolders ? null : projectFolders ?? this.projectFolders,
     chats: chats ?? this.chats,
     instructions: instructions ?? this.instructions,
     skillsAgents: skillsAgents ?? this.skillsAgents,
@@ -264,22 +274,33 @@ class ImportSelection {
   /// What of [tool] to import; all of it where nothing was changed.
   ImportChoice of(ImportTool tool) => choices[tool] ?? const ImportChoice();
 
-  /// The same with [tool]'s choice replaced by [choice].
-  ImportSelection withChoice(ImportTool tool, ImportChoice choice) =>
-      ImportSelection(tools: tools, choices: {...choices, tool: choice});
+  /// The same with [tool]'s choice passed through [change].
+  ImportSelection updateChoice(
+    ImportTool tool,
+    ImportChoice Function(ImportChoice) change,
+  ) => ImportSelection(
+    tools: tools,
+    choices: {...choices, tool: change(of(tool))},
+  );
 
-  /// The same with [tools] ticked. [allFolders] drops every source's folder
-  /// subset, for a fresh scan whose folders may differ from the last one's.
-  ImportSelection withTools(Set<ImportTool> tools, {bool allFolders = false}) =>
-      ImportSelection(
-        tools: tools,
-        choices: allFolders
-            ? {
-                for (final MapEntry(:key, :value) in choices.entries)
-                  key: value.copyWith(allFolders: true),
-              }
-            : choices,
-      );
+  /// The same with every source's folder picks dropped, for a fresh scan whose
+  /// folders may differ from the last one's.
+  ImportSelection resetFolders() {
+    if (!choices.values.any((choice) => choice.projectFolders != null)) {
+      return this;
+    }
+    return ImportSelection(
+      tools: tools,
+      choices: {
+        for (final MapEntry(:key, :value) in choices.entries)
+          key: value.projectFolders == null ? value : value.resetFolders(),
+      },
+    );
+  }
+
+  /// The same with [tools] ticked.
+  ImportSelection withTools(Set<ImportTool> tools) =>
+      ImportSelection(tools: tools, choices: choices);
 }
 
 /// What one kind's import wrote, and the lines about what it could not read

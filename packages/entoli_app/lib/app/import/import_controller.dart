@@ -69,9 +69,8 @@ class ImportController extends Notifier<ImportState> {
     final tools = {...selection.tools};
     on ? tools.add(tool) : tools.remove(tool);
     state = state.copyWith(
-      // The review was of other tools: it goes with them, and with any folder
-      // subset picked for them.
-      selection: selection.withTools(tools, allFolders: true),
+      // The review was of other tools: it goes with them.
+      selection: selection.withTools(tools),
       clearScan: true,
       clearReport: true,
       clearError: true,
@@ -90,7 +89,7 @@ class ImportController extends Notifier<ImportState> {
     final tr = ref.read(translationProvider);
     state = state.copyWith(
       scanning: true,
-      selection: state.selection.withTools(chosen, allFolders: true),
+      selection: state.selection.resetFolders(),
       clearScan: true,
       clearReport: true,
       clearError: true,
@@ -128,6 +127,8 @@ class ImportController extends Notifier<ImportState> {
     state = state.copyWith(
       busy: true,
       selection: chosen,
+      // The scan was before the write: its counts no longer hold.
+      clearScan: true,
       clearReport: true,
       clearError: true,
     );

@@ -4,7 +4,6 @@ import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/import/import_tool.dart";
 import "package:entoli_core/model/import/import_types.dart";
-import "package:entoli_core/model/provider_logo.dart";
 import "package:entoli_core/view/chat/widgets/message_text.dart";
 import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/busy.dart";
@@ -15,6 +14,9 @@ import "../../app/import/import_controller.dart";
 import "../../core/l10n/translation.dart";
 import "../widgets/checkbox_card.dart";
 import "../widgets/section_header.dart";
+
+/// Where a source's options sit under its heading, lined up with its name.
+const _inset = 34.0;
 
 /// The import from other tools: pick the tools, scan what they hold, review
 /// what comes in and run it, then read the report. The cards are the sources
@@ -40,7 +42,7 @@ class _ImportPageState extends ConsumerState<ImportPage> {
       if (!mounted) return;
       final controller = ref.read(importControllerProvider.notifier);
       final selection = ref.read(importControllerProvider).selection;
-      controller.select(selection.withTools({...tools}, allFolders: true));
+      controller.select(selection.withTools({...tools}));
       unawaited(controller.scan());
     });
   }
@@ -200,9 +202,8 @@ class _Review extends StatelessWidget {
             tool: tool,
             choice: selection.of(tool.tool),
             busy: busy,
-            onChoice: (change) => onInclude(
-              (s) => s.withChoice(tool.tool, change(s.of(tool.tool))),
-            ),
+            onChoice: (change) =>
+                onInclude((s) => s.updateChoice(tool.tool, change)),
           ),
         const SizedBox(height: 16),
         Row(
@@ -223,8 +224,8 @@ class _Review extends StatelessWidget {
   }
 }
 
-/// One source's share of "What to import": the kinds it found, its projects
-/// and whether those take the source folder as their project folder.
+/// One source's share of "What to import": the kinds it can bring over, its
+/// projects and whether those take the source folder as their project folder.
 class _SourceOptions extends StatelessWidget {
   const _SourceOptions({
     required this.tool,
@@ -241,79 +242,52 @@ class _SourceOptions extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tr = context.tr;
-    final theme = Theme.of(context);
     final projects = tool.projects;
     return Padding(
       padding: const EdgeInsets.only(top: 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _ToolHeading(logo: tool.tool.logo, label: tool.tool.label),
-          if (tool.issues.isNotEmpty)
-            SelectionArea(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [for (final issue in tool.issues) _issueLine(issue)],
-              ),
-            ),
+          _ToolHeading(tool.tool),
+          if (tool.issues.isNotEmpty) _issueBlock(tool.issues),
           const SizedBox(height: 4),
-          if (tool.conversations > 0)
-            _toggle(
-              title: tr.devices.importChats,
-              enabled: !busy,
-              value: choice.chats,
-              onChanged: (v) => onChoice((c) => c.copyWith(chats: v)),
-            ),
-          if (tool.instructions > 0)
-            _toggle(
-              title: tr.devices.importInstructions,
-              enabled: !busy,
-              value: choice.instructions,
-              onChanged: (v) => onChoice((c) => c.copyWith(instructions: v)),
-            ),
-          if (tool.skills > 0 || tool.agents > 0)
-            _toggle(
-              title: tr.devices.importSkillsAgents,
-              enabled: !busy,
-              value: choice.skillsAgents,
-              onChanged: (v) => onChoice((c) => c.copyWith(skillsAgents: v)),
-            ),
-          if (tool.mcpServers > 0)
-            _toggle(
-              title: tr.devices.importMcpServers,
-              enabled: !busy,
-              value: choice.mcp,
-              onChanged: (v) => onChoice((c) => c.copyWith(mcp: v)),
-            ),
+          _option(
+            tr.devices.importChats,
+            value: choice.chats,
+            onChanged: (v) => onChoice((c) => c.copyWith(chats: v)),
+          ),
+          _option(
+            tr.devices.importInstructions,
+            value: choice.instructions,
+            onChanged: (v) => onChoice((c) => c.copyWith(instructions: v)),
+          ),
+          _option(
+            tr.devices.importSkillsAgents,
+            value: choice.skillsAgents,
+            onChanged: (v) => onChoice((c) => c.copyWith(skillsAgents: v)),
+          ),
+          _option(
+            tr.devices.importMcpServers,
+            value: choice.mcp,
+            onChanged: (v) => onChoice((c) => c.copyWith(mcp: v)),
+          ),
           if (projects.isNotEmpty) ...[
-            Padding(
-              padding: const EdgeInsets.only(left: 34, top: 8),
-              child: Text(
-                tr.devices.importProjectsHeading,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
+            _caption(context, tr.devices.importProjectsHeading),
             for (final project in projects)
-              _toggle(
-                title: project.name,
-                enabled: !busy,
+              _option(
+                project.name,
                 subtitle: project.folder,
                 value: choice.includesFolder(project.folder),
-                onChanged: (v) => onChoice((c) {
-                  final picked = {
-                    ...(c.projectFolders ?? projects.map((p) => p.folder)),
-                  };
-                  v
-                      ? picked.add(project.folder)
-                      : picked.remove(project.folder);
-                  return c.copyWith(projectFolders: picked);
-                }),
+                onChanged: (v) => onChoice(
+                  (c) => c.withFolder(
+                    project.folder,
+                    v,
+                    projects.map((p) => p.folder),
+                  ),
+                ),
               ),
-            _toggle(
-              title: tr.devices.importSetProjectFolders,
-              enabled: !busy,
+            _option(
+              tr.devices.importSetProjectFolders,
               subtitle: tr.devices.importSetProjectFoldersNote,
               value: choice.setProjectFolders,
               onChanged: (v) =>
@@ -324,6 +298,25 @@ class _SourceOptions extends StatelessWidget {
       ),
     );
   }
+
+  /// A checkbox under the source's heading, off while a run is under way.
+  Widget _option(
+    String title, {
+    String? subtitle,
+    required bool value,
+    required void Function(bool) onChanged,
+  }) => Padding(
+    padding: const EdgeInsets.only(left: _inset),
+    child: CheckboxListTile(
+      value: value,
+      onChanged: busy ? null : (v) => onChanged(v ?? false),
+      title: Text(title),
+      subtitle: subtitle == null ? null : Text(subtitle),
+      controlAffinity: ListTileControlAffinity.leading,
+      dense: true,
+      contentPadding: EdgeInsets.zero,
+    ),
+  );
 }
 
 /// One line about what the scan found for a source, under its card.
@@ -350,26 +343,6 @@ String _scanLine(BuildContext context, ToolScan tool) {
   return parts.isEmpty ? tr.devices.importNothingToImport : parts.join(" · ");
 }
 
-/// A checkbox under a source's heading, indented to line up with its title.
-Widget _toggle({
-  required String title,
-  String? subtitle,
-  required bool value,
-  required bool enabled,
-  required void Function(bool) onChanged,
-}) => Padding(
-  padding: const EdgeInsets.only(left: 34),
-  child: CheckboxListTile(
-    value: value,
-    onChanged: enabled ? (v) => onChanged(v ?? false) : null,
-    title: Text(title),
-    subtitle: subtitle == null ? null : Text(subtitle),
-    controlAffinity: ListTileControlAffinity.leading,
-    dense: true,
-    contentPadding: EdgeInsets.zero,
-  ),
-);
-
 /// What was written, and what each source could not do.
 class _Report extends StatelessWidget {
   const _Report({required this.report, required this.onDone});
@@ -391,7 +364,7 @@ class _Report extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _ToolHeading(logo: tool.tool.logo, label: tool.tool.label),
+                _ToolHeading(tool.tool),
                 const SizedBox(height: 4),
                 Text(
                   [
@@ -420,16 +393,11 @@ class _Report extends StatelessWidget {
 /// The kinds that could not run or arrived incomplete, and what each could not
 /// read or write.
 Widget _failures(BuildContext context, ToolReport tool) {
-  final tr = context.tr;
   final theme = Theme.of(context);
   return Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      const SizedBox(height: 4),
-      Text(
-        tr.devices.importFailedHeading,
-        style: theme.textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w600),
-      ),
+      _caption(context, context.tr.devices.importFailedHeading, top: 4),
       for (final kind in tool.failedKinds) ...[
         Padding(
           padding: const EdgeInsets.only(top: 2),
@@ -438,28 +406,43 @@ Widget _failures(BuildContext context, ToolReport tool) {
             style: theme.textTheme.bodySmall,
           ),
         ),
-        if (kind.issues.isNotEmpty)
-          SelectionArea(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                for (final issue in kind.issues) _issueLine(issue, indent: 14),
-              ],
-            ),
-          ),
+        if (kind.issues.isNotEmpty) _issueBlock(kind.issues, indent: 14),
       ],
     ],
   );
 }
 
-/// A line about what an import could not read or write: the chat's error red.
-Widget _issueLine(String issue, {double indent = 34}) => Padding(
+/// One line about what an import could not read or write: the chat's error red.
+Widget _issueLine(String issue, {double indent = _inset}) => Padding(
   padding: EdgeInsets.only(left: indent, top: 2),
   child: ErrorMessageText(issue),
 );
 
+/// A source's lines about what it could not read or write, selectable so they
+/// can be copied out.
+Widget _issueBlock(Iterable<String> issues, {double indent = _inset}) =>
+    SelectionArea(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (final issue in issues) _issueLine(issue, indent: indent),
+        ],
+      ),
+    );
+
 /// One error on its own, selectable so the text can be copied out.
-Widget _errorLine(String text) => SelectionArea(child: ErrorMessageText(text));
+Widget _errorLine(String text) => _issueBlock([text], indent: 0);
+
+/// A caption over a source's projects, or over the report's failures.
+Widget _caption(BuildContext context, String text, {double top = 8}) => Padding(
+  padding: EdgeInsets.only(left: _inset, top: top),
+  child: Text(
+    text,
+    style: Theme.of(
+      context,
+    ).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w600),
+  ),
+);
 
 String _kindLabel(BuildContext context, ImportKind kind) {
   final tr = context.tr;
@@ -475,19 +458,18 @@ String _kindLabel(BuildContext context, ImportKind kind) {
 /// One source's mark and name, heading its options or its place in the
 /// report.
 class _ToolHeading extends StatelessWidget {
-  const _ToolHeading({required this.logo, required this.label});
+  const _ToolHeading(this.tool);
 
-  final ProviderLogo logo;
-  final String label;
+  final ImportTool tool;
 
   @override
   Widget build(BuildContext context) => Row(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      ProviderLogoMark(logo, size: 24),
+      ProviderLogoMark(tool.logo, size: 24),
       const SizedBox(width: 10),
       Expanded(
-        child: Text(label, style: Theme.of(context).textTheme.titleSmall),
+        child: Text(tool.label, style: Theme.of(context).textTheme.titleSmall),
       ),
     ],
   );

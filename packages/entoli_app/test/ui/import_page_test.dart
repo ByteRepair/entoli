@@ -197,6 +197,10 @@ void main() {
     await settleIo(tester);
     expect(claude.lastChoice?.chats, isFalse);
     expect(claude.lastChoice?.skillsAgents, isTrue);
+    // Only the ticked source ran.
+    expect(codex.called, isEmpty);
+    // The scan's counts went with the run.
+    expect(find.textContaining("3 chats"), findsNothing);
 
     // Chats were left out, so only the one skill imported.
     expect(find.textContaining("1 imported"), findsWidgets);
