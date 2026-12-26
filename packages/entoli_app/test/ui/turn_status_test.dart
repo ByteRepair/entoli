@@ -3,6 +3,9 @@ import "dart:async";
 import "package:flutter/material.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/model/agent_backend.dart";
+import "package:entoli_core/model/l10n/translation.dart" show englishWords;
+import "package:entoli_core/transcript/transcript.dart"
+    show CompactionFailedRow;
 import "package:entoli_app/app/chat_controller.dart";
 import "package:entoli_app/ui/chat/chat_page.dart";
 import "package:entoli_app/ui/chat/widgets/composer.dart";
@@ -79,5 +82,29 @@ void main() {
     // the news.
     expect(trouble, findsOneWidget);
     expect(find.text("Thinking"), findsNothing);
+  });
+
+  testWidgets("a refused /compact is said though the reply already has text", (
+    tester,
+  ) async {
+    app.backend.scriptedEvents = const [TextDelta("Part of the reply.")];
+    app.backend.hold = Completer<void>();
+    addTearDown(() => app.backend.hold?.complete());
+
+    final chat = await io(tester, () => app.repo.createChat());
+    final id = chat.state.id;
+    app.container.read(selectedChatIdProvider.notifier).select(id);
+    await app.pump(tester, const ChatPage(), settle: false);
+    await pumpUntil(tester, find.byType(Composer));
+    final controller = app.container.read(chatControllerProvider(id).notifier);
+    await io(tester, () => controller.send("go"));
+    await pumpUntil(tester, find.textContaining("Part of the reply."));
+    await tester.runAsync(() => controller.send("/compact"));
+
+    final reason = find.text(englishWords.transcript.waitBeforeCompacting);
+    await pumpUntil(tester, reason);
+
+    expect(reason, findsOneWidget);
+    expect(find.text(CompactionFailedRow.text.english), findsOneWidget);
   });
 }

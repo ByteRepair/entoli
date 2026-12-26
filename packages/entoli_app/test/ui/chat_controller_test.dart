@@ -22,6 +22,7 @@ import "package:entoli_core/model/system_notification.dart"
     show isSystemNotification;
 import "package:entoli_core/model/todo.dart" show ChatTodos, todoToolName;
 import "package:entoli_core/model/permission.dart";
+import "package:entoli_core/model/l10n/translation.dart" show englishWords;
 import "package:entoli_core/model/project_settings.dart"
     show OmadaOrdering, ProjectSettings;
 import "package:entoli_core/model/prompt_library.dart"
@@ -3532,6 +3533,11 @@ void main() {
       await controller.send("/compact");
 
       expect(app.backend.compactionCalls, isEmpty);
+      // The refusal is what the chat shows as a compaction that did not land.
+      expect(
+        app.container.read(chatControllerProvider(id)).compactFailure,
+        englishWords.transcript.waitBeforeCompacting,
+      );
       // Not queued either: nothing arrives once the room settles.
       app.backend.hold!.complete();
       await waitIdle(id);

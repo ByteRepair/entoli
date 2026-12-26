@@ -219,8 +219,8 @@ final class CompactionRow extends TranscriptRow {
   String get key => "compaction:$after";
 }
 
-/// The divider an automatic compaction would have left, saying why it did
-/// not — at the end of the thread.
+/// The divider a compaction would have left, saying why it did not — at the
+/// end of the thread.
 final class CompactionFailedRow extends TranscriptRow {
   const CompactionFailedRow(this.reason);
 

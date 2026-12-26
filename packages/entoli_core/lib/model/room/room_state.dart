@@ -48,8 +48,9 @@ class ChatViewState {
   /// not persisted.
   final Phrase? unfinishedNotice;
 
-  /// Why the last automatic compaction landed no marker; not persisted, and
-  /// cleared by the next turn or a landed marker.
+  /// Why the last compaction the chat asked for did not land — an automatic
+  /// one with no marker, or a `/compact` refused while a turn runs; not
+  /// persisted, and cleared by the next turn or a landed marker.
   final String? compactFailure;
 
   /// The tail of what a running command has printed, keyed by the reply it

@@ -40,13 +40,18 @@ final class Compactions implements RoomCommand {
   final Future<void> Function(Message prompt) _open;
 
   /// Refused while a turn runs, since a compaction mid-turn rewrites the
-  /// session underneath it.
+  /// session underneath it. The refusal is said as the chat's compaction
+  /// failure, where it stays seen after the running reply has text.
   @override
   Future<void> sent(String arguments) async {
     final chat = _view.chat;
     if (chat == null) return;
     if (_view.isRunning) {
-      return _view.status(englishWords.transcript.waitBeforeCompacting);
+      return _view.show(
+        _view.state.copyWith(
+          compactFailure: englishWords.transcript.waitBeforeCompacting,
+        ),
+      );
     }
     await _open(
       _repo.composeUserPrompt(
