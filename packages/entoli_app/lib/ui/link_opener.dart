@@ -14,7 +14,7 @@ import "package:entoli_core/view/widgets/page_bar.dart";
 import "../core/l10n/translation.dart";
 import "../core/platform/artifact_server.dart";
 import "../core/platform/form_factor.dart";
-import "../core/platform/remote_artifact.dart" show RemoteArtifacts;
+import "../core/platform/remote_artifact.dart" show MirroredArtifacts;
 import "../data/sync/sync_hub.dart";
 
 /// Web, mail and phone links alone: anything else, `file:` included, would
@@ -27,15 +27,23 @@ bool isOpenableLink(Uri url) =>
 /// Android `http`/`https` open in the app's webview; artifacts are served from
 /// loopback on every platform, opening in the app's webview on the phones and
 /// the external browser on desktop. A mirror's artifact is fetched from its
-/// home device first.
+/// home device first and refreshed when it is republished there.
 class PlatformLinkOpener implements LinkOpener {
   PlatformLinkOpener(
     this._store,
     this._launcher,
     this._webView, [
-    this._artifacts,
-    this._hub,
-  ]) : _remote = _hub == null ? null : RemoteArtifacts(_hub);
+    ArtifactServer? artifacts,
+    SyncHub? hub,
+  ]) : _artifacts = artifacts,
+       _hub = hub,
+       _mirrored = artifacts == null || hub == null
+           ? null
+           : MirroredArtifacts(
+               artifacts,
+               hub,
+               republished: hub.artifactRepublished,
+             );
 
   final ChatStore _store;
   final LinkLauncher _launcher;
@@ -45,13 +53,16 @@ class PlatformLinkOpener implements LinkOpener {
   /// session could not start one.
   final ArtifactServer? _artifacts;
 
-  /// Set in `main`, where the hub is built before the container is; null
-  /// leaves every artifact on the local paths.
-  final RemoteArtifacts? _remote;
-
   /// What the remote arm asks whether this chat is a mirror at all — the
   /// same null in tests that keeps sync-unaware callers on the local paths.
   final SyncHub? _hub;
+
+  /// Stages a mirrored chat's artifact and keeps a mounted one refreshed; null
+  /// where there is no server, no sync hub, or both.
+  final MirroredArtifacts? _mirrored;
+
+  /// Cancels the republish subscription when the container goes.
+  void dispose() => unawaited(_mirrored?.dispose());
 
   /// Where an artifact opens in the app's own webview on the phones: iOS has
   /// no app that will open a loopback URL in Entoli's container.
@@ -113,21 +124,20 @@ class PlatformLinkOpener implements LinkOpener {
     }
 
     final project = await _store.projectOf(chatId);
-    final remote = _remote;
-    if (remote != null && _hub?.stateOf(chatId) != null) {
-      final dir = await remote.fetch(chatId, artifactId, entryFile: entryFile);
+    final mirrored = _mirrored;
+    if (mirrored != null && _hub!.stateOf(chatId) != null) {
+      final dir = await mirrored.open(
+        project: project,
+        chatId: chatId,
+        artifactId: artifactId,
+        entryFile: entryFile,
+      );
       if (dir == null) {
         if (context.mounted) {
           notify(context, context.tr.chat.couldNotOpenTheArtifact);
         }
         return;
       }
-      server.mount(
-        project: project,
-        chatId: chatId,
-        artifactId: artifactId,
-        dir: dir,
-      );
     } else {
       final dir = await _store.artifactPath(
         chatId,
@@ -140,7 +150,7 @@ class PlatformLinkOpener implements LinkOpener {
         }
         return;
       }
-      server.unmount(project: project, chatId: chatId, artifactId: artifactId);
+      server.unmount(chatId: chatId, artifactId: artifactId);
     }
 
     final url = Uri.parse(

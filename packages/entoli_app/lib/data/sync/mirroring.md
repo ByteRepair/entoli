@@ -113,7 +113,8 @@ ordered, reliable channel does not have.
 `SyncByteCache` holds what came back, bounded at 64MB of bytes rather than a
 count of entries — an image-heavy conversation is where the megabytes are. It
 belongs to `PairedChats` rather than to the page that shows them, so a mirror
-being dropped takes its bytes with it.
+being dropped takes its bytes with it. A drop stamps the chat or resource it
+names, so a fetch that started before it puts nothing back.
 
 **An artifact rides the same channel as one zip.** An artifact's files live
 under the home device's `artifacts/`, so opening one on a mirror asks for a
@@ -126,8 +127,13 @@ the empty-chunk "not there" answer. On the far side `unzipRemoteArtifact`
 writes the zip to a temp directory and every platform viewer is the one the
 local artifact already had. A re-publish invalidates the fetched zip the
 moment its record lands: the mirror sees it as the record naming the
-artifact again, and that record's arrival drops the cache entry, so the next
-open refetches.
+artifact again, drops the cache entry, and announces it on
+`SyncHub.artifactRepublished`. `MirroredArtifacts` runs each artifact's open
+and refresh in order: an announcement refetches an artifact that is mounted
+on the local `ArtifactServer` and remounts it, bumping its revision so an open
+page reloads; one that is not mounted is left for the next open to fetch. A
+reconnect announces an artifact whose zip is missing from the cache again, so
+a refresh that failed before the drop is retried.
 
 **The plan rides it too, and is never cached.** A mirror's plan card and plan
 page ask for `.plan/PLAN.md`, answered with the chat's `PLAN.md` read out of

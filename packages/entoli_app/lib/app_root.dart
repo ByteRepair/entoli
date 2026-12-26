@@ -428,15 +428,17 @@ class AppSession {
           (project) => PromptLibraryNotifier(project, libraries[project]),
         ),
         linkLauncherProvider.overrideWithValue(launcher),
-        linkOpenerProvider.overrideWith(
-          (ref) => PlatformLinkOpener(
+        linkOpenerProvider.overrideWith((ref) {
+          final opener = PlatformLinkOpener(
             store,
             launcher,
             const PluginWebView(),
             artifactServer,
             syncHub,
-          ),
-        ),
+          );
+          ref.onDispose(opener.dispose);
+          return opener;
+        }),
         appLinksProvider.overrideWithValue(incomingLinks()),
         shareSheetProvider.overrideWithValue(const PluginShareSheet()),
         codeScannerProvider.overrideWithValue(const PluginCodeScanner()),

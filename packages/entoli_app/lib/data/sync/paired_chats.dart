@@ -236,16 +236,19 @@ class PairedChats {
 
   /// Apply [change] to the mirror [peerId] is talking about, and tell whoever
   /// is watching. The ownership check is here rather than in each caller: a
-  /// peer may only speak about the chats it is the home device for.
-  void change(
+  /// peer may only speak about the chats it is the home device for. Answers
+  /// the mirror where the peer owned the chat, null where it did not.
+  MirrorChat? change(
     String peerId,
     String chatId,
     void Function(MirrorChat mirror) change,
   ) {
-    if (!isOf(peerId, chatId)) return;
-    change(_mirrors[chatId]!);
+    if (!isOf(peerId, chatId)) return null;
+    final mirror = _mirrors[chatId]!;
+    change(mirror);
     relist();
     touch(chatId);
+    return mirror;
   }
 
   /// A fresh listing from [peer]. Mirrors of it not in the list go; those in
