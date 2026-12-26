@@ -92,6 +92,11 @@ and v6.0.0's archive failed on macos-26's Xcode 26.6 for want of it. The image
 is a public preview; the job returns to `macos-latest` when that carries
 Xcode 27.
 
+**`testflight` runs on `xcode-27` too, for capacity rather than the SDK**:
+v9.14.0's upload sat queued on `macos-latest`'s arm pool for two hours with no
+runner to give it, while both build jobs had allocated on `xcode-27` and run.
+The upload needs only a Mac with `altool`.
+
 **The ipa job is one runner where Android needed two.** The iSH core is a
 minutes-long clang of one static library, not a toolchain with gigabytes of
 its own, so `ios` checks the submodule out itself (recursive; `build.sh`'s

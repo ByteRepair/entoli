@@ -137,7 +137,9 @@ jobs:
   testflight:
     needs: [build, gate]
     if: github.event_name != 'workflow_dispatch' || inputs.ios
-    runs-on: macos-latest
+    # The image the ipa was built on: macos-latest's arm pool had no runner to
+    # give for two hours on v9.14.0, while xcode-27 allocated every time.
+    runs-on: xcode-27
     env:
       IPA: ${{ needs.build.outputs.ipa }}
     steps:
