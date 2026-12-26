@@ -39,8 +39,11 @@ directory here, so its artifacts come down as one zip (see "Artifacts" in
 server from a temp directory. The
 staging itself is the `RemoteArtifacts` port, not opener code — the opener
 asks it where the artifact landed and says the device-away line where the
-answer is null. The null is also the shape of "no sync running", which is
-what keeps every sync-unaware caller on the local paths unchanged.
+answer is null. `MirroredArtifacts` runs the fetch and mount in order with a
+republish refresh, so a republish at the chat's home device replaces the
+mounted copy and an open viewer reloads. The null is also the shape of "no
+sync running", which is what keeps every sync-unaware caller on the local
+paths unchanged.
 
 ## Links into Entoli
 

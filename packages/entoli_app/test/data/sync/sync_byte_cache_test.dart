@@ -50,4 +50,26 @@ void main() {
     expect(cache.get("one", "a.png"), isNull);
     expect(cache.get("two", "a.png"), [2]);
   });
+
+  test("a chat drop rejects only that chat's in-flight fetch", () {
+    final one = cache.versionOf("one", "a.png");
+    final two = cache.versionOf("two", "a.png");
+    cache.drop("one");
+    cache.putIfCurrent("one", "a.png", Uint8List.fromList([1]), one);
+    cache.putIfCurrent("two", "a.png", Uint8List.fromList([2]), two);
+
+    expect(cache.get("one", "a.png"), isNull);
+    expect(cache.get("two", "a.png"), [2]);
+  });
+
+  test("a resource drop rejects only its own in-flight fetch", () {
+    final a = cache.versionOf("chat", "a.png");
+    final b = cache.versionOf("chat", "b.png");
+    cache.dropResource("chat", "a.png");
+    cache.putIfCurrent("chat", "a.png", Uint8List.fromList([1]), a);
+    cache.putIfCurrent("chat", "b.png", Uint8List.fromList([2]), b);
+
+    expect(cache.get("chat", "a.png"), isNull);
+    expect(cache.get("chat", "b.png"), [2]);
+  });
 }

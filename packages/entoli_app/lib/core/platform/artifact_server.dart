@@ -12,6 +12,20 @@ import "package:entoli_core/model/workspace.dart" show confinedPath;
 
 const _versionQuery = "__entoli_version";
 
+/// A remote artifact staged for this server: the directory served and the
+/// entry file a refreshed zip must still contain.
+class MountedArtifact {
+  const MountedArtifact({
+    required this.project,
+    required this.dir,
+    required this.entryFile,
+  });
+
+  final String? project;
+  final String dir;
+  final String entryFile;
+}
+
 /// Serves published artifacts over HTTP on a loopback port for both the
 /// desktop browser and the phones' in-app WebView. One instance serves the
 /// whole app session; HTML responses get the base stylesheet and the
@@ -23,8 +37,8 @@ class ArtifactServer {
   final AppConfig _config;
   final ArtifactRevisions _revisions;
 
-  /// Staged remote artifacts, keyed by [ArtifactRevisions.key].
-  final Map<String, String> _mounts = {};
+  /// Staged remote artifacts, one per chat and artifact, keyed by those ids.
+  final Map<(String, String), MountedArtifact> _mounts = {};
 
   static Future<ArtifactServer> start({
     required AppConfig config,
@@ -53,34 +67,37 @@ class ArtifactServer {
       "${entryFile.split("/").map(Uri.encodeComponent).join("/")}";
 
   /// Serve [dir] for this artifact instead of its local cache directory, and
-  /// bump its revision so an already-open page reloads.
+  /// bump its revision so an already-open page reloads. A chat one project
+  /// earlier is replaced, not kept beside it: an artifact has one mount.
   void mount({
     String? project,
     required String chatId,
     required String artifactId,
     required String dir,
+    required String entryFile,
   }) {
     final key = ArtifactRevisions.key(
       project: project,
       chatId: chatId,
       artifactId: artifactId,
     );
-    _mounts[key] = dir;
+    _mounts[(chatId, artifactId)] = MountedArtifact(
+      project: project,
+      dir: dir,
+      entryFile: entryFile,
+    );
     _revisions.bump(key);
   }
 
-  /// Drop a staged mount when this artifact is opened from its local directory.
-  void unmount({
-    String? project,
+  /// The staged mount for [chatId]'s [artifactId], if one is open here.
+  MountedArtifact? mountOf({
     required String chatId,
     required String artifactId,
-  }) => _mounts.remove(
-    ArtifactRevisions.key(
-      project: project,
-      chatId: chatId,
-      artifactId: artifactId,
-    ),
-  );
+  }) => _mounts[(chatId, artifactId)];
+
+  /// Drop a staged mount when this artifact is opened from its local directory.
+  void unmount({required String chatId, required String artifactId}) =>
+      _mounts.remove((chatId, artifactId));
 
   Future<void> _handle(HttpRequest request) async {
     final response = request.response
@@ -130,9 +147,15 @@ class ArtifactServer {
     }
 
     if (relative.isEmpty) return _notFound(response, request.uri.path);
+    final mount = _mounts[(chatId, artifactId)];
     final rootDir =
-        _mounts[key] ??
-        _artifactDir(project: project, chatId: chatId, artifactId: artifactId);
+        mount != null && (mount.project ?? defaultProjectDir) == projectSegment
+        ? mount.dir
+        : _artifactDir(
+            project: project,
+            chatId: chatId,
+            artifactId: artifactId,
+          );
     if (rootDir == null) return _notFound(response, request.uri.path);
 
     final resolved = confinedPath(_config.fs, rootDir, relative);

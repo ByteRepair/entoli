@@ -109,13 +109,19 @@ void main() {
     addTearDown(server.stop);
     final staged = Directory(p.join(tmp.path, "staged"))..createSync();
     File(p.join(staged.path, "index.html")).writeAsStringSync("<p>staged</p>");
-    server.mount(chatId: "c1", artifactId: "a1", dir: staged.path);
+    server.mount(
+      chatId: "c1",
+      artifactId: "a1",
+      dir: staged.path,
+      entryFile: "index.html",
+    );
     final url = Uri.parse(
       server.urlFor(chatId: "c1", artifactId: "a1", entryFile: "index.html"),
     );
     expect((await get(url)).$2, contains("staged"));
 
     server.unmount(chatId: "c1", artifactId: "a1");
+    expect(server.mountOf(chatId: "c1", artifactId: "a1"), isNull);
     expect((await get(url)).$2, contains("<p>hi</p>"));
   });
 
@@ -136,7 +142,15 @@ void main() {
     addTearDown(server.stop);
     final staged = Directory(p.join(tmp.path, "staged"))..createSync();
     File(p.join(staged.path, "remote.html")).writeAsStringSync("<p>remote</p>");
-    server.mount(chatId: "c1", artifactId: "remote", dir: staged.path);
+    server.mount(
+      chatId: "c1",
+      artifactId: "remote",
+      dir: staged.path,
+      entryFile: "remote.html",
+    );
+    final mounted = server.mountOf(chatId: "c1", artifactId: "remote");
+    expect(mounted?.dir, staged.path);
+    expect(mounted?.entryFile, "remote.html");
 
     final url = server.urlFor(
       chatId: "c1",
@@ -150,6 +164,31 @@ void main() {
       ),
       1,
     );
+  });
+
+  test("mounting under another project replaces the old mount", () async {
+    final server = await start();
+    addTearDown(server.stop);
+    final one = Directory(p.join(tmp.path, "one"))..createSync();
+    final two = Directory(p.join(tmp.path, "two"))..createSync();
+    server.mount(
+      project: "p1",
+      chatId: "c1",
+      artifactId: "a1",
+      dir: one.path,
+      entryFile: "index.html",
+    );
+    server.mount(
+      project: "p2",
+      chatId: "c1",
+      artifactId: "a1",
+      dir: two.path,
+      entryFile: "index.html",
+    );
+
+    final mounted = server.mountOf(chatId: "c1", artifactId: "a1");
+    expect(mounted?.project, "p2");
+    expect(mounted?.dir, two.path);
   });
 
   test("an encoded dot segment cannot leave the artifact root", () async {

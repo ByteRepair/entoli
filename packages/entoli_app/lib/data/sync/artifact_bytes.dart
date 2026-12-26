@@ -8,3 +8,6 @@ import "dart:typed_data";
 abstract interface class ArtifactBytes {
   Future<Uint8List?> artifactBytes(String chatId, String artifactId);
 }
+
+/// An artifact re-published at its home device, as the mirror hears it.
+typedef RepublishedArtifact = ({String chatId, String artifactId});

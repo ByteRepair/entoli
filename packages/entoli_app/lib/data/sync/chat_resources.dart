@@ -46,8 +46,9 @@ class ChatResources implements ArtifactBytes, SyncFeature {
     final cache = _chats.byteCache;
     final cached = cache.get(chatId, resource);
     if (cached != null) return cached;
+    final version = cache.versionOf(chatId, resource);
     final bytes = await fetch(chatId, resource);
-    if (bytes != null) cache.put(chatId, resource, bytes);
+    if (bytes != null) cache.putIfCurrent(chatId, resource, bytes, version);
     return bytes;
   }
 

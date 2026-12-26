@@ -98,4 +98,7 @@ to a temp directory, and `ArtifactServer.mount` serves that directory under the
 same route, bumping its revision. That staging is a port (`RemoteArtifacts`
 under `core/platform/`, the hub a one-method interface), not a page: it owns
 the temp directories, replacing the previous one for the same chat and
-artifact only when the next checks out.
+artifact only when the next checks out. A republish at the home device
+announces itself on `SyncHub.artifactRepublished`; `MirroredArtifacts`
+refetches a mounted copy and remounts it, bumping the revision, so an open
+viewer of a mirrored artifact reloads too.

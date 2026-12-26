@@ -1013,6 +1013,7 @@ void main() {
         "index.html": utf8.encode("<p>v1</p>"),
       });
       final first = await away.hub.artifactBytes(state.id, artifactId);
+      final announced = away.hub.artifactRepublished.first;
 
       // A mid-turn re-publish rides `recordAppend` like any other part.
       (home.store as FakeChatStore).stageArtifact(state.id, artifactId, {
@@ -1047,6 +1048,7 @@ void main() {
             ),
       );
 
+      expect(await announced, (chatId: state.id, artifactId: artifactId));
       final second = await away.hub.artifactBytes(state.id, artifactId);
       expect(second, isNot(first));
       final files = [
@@ -1059,6 +1061,54 @@ void main() {
       );
     },
   );
+
+  test("a reconnect announces the artifacts its held records name", () async {
+    final state = _seedChat(home);
+    final artifactId = await home.store.createArtifact(
+      state.id,
+      "/nowhere",
+      "index.html",
+    );
+    await home.repo.append(state.id, [
+      ChatRecord.message(
+        id: "m2",
+        role: MessageRole.assistant,
+        createdAt: DateTime.now(),
+      ),
+      ChatRecord.part(
+        messageId: "m2",
+        index: 0,
+        part: MessagePart.artifact(
+          artifactId: artifactId,
+          entryFile: "index.html",
+          title: "t",
+        ),
+      ),
+    ]);
+
+    final links = loopbackPair();
+    await pair(links.$1, links.$2);
+    away.hub.followChat(state.id);
+    await waitForSync(
+      () =>
+          away.hub
+              .mirror(state.id)
+              ?.records
+              .any((r) => r is PartRecord && r.part is ArtifactPart) ??
+          false,
+    );
+    final announced = away.hub.artifactRepublished.first;
+
+    await links.$1.close();
+    await links.$2.close();
+    await waitForSync(
+      () =>
+          away.hub.peers.value[home.identity.id]?.status == PeerStatus.offline,
+    );
+    await redial();
+
+    expect(await announced, (chatId: state.id, artifactId: artifactId));
+  });
 
   test("a fetch for an unknown resource answers null, not a hang", () async {
     final state = _seedChat(home);

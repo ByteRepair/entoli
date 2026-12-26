@@ -359,6 +359,8 @@ class SyncHub implements ArtifactBytes {
       _chats.transfers.progress;
   ValueListenable<Map<String, int>> get mirrorLoads => _chats.loads;
   Stream<String> get mirrorUpdates => _chats.updates;
+  Stream<RepublishedArtifact> get artifactRepublished =>
+      _mirroring.artifactRepublished;
   SyncByteCache get byteCache => _chats.byteCache;
   ValueNotifier<Set<String>> get servedChats => _peers.servedChats;
 
@@ -592,7 +594,7 @@ class SyncHub implements ArtifactBytes {
     // reads it.
     await _peers.dispose();
     await _offline.settled();
-    _mirroring.dispose();
+    await _mirroring.dispose();
     _projects.dispose();
     await _chats.dispose();
     await _subAgents.dispose();
