@@ -2,6 +2,7 @@ import "package:http/http.dart" as http;
 
 import "../../../model/l10n/translation.dart";
 import "../../../model/llm_provider.dart";
+import "../../../model/provider_logo.dart";
 import "../../../model/provider_usage.dart";
 import "../groq_client.dart";
 import "provider.dart";
@@ -29,6 +30,9 @@ class GroqProvider extends OpenAiCompatibleProvider {
     policy: "https://groq.com/privacy-policy",
     keyUrl: "https://console.groq.com/keys",
   );
+
+  @override
+  ProviderLogo get logo => ProviderLogo.groq;
 
   @override
   String get transcriptionModel => "whisper-large-v3-turbo";
@@ -63,6 +67,9 @@ class ZaiProvider extends OpenAiCompatibleProvider with ChecksKeyByCompletion {
     policy: "https://docs.z.ai/legal-agreement/privacy-policy",
     keyUrl: "https://z.ai/manage-apikey/apikey-list",
   );
+
+  @override
+  ProviderLogo get logo => ProviderLogo.zai;
 }
 
 // shortcut: not known to keep a model list behind the key.
@@ -88,6 +95,9 @@ class OllamaCloudProvider extends OpenAiCompatibleProvider
     policy: "https://ollama.com/privacy",
     keyUrl: "https://ollama.com/settings/keys",
   );
+
+  @override
+  ProviderLogo get logo => ProviderLogo.ollama;
 
   @override
   String get serviceName => "Ollama Cloud";

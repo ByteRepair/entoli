@@ -62,6 +62,10 @@ Data's export. The task writes to the `LiveLog`
 (`packages/entoli_app/lib/app/live_log.dart`, a `StringSink`) its notifier owns,
 so the log outlives the page and a writer needs no widget to write.
 
+`CheckboxCard` is a wash with a border and a checkbox at its end, the whole
+card a tap: the welcome tour's import cards and the import page's list of
+tools both use it.
+
 `UnfoldingSwitchTile` is a switch over a set of rows, folded until its
 chevron opens it (`Unfold`): the switch sets the whole set. Its switch is a
 `TristateSwitch`, a `Switch` whose null value draws the thumb in the middle

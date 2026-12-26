@@ -69,10 +69,12 @@ starts. The sibling is what makes the swap a rename: one filesystem, no copy.
 
 `AppConfig.machineLocalFiles` are the top-level files a backup skips and a
 restore leaves where they are, one list both read so the two cannot drift.
-Today it is `instruction_files.json`, which holds paths on this machine (see
+It is `instruction_files.json`, which holds paths on this machine (see
 "Workspace instructions" in `packages/entoli_core/lib/agent/memory/AGENTS.md`) that
-name nothing on another; restoring an older backup should not unlink what was
-linked since.
+name nothing on another, `integrations.json`, `mcp_versions.json` and
+`imports.json`, the ledger of what this machine imported from other agent
+tools (`packages/entoli_core/lib/store/import/AGENTS.md`); restoring an older
+backup should not unlink what was linked since or forget what was imported.
 
 It was one JSON document holding every file first, and that is worse on every
 count that matters. Text in JSON is escaped inside a string inside an array,

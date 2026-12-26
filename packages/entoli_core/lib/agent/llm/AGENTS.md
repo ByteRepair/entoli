@@ -120,6 +120,12 @@ one is its preset's ordinary provider page, alone, adopted (`upsertProvider`'s
 before, and the settings on Automatic follow it, so nothing on the tour asks for
 a model.
 
+**Each provider wears its mark**: `LlmProvider.logo` answers a `ProviderLogo`
+(`model/provider_logo.dart`), which the tour's model rows and the import cards
+draw with `ProviderLogoMark` (`view/widgets/provider_logo.dart`). A provider
+naming no mark — an endpoint typed in by hand — gets `ProviderLogo.generic`,
+the cloud the fallback wears.
+
 `providerOf`, the presets and the tour's list are the app's
 (`packages/entoli_app/lib/data/builtin/llm/providers/presets.dart`), beside the
 CLI providers in `packages/entoli_app/lib/data/builtin/llm/AGENTS.md`.

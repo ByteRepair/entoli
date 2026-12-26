@@ -84,6 +84,21 @@ sealed class McpServerConfig {
   /// Where it is: a remote server's host, a local one's command.
   String get where;
 
+  /// Whether this and [other] reach the same server, apart from their id, name
+  /// and the fields the user owns locally (enabled, note, protocolVersion).
+  bool sameEndpoint(McpServerConfig other) => switch ((this, other)) {
+    (RemoteMcpServer a, RemoteMcpServer b) =>
+      a.url == b.url &&
+          const UnorderedIterableEquality().equals(a.headers, b.headers) &&
+          a.clientId == b.clientId,
+    (LocalMcpServer a, LocalMcpServer b) =>
+      a.command == b.command &&
+          const DeepCollectionEquality().equals(a.arguments, b.arguments) &&
+          const UnorderedIterableEquality().equals(a.variables, b.variables) &&
+          a.directory == b.directory,
+    _ => false,
+  };
+
   @override
   bool operator ==(Object other) =>
       other is McpServerConfig &&

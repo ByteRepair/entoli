@@ -239,6 +239,11 @@ final rootfsStoreProvider = Provider<RootfsStore>(
   (ref) => throw UnimplementedError(),
 );
 
+/// The platform's cache directory, bound at the root. Read by what needs it
+/// beside the data directory: the import sources keep their database copies
+/// there and refuse to read it.
+final cacheDirProvider = Provider<String>((ref) => throw UnimplementedError());
+
 class InstalledRootfs extends InstalledIds {
   InstalledRootfs(super.seed);
 

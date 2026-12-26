@@ -2,6 +2,7 @@ import "package:http/http.dart" as http;
 
 import "../../../model/l10n/translation.dart";
 import "../../../model/llm_provider.dart";
+import "../../../model/provider_logo.dart";
 import "../../../model/provider_usage.dart";
 import "../http_stream.dart";
 import "../mistral_client.dart";
@@ -29,6 +30,9 @@ class MistralProvider extends OpenAiCompatibleProvider with OfferedByName {
     policy: "https://legal.mistral.ai/terms/privacy-policy",
     keyUrl: "https://chat.mistral.ai/code/extensions",
   );
+
+  @override
+  ProviderLogo get logo => ProviderLogo.mistral;
 
   @override
   String get transcriptionModel => "voxtral-mini-latest";

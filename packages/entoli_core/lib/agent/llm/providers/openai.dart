@@ -1,5 +1,6 @@
 import "../../../model/model_info.dart";
 import "../../../model/llm_provider.dart";
+import "../../../model/provider_logo.dart";
 import "../openai_platform_client.dart";
 import "provider.dart";
 
@@ -23,6 +24,9 @@ class OpenAiProvider extends OpenAiCompatibleProvider {
     policy: "https://openai.com/enterprise-privacy",
     keyUrl: "https://platform.openai.com/api-keys",
   );
+
+  @override
+  ProviderLogo get logo => ProviderLogo.openai;
 
   @override
   OpenAiPlatformClient client(String? apiKey) =>

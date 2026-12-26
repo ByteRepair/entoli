@@ -10,6 +10,10 @@ and its `PageAction`s — every pushed page's bar, said as data and drawn as an
 of the app's shared widgets are `packages/entoli_app/lib/ui/widgets/` (see its
 `AGENTS.md`).
 
+`ProviderLogoMark` (`provider_logo.dart`) draws a provider's mark on a washed
+tile: from `packages/entoli_core/assets/logos/`, or in the theme's ink for
+`ProviderLogo.generic` (the cloud) and `ProviderLogo.onDevice` (the chip).
+
 `Paper` is Morning Edition's paper: a `Material` in the scheme's `surface`, with
 `Corners` and, while `lifted`, the edition's shadow; its contents are clipped by
 a rounded rect rather than the `Material`'s path. It is the one way anything is

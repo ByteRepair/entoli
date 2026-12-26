@@ -47,6 +47,10 @@ dependencies:
   re_editor: ^0.10.0
   re_highlight: ^0.0.3
   slang: ^4.19.3
+  # Reads the SQLite databases T3Code and Codex keep their threads in; opened
+  # read-only, on a copy, against the system's SQLite (Linux's versioned .so
+  # is the app import sources' to open), by the desktop import sources only.
+  sqlite3: ^2.9.4
   super_sliver_list: ^0.4.1
   # Splits an accent from its letter, which a search ignores.
   unorm_dart: ^0.3.4
@@ -70,6 +74,8 @@ flutter:
     - assets/fonts/PlayfairDisplay-OFL.txt
     - assets/fonts/SourceSerif4-OFL.txt
     - assets/fonts/Inter-OFL.txt
+    # Each provider's own mark, for `ProviderLogoMark`.
+    - assets/logos/
 
   # The faces the artifact stylesheet names, bundled so the whole app wears
   # them and not only its artifacts, and Inter for the controls between them. A dependency's font is registered under

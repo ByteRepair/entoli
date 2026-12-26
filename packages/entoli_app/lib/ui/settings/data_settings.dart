@@ -1,24 +1,27 @@
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/formatting.dart" show formatSize;
+import "package:entoli_core/transcript/reader.dart" show SettingReader;
 import "package:entoli_core/view/widgets/busy.dart";
 import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/dialogs.dart";
 
 import "../../app/backup_actions.dart";
+import "../../app/import/import_sources.dart" show importOfferedProvider;
 import "../../app/settings/scope.dart" show AppAddress;
 import "../../core/l10n/translation.dart";
 import "../../data/backup.dart" show Backup, BackupFormatException;
 import "../widgets/add_button_row.dart";
 import "../widgets/live_log.dart";
 import "../widgets/section_header.dart";
+import "import_page.dart";
 import "scoped.dart";
 import "settings_category.dart";
 import "settings_part_page.dart";
 
-/// Settings > Data: everything as one file, out and back in, the work
-/// [BackupBusy]'s.
+/// Settings > Data: importing from the other agent tools on this computer, and
+/// everything as one file, out and back in, the work [BackupBusy]'s.
 class DataSettings extends SettingsCategoryPage {
   const DataSettings({super.key});
 
@@ -27,8 +30,46 @@ class DataSettings extends SettingsCategoryPage {
 
   @override
   List<SettingsSection> get sections => const [
+    _DesktopSection("data.import", _ImportSection()),
     SettingsSection("data.backup", _BackupSection()),
   ];
+}
+
+/// A section only a desktop has, hidden on the phones by [SupportedFilter].
+class _DesktopSection extends SettingsSection {
+  const _DesktopSection(super.id, super.child);
+
+  @override
+  bool supported(SettingReader reader) => reader.watch(importOfferedProvider);
+}
+
+class _ImportSection extends ConsumerWidget {
+  const _ImportSection();
+
+  Future<void> _open(BuildContext context) => Navigator.of(
+    context,
+  ).push(MaterialPageRoute<bool>(builder: (_) => const ImportPage()));
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      SectionHeader(
+        context.tr.devices.importFromOtherTools,
+        description: context.tr.devices.importFromOtherToolsDescription,
+      ),
+      AddButtonRow(
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: OutlinedButton.icon(
+            icon: const Icon(Icons.download_for_offline_outlined),
+            label: Text(context.tr.devices.importFromOtherTools),
+            onPressed: () => guarded(context, () => _open(context)),
+          ),
+        ),
+      ),
+    ],
+  );
 }
 
 class _BackupSection extends ConsumerWidget {

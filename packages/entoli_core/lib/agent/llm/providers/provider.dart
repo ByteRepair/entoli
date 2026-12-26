@@ -6,6 +6,7 @@ import "../../../model/l10n/translation.dart";
 import "../../../model/llm_provider.dart";
 import "../../../model/model_capability.dart";
 import "../../../model/model_registry.dart";
+import "../../../model/provider_logo.dart";
 import "../../../model/provider_usage.dart";
 import "../hosted_models.dart";
 import "../http_stream.dart";
@@ -26,6 +27,9 @@ abstract class LlmProvider {
 
   String get id => config.id;
   String get displayName => config.displayName;
+
+  /// The mark the UI shows beside it; an endpoint added by hand is its own.
+  ProviderLogo get logo => ProviderLogo.generic;
 
   /// The company behind it, which the Add provider page filters by; an endpoint
   /// typed in by hand is its own.

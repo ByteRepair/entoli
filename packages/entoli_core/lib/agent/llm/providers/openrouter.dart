@@ -3,6 +3,7 @@ import "package:http/http.dart" as http;
 
 import "../../../model/l10n/translation.dart";
 import "../../../model/llm_provider.dart";
+import "../../../model/provider_logo.dart";
 import "../../../model/provider_usage.dart";
 import "../http_stream.dart";
 import "provider.dart";
@@ -27,6 +28,9 @@ class OpenRouterProvider extends OpenAiCompatibleProvider {
     policy: "https://openrouter.ai/privacy",
     keyUrl: "https://openrouter.ai/settings/keys",
   );
+
+  @override
+  ProviderLogo get logo => ProviderLogo.openrouter;
 
   @override
   String get imageModel => "google/gemini-3.1-flash-lite-image";

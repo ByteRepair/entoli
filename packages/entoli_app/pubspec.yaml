@@ -71,6 +71,11 @@ dependencies:
   # anything in it is unpacked and run.
   crypto: ^3.0.7
 
+  # The system SQLite the import sources open T3Code's and Codex's databases
+  # with: the loader is swapped on Linux where only the versioned library is
+  # installed.
+  sqlite3: ^2.9.4
+
   # Serialization
   json_annotation: ^4.12.0
   freezed_annotation: ^3.1.0

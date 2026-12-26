@@ -67,7 +67,10 @@ passwords in the secret store; out of backups and sync (see
 `packages/entoli_core/lib/agent/integrations/AGENTS.md`).
 `<dataDir>/mcp_versions.json` is the protocol version some MCP servers speak,
 for the next connection; machine-local (see
-`packages/entoli_core/lib/agent/mcp/AGENTS.md`). `<dataDir>/bot_avatars.json`
+`packages/entoli_core/lib/agent/mcp/AGENTS.md`). `<dataDir>/imports.json` is
+what this machine has imported from other agent tools, keyed by tool and the
+tool's own session id, so a later run skips it; machine-local (see
+`packages/entoli_core/lib/store/import/AGENTS.md`). `<dataDir>/bot_avatars.json`
 is imported Bot Avatar definitions, one JSON list, offered beside the presets
 in the avatar editor (see
 `packages/entoli_core/lib/model/bot_avatar/AGENTS.md`). `<dataDir>/models.json`

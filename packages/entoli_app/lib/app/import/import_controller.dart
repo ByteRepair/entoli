@@ -1,0 +1,211 @@
+import "dart:async";
+
+import "package:flutter_riverpod/flutter_riverpod.dart";
+import "package:entoli_core/model/import/import_source.dart";
+import "package:entoli_core/model/import/import_tool.dart";
+import "package:entoli_core/model/import/import_types.dart";
+import "package:entoli_core/model/log.dart" show logFailure;
+import "package:entoli_core/transcript/translation.dart";
+
+import "../../core/l10n/translation.dart";
+import "import_sources.dart";
+
+/// What an import is doing: what is ticked, what a scan found, whether it is
+/// writing, and the last report.
+class ImportState {
+  const ImportState({
+    required this.sources,
+    this.selection = const ImportSelection(tools: {}),
+    this.scanning = false,
+    this.scan,
+    this.busy = false,
+    this.report,
+    this.error,
+  });
+
+  final List<ImportSource> sources;
+  final ImportSelection selection;
+  final bool scanning;
+  final ImportScan? scan;
+  final bool busy;
+  final ImportReport? report;
+
+  /// Why the scan or the run itself stopped, where it did: a source's own
+  /// failure is a line in its scan or its report instead.
+  final String? error;
+
+  /// Whether a scan or a run is under way: both lock the page the same way.
+  bool get active => scanning || busy;
+
+  ImportState copyWith({
+    ImportSelection? selection,
+    bool? scanning,
+    ImportScan? scan,
+    bool clearScan = false,
+    bool? busy,
+    ImportReport? report,
+    bool clearReport = false,
+    String? error,
+    bool clearError = false,
+  }) => ImportState(
+    sources: sources,
+    selection: selection ?? this.selection,
+    scanning: scanning ?? this.scanning,
+    scan: clearScan ? null : scan ?? this.scan,
+    busy: busy ?? this.busy,
+    report: clearReport ? null : report ?? this.report,
+    error: clearError ? null : error ?? this.error,
+  );
+}
+
+/// Drives a run: the welcome tour's cards and the Settings page read and
+/// write the same selection here, scan every source and run the ticked ones.
+class ImportController extends Notifier<ImportState> {
+  @override
+  ImportState build() => ImportState(sources: ref.watch(importSourcesProvider));
+
+  void toggleTool(ImportTool tool, bool on) {
+    final selection = state.selection;
+    final tools = {...selection.tools};
+    on ? tools.add(tool) : tools.remove(tool);
+    final rescan = state.scan == null;
+    state = state.copyWith(
+      // A scan covers every source, so a tick only filters the review. With no
+      // scan to filter, one is taken now.
+      selection: selection.withTools(tools),
+      clearReport: true,
+      clearError: true,
+    );
+    if (rescan) unawaited(scan());
+  }
+
+  void select(ImportSelection selection) =>
+      state = state.copyWith(selection: selection, clearError: true);
+
+  /// Scans every source and keeps the result, so the page can show what each
+  /// holds and the review follows the ticked tools.
+  Future<ImportScan?> scan() async {
+    if (state.active) return null;
+    final tr = ref.read(translationProvider);
+    state = state.copyWith(
+      scanning: true,
+      selection: state.selection.resetFolders(),
+      clearScan: true,
+      clearReport: true,
+      clearError: true,
+    );
+    try {
+      final ledger = ref.read(importLedgerStoreProvider);
+      await ledger.load();
+      final scans = await Future.wait([
+        for (final source in state.sources) _scanTool(source),
+      ]);
+      final joined = [for (final scan in scans) ...scan];
+      if (ref.mounted) state = state.copyWith(scanning: false, scan: joined);
+      return joined;
+    } catch (e) {
+      if (ref.mounted) {
+        state = state.copyWith(
+          scanning: false,
+          error: tr.devices.failedError(error: e),
+        );
+      }
+      return null;
+    }
+  }
+
+  /// Imports what [selection] asks for, one source after another; each
+  /// conversation is recorded in the ledger as it lands, so a run stopped
+  /// halfway keeps what it finished.
+  Future<ImportReport?> run([ImportSelection? selection]) async {
+    if (state.active) return null;
+    final chosen = selection ?? state.selection;
+    if (chosen.tools.isEmpty) return null;
+    final tr = ref.read(translationProvider);
+    final sources = state.sources;
+    state = state.copyWith(
+      busy: true,
+      selection: chosen,
+      // The scan was before the write: its counts no longer hold.
+      clearScan: true,
+      clearReport: true,
+      clearError: true,
+    );
+    try {
+      final ledger = ref.read(importLedgerStoreProvider);
+      await ledger.load();
+      final reports = <ToolReport>[];
+      for (final source in sources) {
+        if (!chosen.runs(source.tool)) continue;
+        reports.add(await _importTool(source, chosen.of(source.tool)));
+      }
+      if (ref.mounted) state = state.copyWith(busy: false, report: reports);
+      return reports;
+    } catch (e) {
+      if (ref.mounted) {
+        state = state.copyWith(
+          busy: false,
+          error: tr.devices.failedError(error: e),
+        );
+      }
+      return null;
+    } finally {
+      for (final source in sources) {
+        source.forget();
+      }
+      if (ref.mounted) {
+        try {
+          await ref.read(importContextProvider).targets.refresh();
+        } catch (e) {
+          logFailure("import", "could not refresh after an import", e);
+        }
+      }
+    }
+  }
+}
+
+/// Scans one source; one that throws is reported under its card and the
+/// others still scan.
+Future<ImportScan> _scanTool(ImportSource source) async {
+  try {
+    return await source.scan();
+  } catch (e) {
+    logFailure("import", "could not scan ${source.tool.label}", e);
+    return [
+      ToolScan(tool: source.tool, issues: ["could not scan: $e"]),
+    ];
+  }
+}
+
+/// Imports one source's kinds, each on its own: a kind that fails is reported
+/// under the tool and the rest still run. [choice] decides inside each kind
+/// whether it writes anything.
+Future<ToolReport> _importTool(ImportSource source, ImportChoice choice) async {
+  final kinds = <KindReport>[];
+
+  Future<void> kind(
+    ImportKind importKind,
+    Future<KindReport> Function() call,
+  ) async {
+    try {
+      kinds.add(await call());
+    } catch (e) {
+      logFailure(
+        "import",
+        "could not import ${importKind.name} from ${source.tool.label}",
+        e,
+      );
+      kinds.add(KindReport(kind: importKind, issues: ["$e"]));
+    }
+  }
+
+  await kind(ImportKind.chats, () => source.importChats(choice));
+  await kind(ImportKind.instructions, () => source.importInstructions(choice));
+  await kind(ImportKind.skills, () => source.importSkills(choice));
+  await kind(ImportKind.agents, () => source.importAgents(choice));
+  await kind(ImportKind.mcpServers, () => source.importMcpServers(choice));
+  return ToolReport(tool: source.tool, kinds: kinds);
+}
+
+final importControllerProvider =
+    NotifierProvider<ImportController, ImportState>(ImportController.new);

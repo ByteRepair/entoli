@@ -1,6 +1,7 @@
 import "../../../model/l10n/translation.dart";
 import "../../../model/llm_provider.dart";
 import "../../../model/model_info.dart";
+import "../../../model/provider_logo.dart";
 import "../gemini_client.dart";
 import "../openai_client.dart";
 import "provider.dart";
@@ -27,6 +28,9 @@ class GoogleProvider extends OpenAiCompatibleProvider {
     policy: "https://ai.google.dev/gemini-api/terms",
     keyUrl: "https://aistudio.google.com/apikey",
   );
+
+  @override
+  ProviderLogo get logo => ProviderLogo.google;
 
   @override
   Set<String> get retiredModels => const {"gemini-2.5-flash"};

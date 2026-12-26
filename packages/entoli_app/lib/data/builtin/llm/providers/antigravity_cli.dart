@@ -10,6 +10,7 @@ import "package:entoli_core/model/documents.dart" show writeThroughRename;
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/llm_provider.dart";
 import "package:entoli_core/model/model_info.dart";
+import "package:entoli_core/model/provider_logo.dart";
 import "package:entoli_core/agent/llm/providers/provider.dart";
 
 import "../../../../core/l10n/translation.dart";
@@ -39,6 +40,9 @@ class AntigravityCliProvider extends AcpProvider with OfferedByName {
     defaultModelId: "gemini-4-neon-high",
     defaultLightModelId: "gemini-4-hydrogen-medium",
   );
+
+  @override
+  ProviderLogo get logo => ProviderLogo.antigravity;
 
   @override
   String get defaultCommand => "agy";

@@ -465,6 +465,7 @@ class AppSession {
         ...appTranscriptOverrides,
         shellProvider.overrideWithValue(backend.shell),
         appConfigProvider.overrideWithValue(config),
+        cacheDirProvider.overrideWithValue(cache),
         appSecretsProvider.overrideWithValue(secrets),
         filePickerProvider.overrideWithValue(platformFilePicker()),
         clipboardFilesProvider.overrideWithValue(createClipboardFiles()),

@@ -21,17 +21,25 @@ import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/config.dart" show AppConfig;
 import "package:entoli_core/model/download.dart";
 import "package:entoli_core/model/l10n/translation.dart";
+import "package:entoli_core/model/import/import_data.dart";
+import "package:entoli_core/model/import/import_source.dart";
+import "package:entoli_core/model/import/import_tool.dart";
+import "package:entoli_core/model/import/import_types.dart";
 import "package:entoli_core/model/llm_provider.dart";
+import "package:entoli_core/view/widgets/provider_logo.dart";
 import "package:entoli_core/model/model_registry.dart" show ModelCatalog;
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/rootfs.dart";
 import "package:entoli_app/providers.dart";
+import "package:entoli_app/app/import/import_sources.dart";
 import "package:entoli_app/ui/initial_setup_gate.dart";
 import "package:entoli_app/ui/selection.dart";
 import "package:entoli_app/ui/settings/connect_model.dart";
+import "package:entoli_app/ui/settings/import_page.dart";
 import "package:entoli_app/ui/settings/settings_category.dart";
 import "package:entoli_app/ui/settings/settings_page.dart";
 import "package:entoli_app/ui/settings/welcome_page.dart";
+import "package:entoli_app/ui/widgets/checkbox_card.dart";
 import "package:entoli_app/ui/settings/provider_page.dart"
     show KeyedProviderPage;
 import "package:entoli_app/ui/settings/providers_editor.dart"
@@ -102,7 +110,11 @@ void main() {
 
     Future<void> next(WidgetTester tester, [int times = 1]) async {
       for (var i = 0; i < times; i++) {
-        await tester.tap(button("Next"));
+        // On a desktop's first page the forward button says Skip while
+        // nothing is ticked to import.
+        final skip = button("Skip");
+        final forward = skip.evaluate().isNotEmpty ? skip : button("Next");
+        await tester.tap(forward);
         await tester.pumpAndSettle();
       }
     }
@@ -118,9 +130,17 @@ void main() {
       await app.pump(tester, const WelcomePage());
 
       expect(find.text("Welcome to Entoli"), findsOneWidget);
+      // One point at a time under the name, not a list of them.
       expect(find.text("Connect and use all your providers"), findsOneWidget);
-      await scrollTo(tester, find.text("Truly private"));
+      expect(find.text("Truly private"), findsNothing);
+      expect(find.byType(ListTile), findsNothing);
       expect(back(), findsNothing);
+
+      // The points take turns.
+      await tester.pump(const Duration(seconds: 4));
+      await tester.pumpAndSettle();
+      expect(find.text("Data and processing on your device"), findsOneWidget);
+      expect(find.text("Connect and use all your providers"), findsNothing);
 
       await next(tester);
       expect(find.text("Connect a Model"), findsOneWidget);
@@ -136,6 +156,93 @@ void main() {
       expect(button("Done"), findsOneWidget);
       expect(button("Next"), findsNothing);
     });
+
+    testWidgets("the points cycle and wrap around", (tester) async {
+      await app.pump(tester, const WelcomePage());
+      for (final point in const [
+        "Data and processing on your device",
+        "Automate the boring parts of life",
+        "Sync across devices",
+        "Truly private",
+        "Connect and use all your providers",
+      ]) {
+        await tester.pump(const Duration(seconds: 4));
+        await tester.pumpAndSettle();
+        expect(find.text(point), findsOneWidget, reason: point);
+      }
+    });
+
+    testWidgets(
+      "a desktop's first page offers the import cards, Next opens the review",
+      (tester) async {
+        app.dispose();
+        app = TestApp.create(
+          localModels: {"tiny"},
+          localRuntime: FakeLocalRuntime(),
+          overrides: [
+            importSourcesProvider.overrideWith(
+              (ref) => [
+                for (final tool in ImportTool.values)
+                  _FakeSource(ref.watch(importContextProvider), tool),
+              ],
+            ),
+          ],
+        );
+        await app.pump(tester, const WelcomePage());
+
+        expect(
+          find.text(
+            "Entoli can import your data from the following providers:",
+          ),
+          findsOneWidget,
+        );
+        expect(find.byType(CheckboxCard), findsNWidgets(4));
+        expect(
+          tester
+              .widgetList<ProviderLogoMark>(find.byType(ProviderLogoMark))
+              .map((m) => m.logo),
+          [
+            ImportTool.claude.logo,
+            ImportTool.codex.logo,
+            ImportTool.t3code.logo,
+            ImportTool.antigravity.logo,
+          ],
+        );
+
+        // Nothing ticked: the button says Skip and walks to the model page.
+        expect(button("Skip"), findsOneWidget);
+        await tester.tap(button("Skip"));
+        await tester.pumpAndSettle();
+        expect(find.text("Connect a Model"), findsOneWidget);
+        await tester.tap(back());
+        await tester.pumpAndSettle();
+
+        // Ticking one turns Skip into Next, which opens the import review.
+        await tester.tap(find.text("Claude"));
+        await tester.pump();
+        expect(button("Next"), findsOneWidget);
+        expect(button("Skip"), findsNothing);
+        await tester.tap(button("Next"));
+        await tester.pumpAndSettle();
+        expect(find.byType(ImportPage), findsOneWidget);
+
+        // Leaving the review without importing still walks the tour on to the
+        // model page, so the forward button cannot dead-end; coming back
+        // keeps the tick.
+        final skipReview = find.widgetWithText(TextButton, "Skip");
+        await tester.ensureVisible(skipReview);
+        await tester.pumpAndSettle();
+        await tester.tap(skipReview);
+        await tester.pumpAndSettle();
+        expect(find.byType(ImportPage), findsNothing);
+        expect(find.text("Connect a Model"), findsOneWidget);
+        await tester.tap(back());
+        await tester.pumpAndSettle();
+        expect(find.text("Welcome to Entoli"), findsOneWidget);
+        expect(button("Next"), findsOneWidget);
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+    );
 
     testWidgets("a swipe walks too, and fades the page it leaves", (
       tester,
@@ -793,6 +900,25 @@ void main() {
       );
     });
   });
+}
+
+/// One import source that finds one conversation to import.
+class _FakeSource extends ImportSource {
+  _FakeSource(super.context, this.tool);
+
+  @override
+  final ImportTool tool;
+
+  @override
+  Future<ImportData> read() async =>
+      ImportData(tool: tool, root: "/root")
+        ..conversations.add(
+          const ImportedConversation(
+            sourceId: "s1",
+            title: "Chat",
+            messages: [ImportedMessage(fromUser: true, text: "Hi")],
+          ),
+        );
 }
 
 /// Helium's download, finishing when [installing] does.

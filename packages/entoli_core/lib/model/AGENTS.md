@@ -66,3 +66,13 @@ workspaces.
 
 See `packages/entoli_core/lib/model/update.md` — "The automatic update". Read it when changing the
 self-update.
+
+## Importing from other tools
+
+See `packages/entoli_core/lib/model/import/` — the `ImportSource` base class
+the UI drives and the kind-by-kind import it runs (`ImportKind`, `KindReport`),
+what a scan, selection and report hold, `ImportRun` (the writes), the
+`ConversationImporter` and `PromptImporter` collaborators, and `imports.json`
+(the device-local ledger, one of `machineLocalFiles`). Each tool's on-disk
+layout is in `packages/entoli_core/lib/store/import/AGENTS.md`. Read it when
+changing what an import writes or how a tool's data is read.

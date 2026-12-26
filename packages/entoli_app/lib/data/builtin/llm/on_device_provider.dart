@@ -5,6 +5,7 @@ import "package:entoli_core/model/local_llm.dart" show onDeviceConfig;
 import "package:entoli_core/model/local_model.dart" show localProviderId;
 import "package:entoli_core/model/model_capability.dart";
 import "package:entoli_core/model/model_registry.dart";
+import "package:entoli_core/model/provider_logo.dart";
 import "package:entoli_core/model/voice.dart";
 import "package:entoli_core/model/voice_model.dart";
 import "package:entoli_core/agent/llm/hosted_models.dart";
@@ -36,6 +37,9 @@ class OnDeviceProvider extends LlmProvider with KeyFree {
   /// since every read of the settings asks.
   final Set<String> Function() texts;
   final Set<String> Function() voices;
+
+  @override
+  ProviderLogo get logo => ProviderLogo.onDevice;
 
   @override
   LlmClient client(String? apiKey) => _engine.client(_settings);

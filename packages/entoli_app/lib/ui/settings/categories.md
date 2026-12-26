@@ -158,8 +158,21 @@ the global page the user's own, the project page the project's, and no built-in
 project's — and the memories themselves are looked at on a page the settings
 draw. The two halves are "Memory" in `packages/entoli_core/lib/agent/memory/AGENTS.md`.
 **Data** is all of it at once, out as one file and back — see "Backing it all
-up" in `AGENTS.md`. **About** is the app rather than anything it does, which is
-why it is last — see "What the app is" in `AGENTS.md`.
+up" in `AGENTS.md` — and, on a desktop only, **Import from other tools**
+(`import_page.dart`), which opens the shared `ImportPage` over the tool cards
+the `ImportController`'s sources give it: it scans every source as it opens,
+the review follows the ticked cards, and then the report (see
+`packages/entoli_core/lib/model/import/`). A card wears what the scan found
+for its source — `3 chats · 1 project` — and the review below is one group per
+source, its kinds numbered — `3 chats` —, its projects and whether they take
+the source folder as their project folder, so what to import is picked per
+source and nothing is said twice. Once it has run the report stands alone: the
+heading and the cards go. What a source could not read is a line under its
+heading there, and what failed to import a line in the report: both are
+`ErrorMessageText` — the chat's error red — in a `SelectionArea`, so the text
+can be copied out, and there is no log beside them. **About** is the
+app rather than anything it does, which is why it is last — see "What the app
+is" in `AGENTS.md`.
 
 ## Welcome
 
