@@ -51,10 +51,12 @@ checks every SHA-256, and stages each target in `build/media/<target>/`:
 `entoli_media.dll` and FFmpeg's `*.dll` on Windows, `EntoliMedia.framework` on
 macOS and iOS. The Apple slices are assembled into
 `tool/media/dist/EntoliMedia.xcframework` once, after all requested targets
-are built. The macOS
-framework carries FFmpeg's dylibs in its `Frameworks/` directory; the iOS
-slices link FFmpeg's static archives into the framework binary, since the App
-Store rejects a framework with a nested `Frameworks` directory.
+are built. The macOS slice is a versioned framework bundle — binary and
+`Info.plist` under `Versions/A`, the root names as symlinks, as macOS requires;
+the iOS slices are shallow, as its frameworks are. The macOS framework carries
+FFmpeg's dylibs in its `Frameworks/` directory; the iOS slices link FFmpeg's
+static archives into the framework binary, since the App Store rejects a
+framework with a nested `Frameworks` directory.
 
 `tool/media/test.sh [target]` builds the host target, links `test.c` against
 it and runs every operation over inputs it writes itself; run it before

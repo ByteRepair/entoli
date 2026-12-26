@@ -223,8 +223,19 @@ for target in "${targets[@]}"; do
       fi
       echo "==> building EntoliMedia.framework ($target)"
       fw=$stage/EntoliMedia.framework
-      mkdir -p "$fw"
-      if [ -n "$ffmpeg_shared" ]; then mkdir -p "$fw/Frameworks"; fi
+      # macOS frameworks are versioned bundles: the binary and Info.plist live
+      # under Versions/A, and the names at the framework's root are symlinks to
+      # them. Xcode refuses a shallow one there; iOS takes either, and a shallow
+      # bundle is what its frameworks are.
+      if [ "$target" = macos-arm64 ]; then
+        contents=$fw/Versions/A
+        versioned=1
+      else
+        contents=$fw
+        versioned=
+      fi
+      mkdir -p "$contents"
+      if [ -n "$ffmpeg_shared" ]; then mkdir -p "$contents/Frameworks"; fi
       # bash 3.2 (macOS) treats an empty array as unset under set -u.
       compile_objects "$cc" "$work/objects/$target" "${arch[@]}" \
         ${sysroot[@]+"${sysroot[@]}"}
@@ -235,10 +246,15 @@ for target in "${targets[@]}"; do
         "${compiled[@]}" "$pdfium/lib/libpdfium.a" "${magick_libs[@]}" \
         "${ffmpeg_libs[@]}" -lc++ -lm ${extra_libs[@]+"${extra_libs[@]}"} \
         "${frameworks[@]}" \
-        -o "$fw/EntoliMedia"
-      strip -x "$fw/EntoliMedia"
-      if [ -n "$ffmpeg_shared" ]; then cp -a "$ffmpeg/lib"/*.dylib "$fw/Frameworks/"; fi
-      cat > "$fw/Info.plist" <<EOF
+        -o "$contents/EntoliMedia"
+      strip -x "$contents/EntoliMedia"
+      if [ -n "$ffmpeg_shared" ]; then cp -a "$ffmpeg/lib"/*.dylib "$contents/Frameworks/"; fi
+      plist=$contents/Info.plist
+      if [ -n "$versioned" ]; then
+        mkdir -p "$contents/Resources"
+        plist=$contents/Resources/Info.plist
+      fi
+      cat > "$plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -253,6 +269,12 @@ for target in "${targets[@]}"; do
 </dict>
 </plist>
 EOF
+      if [ -n "$versioned" ]; then
+        ln -sfn A "$fw/Versions/Current"
+        ln -sfn Versions/Current/EntoliMedia "$fw/EntoliMedia"
+        ln -sfn Versions/Current/Resources "$fw/Resources"
+        ln -sfn Versions/Current/Frameworks "$fw/Frameworks"
+      fi
       ;;
   esac
 
