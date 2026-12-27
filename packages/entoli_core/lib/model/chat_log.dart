@@ -120,6 +120,9 @@ sealed class ChatRecord with _$ChatRecord {
 
     /// See [ConversationCompaction.chatTokens].
     int? chatTokens,
+
+    /// See [ConversationCompaction.coveredParts].
+    int? coveredParts,
   }) = CompactionRecord;
 
   factory ChatRecord.compactionOf(ConversationCompaction marker) =>
@@ -127,6 +130,7 @@ sealed class ChatRecord with _$ChatRecord {
         upToMessageId: marker.upToMessageId,
         summary: marker.summary,
         chatTokens: marker.chatTokens,
+        coveredParts: marker.coveredParts,
       );
 
   /// Something that happened to the call [callId] after its turn, keyed by the
@@ -381,6 +385,7 @@ class ChatTree {
         :final upToMessageId,
         :final summary,
         :final chatTokens,
+        :final coveredParts,
       ):
         // Applied where the boundary is still live; keyed by the boundary, so a
         // marker written twice is the last one.
@@ -389,6 +394,7 @@ class ChatTree {
             upToMessageId: upToMessageId,
             summary: summary,
             chatTokens: chatTokens,
+            coveredParts: coveredParts,
           );
         }
 

@@ -142,6 +142,10 @@ class TodoList {
   /// The list as it ends a compaction summary that swallowed it.
   String get carried =>
       "Your task list, as you last wrote it with `$todoToolName`:\n$summary";
+
+  /// [carried] while tasks are still open: a finished list is not state the
+  /// summary has to carry.
+  String? get carriedIfOpen => unfinished.isEmpty ? null : carried;
 }
 
 extension ChatTodos on Chat {

@@ -39,7 +39,9 @@ import "background_jobs.dart";
 import "../model/background_report.dart" show ChatInbox;
 import "../model/delegation.dart";
 import "compact_prompt.dart" show charsPerToken, estimateTokens;
+import "context_budget.dart";
 import "saved_output.dart";
+import "summarizer.dart";
 import "goal_reviewer.dart";
 import "llm/llm_client.dart";
 import "llm/rate_limit_gate.dart";
@@ -100,6 +102,10 @@ class BuiltinSession {
 
   int coveredEntries = 0;
 
+  /// Whether the conversation behind the system block opens with a compaction's
+  /// summary turn — what the next summary folds into rather than stands in for.
+  bool opensWithSummary = false;
+
   List<LlmMessage> get tail => conversation.sublist(coveredEntries);
 
   /// The fill's bookkeeping: [messages] are the log span this conversation
@@ -148,7 +154,11 @@ class BuiltinSession {
     try {
       yield* turn();
     } finally {
-      messages.removeAt(at);
+      // A compaction inside the turn replaced the conversation, the transient
+      // message with it; nothing left to take back.
+      if (at < messages.length && identical(messages[at], message)) {
+        messages.removeAt(at);
+      }
     }
   }
 }
@@ -238,7 +248,9 @@ class BuiltinAgent implements Turn {
     this.memory = MemorySettings.off,
     this.instructions = const [],
     Iterable<InstructionRef> largeInstructions = const [],
-    this.contextLimit,
+    this.context,
+    this.summarize,
+    this.todosBefore,
     this.recall = "",
     this.pinned = "",
     this.index = "",
@@ -926,8 +938,10 @@ class BuiltinAgent implements Turn {
         _planTaskHeld = null;
         _asked = asked;
         _stepCalls = const [];
-        final said = TurnRecorder.parts();
-        final from = session.messages.length;
+        _counted = null;
+        _compactionFailed = false;
+        var said = TurnRecorder.parts();
+        var from = session.messages.length;
         void sayWhatWasSaid() {
           said.flushDeltas();
           session.replaceTurn(
@@ -941,11 +955,25 @@ class BuiltinAgent implements Turn {
           );
         }
 
+        // After a compaction the session holds the summary and nothing of the
+        // reply: what is said from here is a tail of its own, worded the way a
+        // reload words the parts the marker left after its cut.
+        void restartTurn() {
+          from = session.messages.length;
+          said.dispose();
+          said = TurnRecorder.parts();
+        }
+
         _sayWhatWasSaid = sayWhatWasSaid;
         try {
           await for (final event in turn()) {
             if (event case InstructionsReadEvent(:final files)) {
               _largeInstructions.addAll(files.where((file) => file.isLarge));
+            }
+            if (event case CompactionEvent(
+              :final summary,
+            ) when summary != null) {
+              restartTurn();
             }
             said.handle(event);
             yield event;
@@ -1042,11 +1070,6 @@ class BuiltinAgent implements Turn {
       }
       _sayWhatWasSaid();
 
-      // One response per step, named before it starts: what streams out of it
-      // is stamped with this, so the turn can be handed back to a provider a
-      // response at a time.
-      yield ResponseStart(const Uuid().v4());
-
       _completion = null;
       _queryError = null;
       _tools = offeredTools(offer);
@@ -1061,11 +1084,23 @@ class BuiltinAgent implements Turn {
               },
           ]).length ~/
           charsPerToken;
-      if (step == 0) {
-        if (_noRoom case final why?) {
-          yield ErrorEvent(why);
-          break;
-        }
+      // The request this step would send is measured before it is named, so
+      // what the cut covers is what has already been said and nothing of the
+      // response about to start.
+      final noRoom = step == 0 ? _noRoom : null;
+      if (noRoom == null && _overBudget) {
+        yield* _compactSession();
+        if (_cancelled) break;
+      }
+
+      // One response per step, named before it starts: what streams out of it
+      // is stamped with this, so the turn can be handed back to a provider a
+      // response at a time.
+      yield ResponseStart(const Uuid().v4());
+
+      if (noRoom != null) {
+        yield ErrorEvent(noRoom);
+        break;
       }
       // A steer read now that landed while the request was being prepared is
       // read before anything is asked.
@@ -1490,9 +1525,29 @@ class BuiltinAgent implements Turn {
   /// any a read pulls in.
   final Set<InstructionRef> _largeInstructions;
 
-  /// How many tokens this chat may hold: where it compacts, or the model's
-  /// whole window where it does not. Null is no limit known.
-  final int? contextLimit;
+  /// What this chat may put in one request, and where it compacts inside it.
+  /// Null is no limit known.
+  final ContextBudget? context;
+
+  /// The backend's summarizer, for a step that would cross the budget; null
+  /// leaves the turn to send what it holds.
+  final Summarize? summarize;
+
+  /// The chat's newest task list as the turn began: what a compaction the turn
+  /// takes carries where the turn wrote none of its own, the way the
+  /// projection words one its summary swallowed.
+  final TodoList? todosBefore;
+
+  /// The last reply's context as its provider counted it, and the estimate of
+  /// the conversation it answered: what the next request adds to is measured
+  /// from these. Null before the turn's first reported reply, and after a
+  /// compaction whose summary no provider has counted yet.
+  ({int reported, int at})? _counted;
+
+  /// Whether a summary this turn asked for came back empty, so the steps after
+  /// it are not asked again: a summarizer that failed once is not retried at
+  /// every step below it.
+  bool _compactionFailed = false;
 
   int get _systemTokens => estimateTokens(
     session.messages.takeWhile((m) => m.role == LlmRole.system).toList(),
@@ -1503,7 +1558,7 @@ class BuiltinAgent implements Turn {
   /// on every request. Files that would fit but for a system prompt and tools
   /// that fill the model by themselves are not to blame.
   String? get _noRoom {
-    final limit = contextLimit;
+    final limit = context?.limit;
     if (limit == null) return null;
     final fixed = _systemTokens + _toolTokens;
     if (_instructionTokens < limit &&
@@ -1514,6 +1569,68 @@ class BuiltinAgent implements Turn {
         "about ${tokenCount(_instructionTokens)} tokens, which leaves no room "
         "for the conversation. Choose a model with a larger context window, "
         "or trim your AGENTS.md files.";
+  }
+
+  /// Whether the request this step is about to send reaches the auto-compact
+  /// line: the provider's count for the last reply, plus an estimate of what
+  /// the conversation has gained since. A provider that reported nothing is
+  /// not guessed at, as between turns.
+  bool get _overBudget {
+    final budget = context;
+    final counted = _counted;
+    if (budget == null ||
+        counted == null ||
+        summarize == null ||
+        _compactionFailed) {
+      return false;
+    }
+    final delta = estimateTokens(session.conversation) - counted.at;
+    return budget.crosses(
+      counted.reported + (delta < 0 ? 0 : delta),
+      reserve: outputLimit.tokens,
+    );
+  }
+
+  /// The task list a summary has to carry, as the projection words one it
+  /// swallowed: this turn's own where it wrote one, the chat's from before the
+  /// turn otherwise, and only while tasks are open.
+  String? _carriedTodos() => (todos ?? todosBefore)?.carriedIfOpen;
+
+  /// Replace the conversation by a summary of itself before the next request
+  /// goes out, and leave the marker for the turn to write. A summarizer that
+  /// fails leaves the conversation as it was, says so on the chat and stops
+  /// the turn asking again.
+  Stream<AgentEvent> _compactSession() async* {
+    final summarize = this.summarize;
+    if (summarize == null) return;
+    yield StatusEvent(englishWords.transcript.compactingTheConversation);
+    final outcome = await untilStopped(
+      summarize(session.conversation, folds: session.opensWithSummary),
+    );
+    if (_cancelled || outcome == null) return;
+    switch (outcome) {
+      case SummaryFailed(:final reason):
+        _compactionFailed = true;
+        logFailure("compact", "a turn's compaction failed: $reason");
+        yield CompactionEvent.failed(reason);
+      case Summarized(:final text):
+        final system = session.messages
+            .takeWhile((m) => m.role == LlmRole.system)
+            .toList();
+        session.replaceWith([
+          ...system,
+          summaryTurn(text, carried: _carriedTodos()),
+        ]);
+        session.opensWithSummary = true;
+        // The summary turn stands for every message through the cut; the parts
+        // the marker leaves after it are the turn's next ones.
+        session.coveredEntries = session.conversation.length;
+        _counted = null;
+        yield CompactionEvent(
+          summary: text,
+          chatTokens: estimateTokens(session.conversation),
+        );
+    }
   }
 
   /// What the request [completion] answered held, its reply counted in the
@@ -1636,8 +1753,15 @@ class BuiltinAgent implements Turn {
               if (chunk.usage != null && onUsage != null) {
                 onUsage!(chunk.usage!);
               }
+              // Where the next step's budget is measured from: the provider's
+              // count for this request and reply, and what it covered. A reply
+              // that reports nothing leaves the last count standing.
+              final contextNow = _contextOf(chunk);
+              if (chunk.usage case final usage?) {
+                _counted = (reported: usage.contextTokens, at: contextNow.chat);
+              }
               yield ContextEvent(
-                _contextOf(chunk),
+                contextNow,
                 provider: provider,
                 model: model,
                 outputTokens: chunk.usage?.outputTokens,

@@ -130,9 +130,16 @@ final class Compactions implements RoomCommand {
     final chat = _view.chat;
     if (_view.isClosed || chat == null || _view.isRunning) return;
     // Not twice without a turn below the threshold between: a marker covering
-    // the last thing said is the record.
-    if (chat.compactions.lastOrNull?.upToMessageId ==
-        chat.messages.lastOrNull?.id) {
+    // the last message whole is the record. One that cut inside a reply leaves
+    // what was said after the cut out of its summary, so the turn can end over
+    // the line again with it in place.
+    final marker = chat.compactions.lastOrNull;
+    final newest = chat.messages.lastOrNull;
+    if (marker != null &&
+        newest != null &&
+        marker.upToMessageId == newest.id &&
+        (marker.coveredParts == null ||
+            marker.coveredParts! >= newest.parts.length)) {
       return;
     }
     await _compact(instructions: null, recheck: true, viewer: author);

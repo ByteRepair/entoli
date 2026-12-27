@@ -42,10 +42,11 @@ outside the tags: the browser hint, what the user did in the browser, a
 human-verification check. Not marked: what a command prints, `curl` included,
 and a file once it is in the workspace.
 
-## Compaction (the `compact` callback)
+## Compaction
 
 See `packages/entoli_core/lib/agent/compaction.md` — "Compaction in detail". Read
-it when changing compaction.
+it when changing compaction: the summarizer, the budget a step is measured
+against, and the compaction a turn takes of its own conversation.
 
 ## Attachments (`attachment_save`)
 

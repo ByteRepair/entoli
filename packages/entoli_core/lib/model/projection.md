@@ -255,7 +255,10 @@ the newest whose boundary the history holds, and skips everything up to and
 including the boundary. Everything after it is verbatim, thinking and
 attachments included — so an image below the boundary is still an image.
 Earlier markers are shadows: each summarizes everything still live before it,
-and the newest is the one the model reads.
+and the newest is the one the model reads. A marker taken inside a turn may cut
+inside the reply it names: `ConversationCompaction.coveredParts` says how many
+of that reply's parts it covers — what the reply had said when the summary was
+taken — and the parts after it are read verbatim.
 
 **Re-compaction merges, anchored.** The summarizer reads the previous
 marker's summary as the summary turn the conversation opens with, and the
