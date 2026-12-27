@@ -64,7 +64,8 @@ knowing only the one below:
   the retry), a mark on the chat's tracked work (`GoalRow`, `PlanRow`, a
   `WorkRow` whose label and detail are the core's too) — each under a `key`
   stable across a streamed delta. A compaction that cut the reply it names sets
-  `MessageRow.cut` instead of adding a row: the divider is then the reply's own.
+  `MessageRow.cut` instead of adding a row: the divider is then the reply's own,
+  standing after whatever the reply has said so far until it writes past it.
   `MessageActions` is what can be done to a message and does it: the
   threads and the steps between them, delete and its question, edit,
   regenerate, react — every rule of when each is on offer.

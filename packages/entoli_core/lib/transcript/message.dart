@@ -260,13 +260,15 @@ class MessageMoment {
 
 /// A compaction that landed inside a message: the reply's first [covered]
 /// parts are what [summary] stands in for, and what follows was said after the
-/// cut. A marker that covers its message whole is a row under it instead.
+/// cut. A marker that covers the whole of its message — one taken between
+/// turns — is a `CompactionRow` under it instead.
 class CompactionCut {
   const CompactionCut({required this.summary, required this.covered});
 
   final String summary;
 
-  /// How many of the message's parts the summary covers.
+  /// How many of the message's parts the summary covers: the whole of what it
+  /// has said so far while the reply is still being written past a cut.
   final int covered;
 
   // By value: a bubble lays the message out again when the cut moves, and not
@@ -297,8 +299,8 @@ class MessageLayout {
   final String chatId;
   final ActivityCatalog catalog;
 
-  /// Where a compaction took over the reply: the divider is drawn between the
-  /// parts it covered and those said after it.
+  /// Where a compaction took over the reply: the divider is drawn after the
+  /// parts it covered, and whatever the reply says next reads below it.
   final CompactionCut? cut;
 
   bool get _isUser => message.role == MessageRole.user;
@@ -379,10 +381,10 @@ class _Assembler {
     for (var i = 0; i < parts.length; i++) {
       // What the summary covered ends here: the divider takes the boundary's
       // place, and the rest of the reply reads below it.
-      if (i == cut?.covered) {
+      if (cut != null && i == cut.covered) {
         _flushRun();
         _closeBubble();
-        _out.add(CompactionBlock(cut!.summary));
+        _out.add(CompactionBlock(cut.summary));
       }
       final part = parts[i];
       switch (part) {
@@ -458,6 +460,13 @@ class _Assembler {
           _out.add(SteerBlock(message, notice: isNotice(message)));
           _gatherContext(message, i);
       }
+    }
+    // A cut the reply has not yet written past: the divider stands after the
+    // last part, so what the turn says next reads below it.
+    if (cut != null && cut.covered >= parts.length) {
+      _flushRun();
+      _closeBubble();
+      _out.add(CompactionBlock(cut.summary));
     }
     _gatherContext(_message, parts.length);
     _flushRun();

@@ -126,6 +126,43 @@ void main() {
     expect(find.textContaining("handover", findRichText: true), findsOneWidget);
   });
 
+  testWidgets("a cut the reply has not written past is held at its end, and "
+      "the next part lands below it", (tester) async {
+    const summary = "The handover so far.";
+    Message reply(List<String> parts) => Message(
+      id: "m1",
+      role: MessageRole.assistant,
+      createdAt: DateTime(2026),
+      parts: [for (final text in parts) TextPart(text: text)],
+    );
+    Future<void> show(Message message) => tester.pumpWidget(
+      ProviderScope(
+        overrides: transcriptOverrides,
+        child: MaterialApp(
+          home: Scaffold(
+            body: MessageBubble(
+              chatId: "c1",
+              message: message,
+              cut: const CompactionCut(summary: summary, covered: 2),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    double dy(String text) =>
+        tester.getTopLeft(find.textContaining(text, findRichText: true)).dy;
+    double divider() =>
+        tester.getTopLeft(find.text(CompactionRow.text.english)).dy;
+
+    await show(reply(["First part.", "Second part."]));
+    expect(dy("Second part."), lessThan(divider()));
+
+    await show(reply(["First part.", "Second part.", "Third part."]));
+    expect(dy("Second part."), lessThan(divider()));
+    expect(divider(), lessThan(dy("Third part.")));
+  });
+
   testWidgets("a refused /compact offers nothing to retry", (tester) async {
     const reason = "Wait for the turn to finish before compacting";
     final entries = Transcript.of(

@@ -98,7 +98,8 @@ class MessageBubble extends ConsumerStatefulWidget {
   final GlobalKey Function(String id)? steerKey;
 
   /// Where a compaction took over the reply while it was still being written:
-  /// the divider is drawn between the parts it covered and the rest.
+  /// the divider is drawn after the parts it covered, and what follows reads
+  /// below it.
   final CompactionCut? cut;
 
   @override

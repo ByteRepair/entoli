@@ -185,9 +185,10 @@ ends `error` with the backend's reason on the reply, in an error part's red.
 **The marker is a `ConversationSeparator`** — the same full-width divider the
 Omada mode flips are — captioned "Compact Conversation", drawn
 (`CompactionDivider`) where the cut fell: as a `CompactionRow` after the
-boundary message where the marker covers it whole, and as a `CompactionBlock`
-inside the reply where it cut one still being written, so the parts the summary
-did not cover read below the bar rather than above it. The caption is a button:
+boundary message where the marker carries no cut of it (a compaction taken
+between turns), and as a `CompactionBlock` inside the reply where it cut one
+still being written, so the parts the summary did not cover read below the bar
+rather than above it. The caption is a button:
 pressing it opens the summary in an `ActivityCard` drawer
 (`CompactionRow.detailOf`), set
 as prose (`DetailProse`) and drawn in `MarkdownMessageText`, the widget a

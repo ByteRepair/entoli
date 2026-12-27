@@ -144,12 +144,18 @@ void main() {
     expect(row.cut?.summary, "The work so far.");
     expect(row.cut?.covered, 1);
 
-    // The whole reply covered — a marker taken between turns, or one whose
-    // cut is the end of what it covered — is a row under it.
-    for (final whole in [withCut(null), withCut(2)]) {
-      final rows = Transcript.of("c", whole).rows;
-      expect(rows.whereType<MessageRow>().last.cut, isNull);
-      expect(rows.last, isA<CompactionRow>());
+    // A marker taken between turns covers no part of the reply: it is a row
+    // under the whole of it.
+    final whole = Transcript.of("c", withCut(null)).rows;
+    expect(whole.whereType<MessageRow>().last.cut, isNull);
+    expect(whole.last, isA<CompactionRow>());
+
+    // A cut the reply has not written past yet is held at its end, so the
+    // divider keeps its place as the rest of the reply streams in.
+    for (final covered in [2, 3]) {
+      final rows = Transcript.of("c", withCut(covered)).rows;
+      expect(rows.whereType<CompactionRow>(), isEmpty);
+      expect(rows.whereType<MessageRow>().last.cut?.covered, 2);
     }
   });
 

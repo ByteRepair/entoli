@@ -116,10 +116,12 @@ and writes it through the turn's own recorder, behind the parts it names, and
 updates the chat it shows. Not through `ChatRepository.appendCompaction`, whose
 re-thread resets the backend's session — the one the running turn is holding.
 The divider is the one every marker gets, drawn where the cut fell: under the
-message it names where the summary took the whole of it, and inside the reply
-where it took only some — `Transcript.of` hands the cut to `MessageRow.cut`,
-and `MessageLayout` draws the divider between the parts it covered and the rest,
-so what the turn went on to say reads below it. The projection keeps what the
+message it names where the marker carries no `coveredParts` (a compaction taken
+between turns), and inside the reply where it does — `Transcript.of` hands the
+cut to `MessageRow.cut`, and `MessageLayout` draws the divider after the parts
+it covered, so what the turn went on to say reads below it. Until the reply
+writes past the cut the divider stands at the end of what it has said, the next
+part landing below the bar as the reply grows. The projection keeps what the
 cut left: `coveredParts` says how many of the boundary reply's parts are
 summarized, the rest is read verbatim, so
 what the turn continued with is what a reload rebuilds. `coveredEntries` is set

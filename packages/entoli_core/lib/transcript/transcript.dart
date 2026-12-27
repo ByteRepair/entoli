@@ -25,10 +25,10 @@ class Transcript {
   const Transcript(this.chatId, this.rows);
 
   /// [chat] walked off its thread in order. A turn opener carrying a mode that
-  /// differs from the running one leads with a [ModeRow]. A compaction boundary
-  /// is said after the message it covers, or, where the marker cut inside a
-  /// reply still being written, between the parts it took and those said after
-  /// it: then it is the reply's own ([MessageRow.cut]) and no [CompactionRow]
+  /// differs from the running one leads with a [ModeRow]. A whole-message
+  /// compaction boundary is said after the message it covers; one that cut a
+  /// reply still being written is that reply's own ([MessageRow.cut]), drawn
+  /// between the parts it took and those said after it, and no [CompactionRow]
   /// is drawn. A change to the chat's tracked work is said after the message
   /// its record names. A reply that ended with `end_turn` is not a row: it is
   /// on the log, not the page. Nor is a reaction: it shows on the message it
@@ -57,9 +57,6 @@ class Transcript {
       }
       final marker = byBoundary[m.id];
       final drawn = drawnAsRow(m);
-      // A cut inside the reply is the reply's own: the divider is drawn between
-      // the parts the summary covered and those said after them, rather than
-      // under the whole message.
       final cut = drawn && marker != null
           ? _cutOf(marker, m.parts.length)
           : null;
@@ -110,12 +107,18 @@ class Transcript {
   final List<TranscriptRow> rows;
 }
 
-/// Where [marker] cut a message of [parts] parts: null unless it took some of
-/// it and not all, a cut at either end being the whole message's.
+/// Where [marker] cut a message of [parts] parts: null where it took none of
+/// them, which is a marker that names the message without dividing it. A cut
+/// the reply has not yet written past — the turn compacted and the next part
+/// is still to come — is held at the end of what it has said so far, so the
+/// divider keeps its place as the reply grows under it.
 CompactionCut? _cutOf(ConversationCompaction marker, int parts) {
   final covered = marker.coveredParts;
-  if (covered == null || covered <= 0 || covered >= parts) return null;
-  return CompactionCut(summary: marker.summary, covered: covered);
+  if (covered == null || covered <= 0) return null;
+  return CompactionCut(
+    summary: marker.summary,
+    covered: covered < parts ? covered : parts,
+  );
 }
 
 /// One row of the conversation. [key] is stable across a streamed delta,
@@ -199,8 +202,8 @@ final class MessageRow extends TranscriptRow {
   final CardStates cardStates;
 
   /// Where a compaction took over this message while it was being written: the
-  /// divider is drawn between the parts the summary covered and the rest, so
-  /// what was said after the cut reads below it.
+  /// divider is drawn after the parts the summary covered, so what was said
+  /// after the cut reads below it.
   final CompactionCut? cut;
 
   @override
