@@ -11,6 +11,7 @@ import "../prompt_library.dart" show nameOf;
 import "loading.dart";
 import "rewrites.dart";
 import "room_command.dart";
+import "room_state.dart" show CompactionFailed, CompactionRefused;
 import "room_view.dart";
 import "turn.dart";
 
@@ -47,9 +48,8 @@ final class Compactions implements RoomCommand {
     final chat = _view.chat;
     if (chat == null) return;
     if (_view.isRunning) {
-      return _view.compactionFailed(
-        Phrase((tr) => tr.transcript.waitBeforeCompacting),
-      );
+      _refuseWhileRunning();
+      return;
     }
     await _open(
       _repo.composeUserPrompt(
@@ -96,7 +96,9 @@ final class Compactions implements RoomCommand {
     if (stopped?.call() ?? false) return null;
     switch (outcome) {
       case NotCompacted(:final reason):
-        if (recheck) _view.compactionFailed(Verbatim(reason));
+        if (recheck) {
+          _view.compactionFailed(CompactionFailed(Verbatim(reason)));
+        }
         return reason;
       case Compacted(:final marker):
         await _rewrites.make(
@@ -113,9 +115,7 @@ final class Compactions implements RoomCommand {
     await _loading.done;
     final current = _view.chat;
     if (current == null) return;
-    final last = current.messages.lastWhereOrNull(
-      (m) => m.role == MessageRole.assistant,
-    );
+    final last = _lastReply(current);
     final author = nameOf(last?.author);
     final reading = used ?? last?.context?.total;
     // Read before the guards: the turn that asks for this is settling still.
@@ -145,6 +145,36 @@ final class Compactions implements RoomCommand {
     await _compact(instructions: null, recheck: true, viewer: author);
   }
 
+  /// Tries a compaction that failed again, at the user's asking: what the
+  /// threshold asked for once is not its to refuse now. The failure is thrown
+  /// away first, so the chat shows the try; a second failure says its own
+  /// reason, and a throw is said the same way.
+  Future<void> retry() async {
+    await _loading.done;
+    final chat = _view.chat;
+    if (chat == null) return;
+    if (_view.isRunning) {
+      _refuseWhileRunning();
+      return;
+    }
+    _view.compactionFailed(null);
+    final last = _lastReply(chat);
+    try {
+      await _compact(
+        instructions: null,
+        recheck: true,
+        viewer: nameOf(last?.author),
+      );
+    } catch (e) {
+      logFailure(
+        "compact",
+        "compact retry failed for ${_conversation.chatId}",
+        e,
+      );
+      _view.compactionFailed(CompactionFailed(Verbatim(_failureLine(e))));
+    }
+  }
+
   Future<CompactOutcome> _summarize(
     Chat chat,
     String? instructions, {
@@ -160,7 +190,22 @@ final class Compactions implements RoomCommand {
       );
     } catch (e) {
       logFailure("compact", "compact failed for ${_conversation.chatId}", e);
-      return NotCompacted("Compacting failed: ${"$e".split("\n").first}");
+      return NotCompacted(_failureLine(e));
     }
   }
+
+  /// Refused, and said, while a turn runs: a compaction mid-turn rewrites the
+  /// session underneath it.
+  void _refuseWhileRunning() => _view.compactionFailed(
+    CompactionRefused(Phrase((tr) => tr.transcript.waitBeforeCompacting)),
+  );
+
+  /// The reply whose context a compaction is measured from.
+  static Message? _lastReply(Chat chat) =>
+      chat.messages.lastWhereOrNull((m) => m.role == MessageRole.assistant);
+
+  /// A failure as the chat says it: one line, the summary's budget being
+  /// already spent.
+  static String _failureLine(Object e) =>
+      "Compacting failed: ${"$e".split("\n").first}";
 }

@@ -60,6 +60,12 @@ import "package:entoli_app/ui/settings/project_prompts_page.dart";
 import "package:entoli_app/ui/settings/providers_editor.dart"
     show ProvidersEditorPage;
 import "package:entoli_core/model/room/room_state.dart";
+import "package:entoli_core/transcript/activity.dart" show TranscriptHandOff;
+import "package:entoli_core/transcript/transcript.dart" show TranscriptRow;
+import "package:entoli_core/view/chat/activity/card.dart"
+    show transcriptHandOffProvider;
+import "package:entoli_core/view/chat/widgets/transcript_row.dart"
+    show TranscriptRowView;
 import "package:entoli_core/model/room/turn.dart"
     show Backoff, exponentialBackoff;
 import "package:entoli_app/core/app_transcript_bindings.dart";
@@ -855,6 +861,26 @@ Future<String> heldTurn(
   await pumpUntil(tester, until);
   return id;
 }
+
+/// [row] drawn alone in the narrowest host one asks for: a scope and a
+/// scaffold, with [handOff] bound for a row whose press asks for one.
+Future<void> pumpTranscriptRow(
+  WidgetTester tester,
+  TranscriptRow row, {
+  TranscriptHandOff? handOff,
+}) => tester.pumpWidget(
+  ProviderScope(
+    overrides: [
+      if (handOff != null)
+        transcriptHandOffProvider.overrideWithValue((_) => handOff),
+    ],
+    child: MaterialApp(
+      home: Scaffold(
+        body: TranscriptRowView(row, message: (_) => const SizedBox.shrink()),
+      ),
+    ),
+  ),
+);
 
 /// Android's back key: true if something in the app handled it. Asks the
 /// framework directly; [frameworkHandlesBack] is the half a real press needs.

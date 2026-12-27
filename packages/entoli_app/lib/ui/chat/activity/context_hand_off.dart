@@ -9,6 +9,7 @@ import "package:entoli_core/view/widgets/text_file_page.dart"
     show EditorKind, openTextFile;
 import "package:entoli_core/model/models.dart" show IntegrationRequestPart;
 import "package:entoli_core/view/translation.dart";
+import "../../../app/devices/chat.dart" show deviceChatProvider;
 import "../../../core/l10n/translation.dart";
 import "../../integrations/integration_dialogs.dart";
 import "../../selection.dart" show selectedProjectProvider;
@@ -40,6 +41,13 @@ class ContextHandOff extends PageHandOff {
   @override
   Future<void> openBrowser(AgentBrowser browser, BrowserTab tab) async =>
       openBrowserTab(context, browser, tab);
+
+  @override
+  Future<void> retryCompaction(String chatId) => attempt(() async {
+    final hosted = container.read(deviceChatProvider(chatId)).hosted;
+    if (hosted == null) return;
+    await hosted.retryCompaction();
+  });
 
   /// A message opens in the document editor on a page of its own, so its `/`
   /// and `@` complete there.

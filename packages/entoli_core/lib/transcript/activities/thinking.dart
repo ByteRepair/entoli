@@ -47,7 +47,9 @@ final class ThinkingActivity extends Activity {
         ? reader.tr.transcript.thinkingNow
         : reader.tr.transcript.thinking,
     glyph: TranscriptGlyph.thinking,
-    sections: [DetailSection(body: (run.part! as ReasoningPart).text)],
+    sections: [
+      DetailSection(body: DetailText((run.part! as ReasoningPart).text)),
+    ],
   );
 
   /// Found by where it sits, since a block has no id of its own.

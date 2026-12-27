@@ -30,6 +30,7 @@ import "../../selection/rich_selection_area.dart";
 import "../../translation.dart";
 import "markdown_link.dart" show openMarkdownLink;
 import "reaction_button.dart";
+import "retry_button.dart";
 import "said_text.dart";
 import "shell_run.dart";
 
@@ -509,17 +510,8 @@ class _MessageBubbleState extends ConsumerState<MessageBubble> {
         isError: trailing.notice != null,
       ),
       LiveOutputTrailing(:final output) => LiveShellOutput(code: output),
-      RetryTrailing() => Align(
-        alignment: Alignment.centerLeft,
-        child: TextButton.icon(
-          onPressed: _can.canRegenerate ? _can.regenerate : null,
-          icon: const Icon(Icons.refresh, size: 16),
-          label: Text(context.tr.common.retry),
-          style: TextButton.styleFrom(
-            foregroundColor: theme.colorScheme.error,
-            visualDensity: VisualDensity.compact,
-          ),
-        ),
+      RetryTrailing() => RetryButton(
+        onRetry: _can.canRegenerate ? _can.regenerate : null,
       ),
     };
   }

@@ -1,12 +1,9 @@
-import "package:flutter/material.dart";
-import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/model/goal.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/transcript/transcript.dart";
-import "package:entoli_core/view/chat/widgets/transcript_row.dart";
 
-import "../harness.dart" show makeState;
+import "../harness.dart" show makeState, pumpTranscriptRow;
 
 void main() {
   const paused = GoalMark(
@@ -17,18 +14,8 @@ void main() {
   );
 
   /// [mark]'s row, in the narrowest host that draws one.
-  Future<void> pumpRow(WidgetTester tester, GoalMark mark) => tester.pumpWidget(
-    ProviderScope(
-      child: MaterialApp(
-        home: Scaffold(
-          body: TranscriptRowView(
-            GoalRow(mark, key: "g"),
-            message: (_) => const SizedBox.shrink(),
-          ),
-        ),
-      ),
-    ),
-  );
+  Future<void> pumpRow(WidgetTester tester, GoalMark mark) =>
+      pumpTranscriptRow(tester, GoalRow(mark, key: "g"));
 
   testWidgets("a goal's row opens a drawer with its prompt and new state", (
     tester,

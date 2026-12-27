@@ -54,7 +54,7 @@ final class InstructionsActivity extends Activity {
       for (final ref in (run.part! as InstructionsPart).files)
         DetailSection(
           label: instructionKindPhrase(ref.kind).said(reader.tr),
-          body: ref.path,
+          body: DetailText(ref.path),
         ),
     ],
   );
@@ -83,8 +83,10 @@ final class VoiceContextActivity extends Activity {
       glyph: TranscriptGlyph.voice,
       sections: [
         for (final VoiceExchange(:heard, :said) in context) ...[
-          if (heard.isNotEmpty) DetailSection(label: tr.you, body: heard),
-          if (said.isNotEmpty) DetailSection(label: tr.voice, body: said),
+          if (heard.isNotEmpty)
+            DetailSection(label: tr.you, body: DetailText(heard)),
+          if (said.isNotEmpty)
+            DetailSection(label: tr.voice, body: DetailText(said)),
         ],
       ],
     );
@@ -161,17 +163,25 @@ final class ApprovalActivity extends Activity {
     return ActivityDetail(
       title: tr.transcript.permission,
       glyph: TranscriptGlyph.shield,
-      mono: true,
       sections: [
-        DetailSection(label: part.toolName, body: part.argumentsText),
+        DetailSection(
+          label: part.toolName,
+          body: DetailOutput.of(part.argumentsText),
+        ),
         if (part.deniedDirs.isNotEmpty)
           DetailSection(
             label: tr.transcript.sandboxDirsGranted,
-            body: part.deniedDirs.join("\n"),
+            body: DetailOutput(part.deniedDirs.join("\n")),
           ),
-        DetailSection(label: tr.transcript.answer, body: _answer(tr, part)),
+        DetailSection(
+          label: tr.transcript.answer,
+          body: DetailOutput(_answer(tr, part)),
+        ),
         if (outcome != null)
-          DetailSection(label: tr.transcript.outcome, body: outcome),
+          DetailSection(
+            label: tr.transcript.outcome,
+            body: DetailOutput(outcome),
+          ),
       ],
     );
   }

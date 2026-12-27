@@ -11,6 +11,7 @@ import "../models.dart";
 import "../turn_recorder.dart";
 import "agent.dart";
 import "room_log.dart";
+import "room_state.dart" show CompactionFailed;
 import "room_view.dart";
 import "sitting.dart";
 
@@ -277,7 +278,7 @@ final class Turn {
         _room.planMoved(this, event);
       case CompactionEvent(:final summary, :final chatTokens, :final reason):
         if (summary == null) {
-          _view.compactionFailed(Verbatim(reason!));
+          _view.compactionFailed(CompactionFailed(Verbatim(reason!)));
         } else {
           _compacted(summary, chatTokens);
         }

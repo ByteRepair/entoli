@@ -47,13 +47,12 @@ abstract class WebActivity extends ToolActivity {
     return ActivityDetail(
       title: detailTitle(tr),
       glyph: glyph,
-      mono: true,
       sections: [
-        DetailSection(label: sent, body: _target(run)),
-        DetailSection(label: came, body: run.result?.output),
+        DetailSection(label: sent, body: DetailOutput(_target(run))),
+        DetailSection(label: came, body: DetailOutput.of(run.result?.output)),
         DetailSection(
           label: tr.transcript.error,
-          body: run.result?.exceptionInfo,
+          body: DetailOutput.of(run.result?.exceptionInfo),
           isError: true,
         ),
       ],

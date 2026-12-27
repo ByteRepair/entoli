@@ -44,7 +44,12 @@ knowing only the one below:
   status, sections, actions, and a sub-agent's `NestedTranscript`. A running
   pill opens the same way (`Opens`), so nothing switches over what a press
   opens. A new node kind is a compile error until it is drawn. Glyphs are
-  `TranscriptGlyph`s, which the UI maps to its pictures.
+  `TranscriptGlyph`s, which the UI maps to its pictures. A section's body is a
+  sealed `DetailBody` — `DetailText` (a plain line), `DetailOutput` (verbatim
+  program output, set in the monospace block) or `DetailProse` (model-written
+  prose, set as markdown) — which the UI's `DetailBodyView` switches over to
+  its renderer; `isError` is a status on the section, not a kind, since an
+  error can be plain or output.
 - **The layout** (`message.dart`). `MessageLayout.blocks(reader, moment)` is
   what `_rows` used to decide in the bubble: a `BubbleBlock` (its tint, files,
   what was said, what trails it — the spinner with its line, a running
@@ -54,9 +59,10 @@ knowing only the one below:
   says spoke (`Speaker`) are all here.
 - **The rows** (`transcript.dart`). `Transcript.of` walks the thread into
   `MessageRow`s and the lines between them — the mode flips, a compaction's
-  divider, a mark on the chat's tracked work (`GoalRow`, `PlanRow`, a `WorkRow`
-  whose label and detail are the core's too) — each under a `key` stable across
-  a streamed delta.
+  divider (which opens the summary it stands for, and whose failed row carries
+  the retry), a mark on the chat's tracked work (`GoalRow`, `PlanRow`, a
+  `WorkRow` whose label and detail are the core's too) — each under a `key`
+  stable across a streamed delta.
   `MessageActions` is what can be done to a message and does it: the
   threads and the steps between them, delete and its question, edit,
   regenerate, react — every rule of when each is on offer.
@@ -88,9 +94,10 @@ an `ActivityCard` that follows its source while it is open
 (`showActivityDetail`, `card.dart`), the plan and an artifact on their own
 pages, and says what an open threw. The app's, `ContextHandOff`
 (`packages/entoli_app/lib/ui/chat/activity/context_hand_off.dart`), adds a file,
-a skill, the agent's browser and the page a message is edited on
-(`editMessage`), so a bubble's Edit shows exactly where `MessageActions.canEdit`
-says. `MessageBubble` keeps its public shape and lays its message out through
+a skill, the agent's browser, the page a message is edited on (`editMessage`)
+and the retry of a failed compaction (`retryCompaction`), so a bubble's Edit
+shows exactly where `MessageActions.canEdit` says. `MessageBubble` keeps its
+public shape and lays its message out through
 `MessageLayout`, re-laid only when it is handed another message.
 
 ## Background jobs, in the reply

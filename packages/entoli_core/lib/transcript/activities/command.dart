@@ -125,14 +125,15 @@ final class JobActivity extends Activity {
           final pid => tr.transcript.runningPidPid(pid: pid),
         }),
         actions: liveCallActions(reader, run),
-        mono: true,
         live: true,
         sections: [
           DetailSection(
             label: tr.transcript.output,
-            body: log == null || log.isEmpty
-                ? tr.transcript.nothingPrintedYet
-                : log,
+            body: DetailOutput(
+              log == null || log.isEmpty
+                  ? tr.transcript.nothingPrintedYet
+                  : log,
+            ),
           ),
         ],
       );
@@ -154,8 +155,12 @@ final class JobActivity extends Activity {
       status: _statusOf(tr, state),
       // A mirror's workspace, and the log in it, is the other device's.
       actions: [if (!mirrored) _openLog(reader, run.chatId, run.callId!)],
-      mono: true,
-      sections: [DetailSection(label: tr.transcript.output, body: end?.tail)],
+      sections: [
+        DetailSection(
+          label: tr.transcript.output,
+          body: DetailOutput.of(end?.tail),
+        ),
+      ],
     );
   }
 }
