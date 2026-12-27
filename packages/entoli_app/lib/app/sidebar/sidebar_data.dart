@@ -10,29 +10,33 @@ import "../../data/sync/paired_chats.dart" show RemoteChatEntry;
 import "../project_groups.dart";
 import "sidebar_chat.dart";
 import "sidebar_project.dart";
+import "sidebar_sources.dart";
 
 /// The sidebar's data: one [SidebarChat] per chat, kept current from the
 /// repository, the paired devices' chats and the backend's running turns.
 ///
-/// The view holds a reference and reads it; only this class's own listeners
-/// change it. A change replaces the affected item and notifies.
+/// The view holds a reference and reads it; only the sources this class listens
+/// to change it. A change replaces the affected item and notifies.
 class SidebarData extends ChangeNotifier {
   SidebarData({
-    required ChatRepository repository,
-    required ValueListenable<Set<String>> busy,
-    List<RemoteChatEntry> remotes = const [],
-  }) : _repository = repository,
+    required LocalChatsSource local,
+    required PairedChatsSource remotes,
+    required BusyChatsSource busy,
+  }) : _local = local,
+       _remotesSource = remotes,
        _busy = busy {
-    _remotes = remotes;
+    _remotes = remotes.value;
     _busyHere = busy.value;
     _mergeRemotes();
-    _subscription = repository.changes.listen(_onRepoEvent);
+    _subscription = local.changes.listen(_onRepoEvent);
+    remotes.addListener(_onRemotes);
     busy.addListener(_onBusy);
     unawaited(_load());
   }
 
-  final ChatRepository _repository;
-  final ValueListenable<Set<String>> _busy;
+  final LocalChatsSource _local;
+  final PairedChatsSource _remotesSource;
+  final BusyChatsSource _busy;
   late final StreamSubscription<RepoEvent> _subscription;
 
   final Map<String, SidebarChat> _chats = {};
@@ -69,9 +73,9 @@ class SidebarData extends ChangeNotifier {
       ]);
 
   /// A paired device's chat changed, was added or went.
-  void setRemotes(List<RemoteChatEntry> remotes) {
+  void _onRemotes() {
     if (_disposed) return;
-    _remotes = remotes;
+    _remotes = _remotesSource.value;
     _mergeRemotes();
     notifyListeners();
   }
@@ -80,13 +84,13 @@ class SidebarData extends ChangeNotifier {
     if (_loading) return;
     _loading = true;
     try {
-      final local = await _repository.listChats();
+      final local = await _local.list();
       if (_disposed) return;
       for (final state in local) {
         final existing = _chats[state.id];
         if (existing != null && !existing.isLocal) continue;
         _chats[state.id] = existing == null
-            ? _local(state)
+            ? _localChat(state)
             : _withState(existing, state);
       }
       _error = null;
@@ -134,7 +138,9 @@ class SidebarData extends ChangeNotifier {
         if (isOfflineProject(state.project)) return false;
         final old = _chats[state.id];
         if (old != null && !old.isLocal) return false;
-        _chats[state.id] = old == null ? _local(state) : _withState(old, state);
+        _chats[state.id] = old == null
+            ? _localChat(state)
+            : _withState(old, state);
         return true;
       case Moved(:final chatId, :final project):
         if (isOfflineProject(project)) return false;
@@ -204,7 +210,7 @@ class SidebarData extends ChangeNotifier {
     }
   }
 
-  SidebarChat _local(ChatState state) =>
+  SidebarChat _localChat(ChatState state) =>
       SidebarChat.local(state, running: _busyHere.contains(state.id));
 
   SidebarChat _withState(SidebarChat chat, ChatState state) =>
@@ -214,6 +220,7 @@ class SidebarData extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     unawaited(_subscription.cancel());
+    _remotesSource.removeListener(_onRemotes);
     _busy.removeListener(_onBusy);
     super.dispose();
   }

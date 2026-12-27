@@ -30,7 +30,8 @@ import "package:entoli_core/model/prompt_library.dart"
 import "package:entoli_app/providers.dart"
     show appSettingsProvider, projectSettingsProvider, promptLibraryProvider;
 import "package:flutter_riverpod/flutter_riverpod.dart";
-import "package:entoli_app/app/chat_controller.dart";
+import "package:entoli_app/app/chat/chat_providers.dart";
+import "package:entoli_app/app/hosted_chat.dart";
 import "package:entoli_app/app/controller_turn_sender.dart";
 import "package:entoli_core/transcript/transcript.dart"
     show Transcript, CompactionRow, MessageRow, ModeRow;
@@ -58,7 +59,7 @@ void main() {
     () async {
       await TrackedDisk.atRest();
       return !(target ?? app).container
-          .read(chatControllerProvider(id))
+          .read(chatModelViewProvider(id))
           .isRunning;
     },
     what: "the turn",
@@ -68,19 +69,19 @@ void main() {
   /// Nothing waits for the controller to have read the chat back: `send` waits
   /// on that itself, which is what lets the app drive a controller it built in
   /// the same breath.
-  Future<(String, ChatController)> startTurn(
+  Future<(String, HostedChat)> startTurn(
     String text, {
     List<Attachment> attachments = const [],
     String? project,
   }) async {
     final chat = await app.repo.createChat(project: project);
     final id = chat.state.id;
-    final controller = app.container.read(chatControllerProvider(id).notifier);
+    final controller = app.container.read(hostedChatOf(id));
     await controller.send(text, attachments: attachments);
     return (id, controller);
   }
 
-  Future<(String, ChatController)> chatWithOneTurn(
+  Future<(String, HostedChat)> chatWithOneTurn(
     String text, {
     List<Attachment> attachments = const [],
     String? project,
@@ -95,22 +96,19 @@ void main() {
   }
 
   ChatViewState viewOf(String id) =>
-      app.container.read(chatControllerProvider(id));
+      app.container.read(chatModelViewProvider(id));
 
   Chat chatOf(String id) => viewOf(id).chat!;
 
-  Future<(String, ChatController)> openChat() async {
+  Future<(String, HostedChat)> openChat() async {
     final chat = await app.repo.createChat();
-    return (
-      chat.state.id,
-      app.container.read(chatControllerProvider(chat.state.id).notifier),
-    );
+    return (chat.state.id, app.container.read(hostedChatOf(chat.state.id)));
   }
 
   Future<Chat> restartedChat(String id) => app.repo.openChat(id);
 
   /// A turn that reports what `present_plan` does on Go.
-  Future<void> activate(String id, ChatController controller) async {
+  Future<void> activate(String id, HostedChat controller) async {
     app.backend.scriptedEvents = [
       const PlanEvent(PlanChange.activated, title: "Ship it"),
       const DoneEvent(),
@@ -148,7 +146,7 @@ void main() {
 
     /// A chat of five finished exchanges, the suggestions under the last
     /// answer on disk.
-    Future<(String, ChatController)> chatOfFive() async {
+    Future<(String, HostedChat)> chatOfFive() async {
       app.seedSettings(
         AppSettings(
           llmProviders: [bareProvider("anthropic")],
@@ -171,7 +169,7 @@ void main() {
     }
 
     Future<void> pick(
-      ChatController controller,
+      HostedChat controller,
       String id,
       Message answer,
       String reply,
@@ -449,11 +447,11 @@ void main() {
       reply.parts.whereType<ErrorPart>().single.message,
       contains("usage limit"),
     );
-    expect(app.container.read(chatControllerProvider(id)).isRunning, isFalse);
+    expect(app.container.read(chatModelViewProvider(id)).isRunning, isFalse);
     // Every message is answered by the main agent, and its phase is open once
     // the turn is over.
     expect(
-      app.container.read(chatControllerProvider(id)).roomPhase,
+      app.container.read(chatModelViewProvider(id)).roomPhase,
       RoomPhase.open,
     );
     final stored = await app.repo.openChat(id);
@@ -491,7 +489,7 @@ void main() {
 
     // From here the caret says the turn is alive, and a label beside it would
     // be the second thing saying so.
-    expect(app.container.read(chatControllerProvider(id)).status, isNull);
+    expect(app.container.read(chatModelViewProvider(id)).status, isNull);
     app.backend.hold!.complete();
   });
 
@@ -505,7 +503,7 @@ void main() {
     ];
     final (id, _) = await chatWithOneTurn("run it");
 
-    final view = app.container.read(chatControllerProvider(id));
+    final view = app.container.read(chatModelViewProvider(id));
     expect(view.shellOutput, isEmpty);
     final stored = await app.repo.openChat(id);
     expect(stored.messages.last.parts.whereType<ToolCallPart>(), hasLength(1));
@@ -689,7 +687,7 @@ void main() {
   group("threads", () {
     /// A chat whose one prompt has two replies: the first, and a regenerate
     /// beside it. Hands back the ids of both, oldest first.
-    Future<(String, ChatController, String, String)> twoReplies() async {
+    Future<(String, HostedChat, String, String)> twoReplies() async {
       app.backend.scriptedEvents = const [
         TextDelta("first answer"),
         DoneEvent(),
@@ -807,7 +805,7 @@ void main() {
     /// the empty reply it left. The `expect` is the fixture's own precondition:
     /// without it a test asserting the reply was kept would pass for the wrong
     /// reason.
-    Future<(String, ChatController, String)> chatWithNothingSaid() async {
+    Future<(String, HostedChat, String)> chatWithNothingSaid() async {
       app.backend.scriptedEvents = const [DoneEvent(aborted: true)];
       final (id, controller) = await chatWithOneTurn("hello");
       final empty = messagesOf(id).last;
@@ -1085,7 +1083,7 @@ void main() {
       // Stopped once the call's end has reached the reply, as a real one
       // has long before anything stops it: the state says when, not a wait.
       final counted = Completer<void>();
-      final watching = app.container.listen(chatControllerProvider(id), (
+      final watching = app.container.listen(chatModelViewProvider(id), (
         _,
         next,
       ) {
@@ -1161,7 +1159,7 @@ void main() {
       /// A chat put in the store as a killed process would have left it: a
       /// prompt, a reply holding a command nothing answered, and no record
       /// closing the turn.
-      Future<(String, ChatController)> killedChat({
+      Future<(String, HostedChat)> killedChat({
         List<MessagePart> reply = const [
           MessagePart.toolCall(
             toolCall: ToolCall(
@@ -1194,11 +1192,9 @@ void main() {
           ),
           finished: false,
         );
-        final controller = app.container.read(
-          chatControllerProvider(id).notifier,
-        );
+        final controller = app.container.read(hostedChatOf(id));
         await waitFor(
-          () => app.container.read(chatControllerProvider(id)).chat != null,
+          () => app.container.read(chatModelViewProvider(id)).chat != null,
           what: "the chat loading",
         );
         return (id, controller);
@@ -1336,7 +1332,7 @@ void main() {
 
       await interruptLiveTurns(app.container);
 
-      expect(app.container.read(chatControllerProvider(id)).isRunning, isFalse);
+      expect(app.container.read(chatModelViewProvider(id)).isRunning, isFalse);
       final stored = await app.store.load(id);
       expect(
         (await app.store.readRecords(id)).whereType<TurnEndRecord>(),
@@ -1355,7 +1351,7 @@ void main() {
       await interruptLiveTurns(app.container);
 
       expect(
-        app.container.exists(chatControllerProvider(chat.state.id)),
+        app.container.exists(localChatHostProvider(chat.state.id)),
         isFalse,
       );
     });
@@ -1368,7 +1364,7 @@ void main() {
 
     /// A turn that fails retryably on every round: the send and every resume
     /// the controller makes get the same script, the last entry repeating.
-    Future<(String, ChatController)> failingTurn({
+    Future<(String, HostedChat)> failingTurn({
       int turnRetries = 0,
       bool retryable = true,
       String message = "connection lost",
@@ -1467,7 +1463,7 @@ void main() {
       ];
       final (id, controller) = await startTurn("hello");
       await waitFor(
-        () => app.container.read(chatControllerProvider(id)).retry != null,
+        () => app.container.read(chatModelViewProvider(id)).retry != null,
         what: "the retry row",
       );
 
@@ -1476,7 +1472,7 @@ void main() {
       await controller.interrupt();
 
       expect(app.backend.resumes, isEmpty);
-      final view = app.container.read(chatControllerProvider(id));
+      final view = app.container.read(chatModelViewProvider(id));
       expect(view.isRunning, isFalse);
       expect(view.retry, isNull);
 
@@ -1495,7 +1491,7 @@ void main() {
       ];
       final (id, controller) = await startTurn("hello");
       await waitFor(
-        () => app.container.read(chatControllerProvider(id)).retry != null,
+        () => app.container.read(chatModelViewProvider(id)).retry != null,
         what: "the retry row",
       );
 
@@ -1504,7 +1500,7 @@ void main() {
 
       expect(await done, TurnEnd.aborted);
       expect(app.backend.resumes, isEmpty);
-      expect(app.container.read(chatControllerProvider(id)).isRunning, isFalse);
+      expect(app.container.read(chatModelViewProvider(id)).isRunning, isFalse);
       // What a reload reads: stopped, not a failure to carry on.
       final ends = (await app.store.readRecords(id)).whereType<TurnEndRecord>();
       expect(ends.last.reason, TurnEnd.aborted);
@@ -1536,9 +1532,7 @@ void main() {
           DoneEvent(),
         ];
         final chat = await app.repo.createChat(meta: ChatMeta(headless: true));
-        final controller = app.container.read(
-          chatControllerProvider(chat.state.id).notifier,
-        );
+        final controller = app.container.read(hostedChatOf(chat.state.id));
         await controller.send("hello");
         await waitIdle(chat.state.id);
 
@@ -1573,9 +1567,9 @@ void main() {
       String? project,
     ) async {
       await app.repo.moveChat(chatId, project);
-      app.container.invalidate(chatControllerProvider(chatId));
+      app.container.invalidate(localChatHostProvider(chatId));
       await waitFor(() async {
-        final chat = app.container.read(chatControllerProvider(chatId)).chat;
+        final chat = app.container.read(chatModelViewProvider(chatId)).chat;
         return chat != null && chat.state.project == project;
       }, what: "the reloaded chat");
     }
@@ -1586,9 +1580,7 @@ void main() {
         final app = await appWithProjectAgent();
         addTearDown(app.dispose);
         final chat = await app.repo.createChat(project: "work");
-        final controller = app.container.read(
-          chatControllerProvider(chat.state.id).notifier,
-        );
+        final controller = app.container.read(hostedChatOf(chat.state.id));
         await controller.send("@checker verify src.c");
         await waitIdle(chat.state.id, target: app);
         expect(
@@ -1599,15 +1591,13 @@ void main() {
         await moveAndReload(app, chat.state.id, null);
         expect(
           app.container
-              .read(chatControllerProvider(chat.state.id))
+              .read(chatModelViewProvider(chat.state.id))
               .chat!
               .state
               .project,
           isNull,
         );
-        final reloaded = app.container.read(
-          chatControllerProvider(chat.state.id).notifier,
-        );
+        final reloaded = app.container.read(hostedChatOf(chat.state.id));
         await reloaded.send("@checker verify src.c");
         await waitIdle(chat.state.id, target: app);
 
@@ -1616,17 +1606,14 @@ void main() {
     );
 
     test("a chat rebuilt under its page answers the next message", () async {
-      final (id, controller) = await chatWithOneTurn("hello");
-      final page = app.container.listen(chatControllerProvider(id), (_, _) {});
+      final (id, _) = await chatWithOneTurn("hello");
+      final page = app.container.listen(chatModelViewProvider(id), (_, _) {});
       addTearDown(page.close);
 
-      // What a move does to an open chat: the same notifier, built again.
-      app.container.invalidate(chatControllerProvider(id));
-      expect(
-        app.container.read(chatControllerProvider(id).notifier),
-        controller,
-      );
-      await controller.send("and again");
+      // What a move does to an open chat: a new room under the same page.
+      app.container.invalidate(localChatHostProvider(id));
+      final rebuilt = app.container.read(hostedChatOf(id));
+      await rebuilt.send("and again");
       await waitIdle(id);
 
       expect(
@@ -1642,7 +1629,7 @@ void main() {
         await app.repo.moveChat(chat.state.id, null);
 
         expect(
-          app.container.exists(chatControllerProvider(chat.state.id)),
+          app.container.exists(localChatHostProvider(chat.state.id)),
           isFalse,
         );
       },
@@ -1671,20 +1658,20 @@ void main() {
         final (id, _) = await startTurn("hello");
         await waitFor(
           () =>
-              app.container.read(chatControllerProvider(id)).roomPhase ==
+              app.container.read(chatModelViewProvider(id)).roomPhase ==
               RoomPhase.waitingOnYou,
           what: "the question",
         );
 
         // The phase answers who may speak, not whether a turn is alive: the
         // spinner and the refusal to edit ride on isRunning, which is still set.
-        final view = app.container.read(chatControllerProvider(id));
+        final view = app.container.read(chatModelViewProvider(id));
         expect(view.roomPhase, RoomPhase.waitingOnYou);
         expect(view.isRunning, isTrue);
         app.backend.hold!.complete();
         await waitIdle(id);
         expect(
-          app.container.read(chatControllerProvider(id)).roomPhase,
+          app.container.read(chatModelViewProvider(id)).roomPhase,
           RoomPhase.open,
         );
         // Let the teardown see a finished hold rather than completing twice.
@@ -2170,7 +2157,7 @@ void main() {
       // Said for a member with no turn in flight: relay starts it at once,
       // mid-sibling-turn.
       await controller.send("and @build after this");
-      final chat = app.container.read(chatControllerProvider(id)).chat!;
+      final chat = app.container.read(chatModelViewProvider(id)).chat!;
       final said = chat.messages
           .where((m) => textOf(m) == "and @build after this")
           .single;
@@ -2281,7 +2268,7 @@ void main() {
           project: "team",
         );
         await waitFor(
-          () => app.container.read(chatControllerProvider(id)).retry != null,
+          () => app.container.read(chatModelViewProvider(id)).retry != null,
           what: "the retry row",
         );
 
@@ -2330,7 +2317,7 @@ void main() {
 
         // Said to the member who is already speaking, held for after.
         await controller.send("again @explore, one more thing", queue: true);
-        final chat = app.container.read(chatControllerProvider(id)).chat!;
+        final chat = app.container.read(chatModelViewProvider(id)).chat!;
         final said = chat.messages
             .where((m) => textOf(m) == "again @explore, one more thing")
             .single;
@@ -2381,7 +2368,7 @@ void main() {
       // would have its reply on the chat by then: there is none.
       expect(
         app.container
-            .read(chatControllerProvider(id))
+            .read(chatModelViewProvider(id))
             .chat!
             .messages
             .where((m) => m.role == MessageRole.assistant),
@@ -2401,7 +2388,7 @@ void main() {
       );
       await waitIdle(id, limit: const Duration(seconds: 5));
 
-      final chat = app.container.read(chatControllerProvider(id)).chat!;
+      final chat = app.container.read(chatModelViewProvider(id)).chat!;
       final said = chat.messages
           .where((m) => textOf(m) == "one more thing")
           .single;
@@ -2523,9 +2510,7 @@ void main() {
       () async {
         final (id, seeded) = await seededTodo("in_progress");
         app.backend.scriptedEvents = const [TextDelta("ok"), DoneEvent()];
-        final controller = app.container.read(
-          chatControllerProvider(id).notifier,
-        );
+        final controller = app.container.read(hostedChatOf(id));
         await controller.send("what is left?");
         await waitIdle(id);
 
@@ -2548,9 +2533,7 @@ void main() {
     test("a finished task list is not reminded of", () async {
       final (id, seeded) = await seededTodo("completed");
       app.backend.scriptedEvents = const [TextDelta("ok"), DoneEvent()];
-      final controller = app.container.read(
-        chatControllerProvider(id).notifier,
-      );
+      final controller = app.container.read(hostedChatOf(id));
       await controller.send("what is left?");
       await waitIdle(id);
 
@@ -2570,7 +2553,7 @@ void main() {
 
       // Waiting for the turn's next step: not on the log, and no turn of
       // its own.
-      var view = app.container.read(chatControllerProvider(id));
+      var view = app.container.read(chatModelViewProvider(id));
       expect(view.steering.map(textOf), ["use the other file"]);
       expect(
         view.chat!.messages.where((m) => textOf(m) == "use the other file"),
@@ -2579,7 +2562,7 @@ void main() {
 
       app.backend.deliverSteers();
       await waitFor(
-        () => app.container.read(chatControllerProvider(id)).steering.isEmpty,
+        () => app.container.read(chatModelViewProvider(id)).steering.isEmpty,
         what: "the steer read",
       );
       app.backend.hold?.complete();
@@ -2587,7 +2570,7 @@ void main() {
       await waitIdle(id, limit: const Duration(seconds: 5));
 
       expect(app.backend.prompts, hasLength(1));
-      view = app.container.read(chatControllerProvider(id));
+      view = app.container.read(chatModelViewProvider(id));
       final reply = view.chat!.messages.last;
       expect(reply.role, MessageRole.assistant);
       expect(reply.parts.whereType<SteerPart>().map((p) => textOf(p.message)), [
@@ -2621,7 +2604,7 @@ void main() {
       expect(said, hasLength(1));
       expect(said.single.role, MessageRole.user);
       expect(app.backend.prompts[1].prompt.id, said.single.id);
-      expect(app.container.read(chatControllerProvider(id)).steering, isEmpty);
+      expect(app.container.read(chatModelViewProvider(id)).steering, isEmpty);
     });
 
     test("a waiting steer can be sent after the turn, or taken back", () async {
@@ -2645,7 +2628,7 @@ void main() {
         bytes: Uint8List.fromList([1, 2, 3]),
       );
       await controller.send("never mind", attachments: [picture]);
-      final steering = app.container.read(chatControllerProvider(id)).steering;
+      final steering = app.container.read(chatModelViewProvider(id)).steering;
       await controller.queueSteer(steering.first.id);
       // Back as the composer held it, the file read back off the chat.
       final back = await controller.withdrawSay(steering.last.id);
@@ -2659,11 +2642,11 @@ void main() {
       );
 
       // Neither is the turn's to read any more; the queued one is on the log.
-      expect(app.container.read(chatControllerProvider(id)).steering, isEmpty);
+      expect(app.container.read(chatModelViewProvider(id)).steering, isEmpty);
       expect(app.backend.steers!.take(), isEmpty);
       expect(
         app.container
-            .read(chatControllerProvider(id))
+            .read(chatModelViewProvider(id))
             .chat!
             .messages
             .map(textOf),
@@ -2696,7 +2679,7 @@ void main() {
 
       // On the log, but drawn above the composer, so the running reply is
       // still the conversation's last row.
-      var view = app.container.read(chatControllerProvider(id));
+      var view = app.container.read(chatModelViewProvider(id));
       expect(view.queued.map(textOf), ["then review it"]);
       expect(view.chat!.messages.last.id, view.queued.single.id);
       expect(view.drawn!.messages.last.role, MessageRole.assistant);
@@ -2710,7 +2693,7 @@ void main() {
       );
       await waitIdle(id, limit: const Duration(seconds: 5));
 
-      view = app.container.read(chatControllerProvider(id));
+      view = app.container.read(chatModelViewProvider(id));
       expect(view.queued, isEmpty);
       expect(view.drawn!.messages.map(textOf), contains("then review it"));
     });
@@ -2723,13 +2706,13 @@ void main() {
       await waitFor(() => app.backend.prompts.isNotEmpty, what: "the turn");
       await controller.send("do it now", queue: true);
       final queued = app.container
-          .read(chatControllerProvider(id))
+          .read(chatModelViewProvider(id))
           .queued
           .single;
 
       expect(await controller.steerQueued(queued.id), isTrue);
 
-      final view = app.container.read(chatControllerProvider(id));
+      final view = app.container.read(chatModelViewProvider(id));
       expect(view.queued, isEmpty);
       expect(view.steering.map(textOf), ["do it now"]);
       // The queued one stays on the log, never said and never drawn.
@@ -2739,7 +2722,7 @@ void main() {
 
       app.backend.deliverSteers();
       await waitFor(
-        () => app.container.read(chatControllerProvider(id)).steering.isEmpty,
+        () => app.container.read(chatModelViewProvider(id)).steering.isEmpty,
         what: "the steer read",
       );
       app.backend.hold?.complete();
@@ -2764,7 +2747,7 @@ void main() {
 
       await controller.send("read me now");
       await controller.send("wait for later", queue: true);
-      final view = app.container.read(chatControllerProvider(id));
+      final view = app.container.read(chatModelViewProvider(id));
       final steered = view.steering.single;
       final queued = view.queued.single;
 
@@ -2774,7 +2757,7 @@ void main() {
       // A request, not a read: the turn is the one that takes the say.
       expect(app.backend.steers!.preempts.value, 1);
       expect(
-        app.container.read(chatControllerProvider(id)).steering.map(textOf),
+        app.container.read(chatModelViewProvider(id)).steering.map(textOf),
         ["read me now"],
       );
     });
@@ -2796,7 +2779,7 @@ void main() {
         queue: true,
       );
       await controller.send("never mind", queue: true);
-      final queued = app.container.read(chatControllerProvider(id)).queued;
+      final queued = app.container.read(chatModelViewProvider(id)).queued;
 
       final back = await controller.withdrawSay(queued.first.id);
       await controller.removeSay(queued.last.id);
@@ -2807,12 +2790,12 @@ void main() {
         await app.store.readResource(id, queued.first.files.single.resource),
         isNull,
       );
-      expect(app.container.read(chatControllerProvider(id)).queued, isEmpty);
+      expect(app.container.read(chatModelViewProvider(id)).queued, isEmpty);
       app.backend.hold?.complete();
       app.backend.hold = null;
       await waitIdle(id, limit: const Duration(seconds: 5));
       expect(app.backend.prompts, hasLength(1));
-      final view = app.container.read(chatControllerProvider(id));
+      final view = app.container.read(chatModelViewProvider(id));
       expect(
         view.drawn!.messages.where(drawnAsRow).map(textOf),
         isNot(anyOf(contains("look at this"), contains("never mind"))),
@@ -2990,7 +2973,7 @@ void main() {
       // the banner itself rather than a beat of the loop.
       await waitFor(
         () => app.container
-            .read(chatControllerProvider(id))
+            .read(chatModelViewProvider(id))
             .approvals
             .values
             .expand((a) => a)
@@ -2998,7 +2981,7 @@ void main() {
         what: "the approval banner",
       );
       final banner = app.container
-          .read(chatControllerProvider(id))
+          .read(chatModelViewProvider(id))
           .approvals
           .values
           .expand((a) => a)
@@ -3060,9 +3043,7 @@ void main() {
       await project.save(app.config, project: null);
       app.container.invalidate(projectSettingsProvider(null));
 
-      final controller2 = app.container.read(
-        chatControllerProvider(id).notifier,
-      );
+      final controller2 = app.container.read(hostedChatOf(id));
       await controller2.send("again");
       await waitIdle(id);
 
@@ -3081,7 +3062,7 @@ void main() {
 
   group("goal", () {
     ChatGoal? goalOn(String id) =>
-        app.container.read(chatControllerProvider(id)).chat?.goal;
+        app.container.read(chatModelViewProvider(id)).chat?.goal;
     Future<ChatGoal?> goalAfterRestart(String id) async =>
         (await restartedChat(id)).goal;
 
@@ -3167,7 +3148,7 @@ void main() {
         app.backend.hold = Completer<void>();
         await controller.send("hold the room");
         await waitFor(
-          () => app.container.read(chatControllerProvider(id)).isRunning,
+          () => app.container.read(chatModelViewProvider(id)).isRunning,
           what: "the turn",
         );
         await controller.send("/goal ship it");
@@ -3451,16 +3432,14 @@ void main() {
   group("compact", () {
     /// A chat with the bundled-shaped wired skill in its library, so `/compact`
     /// resolves.
-    Future<(String, ChatController)> chatWithCompactSkill() async {
+    Future<(String, HostedChat)> chatWithCompactSkill() async {
       await app.seedProviders([
         bareProvider("fake", models: ["big", "small"]),
       ]);
       await writeSkill(app, "compact", metadata: {"invocation": "callback"});
       await app.container.read(promptLibraryProvider(null).notifier).reload();
       final chat = await app.repo.createChat();
-      final controller = app.container.read(
-        chatControllerProvider(chat.state.id).notifier,
-      );
+      final controller = app.container.read(hostedChatOf(chat.state.id));
       await controller.send("hello");
       await waitIdle(chat.state.id);
       return (chat.state.id, controller);
@@ -3527,7 +3506,7 @@ void main() {
       app.backend.hold = Completer<void>();
       await controller.send("hold the room");
       await waitFor(
-        () => app.container.read(chatControllerProvider(id)).isRunning,
+        () => app.container.read(chatModelViewProvider(id)).isRunning,
         what: "the turn",
       );
       await controller.send("/compact");
@@ -3535,7 +3514,7 @@ void main() {
       expect(app.backend.compactionCalls, isEmpty);
       // The refusal is what the chat shows as a compaction that did not land.
       expect(
-        app.container.read(chatControllerProvider(id)).compactFailure?.english,
+        app.container.read(chatModelViewProvider(id)).compactFailure?.english,
         englishWords.transcript.waitBeforeCompacting,
       );
       // Not queued either: nothing arrives once the room settles.
@@ -3544,7 +3523,7 @@ void main() {
       expect(app.backend.compactionCalls, isEmpty);
       // The wait is over, so the refusal is not left standing.
       expect(
-        app.container.read(chatControllerProvider(id)).compactFailure,
+        app.container.read(chatModelViewProvider(id)).compactFailure,
         isNull,
       );
     });
@@ -3646,7 +3625,7 @@ void main() {
       final (id, controller) = await chatWithCompactSkill();
       // The chat page watching it: a controller nobody listens to is paused,
       // and so is what it listens to.
-      final page = app.container.listen(chatControllerProvider(id), (_, _) {});
+      final page = app.container.listen(chatModelViewProvider(id), (_, _) {});
       addTearDown(page.close);
       await app.repo.saveMeta(id, ChatMeta(model: "big", provider: "fake"));
       app.backend.windowHolder["big"] = 256000;
@@ -3702,15 +3681,12 @@ void main() {
         await controller.send("grow");
         await waitFor(
           () =>
-              app.container.read(chatControllerProvider(id)).compactFailure !=
+              app.container.read(chatModelViewProvider(id)).compactFailure !=
               null,
           what: "the failure",
         );
         expect(
-          app.container
-              .read(chatControllerProvider(id))
-              .compactFailure
-              ?.english,
+          app.container.read(chatModelViewProvider(id)).compactFailure?.english,
           FakeBackend.compactFailure,
         );
         expect((await app.repo.openChat(id)).compactions, isEmpty);
@@ -3720,7 +3696,7 @@ void main() {
         await controller.send("go on");
         await waitIdle(id);
         expect(
-          app.container.read(chatControllerProvider(id)).compactFailure,
+          app.container.read(chatModelViewProvider(id)).compactFailure,
           isNull,
         );
       },

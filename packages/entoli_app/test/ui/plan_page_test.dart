@@ -1,6 +1,6 @@
 import "dart:io";
 
-import "package:entoli_app/app/chat_controller.dart";
+import "package:entoli_app/app/chat/chat_providers.dart";
 import "package:flutter/material.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:path/path.dart" as p;
@@ -116,7 +116,7 @@ void main() {
     await pumpUntil(tester, find.text("0 of 1 tasks done"));
 
     // No tool result: a record alone moves the plan, and the page follows.
-    final controller = app.container.read(chatControllerProvider(id).notifier);
+    final controller = app.container.read(hostedChatOf(id));
     await io(tester, () async {
       app.backend.scriptedEvents = [
         const PlanEvent(PlanChange.activated, title: "Ship it"),

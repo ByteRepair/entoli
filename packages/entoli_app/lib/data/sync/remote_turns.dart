@@ -7,7 +7,7 @@ import "package:entoli_core/model/prompt_library.dart";
 
 /// What a chat's home device does when the mirror holding it drives a turn,
 /// registered on the hub by the container as the hub cannot reach
-/// `ChatController`.
+/// `LocalChatHost`.
 abstract interface class RemoteTurns {
   void prompt(
     String chatId,

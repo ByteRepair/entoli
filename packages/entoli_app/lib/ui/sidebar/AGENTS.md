@@ -7,11 +7,14 @@ eleven others to place; the heading places all of them at once, and the row is
 the title and nothing else.
 
 The sidebar is a view over `SidebarData`
-(`packages/entoli_app/lib/app/sidebar/sidebar_data.dart`). It owns one
-`SidebarChat` per chat — the synced `ChatState` beside its `SidebarChatMeta`
-(running, temporary, pull requests, kept, mutable) — and the listeners that
-keep it current: the repository's changes, the paired devices' `RemoteChatEntry`s
-and the backend's running turns and browser tabs. The view is handed the
+(`packages/entoli_app/lib/app/sidebar/sidebar_data.dart`). It is the sidebar's
+read model (see "The app layer's surfaces" in
+`packages/entoli_app/lib/app/AGENTS.md`): one `SidebarChat` per chat — the
+synced `ChatState` beside its `SidebarChatMeta` (running, temporary, pull
+requests, kept, mutable) — built from three sources (`sidebar_sources.dart`):
+the repository's list and changes, the paired devices' `RemoteChatEntry`s and
+the backend's running turns and browser tabs. `sidebar_provider.dart` wires
+them and `SidebarData` subscribes to them itself. The view is handed the
 reference and reads it; selection, search and the rest of the UI state stay in
 the view. `SidebarChat` and `SidebarProject` (`sidebar_chat.dart`,
 `sidebar_project.dart`) are plain data; a change replaces the item and notifies.

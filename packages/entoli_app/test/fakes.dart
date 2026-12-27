@@ -90,7 +90,7 @@ import "package:entoli_app/providers.dart"
         RemoteProjectNotifier;
 import "package:entoli_app/app/app_items.dart";
 import "package:entoli_app/app/app_menus.dart";
-import "package:entoli_app/app/mirror_controller.dart";
+import "package:entoli_app/app/chat/chat_source.dart";
 import "package:uuid/uuid.dart";
 
 class FakeLinkLauncher implements LinkLauncher {
@@ -2399,15 +2399,30 @@ PairedDevice testPairedDevice(String id, {String name = "Desktop"}) =>
       addedAt: DateTime.utc(2026),
     );
 
-/// A mirrored chat's view, already resolved; here the page is the subject and
-/// there is no wire.
-class FakeMirrorChat extends MirrorChatController {
-  FakeMirrorChat(super.chatId, this.views);
-
-  final Map<String, ChatViewState> views;
+/// A chat's conversation fixed to one view; here the page is the subject and
+/// there is no wire or room.
+class FixedChatSource implements ChatSource {
+  FixedChatSource(this.state);
 
   @override
-  ChatViewState build() => views[chatId] ?? ChatViewState();
+  final ChatViewState state;
+
+  @override
+  final Listenable changes = _NeverNotifies();
+
+  @override
+  void attach() {}
+
+  @override
+  void detach() {}
+}
+
+class _NeverNotifies implements Listenable {
+  @override
+  void addListener(VoidCallback listener) {}
+
+  @override
+  void removeListener(VoidCallback listener) {}
 }
 
 /// Two [ByteChannel]s wired to each other, for tests about everything above a

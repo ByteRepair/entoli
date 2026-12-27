@@ -19,17 +19,22 @@ class OpenChats {
 
   /// Most recent last.
   final _recent = <String>[];
-  final _held = <String, _Held>{};
+  final _held = <Object, _Held>{};
 
   /// A controller was built: kept until the next selection or turn end
-  /// decides otherwise, since whoever built it is about to use it.
-  void hold(
+  /// decides otherwise, since whoever built it is about to use it. Returns a
+  /// token [dropped] takes — a chat has one holder per provider kept with it.
+  Object hold(
     String chatId, {
     required KeepAliveLink Function() keepAlive,
     required bool Function() working,
-  }) => _held[chatId] = _Held(keepAlive, working)..link = keepAlive();
+  }) {
+    final token = Object();
+    _held[token] = _Held(chatId, keepAlive, working)..link = keepAlive();
+    return token;
+  }
 
-  void dropped(String chatId) => _held.remove(chatId);
+  void dropped(Object token) => _held.remove(token);
 
   void selected(String? chatId) {
     if (chatId == null) return;
@@ -43,7 +48,8 @@ class OpenChats {
   void _sweep() {
     final busy = _busy.value;
     // A copy: reading a controller's state may rebuild it, which re-holds.
-    for (final MapEntry(key: id, value: held) in [..._held.entries]) {
+    for (final held in [..._held.values]) {
+      final id = held.chatId;
       held.keep(_recent.contains(id) || busy.contains(id) || held.working());
     }
   }
@@ -52,8 +58,9 @@ class OpenChats {
 }
 
 class _Held {
-  _Held(this.keepAlive, this.working);
+  _Held(this.chatId, this.keepAlive, this.working);
 
+  final String chatId;
   final KeepAliveLink Function() keepAlive;
   final bool Function() working;
   KeepAliveLink? link;

@@ -11,7 +11,7 @@ import "package:entoli_app/ui/marketplace/marketplace_page.dart";
 import "package:entoli_app/ui/selection.dart";
 import "package:entoli_app/app/voice/voice_seat.dart";
 import "package:entoli_app/ui/chat/chat_page.dart";
-import "package:entoli_app/app/chat_controller.dart";
+import "package:entoli_app/app/chat/chat_providers.dart";
 import "package:entoli_app/app/voice_controller.dart";
 import "package:entoli_app/ui/voice/widgets/voiceprint.dart";
 import "package:entoli_core/model/agent_backend.dart";
@@ -316,11 +316,7 @@ class ChatScreen extends Screen {
     app.container.read(selectedChatIdProvider.notifier).select(id);
     await _pump(tester, app, const AppShell());
     await frames(tester);
-    await io(
-      tester,
-      () =>
-          app.container.read(chatControllerProvider(id).notifier).send(prompt),
-    );
+    await io(tester, () => app.container.read(hostedChatOf(id)).send(prompt));
     // A task call the script never answers is a sub-agent still at work.
     // After the send: it marks the chat busy, and the sidebar's spinner would
     // keep the send's settle from ever coming to rest.

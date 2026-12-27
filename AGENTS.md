@@ -88,6 +88,10 @@ instead of every session. A section named in a cross-reference is listed below.
   Notices, The side panel frame
 - `packages/entoli_core/lib/view/workspace/AGENTS.md` — The workspace explorer
 - `packages/entoli_app/AGENTS.md` — The app package
+- `packages/entoli_app/lib/app/AGENTS.md` — The app layer's surfaces: View,
+  Model, Model sources, Commands
+- `packages/entoli_app/lib/app/chat/AGENTS.md` — A chat's model, sources and
+  commands
 - `packages/entoli_app/lib/core/platform/AGENTS.md` — Putting the update in
   place
 - `packages/entoli_app/lib/ui/AGENTS.md` — Opening a link, Links into Entoli,

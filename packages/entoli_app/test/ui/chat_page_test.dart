@@ -27,7 +27,7 @@ import "package:entoli_app/providers.dart";
 import "package:entoli_core/view/chat/widgets/omada_separator.dart";
 import "package:entoli_core/view/widgets/agent_picture.dart"
     show AgentPictureImage;
-import "package:entoli_app/app/chat_controller.dart";
+import "package:entoli_app/app/chat/chat_providers.dart";
 import "package:entoli_app/ui/sidebar/sidebar.dart";
 import "package:entoli_core/view/widgets/side_panel_frame.dart";
 import "package:entoli_app/ui/chat/chat_page.dart";
@@ -1237,9 +1237,7 @@ void main() {
         useWindow(tester, const Size(1400, 900));
         final chat = await seedLongChat(tester);
         await open(tester, chat.state.id);
-        final controller = app.container.read(
-          chatControllerProvider(chat.state.id).notifier,
-        );
+        final controller = app.container.read(hostedChatOf(chat.state.id));
 
         app.backend.scriptedEvents = [
           const TextDelta("sure"),
@@ -1416,12 +1414,7 @@ void main() {
         const TextDelta("and another thing"),
         const DoneEvent(),
       ];
-      await io(
-        tester,
-        () => app.container
-            .read(chatControllerProvider(id).notifier)
-            .send("more"),
-      );
+      await io(tester, () => app.container.read(hostedChatOf(id)).send("more"));
       await settleIo(tester);
     }
 

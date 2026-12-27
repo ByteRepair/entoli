@@ -1,18 +1,29 @@
+import "package:flutter/foundation.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
+import "../../data/sync/paired_chats.dart" show RemoteChatEntry;
 import "../../providers.dart";
 import "sidebar_data.dart";
+import "sidebar_sources.dart";
 
-/// The sidebar's data, built once and fed by the repository, the hub's paired
-/// chats and the backend's running turns. The view takes a reference and
-/// reads it; no caller invalidates it.
+/// The sidebar's data, built once over the repository, the hub's paired chats
+/// and the backend's running turns. The view takes a reference and reads it;
+/// no caller invalidates it.
 final sidebarDataProvider = Provider<SidebarData>((ref) {
-  final data = SidebarData(
-    repository: ref.watch(chatRepositoryProvider),
-    busy: ref.watch(busyChatsProvider),
-    remotes: ref.read(remoteChatsProvider),
+  // The hub's list reaches the model through the source it is given, not by a
+  // provider pushing into the model.
+  final paired = ValueNotifier<List<RemoteChatEntry>>(
+    ref.read(remoteChatsProvider),
   );
-  ref.onDispose(data.dispose);
-  ref.listen(remoteChatsProvider, (_, remotes) => data.setRemotes(remotes));
+  ref.listen(remoteChatsProvider, (_, remotes) => paired.value = remotes);
+  final data = SidebarData(
+    local: RepositoryLocalChatsSource(ref.watch(chatRepositoryProvider)),
+    remotes: ValuePairedChatsSource(paired),
+    busy: ValueBusyChatsSource(ref.watch(busyChatsProvider)),
+  );
+  ref.onDispose(() {
+    data.dispose();
+    paired.dispose();
+  });
   return data;
 });

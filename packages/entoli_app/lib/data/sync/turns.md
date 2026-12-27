@@ -5,7 +5,7 @@ See `AGENTS.md` for the sync overview and the protocol.
 ## Driving a turn from the other end
 
 **Nothing about a turn ever moves.** A prompt typed on a mirror is *run* on the
-chat's home device, by the same `ChatController` a locally typed one goes
+chat's home device, by the same `LocalChatHost` a locally typed one goes
 through — same model, same workspace, same log, and the reply comes back as the
 ordinary record stream that was already mirroring. What crosses the wire is the
 asking and the answering. The commands stay where the files are, which is the
@@ -49,7 +49,7 @@ through the call's `CallControls` in its room's view (`ChatViewState.actions`),
 the object its own card acts through.
 
 `RemoteTurnDriver` is the home end, read once in `main` for its effect the way
-`TurnKeepAlive` is. It holds one `ChatController` open per **watched** chat,
+`TurnKeepAlive` is. It holds one `LocalChatHost` open per **watched** chat,
 because a mirror has to see a turn happening; that is what
 `SyncHub.servedChats` is for. Publishing is the
 same subscription's other half, and it is deduplicated: `ChatViewState` has no
@@ -57,11 +57,11 @@ same subscription's other half, and it is deduplicated: `ChatViewState` has no
 second, while none of what `turnState` carries changes between them. The words
 themselves cross as records.
 
-`TurnDriver` is the interface the two controllers meet on, so `TurnSurface`,
+`TurnDriver` is the interface the two drivers meet on, so `TurnSurface`,
 `TurnQuestions`, `Composer` and the approval banner are the same widgets at
-both ends. `ChatController` implements it by running the turn;
-`MirrorChatController` implements it by sending, attachments inside the
-prompt (see "Attachments" in `mirroring.md`). `chatViewProvider` is the view from whichever controller a chat has, for
+both ends. `LocalChatHost` implements it by running the turn;
+`MirrorChatDriver` implements it by sending, attachments inside the
+prompt (see "Attachments" in `mirroring.md`). `chatViewProvider` is the view from whichever source a chat has, for
 a page — the Context page — that only reads it.
 
 Offline outranks everything a mirror last heard. A status line from before the

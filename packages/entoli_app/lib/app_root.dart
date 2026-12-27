@@ -84,7 +84,7 @@ import "core/app_transcript_bindings.dart";
 import "app/chat_edits.dart" show chatEditsProvider;
 import "ui/command_intents.dart";
 import "ui/routes.dart";
-import "app/chat_controller.dart";
+import "app/chat/chat_providers.dart";
 import "app/devices/chat.dart";
 import "ui/app_shell.dart";
 import "app/controller_turn_sender.dart";

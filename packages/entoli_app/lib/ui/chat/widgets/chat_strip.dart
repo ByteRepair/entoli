@@ -13,16 +13,17 @@ class ChatStrip extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final chat = ref.watch(deviceChatProvider(chatId));
-    final home = ref.watch(chat.homeName);
+    final facts = ref.watch(chat.facts);
+    final home = facts.homeName;
     if (home == null) return const SizedBox.shrink();
-    if (ref.watch(chat.progress) case final progress?) {
+    if (facts.progress case final progress?) {
       return MirrorStrip.syncing(progress);
     }
-    if (chat.runsHere) return MirrorStrip.copy(deviceName: home);
-    if (ref.watch(chat.access) != Access.full) {
+    if (facts.runsHere) return MirrorStrip.copy(deviceName: home);
+    if (facts.access != Access.full) {
       return MirrorStrip.offline(deviceName: home);
     }
-    return ref.watch(chat.kept)
+    return facts.kept
         ? MirrorStrip.kept(deviceName: home)
         : MirrorStrip.remote(deviceName: home);
   }

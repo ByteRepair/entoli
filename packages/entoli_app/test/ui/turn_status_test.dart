@@ -6,7 +6,7 @@ import "package:entoli_core/model/agent_backend.dart";
 import "package:entoli_core/model/l10n/translation.dart" show englishWords;
 import "package:entoli_core/transcript/transcript.dart"
     show CompactionFailedRow;
-import "package:entoli_app/app/chat_controller.dart";
+import "package:entoli_app/app/chat/chat_providers.dart";
 import "package:entoli_app/ui/chat/chat_page.dart";
 import "package:entoli_app/ui/chat/widgets/composer.dart";
 import "package:entoli_app/ui/selection.dart";
@@ -39,10 +39,7 @@ void main() {
     app.container.read(selectedChatIdProvider.notifier).select(id);
     await app.pump(tester, const ChatPage(), settle: false);
     await pumpUntil(tester, find.byType(Composer));
-    await io(
-      tester,
-      () => app.container.read(chatControllerProvider(id).notifier).send("go"),
-    );
+    await io(tester, () => app.container.read(hostedChatOf(id)).send("go"));
     await pumpUntil(tester, until);
   }
 
@@ -93,7 +90,7 @@ void main() {
       event: const TextDelta("Part of the reply."),
       until: find.textContaining("Part of the reply."),
     );
-    final controller = app.container.read(chatControllerProvider(id).notifier);
+    final controller = app.container.read(hostedChatOf(id));
     unawaited(controller.send("/compact"));
 
     final reason = find.text(englishWords.transcript.waitBeforeCompacting);

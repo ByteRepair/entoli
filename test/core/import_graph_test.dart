@@ -152,27 +152,31 @@ void main() {
   );
 
   // A chat may live on a paired device, and only `DeviceChat` knows which:
-  // a page that named this device's controller would drive the wrong one.
-  test("no page reaches a chat's controller but through its DeviceChat", () {
+  // a page that named this device's host would drive the wrong one.
+  test("no page reaches a chat's host but through its DeviceChat", () {
     final ui = p.join(appLib, "ui");
-    final controller = p.join(appLib, "app", "chat_controller.dart");
+    final forbidden = {
+      p.join(appLib, "app", "chat", "local_chat_host.dart"),
+      p.join(appLib, "app", "chat", "local_chat_source.dart"),
+    };
     expect([
       for (final MapEntry(key: file, value: imports) in _graph.entries)
-        if (p.isWithin(ui, file) && imports.contains(controller))
+        if (p.isWithin(ui, file) && imports.any(forbidden.contains))
           _relative(file),
     ], isEmpty);
   });
 
   // Whatever else drives a chat on the device running it holds a
   // `HostedChat`, and reaches it through `devices/chat.dart`, so what the
-  // controller is made of and when one is built stay in two files.
-  test("only the controller and devices/chat.dart name the controller", () {
+  // host is made of and when one is built stay in two files.
+  test("only the host's files and devices/chat.dart name the host", () {
     final named = RegExp(
-      r"^(?!\s*//).*\b(ChatController|chatControllerProvider)\b",
+      r"^(?!\s*//).*\b(LocalChatHost|localChatHostProvider)\b",
       multiLine: true,
     );
     final own = {
-      p.join(appLib, "app", "chat_controller.dart"),
+      p.join(appLib, "app", "chat", "local_chat_host.dart"),
+      p.join(appLib, "app", "chat", "chat_providers.dart"),
       p.join(appLib, "app", "devices", "chat.dart"),
     };
     expect([

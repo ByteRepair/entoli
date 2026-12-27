@@ -31,7 +31,7 @@ import "../../harness.dart";
 import "../../tracked_disk.dart";
 import "builtin_fakes.dart";
 
-/// A chat's room hosted the way `ChatController` hosts one, with nobody
+/// A chat's room hosted the way `LocalChatHost` hosts one, with nobody
 /// watching: what a sub-session runs in.
 class _ChatHost implements RoomHost {
   _ChatHost(this._repo, this._rooms, this._chatId, this._states);
