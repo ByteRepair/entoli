@@ -597,13 +597,22 @@ jobs:
       # Not the version code: FILEVERSION's 16-bit field overflows on it.
       - run: flutter build windows --release --build-number=0
 
+      # The confining helper: Microsoft's MXC executor with its telemetry
+      # removed, from ByteRepair/windows-sandbox's latest release. See "The
+      # sandbox helper" in windows/AGENTS.md.
+      - name: Fetch the sandbox helper
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./tool/windows/fetch-sandbox.ps1 "build/windows/x64/runner/Release"
+
       - name: Check the media libraries are in the bundle
         shell: pwsh
         run: |
           $bundle = "build/windows/x64/runner/Release"
-          foreach ($dll in @("entoli_media.dll", "pdfium.dll")) {
-            if (-not (Test-Path "$bundle/$dll")) {
-              Write-Error "::error::the bundle has no $dll next to entoli.exe"
+          foreach ($file in @("entoli_media.dll", "pdfium.dll", "wxc-exec.exe")) {
+            if (-not (Test-Path "$bundle/$file")) {
+              Write-Error "::error::the bundle has no $file next to entoli.exe"
               exit 1
             }
           }

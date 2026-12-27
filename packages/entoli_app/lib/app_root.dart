@@ -158,7 +158,7 @@ class AppSession {
   static Future<AppSession> start(
     AppRestart relaunch, {
     List<Override> overrides = const [],
-    List<TerminalEnvironment> terminals = builtInTerminals,
+    List<TerminalEnvironment>? terminals,
   }) async {
     final mediaFuture = NativeTools.open().then<NativeTools?>(
       (tools) => tools,
@@ -171,7 +171,7 @@ class AppSession {
       return await _start(
         relaunch,
         overrides: overrides,
-        terminals: terminals,
+        terminals: terminals ?? builtInTerminals,
         mediaFuture: mediaFuture,
       );
     } catch (_) {
@@ -186,6 +186,17 @@ class AppSession {
     required List<TerminalEnvironment> terminals,
     required Future<NativeTools?> mediaFuture,
   }) async {
+    final environment = terminals.firstWhere(
+      (t) => t.runsHere,
+      orElse: () => throw StateError(
+        "None of the app's terminal environments runs on "
+        "${defaultTargetPlatform.name}.",
+      ),
+    );
+    // Started here and awaited below: asking the host what confinement it can
+    // enforce (a Windows sandbox probe) is a process round trip nothing
+    // between depends on.
+    final probing = environment.probe();
     // Started here and awaited below: on Android it is a channel round trip
     // that nothing between depends on.
     final cacheDir = platform.cacheDir();
@@ -318,13 +329,7 @@ class AppSession {
     final voiceModels = platform.createVoiceModelStore(cache);
     final voice = platform.createVoice(voiceModels, cache);
     final apple = await appleFm;
-    final environment = terminals.firstWhere(
-      (t) => t.runsHere,
-      orElse: () => throw StateError(
-        "None of the app's terminal environments runs on "
-        "${defaultTargetPlatform.name}.",
-      ),
-    );
+    await probing;
     final setup = TerminalSetup(
       config: config,
       environment: () => AppSettings.load(config).environment,

@@ -117,9 +117,10 @@ not ask it. **The cost is accepted, and it is this**: those folders are shared
 with every program the user runs, so a confined command can overwrite or delete
 another app's temp files there. The alternative was a stream of failures in
 ordinary tools, each one sending the model out of the sandbox altogether, which
-grants far more. The phones, the guests and Windows change nothing: a phone's
-host shell is inside the app's own OS sandbox, a guest Linux (proot, iSH) has
-its own `/tmp` inside the rootfs, and Windows has no sandbox to grant it in.
+grants far more. The phones and the guests change nothing: a phone's host
+shell is inside the app's own OS sandbox, and a guest Linux (proot, iSH) has
+its own `/tmp` inside the rootfs. Windows's are `%TEMP%`, `%TMP%` and
+`%SystemRoot%\Temp`, where they exist.
 
 **The toolchain caches** under the machine
 user's home that exist, looked up once per turn — `~/.cache`,
@@ -153,18 +154,23 @@ does not.** The rules, their sandbox half and the switch below are set
 globally and per project whatever runs the commands, and they stay set when
 the environment changes. The approval half is the app's own gate and holds
 everywhere, the classifier with it; the sandbox half is the driver's to
-enforce, and two host drivers can (their `sandboxHelper`): Linux's under
-Landlock (`packages/entoli_shell/lib/landlock.dart`) and macOS's under Seatbelt's
-`sandbox-exec` (`packages/entoli_shell/lib/seatbelt.dart`) — a phone needs none, its app
-sandbox being the OS's. Both are the same ruleset — read everywhere, write
-only the grant, reach localhost alone unless `CommandSandbox.network`, signal
-only its own processes, and use nothing outside that would act for it — and
-neither changes a live one: every confined command is its
-own subshell with a profile built from that command's `CommandSandbox`, which
-is how a grant made mid-chat reaches the next command. Seatbelt matches the
-path the kernel resolved, so its helper resolves symlinks (`/tmp`, `/var`)
-before granting, and passes the paths as `-D` parameters so no directory name
-is ever SBPL source. Every environment declares which it is as a
+enforce, and a host desktop can (their `sandboxHelper`): Linux's under
+Landlock (`packages/entoli_shell/lib/landlock.dart`), macOS's under Seatbelt's
+`sandbox-exec` (`packages/entoli_shell/lib/seatbelt.dart`) and Windows's under
+MXC's ProcessContainer (`packages/entoli_shell/lib/windows_sandbox.dart`, the
+executor `wxc-exec.exe` built with its telemetry removed by
+`ByteRepair/windows-sandbox`) — a phone needs none, its app sandbox being the
+OS's. Each is the same ruleset — read everywhere, write only the grant, reach
+localhost alone unless `CommandSandbox.network`, signal only its own processes,
+and use nothing outside that would act for it — and none changes a live one:
+every confined command is its own subshell with a profile built from that
+command's `CommandSandbox`, which is how a grant made mid-chat reaches the next
+command. Seatbelt matches the path the kernel resolved, so its helper resolves
+symlinks (`/tmp`, `/var`) before granting, and passes the paths as `-D`
+parameters so no directory name is ever SBPL source. Windows asks its host
+once, with `wxc-exec --probe`, whether the build runs the sandbox at all; a
+host without MXC's PSEC updates stays `Confinement.none`. Every environment
+declares which it is as a
 `Confinement` (`packages/entoli_core/lib/model/confinement.dart`), and the
 Terminal page's status card says whether the picked one enforces; where it
 does not, the sandbox's controls are not drawn. A new enforcer
@@ -175,8 +181,8 @@ The sandbox itself is a setting, `sandbox` in `project.json` and in a chat's
 `meta.json`: the default project's is the app's answer, a project's own
 overrides it, a chat's own overrides that, and unset is on.
 Off, the gate's sandbox is null for the whole turn and its sub-agents, and
-`auto` judges every command the parse cannot prove reads only, as it does on
-Windows.
+`auto` judges every command the parse cannot prove reads only, as it does
+where no helper is there.
 
 **Leaving the sandbox is something the model asks for.** Where the
 environment enforces one, `bash` carries an argument per exit
@@ -207,24 +213,27 @@ refuses), so no folder grant could have been the answer there. Old results
 carry a `rerun` decision, still worded so their logs read.
 
 **What the sandbox refused is read off the kernel's own error**
-(`packages/entoli_core/lib/model/sandbox_denials.dart`), since neither enforcer
+(`packages/entoli_core/lib/model/sandbox_denials.dart`), since no enforcer
 reports a denial to anyone. Seatbelt logs none for a `sandbox-exec` profile
 nested under another sandbox (checked: neither `(debug deny)` nor `log show
 --info --debug` shows one, and `(with report)` is refused on a deny), and a `log
 show` over the run's window costs a second or two on every failing command.
 Landlock logs nothing, and its helper has exec'd the command before the write
-happens, so it has nothing to report either. What both leave is the errno,
-printed by whatever made the call: Seatbelt's EPERM ("Operation not permitted")
-and Landlock's EACCES ("Permission denied"). The output is read for those lines
-where the confined run ends, in `LocalShell`'s one-shot run, so every run under
-a sandbox reports them on its `ShellResult` — the model's command and a
-background job alike — and output with neither errno is answered before anything
-is resolved. The path is the quoted string on the line, or the field just before
-the error, must hold a slash (a bare name is a program, as in `execvp() of
-'ps'`), and counts only if it is outside `CommandSandbox.writes` — the one list
-the helpers grant from — resolved through symlinks as Seatbelt resolves them,
-outside the read-only directories, whose EACCES is the app's file modes, and
-outside `/dev`, a device being no folder to grant. That is the OS's error, not
+happens, so it has nothing to report either, and MXC leaves the OS's error on
+the tool's own output. What they leave is the error, printed by whatever made
+the call: Seatbelt's EPERM ("Operation not permitted"), Landlock's EACCES
+("Permission denied") and Windows's `Access is denied` (ERROR_ACCESS_DENIED;
+MSYS tools print the POSIX wording). The output is read for those lines where
+the confined run ends, in `LocalShell`'s one-shot run, so every run under a
+sandbox reports them on its `ShellResult` — the model's command and a
+background job alike — and output with none of those errors is answered before
+anything is resolved. The path is the quoted string on the line, or the field
+just before the error, must hold a slash or backslash (a bare name is a
+program, as in `execvp() of 'ps'`), and counts only if it is outside
+`CommandSandbox.writes` — the one list the helpers grant from — resolved
+through symlinks as Seatbelt resolves them, outside the read-only directories,
+whose EACCES is the app's file modes, and outside `/dev`, a device being no
+folder to grant (Windows device paths are `\\.\…`, also left out). That is the OS's error, not
 the model's words. What it finds is the result's `violations`, at most five,
 which the observation words as "Denied by the sandbox" beside the output and the
 activity draws under "Sandbox": the model is told the failure was the sandbox's,
@@ -279,8 +288,8 @@ and runs top-level only, having nobody to answer the banner otherwise.
 **A project's work folders are the same list, granted up front.** The project
 tier's `writableDirs` is what its settings page shows as "Work folders" (see
 "Work folders" in `packages/entoli_app/lib/ui/settings/AGENTS.md`), so a folder
-put there before any turn is in the sandbox's grant, Seatbelt's and Landlock's
-alike. It also counts as inside the sandbox for the gate's question of whether a
+put there before any turn is in the sandbox's grant, Seatbelt's, Landlock's and
+MXC's alike. It also counts as inside the sandbox for the gate's question of whether a
 call leaves it, and for the classifier's `alsoWritable`, from the first call. No
 banner is needed, so nothing is refused for want of someone to answer it. The
 repository merges the tiers' lists once, without duplicates. The agent then

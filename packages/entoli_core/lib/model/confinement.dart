@@ -14,7 +14,11 @@ enum Confinement {
   /// A downloaded Linux, under proot or the iOS emulator.
   guest,
 
-  /// A desktop host shell with no sandbox: Windows.
+  /// Windows's host shell under MXC's ProcessContainer (`wxc-exec`).
+  mxc,
+
+  /// A host shell with no sandbox: a Windows build the probe found
+  /// unsupported.
   none;
 
   /// Whether the OS holds every command to the app's own sandbox, a guest
@@ -23,5 +27,7 @@ enum Confinement {
       this == Confinement.appSandbox || this == Confinement.guest;
 
   bool get enforcesSandbox =>
-      this == Confinement.landlock || this == Confinement.seatbelt;
+      this == Confinement.landlock ||
+      this == Confinement.seatbelt ||
+      this == Confinement.mxc;
 }
