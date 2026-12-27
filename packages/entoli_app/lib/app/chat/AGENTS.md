@@ -21,9 +21,9 @@ surfaces" in `packages/entoli_app/lib/app/AGENTS.md`.
   local or mirror model by whether the hub lists the chat as its own copy;
   `chatModelStateProvider` republishes the model's snapshot for Riverpod and
   `chatModelViewProvider` its view. `hostedChatOf(id)` is the one way to a
-  local host from outside the file, and `DeviceChat`
-  (`app/devices/chat.dart`) hands the pages the model, its snapshot and the
-  driver.
+  local host from outside the file; only `devices/chat.dart` names
+  `localChatHostProvider` too, for `HeldChat`'s open and reload. `DeviceChat`
+  hands the pages the model and the driver.
 
 A model holds no commands and no `Ref`; a view reads the model and calls
 `DeviceChat.driver`.

@@ -21,8 +21,7 @@ page subscribes for the chat's life and cancels the subscription on dispose.
 ## A chat whose home device is elsewhere
 
 **A page reaches a chat through its `DeviceChat`, never through the host.**
-`DeviceChat.model` is the chat's `ChatModel`, `DeviceChat.state` its snapshot
-(the conversation and the facts of where it lives), what drives it
+`DeviceChat.model` is the chat's `ChatModel`, its snapshot holds the conversation and the facts of where it lives, what drives it
 `DeviceChat.driver`, and the few things only the device running it does
 `DeviceChat.hosted`, null elsewhere. `ui/` does not import
 `app/chat/local_chat_host.dart` or `app/chat/local_chat_source.dart` at all.
@@ -56,11 +55,11 @@ out with it; `banner` is a strip, a full-width row under the title bar that the
 conversation scrolls beneath rather than one laid over it, and `bottom` is a
 composer or a bar saying why there is none.
 
-**A chat moved to another project reloads the controller, and the move
-aborts a running turn first.** The controller is a cache of what it read
-off disk — project included — so the sidebar disposes it on a move rather
-than patching it: the next read comes back from the new project, and the
-composer composes against the new project's library from the next message.
+**A chat moved to another project reloads its host and model, and the move
+aborts a running turn first.** The host is a cache of what it read off disk
+— project included — so the sidebar disposes it on a move rather than patching
+it: the next read comes back from the new project, and the composer composes
+against the new project's library from the next message.
 `ChatRepository.moveChat` aborts a running turn before closing the shell
 and moving, since a turn still standing in the old directories would remake
 them under the project it left. Messages already composed keep what their

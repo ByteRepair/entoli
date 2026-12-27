@@ -36,16 +36,21 @@ final remoteEntryProvider = Provider.family<RemoteChatEntry?, String>(
 final localChatHostProvider = Provider.autoDispose
     .family<LocalChatHost, String>((ref, chatId) {
       final source = LocalChatSource();
+      final container = ref.container;
       final host = LocalChatHost(
         ref,
         chatId,
         source,
-        subAgents: () => ref.read(chatSubAgentsProvider(chatId)),
+        subAgents: () => container.read(chatSubAgentsProvider(chatId)),
         report: (to, report) =>
-            ref.read(subAgentRoomsProvider).report(to, report),
+            container.read(subAgentRoomsProvider).report(to, report),
       );
-      final open = ref.read(openChatsProvider)
-        ..hold(chatId, keepAlive: ref.keepAlive, working: () => host.working);
+      final open = ref.read(openChatsProvider);
+      final token = open.hold(
+        chatId,
+        keepAlive: ref.keepAlive,
+        working: () => host.working,
+      );
       final deleted = ref.read(chatRepositoryProvider).changes.listen((event) {
         if (event is Deleted && event.chatId == chatId) host.reset();
       });
@@ -57,7 +62,7 @@ final localChatHostProvider = Provider.autoDispose
         if (before != null && now != null && now < before) host.windowShrunk();
       });
       ref.onDispose(() {
-        open.dropped(chatId);
+        open.dropped(token);
         deleted.cancel();
         host.dispose();
       });
@@ -93,7 +98,6 @@ final localChatModelProvider = Provider.autoDispose.family<ChatModel, String>((
   ref,
   chatId,
 ) {
-  _keepLocal(ref, chatId);
   final facts = _watchFacts(ref, chatId);
   final host = ref.watch(localChatHostProvider(chatId));
   final model = ChatModel(
@@ -161,22 +165,31 @@ ValueNotifier<ChatFacts> _watchFacts(Ref ref, String chatId) {
   final facts = ValueNotifier<ChatFacts>(_factsOf(ref, chatId));
   void update() => facts.value = _factsOf(ref, chatId);
   ref.listen(remoteEntryProvider(chatId), (_, _) => update());
-  ref.listen(copyProgressProvider, (_, _) => update());
-  ref.listen(mirrorLoadsProvider, (_, _) => update());
+  ref.listen(
+    copyProgressProvider.select((chats) => chats[chatId]),
+    (_, _) => update(),
+  );
+  ref.listen(
+    mirrorLoadsProvider.select((chats) => chats[chatId]),
+    (_, _) => update(),
+  );
   return facts;
 }
 
 ChatFacts _factsOf(Ref ref, String chatId) {
   final entry = ref.read(remoteEntryProvider(chatId));
-  final progress =
-      ref.read(copyProgressProvider)[chatId] ??
-      switch (ref.read(mirrorLoadsProvider)[chatId]) {
-        final percent? => (
-          direction: TransferDirection.download,
-          percent: percent,
-        ),
-        null => null,
-      };
+  final copy = ref.read(copyProgressProvider)[chatId];
+  final mirror = entry != null && !entry.local;
+  final progress = mirror
+      ? copy ??
+            switch (ref.read(mirrorLoadsProvider)[chatId]) {
+              final percent? => (
+                direction: TransferDirection.download,
+                percent: percent,
+              ),
+              null => null,
+            }
+      : copy;
   return ChatFacts(
     runsOn: entry == null || entry.local ? null : entry.deviceId,
     homeName: entry?.deviceName,
@@ -186,28 +199,6 @@ ChatFacts _factsOf(Ref ref, String chatId) {
     progress: progress,
   );
 }
-
-/// A chat's snapshot as Riverpod sees it: [ChatModel] owns the state, and
-/// this republishes it for the pages and providers that read one.
-class ChatModelNotifier extends Notifier<ChatModelState> {
-  ChatModelNotifier(this.chatId);
-
-  final String chatId;
-
-  @override
-  ChatModelState build() {
-    _keepLocal(ref, chatId);
-    final model = ref.watch(chatModelProvider(chatId));
-    void changed() => state = model.state;
-
-    model.addListener(changed);
-    ref.onDispose(() => model.removeListener(changed));
-    return model.state;
-  }
-}
-
-final chatModelStateProvider = NotifierProvider.autoDispose
-    .family<ChatModelNotifier, ChatModelState, String>(ChatModelNotifier.new);
 
 /// A chat's conversation view, from whichever model it has.
 class ChatModelView extends Notifier<ChatViewState> {

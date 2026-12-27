@@ -22,6 +22,7 @@ class MirrorChatSource implements ChatSource {
   final String Function() _offlineStatus;
   final _state = ValueNotifier<ChatViewState>(ChatViewState(mirrored: true));
   StreamSubscription<String>? _sub;
+  var _attached = false;
 
   @override
   ChatViewState get state => _state.value;
@@ -31,15 +32,19 @@ class MirrorChatSource implements ChatSource {
 
   @override
   void attach() {
+    if (_attached) return;
+    _attached = true;
     _hub.followChat(chatId);
     _sub = _hub.mirrorUpdates.where((id) => id == chatId).listen((_) {
-      _state.value = _viewOf();
+      if (_attached) _state.value = _viewOf();
     });
     _state.value = _viewOf();
   }
 
   @override
   void detach() {
+    if (!_attached) return;
+    _attached = false;
     unawaited(_sub?.cancel());
     _sub = null;
     _hub.unfollowChat(chatId);

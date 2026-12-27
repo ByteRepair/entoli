@@ -266,8 +266,8 @@ project on the home device, which this device cannot list yet.
 **Editing the conversation is a turn verb.** Edit, regenerate and the thread
 arrows go through `TurnDriver` to the home device's `LocalChatHost`, taken
 from a following device like a prompt, and the editing row shows while the
-device is online. A thread change is computed from the conversation the controller
-holds, which is the home device's.
+device is online. A thread change is computed from the conversation the home device's host
+holds.
 
 The model picker is left off a mirror's settings, since it offers this
 device's providers.

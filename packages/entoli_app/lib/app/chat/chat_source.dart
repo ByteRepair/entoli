@@ -90,23 +90,6 @@ abstract interface class ChatFactsSource {
   void detach();
 }
 
-/// Facts that never change, for a chat whose home is this device.
-class HereChatFactsSource implements ChatFactsSource {
-  static final _quiet = _QuietListenable();
-
-  @override
-  ChatFacts get facts => const ChatFacts.here();
-
-  @override
-  Listenable get changes => _quiet;
-
-  @override
-  void attach() {}
-
-  @override
-  void detach() {}
-}
-
 /// Facts read from a listenable, for the provider layer's bridge.
 class ValueChatFactsSource implements ChatFactsSource {
   ValueChatFactsSource(this._value);
@@ -124,12 +107,4 @@ class ValueChatFactsSource implements ChatFactsSource {
 
   @override
   void detach() {}
-}
-
-class _QuietListenable implements Listenable {
-  @override
-  void addListener(VoidCallback listener) {}
-
-  @override
-  void removeListener(VoidCallback listener) {}
 }

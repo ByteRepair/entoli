@@ -132,10 +132,10 @@ class _ChatSettingsPageState extends ConsumerState<ChatSettingsPage> {
     final tr = context.tr;
     final chatId = widget.chatId;
     final chat = ref.watch(deviceChatProvider(chatId));
-    final facts = ref.watch(chat.facts);
-    final frozen = facts.access == Access.readOnly;
-    final device = facts.runsHere ? null : facts.homeName;
-    ref.listen(chat.facts.select((f) => f.access), (was, now) {
+    final access = ref.watch(chat.access);
+    final frozen = access == Access.readOnly;
+    final device = chat.runsHere ? null : ref.watch(chat.homeName);
+    ref.listen(chat.access, (was, now) {
       // Unsaved edits are not thrown away for a fresh read.
       if (was == Access.readOnly &&
           now == Access.full &&
@@ -144,7 +144,10 @@ class _ChatSettingsPageState extends ConsumerState<ChatSettingsPage> {
       }
     });
     // Whichever of mirror and copy it now is, permissions and all.
-    ref.listen(chat.facts.select((f) => f.runsOn), (_, _) => _load());
+    ref.listen(
+      deviceChatProvider(chatId).select((chat) => chat.runsOn),
+      (_, _) => _load(),
+    );
     final draft = _draft;
     return DiscardGuard(
       edited: () => _draft?.edited ?? false,
@@ -181,7 +184,7 @@ class _ChatSettingsPageState extends ConsumerState<ChatSettingsPage> {
                     DeviceNotice(
                       lives: tr.chat.thisChatLivesOnDevice(device: device),
                       deviceName: device,
-                      access: facts.access,
+                      access: access,
                     ),
                   CopyableRow(
                     title: tr.chat.chatId,

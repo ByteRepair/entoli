@@ -9,20 +9,18 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_riverpod/misc.dart" show ProviderListenable;
 
 import "../../data/sync/remote_workspace.dart";
-import "../../data/sync/sync_hub.dart" show CopyProgress;
+import "../../data/sync/sync_hub.dart" show CopyProgress, TransferDirection;
 import "../../providers.dart";
 import "../app_items.dart";
 import "../chat/chat_model.dart";
 import "../chat/chat_providers.dart"
     show
         chatModelProvider,
-        chatModelStateProvider,
         chatModelViewProvider,
         hostedChatOf,
         localChatHostProvider,
         mirrorChatDriverProvider,
         remoteEntryProvider;
-import "../chat/chat_source.dart";
 import "../hosted_chat.dart";
 import "../sub_agent_records.dart";
 import "device.dart";
@@ -49,25 +47,22 @@ sealed class DeviceChat {
   /// The chat's read model: its conversation and the facts of where it lives.
   ProviderListenable<ChatModel> get model => chatModelProvider(id);
 
-  /// The model's snapshot, as Riverpod sees it.
-  ProviderListenable<ChatModelState> get state => chatModelStateProvider(id);
-
-  /// What the paired-device side says beside the conversation.
-  ProviderListenable<ChatFacts> get facts => state.select((s) => s.facts);
-
   /// What its home device is called, null where that is this one.
-  ProviderListenable<String?> get homeName => facts.select((f) => f.homeName);
+  ProviderListenable<String?> get homeName;
 
   /// Whether a copy of a paired device's is kept here.
-  ProviderListenable<bool> get kept => facts.select((f) => f.kept);
+  late final ProviderListenable<bool> kept = remoteEntryProvider(
+    id,
+  ).select((entry) => entry?.kept ?? false);
 
   /// How far what it is made of has got, while it crosses: a kept copy's
   /// files.
-  ProviderListenable<CopyProgress?> get progress =>
-      facts.select((f) => f.progress);
+  ProviderListenable<CopyProgress?> get progress => _copyProgress;
+
+  late final _copyProgress = copyProgressProvider.select((chats) => chats[id]);
 
   /// What of it can be changed now.
-  ProviderListenable<Access> get access => facts.select((f) => f.access);
+  ProviderListenable<Access> get access;
 
   /// What its turns and edits are driven through: null where it can be read
   /// and not written to.
@@ -91,8 +86,7 @@ sealed class DeviceChat {
   /// elsewhere.
   late final ProviderListenable<bool> filesWritable = Provider((ref) {
     final now = ref.watch(deviceChatProvider(id));
-    final facts = ref.watch(now.facts);
-    return facts.runsOn == runsOn && facts.access == Access.full;
+    return now.runsOn == runsOn && ref.watch(now.access) == Access.full;
   });
 
   /// What sub-agent [agentId] wrote: its whole transcript.
@@ -113,6 +107,12 @@ class LocalChat extends DeviceChat {
 
   @override
   String? get runsOn => null;
+
+  @override
+  late final ProviderListenable<String?> homeName = constant(null);
+
+  @override
+  late final access = constant(Access.full);
 
   @override
   ProviderListenable<TurnDriver> get driver => hostedChatOf(id);
@@ -153,6 +153,9 @@ class CopiedChat extends LocalChat {
 
   @override
   bool get livesHere => false;
+
+  @override
+  ProviderListenable<String?> get homeName => _homeNameOf(id);
 }
 
 /// A paired device's, read from there and run there.
@@ -166,6 +169,28 @@ class MirroredChat extends DeviceChat {
 
   @override
   String get runsOn => deviceId;
+
+  @override
+  ProviderListenable<String?> get homeName => _homeNameOf(id);
+
+  @override
+  ProviderListenable<Access> get access => remoteEntryProvider(
+    id,
+  ).select((entry) => entry?.online ?? false ? Access.full : Access.readOnly);
+
+  /// Its records too, on their way from [deviceId].
+  @override
+  late final ProviderListenable<CopyProgress?> progress = Provider.autoDispose(
+    (ref) =>
+        ref.watch(_copyProgress) ??
+        switch (ref.watch(mirrorLoadsProvider.select((chats) => chats[id]))) {
+          final percent? => (
+            direction: TransferDirection.download,
+            percent: percent,
+          ),
+          null => null,
+        },
+  );
 
   @override
   late final ProviderListenable<TurnDriver?> driver = Provider.autoDispose(
@@ -198,6 +223,9 @@ class MirroredChat extends DeviceChat {
   Future<String?> readPlan() => _ref.read(syncHubProvider).planText(id);
 }
 
+ProviderListenable<String?> _homeNameOf(String id) =>
+    remoteEntryProvider(id).select((entry) => entry?.deviceName);
+
 /// What this device holds of a chat in memory, whoever runs it now: for
 /// what drives or asks after one with no page in front of it. Not a
 /// [DeviceChat], which says where a chat runs: a copy kept of a paired
@@ -227,7 +255,6 @@ final class HeldChat {
   void reload() {
     if (!isOpen) return;
     _ref.invalidate(localChatHostProvider(id));
-    _ref.invalidate(chatModelProvider(id));
   }
 }
 

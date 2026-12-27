@@ -34,6 +34,7 @@ class LocalChatHost implements HostedChat, RoomHost {
     required void Function(ConversationRef, BackgroundReport) report,
   }) : _subAgentsOf = subAgents,
        _reportTo = report {
+    _container = _ref.container;
     _room = ChatRoom(
       ConversationRef.chat(chatId),
       _ref.read(chatRepositoryProvider),
@@ -42,6 +43,7 @@ class LocalChatHost implements HostedChat, RoomHost {
   }
 
   final Ref _ref;
+  late final ProviderContainer _container;
   final String chatId;
   final LocalChatSource source;
   final ChatSubAgents Function() _subAgentsOf;
@@ -73,7 +75,7 @@ class LocalChatHost implements HostedChat, RoomHost {
   // The room's host.
 
   @override
-  late final RoomSettings settings = _ChatSettings(_ref);
+  late final RoomSettings settings = _ChatSettings(_container);
 
   @override
   void stateChanged(ChatViewState next) => source.show(next);
@@ -306,23 +308,25 @@ class LocalChatHost implements HostedChat, RoomHost {
 }
 
 /// What a room on this device runs by: the project's settings over the
-/// app's, each read when the room asks.
+/// app's, each read when the room asks. Reads through the container: a room
+/// let go from its provider may still have a turn settling, and its settings
+/// outlive the provider's ref.
 class _ChatSettings implements RoomSettings {
-  _ChatSettings(this._ref);
+  _ChatSettings(this._container);
 
-  final Ref _ref;
+  final ProviderContainer _container;
 
   @override
   Roster roster(String? project) => Roster(
-    omada: _ref.read(omadaOnProvider(project)),
-    library: _ref.read(promptLibraryProvider(project)),
+    omada: _container.read(omadaOnProvider(project)),
+    library: _container.read(promptLibraryProvider(project)),
   );
 
   /// The project's pick, else the app default, else relay.
   @override
   OmadaOrdering ordering(String? project) =>
-      _ref.read(projectSettingsProvider(project)).omadaOrdering ??
-      _ref.read(appSettingsProvider).omadaOrdering ??
+      _container.read(projectSettingsProvider(project)).omadaOrdering ??
+      _container.read(appSettingsProvider).omadaOrdering ??
       defaultOmadaOrdering;
 
   /// Dispatch waves, not turns — a three-member fan-out is one generation
@@ -331,13 +335,13 @@ class _ChatSettings implements RoomSettings {
   /// conversation may run.
   @override
   int maxGenerations(String? project) =>
-      _ref.read(projectSettingsProvider(project)).omadaMaxGenerations ??
-      _ref.read(appSettingsProvider).omadaMaxGenerations;
+      _container.read(projectSettingsProvider(project)).omadaMaxGenerations ??
+      _container.read(appSettingsProvider).omadaMaxGenerations;
 
   @override
   RetryPolicy get retry => RetryPolicy(
-    rounds: _ref.read(appSettingsProvider).turnRetries,
-    wait: _ref.read(retryBackoffProvider),
+    rounds: _container.read(appSettingsProvider).turnRetries,
+    wait: _container.read(retryBackoffProvider),
   );
 }
 

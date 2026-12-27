@@ -11,8 +11,8 @@ the one above it:
   not touch Riverpod; it is given its sources and listens to them.
 - **Model sources**: the truth outside the app layer — the repository, the
   room, the sync hub, the backend's running turns. They are passed into the
-  model; each exposes a snapshot or changes and owns its own subscription. The
-  model never reads a provider for them itself.
+  model; each exposes a snapshot or changes, and the model listens to them
+  itself. The model never reads a provider for them.
 - **Commands**: the object that changes things, apart from the model
   (`TurnDriver`/`HostedChat` for a chat, `chat_actions.dart` and
   `project_actions.dart` for the sidebar). The model never calls one.

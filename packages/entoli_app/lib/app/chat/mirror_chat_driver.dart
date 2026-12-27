@@ -30,17 +30,14 @@ class MirrorChatDriver implements TurnDriver {
     List<Attachment> attachments = const [],
     bool queue = false,
   }) async {
+    final missed = _ref.read(translationProvider).chat.theMessageDidNotReach;
     final reply = await _hub.sendRemotePrompt(
       chatId,
       text,
       attachments: attachments,
       queue: queue,
     );
-    if (reply == null || !reply.ok) {
-      throw Undelivered(
-        _ref.read(translationProvider).chat.theMessageDidNotReach,
-      );
-    }
+    if (reply == null || !reply.ok) throw Undelivered(missed);
   }
 
   /// A say waiting for its turn is the home device's view state, which no
@@ -88,13 +85,7 @@ class MirrorChatDriver implements TurnDriver {
     String approvalId,
     ApprovalResponse r, {
     ToolApproval? approval,
-  }) => _hub.respondRemoteApproval(
-    chatId,
-    approvalId,
-    r == ApprovalResponse.allow ||
-        r == ApprovalResponse.alwaysAllowChat ||
-        r == ApprovalResponse.alwaysAllowProject,
-  );
+  }) => _hub.respondRemoteApproval(chatId, approvalId, r.isAllow);
 
   @override
   Future<void> answerQuestions(String requestId, List<String?> answers) =>

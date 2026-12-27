@@ -228,8 +228,8 @@ the contrast with a second, OpenCode backend; with one backend nothing
 user-facing names it.
 
 - `conv.jsonl` is the source of truth: a log, not a document. `ChatRoom`
-  (`packages/entoli_core/lib/model/room/`, held by the `ChatController`
-  notifier) appends a turn's events as they arrive; `ChatRepository` resolves
+  (`packages/entoli_core/lib/model/room/`, held by a `LocalChatHost` in
+  `packages/entoli_app/lib/app/chat/`) appends a turn's events as they arrive; `ChatRepository` resolves
   the model and owns rewinding. Context is re-injected only when a turn is
   resent; otherwise the agent's own session carries it.
 - The agent runs **on top of** Entoli: skills and agents are Entoli's,

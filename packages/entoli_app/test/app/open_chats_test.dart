@@ -56,6 +56,19 @@ void main() {
     );
   });
 
+  test("a chat let go is built again when selected again", () async {
+    final first = await open();
+    await openOthers();
+    expect(held(first), isFalse);
+
+    app.container.read(selectedChatIdProvider.notifier).select(first);
+    await app.container.pump();
+
+    expect(app.container.read(chatModelViewProvider(first)).isRunning, isFalse);
+    expect(held(first), isTrue);
+    expect(app.container.read(hostedChatOf(first)).replyText, isEmpty);
+  });
+
   test("the five most recently selected stay", () async {
     final ids = [for (var i = 0; i < OpenChats.kept; i++) await open()];
     // Selected again: the most recent, not the oldest.
