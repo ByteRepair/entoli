@@ -67,10 +67,12 @@ what lets it read the page's variables and frameworks, and what lets them see
 it. It is gated as acting on the page, with the script and page in the banner
 and the classifier's `action`. It does not run while a sign-in is being filled
 in, nor on an origin the user signed in on through the panel, since a script
-could read what they typed in a form a scrub would not know. The protocol's
-timeout stops a script that runs too long on the desktops and Android; WebKit
-on iOS cannot interrupt one, so a page left unable to answer after a script
-timed out is closed, and the next browser call opens it again at its address.
+could read what they typed in a form a scrub would not know. On the desktops
+and Android the protocol stops a script that runs past 30 seconds and the page
+stays usable; WebKit on iOS cannot interrupt one, so there the 30 seconds only
+ends the wait: a page left unable to answer after a script timed out is closed
+and the next browser call opens it again at its address, and the process
+running a script that never yields goes on until the app exits.
 
 ### Uploads (the `browser_upload` tool)
 

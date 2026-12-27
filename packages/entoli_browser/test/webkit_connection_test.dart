@@ -103,6 +103,40 @@ void main() {
     expect(args["async"], true);
   });
 
+  test("a script gets no reply grace on iOS", () {
+    expect(cdp.scriptReplyGrace, Duration.zero);
+  });
+
+  test(
+    "a script waits the transport's timeout, not its protocol one",
+    () async {
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        asked.add(call);
+        return Completer<Object?>().future;
+      });
+      await expectLater(
+        cdp.send(
+          "Runtime.evaluate",
+          params: {
+            "expression": "while (true) {}",
+            "awaitPromise": true,
+            "timeout": 30000,
+          },
+          sessionId: "c",
+          timeout: const Duration(milliseconds: 20),
+        ),
+        throwsA(
+          isA<CdpTimeout>().having(
+            (e) => e.message,
+            "message",
+            "Runtime.evaluate took longer than 20ms.",
+          ),
+        ),
+      );
+      expect(asked.single.method, "eval");
+    },
+  );
+
   test("the page script and probes are not awaited", () async {
     final world = (await cdp.send(
       "Page.createIsolatedWorld",

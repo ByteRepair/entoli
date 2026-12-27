@@ -80,21 +80,20 @@ final class BrowserChannel: NSObject, WKNavigationDelegate, WKUIDelegate {
       let world: WKContentWorld =
         args["isolated"] as? Bool == true ? .world(name: "entoli") : .page
       let js = args["js"] as? String ?? ""
+      // A script counts as a gesture, so a focus it made takes the keyboard;
+      // the page keeps its focus without it.
+      let answered: (Result<Any, Error>) -> Void = { [weak self] outcome in
+        if self?.shown == nil { self?.host?.endEditing(true) }
+        BrowserChannel.answerEval(outcome, result)
+      }
       // The agent's own script is an async IIFE, so it runs as an async
       // function body (its caller wraps it in a `return`) and its promise is
       // awaited. The page script and probes take their last expression's value.
       if args["async"] as? Bool == true {
-        view.callAsyncJavaScript(js, arguments: [:], in: nil, in: world) { [weak self] outcome in
-          // A script counts as a gesture, so a focus it made takes the
-          // keyboard; the page keeps its focus without it.
-          if self?.shown == nil { self?.host?.endEditing(true) }
-          BrowserChannel.answerEval(outcome, result)
-        }
+        view.callAsyncJavaScript(
+          js, arguments: [:], in: nil, in: world, completionHandler: answered)
       } else {
-        view.evaluateJavaScript(js, in: nil, in: world) { [weak self] outcome in
-          if self?.shown == nil { self?.host?.endEditing(true) }
-          BrowserChannel.answerEval(outcome, result)
-        }
+        view.evaluateJavaScript(js, in: nil, in: world, completionHandler: answered)
       }
     case "navigate":
       guard let url = URL(string: args["url"] as? String ?? "") else {
@@ -196,8 +195,6 @@ final class BrowserChannel: NSObject, WKNavigationDelegate, WKUIDelegate {
   }
 
   private func close() {
-    shown?.nav.dismiss(animated: false)
-    shown = nil
     views.keys.forEach(remove)
     host?.isHidden = true
     host = nil

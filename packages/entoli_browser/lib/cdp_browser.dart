@@ -190,9 +190,10 @@ const _viewText = 6000;
 const _pageElements = 400;
 const pageTextChunk = 15000;
 
-/// How long a script the agent runs in the page may take before the protocol
-/// stops it. The reply waits a little longer, so the stop is reported as the
-/// script's timeout rather than the transport's.
+/// How long a script the agent runs in the page may take: Chrome stops it at
+/// this; WebKit cannot stop one, so `WebKitConnection` waits this long. The
+/// reply waits the connection's `scriptReplyGrace` longer, so Chrome's stop
+/// arrives as this timeout, not the transport's.
 const _scriptTimeout = Duration(seconds: 30);
 
 final _scriptTimedOut =
@@ -206,6 +207,10 @@ final _scriptDroppedPage =
 
 const _scriptNavigated =
     "The page navigated while the script ran; its result was lost.";
+
+/// A tab's page, attached: the connection it runs over, its target and its
+/// session.
+typedef _Attached = ({CdpConnection cdp, String target, String session});
 
 class _CdpTab implements BrowserTab {
   _CdpTab(this._browser, this.chatId) {
@@ -327,9 +332,7 @@ class _CdpTab implements BrowserTab {
     return notes;
   }
 
-  Future<({CdpConnection cdp, String target, String session})> _attach({
-    bool restore = true,
-  }) async {
+  Future<_Attached> _attach({bool restore = true}) async {
     final running = await _browser._ensure(chatId);
     final cdp = running.cdp;
     var page = _page;
@@ -599,10 +602,7 @@ class _CdpTab implements BrowserTab {
   /// and globals live, rather than the page script's isolated one. Unlike
   /// [_eval] it is not retried: a script can have side effects, and a
   /// navigation that takes its result away must not run it twice.
-  Future<Object?> _evaluateInPage(
-    ({CdpConnection cdp, String target, String session}) page,
-    String script,
-  ) async {
+  Future<Object?> _evaluateInPage(_Attached page, String script) async {
     final watch = Stopwatch()..start();
     final Map<String, dynamic> result;
     try {
@@ -615,13 +615,14 @@ class _CdpTab implements BrowserTab {
           "timeout": _scriptTimeout.inMilliseconds,
         },
         sessionId: page.session,
-        timeout: _scriptTimeout + const Duration(seconds: 5),
+        timeout: _scriptTimeout + page.cdp.scriptReplyGrace,
       );
     } on CdpException catch (e) {
-      // A terminated script comes back as the protocol's own "Internal error";
-      // the time it took is what tells it from any other failure.
+      // A script Chrome terminated comes back as the protocol's own "Internal
+      // error"; the time it took is what tells it from any other failure. A
+      // transport that gave up waiting throws CdpTimeout.
       final timedOut =
-          e.message.contains("took longer") ||
+          e is CdpTimeout ||
           (e.message == "Internal error" &&
               watch.elapsed >= _scriptTimeout - const Duration(seconds: 1));
       if (timedOut) {
@@ -667,22 +668,22 @@ class _CdpTab implements BrowserTab {
   /// or just the page to settle.
   Future<void> _act(
     Future<void> Function() action, {
-    ({CdpConnection cdp, String target, String session})? page,
+    _Attached? attached,
   }) async {
-    final on = page ?? await _attach();
+    final page = attached ?? await _attach();
     final started = Completer<void>();
     final loaded = Completer<void>();
-    final sub = on.cdp.events.where((e) => e.sessionId == on.session).listen((
-      e,
-    ) {
-      if (e.method == "Page.frameStartedLoading" &&
-          e.params["frameId"] == on.target &&
-          !started.isCompleted) {
-        started.complete();
-      } else if (e.method == "Page.loadEventFired" && !loaded.isCompleted) {
-        loaded.complete();
-      }
-    });
+    final sub = page.cdp.events
+        .where((e) => e.sessionId == page.session)
+        .listen((e) {
+          if (e.method == "Page.frameStartedLoading" &&
+              e.params["frameId"] == page.target &&
+              !started.isCompleted) {
+            started.complete();
+          } else if (e.method == "Page.loadEventFired" && !loaded.isCompleted) {
+            loaded.complete();
+          }
+        });
     try {
       await action();
       await Future.any([
@@ -1400,19 +1401,23 @@ class _CdpTab implements BrowserTab {
   Future<String> evaluate(String script) => _using(() async {
     _refuseWhileFilling("no script runs");
     final page = await _attach();
-    final origin = _valueOf(
-      await page.cdp.send(
-        "Runtime.evaluate",
-        params: {"expression": "location.origin", "returnByValue": true},
-        sessionId: page.session,
-      ),
-    );
-    if (origin is! String) {
-      throw const CdpException(
-        "The page's origin could not be read; no script ran.",
+    // Only an origin signed in on can refuse the script, and reading one
+    // costs a round trip in a page that has never signed in.
+    if (_signedIn.isNotEmpty) {
+      final origin = _valueOf(
+        await page.cdp.send(
+          "Runtime.evaluate",
+          params: {"expression": "location.origin", "returnByValue": true},
+          sessionId: page.session,
+        ),
       );
+      if (origin is! String) {
+        throw const CdpException(
+          "The page's origin could not be read; no script ran.",
+        );
+      }
+      _refuseSignedIn(origin, "script");
     }
-    _refuseSignedIn(origin, "script");
     // A sign-in can be started while the origin was being read.
     _refuseWhileFilling("no script runs");
     _lastClick = null;
@@ -1424,7 +1429,7 @@ class _CdpTab implements BrowserTab {
       } on _Navigated {
         navigated = true;
       }
-    }, page: page);
+    }, attached: page);
     final result = navigated ? _scriptNavigated : _showValue(value);
     return "Script result:\n${_scrub(result)}\n\n${await _describeView()}";
   });

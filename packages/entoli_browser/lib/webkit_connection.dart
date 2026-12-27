@@ -65,22 +65,31 @@ class WebKitConnection implements CdpConnection {
     }
     return _send(method, params, sessionId ?? "").timeout(
       timeout,
-      onTimeout: () =>
-          throw CdpException("$method took longer than ${timeout.inSeconds}s."),
+      onTimeout: () => throw CdpException.timedOut(method, timeout),
     );
   }
 
+  /// WebKit cannot stop a script, so the wait is the script's timeout itself.
+  @override
+  Duration get scriptReplyGrace => Duration.zero;
+
   /// A page that does not answer a probe is off in a script WebKit cannot
   /// stop, so it is dropped and its tab reopens on the next call. The process
-  /// running the script cannot be ended with it: WebKit waits for the page's
-  /// close to be acknowledged, which a stuck script never does.
+  /// running the script cannot be ended with it: WebKit has no public way to
+  /// terminate one, so it runs until the app exits (see "Running a script" in
+  /// `AGENTS.md`).
   @override
   Future<bool> answers(String sessionId) async {
     if (isClosed) return true;
     try {
-      await _eval(sessionId, "1", isolated: true).timeout(probeTimeout);
+      await send(
+        "Runtime.evaluate",
+        params: {"expression": "1", "contextId": _world},
+        sessionId: sessionId,
+        timeout: probeTimeout,
+      );
       return true;
-    } on TimeoutException {
+    } on CdpTimeout {
       try {
         await _call("discard", sessionId).timeout(probeTimeout);
         return false;
