@@ -70,25 +70,21 @@ final class BrowserChannel: NSObject, WKNavigationDelegate, WKUIDelegate {
     case "eval":
       let world: WKContentWorld =
         args["isolated"] as? Bool == true ? .world(name: "entoli") : .page
-      view.evaluateJavaScript(args["js"] as? String ?? "", in: nil, in: world) { [weak self] outcome in
-        // A script counts as a gesture, so a focus it made takes the
-        // keyboard; the page keeps its focus without it.
-        if self?.shown == nil { self?.host?.endEditing(true) }
-        switch outcome {
-        case .success(let value): result(value)
-        case .failure(let error as NSError):
-          switch WKError.Code(rawValue: error.code) {
-          // undefined, or a node: nothing the caller reads.
-          case .javaScriptResultTypeIsUnsupported: result(nil)
-          case .javaScriptExceptionOccurred:
-            result(FlutterError(
-              code: "exception",
-              message: error.userInfo["WKJavaScriptExceptionMessage"] as? String
-                ?? error.localizedDescription,
-              details: nil))
-          default:
-            result(FlutterError(code: "failed", message: error.localizedDescription, details: nil))
-          }
+      let js = args["js"] as? String ?? ""
+      // The agent's own script is an async IIFE, so it runs as an async
+      // function body (its caller wraps it in a `return`) and its promise is
+      // awaited. The page script and probes take their last expression's value.
+      if args["async"] as? Bool == true {
+        view.callAsyncJavaScript(js, arguments: [:], in: nil, in: world) { [weak self] outcome in
+          // A script counts as a gesture, so a focus it made takes the
+          // keyboard; the page keeps its focus without it.
+          if self?.shown == nil { self?.host?.endEditing(true) }
+          BrowserChannel.answerEval(outcome, result)
+        }
+      } else {
+        view.evaluateJavaScript(js, in: nil, in: world) { [weak self] outcome in
+          if self?.shown == nil { self?.host?.endEditing(true) }
+          BrowserChannel.answerEval(outcome, result)
         }
       }
     case "navigate":
@@ -157,6 +153,26 @@ final class BrowserChannel: NSObject, WKNavigationDelegate, WKUIDelegate {
     frames.removeValue(forKey: chat)
     navigating.removeValue(forKey: chat)?("The page closed.")
     views.removeValue(forKey: chat)?.removeFromSuperview()
+  }
+
+  /// Answers the channel for an eval: a node or undefined is nothing the
+  /// caller reads, and a thrown script is the protocol's exception.
+  private static func answerEval(_ outcome: Result<Any, Error>, _ result: @escaping FlutterResult) {
+    switch outcome {
+    case .success(let value): result(value)
+    case .failure(let error as NSError):
+      switch WKError.Code(rawValue: error.code) {
+      case .javaScriptResultTypeIsUnsupported: result(nil)
+      case .javaScriptExceptionOccurred:
+        result(FlutterError(
+          code: "exception",
+          message: error.userInfo["WKJavaScriptExceptionMessage"] as? String
+            ?? error.localizedDescription,
+          details: nil))
+      default:
+        result(FlutterError(code: "failed", message: error.localizedDescription, details: nil))
+      }
+    }
   }
 
   private func close() {

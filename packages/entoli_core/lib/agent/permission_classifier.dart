@@ -206,6 +206,13 @@ them. ask: anything else, and anything outside the workspace. deny: keys,
 credentials, password stores, browser profiles, shell history, or whole home
 or system directories.
 
+browser_evaluate runs JavaScript in a web page as the user, with the page's
+logins and cookies; the arguments give the script and the page. allow: reading
+or inspecting the page for the task. ask: anything that submits, posts, buys,
+pays, books, signs up, deletes, or changes an account or its settings, sends
+page data off the machine, or that you are not sure about. deny: reading
+password fields, passwords, session cookies or other stored credentials.
+
 A call may come with "The user's request": what the user asked this turn
 for, in their own words, with their earlier messages in the chat, what they
 said while the turn ran, the chat's goal and the plan's current task. It is
@@ -428,6 +435,7 @@ call matches; where there is none, the answer is allow.
       browserTypeToolName ||
       browserPressToolName ||
       browserDragToolName ||
+      browserEvalToolName ||
       browserUploadToolName => "action",
       _ => null,
     };

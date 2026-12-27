@@ -223,6 +223,12 @@ abstract class BrowserTab {
   /// The whole page's text and elements, from character [offset] on.
   Future<String> pageText({int offset = 0});
 
+  /// Run [script] in the page's own JavaScript world — an expression, or a
+  /// function called with no arguments; promises are awaited — and answer with
+  /// its value and the page as the call left it. Unlike the page script, the
+  /// page's own scripts share the world this runs in.
+  Future<String> evaluate(String script);
+
   /// The user's own: bring the browser up with a window on this page, to
   /// finish what the agent cannot — a passkey is one, its dialog having
   /// nowhere to draw in a hidden browser. It goes back to hidden the next

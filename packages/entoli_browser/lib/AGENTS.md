@@ -186,8 +186,9 @@ settings are Android's switch, less the upload policy, which
 `AgentBrowser.trustedInput` hides since there are no uploads to govern. WebKit
 serves no protocol an app can reach, so `WebKitConnection` answers the slice of
 it the tab sends — the tab is the same code — in terms of the channel: a script
-is `evaluateJavaScript` (the isolated world a named `WKContentWorld`; nothing
-the tab runs returns a promise, so the completion value is the answer), a
+is `evaluateJavaScript` in the page script's named `WKContentWorld` (its
+completion value is the answer), or `callAsyncJavaScript` in `.page` for the
+agent's awaited script (see "Running a script"), a
 screenshot or a screencast frame is `takeSnapshot` at one pixel per CSS pixel,
 the screencast a few snapshots a second, each waiting on the last one's ack.
 Cross-site frames are the subframe navigations the delegate saw, since a
@@ -218,8 +219,22 @@ simulator: typing, clicks, links, back, the screencast, screenshots of both
 kinds of page, and `show()` and its Done. The app is suspended in the
 background, so the browser works only while it is open, and a call made
 otherwise says so. What it lacks beyond Android's: drag, uploads and downloads
-(a download is a navigation WebKit cancels), and the user's card input is as
-untrusted as the agent's.
+(a download is a navigation WebKit cancels), the user's card input is as
+untrusted as the agent's, and a way to stop a script that runs too long — WebKit
+has no protocol timeout, so one may still be running after the call says it did
+not finish.
+
+## Running a script
+
+**`browser_evaluate` runs the agent's script in the page's own world**, not the
+page script's. On the desktops and Android it is `Runtime.evaluate` with no
+`contextId`, `awaitPromise` and the protocol's timeout; on iOS
+`WebKitConnection` turns the same call into `callAsyncJavaScript` in `.page`,
+wrapping the expression in a `return await`, since `evaluateJavaScript` would
+hand back an unresolved promise. `pageEvaluation` (`page_script.dart`) wraps
+the script in the function-call and await for both. The call is not retried on a
+navigation, since a script can have side effects, and a navigation it starts is
+waited for before the view is read.
 
 ## The file chooser
 

@@ -82,6 +82,46 @@ void main() {
     },
   );
 
+  test("an awaited page-world evaluate is an async function body", () async {
+    await cdp.send(
+      "Runtime.evaluate",
+      params: {
+        "expression": "(async () => 42)()",
+        "returnByValue": true,
+        "awaitPromise": true,
+      },
+      sessionId: "c",
+    );
+    final args = asked.single.arguments as Map;
+    expect(args["js"], "return await ((async () => 42)());");
+    expect(args["isolated"], false);
+    expect(args["async"], true);
+  });
+
+  test("the page script and probes are not awaited", () async {
+    final world = (await cdp.send(
+      "Page.createIsolatedWorld",
+      sessionId: "c",
+    ))["executionContextId"];
+    await cdp.send(
+      "Runtime.evaluate",
+      params: {"expression": "1", "contextId": world, "awaitPromise": true},
+      sessionId: "c",
+    );
+    await cdp.send(
+      "Runtime.evaluate",
+      params: {"expression": "document.readyState", "awaitPromise": false},
+      sessionId: "c",
+    );
+    final [page, probe] = [for (final call in asked) call.arguments as Map];
+    expect(page["js"], "1");
+    expect(page["isolated"], isTrue);
+    expect(page.containsKey("async"), isFalse);
+    expect(probe["js"], "document.readyState");
+    expect(probe["isolated"], isFalse);
+    expect(probe.containsKey("async"), isFalse);
+  });
+
   test(
     "a screenshot's clip is moved from the document into the viewport",
     () async {

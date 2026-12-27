@@ -5,6 +5,7 @@ import "package:path/path.dart" as p;
 import "package:entoli_browser/cdp_browser.dart"
     show DesktopBrowser, looksLikeChallenge, pageAddress, reapLostBrowser;
 import "package:entoli_browser/helium.dart";
+import "package:entoli_browser/page_script.dart" show pageEvaluation;
 import "package:entoli_core/model/agent_browser.dart";
 
 void main() {
@@ -130,5 +131,14 @@ void main() {
         isFalse,
       );
     });
+  });
+
+  test("a script is wrapped as an awaited, called expression", () {
+    final js = pageEvaluation("() => document.title;  ");
+    expect(js, contains("const value = (\n    () => document.title\n  );"));
+    expect(
+      js,
+      contains('typeof value === "function" ? await value() : await value'),
+    );
   });
 }

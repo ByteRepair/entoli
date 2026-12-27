@@ -10,7 +10,8 @@ import "cdp.dart";
 /// iOS's browser, behind the slice of the DevTools Protocol `CdpBrowser`'s
 /// tab sends, so the tab is the one the desktops and Android run. Each chat's
 /// page is a WKWebView made by `BrowserChannel.swift`; WebKit serves no
-/// protocol an app can reach, so a script is `evaluateJavaScript`, a picture
+/// protocol an app can reach, so a script is `evaluateJavaScript` (or
+/// `callAsyncJavaScript` for the agent's awaited script), a picture
 /// `takeSnapshot`, and input is DOM events made in the page — which the page
 /// sees as untrusted, and which cannot reach into a cross-site frame. See
 /// "On iOS" in `AGENTS.md` beside this file.
@@ -93,12 +94,20 @@ class WebKitConnection implements CdpConnection {
           };
         case "Runtime.evaluate":
           try {
+            final isolated = params["contextId"] == _world;
+            final expression = params["expression"] as String;
+            // The agent's own script is an async IIFE: `callAsyncJavaScript`
+            // runs it as an async function body (hence the `return`) and waits
+            // for the promise. The page script and the probes are evaluated as
+            // they are, their last expression being the answer.
+            final awaited = params["awaitPromise"] == true && !isolated;
             return {
               "result": {
                 "value": await _eval(
                   chat,
-                  params["expression"] as String,
-                  isolated: params["contextId"] == _world,
+                  awaited ? "return await ($expression);" : expression,
+                  isolated: isolated,
+                  awaited: awaited,
                 ),
               },
             };
@@ -186,8 +195,16 @@ class WebKitConnection implements CdpConnection {
     Map<String, Object?> args = const {},
   ]) => _channel.invokeMethod(method, {"chat": chat, ...args});
 
-  Future<Object?> _eval(String chat, String js, {required bool isolated}) =>
-      _call("eval", chat, {"js": js, "isolated": isolated});
+  Future<Object?> _eval(
+    String chat,
+    String js, {
+    required bool isolated,
+    bool awaited = false,
+  }) => _call("eval", chat, {
+    "js": js,
+    "isolated": isolated,
+    if (awaited) "async": true,
+  });
 
   Future<List<Object?>> _viewport(String chat) async =>
       await _eval(

@@ -28,7 +28,7 @@ class FakeBrowserTab implements BrowserTab {
   final calls = <String>[];
 
   @override
-  final page = ValueNotifier<BrowserPage?>(null);
+  final ValueNotifier<BrowserPage?> page = ValueNotifier(null);
 
   @override
   bool trustedInput = true;
@@ -215,6 +215,12 @@ class FakeBrowserTab implements BrowserTab {
   }
 
   @override
+  Future<String> evaluate(String script) async {
+    calls.add("eval $script");
+    return "evaluated";
+  }
+
+  @override
   Future<BrowserShot> screenshot({int? ref, bool markClick = false}) async {
     calls.add("shot ${ref ?? "view"}${markClick ? " marked" : ""}");
     return BrowserShot(
@@ -341,7 +347,11 @@ void main() {
         ).run(userMessage("hi")).toList();
         expect(
           offered(seeing),
-          containsAll([browserGotoToolName, browserScreenshotToolName]),
+          containsAll([
+            browserGotoToolName,
+            browserEvalToolName,
+            browserScreenshotToolName,
+          ]),
         );
 
         final blind = FakeLlmClient([
@@ -446,6 +456,32 @@ void main() {
       final (tool, args) = classifier.asked.single;
       expect(tool, browserTypeToolName);
       expect(jsonDecode(args)["action"], contains("press Enter"));
+    });
+
+    test("a script is asked about by what it runs and where", () async {
+      final tab = FakeBrowserTab()
+        ..page.value = const BrowserPage(
+          url: "https://example.com/a",
+          opened: 1,
+        );
+      final classifier = _StubClassifier(ClassifierVerdict.allow);
+      await agentOver(
+        FakeLlmClient([
+          [
+            call(browserEvalToolName, {"script": "document.title"}),
+          ],
+          [finish],
+        ]),
+        tab: tab,
+        browserApprove: ApproveMode.auto,
+        classifier: classifier,
+      ).run(userMessage("read")).toList();
+      final (tool, args) = classifier.asked.single;
+      expect(tool, browserEvalToolName);
+      final action = jsonDecode(args)["action"] as String;
+      expect(action, contains("document.title"));
+      expect(action, contains("https://example.com/a"));
+      expect(tab.calls, ["eval document.title"]);
     });
 
     test(
@@ -571,13 +607,16 @@ void main() {
               call(browserGotoToolName, {"url": "https://example.com"}),
             ],
             [call(browserScreenshotToolName, {})],
+            [
+              call(browserEvalToolName, {"script": "document.title"}),
+            ],
             [finish],
           ]),
           tab: tab,
         ).run(userMessage("go")).toList();
         expect(tab.calls, isEmpty);
         final refused = events.whereType<ToolResultEvent>().toList();
-        expect(refused, hasLength(2));
+        expect(refused, hasLength(3));
         for (final result in refused) {
           expect(result.result.exceptionInfo, contains("hidden the browser"));
         }
