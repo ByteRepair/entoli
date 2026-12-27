@@ -11,6 +11,7 @@ import "../../model/l10n/translation.dart";
 import "../../model/models.dart" show ToolResult;
 import "../../model/permission.dart";
 import "../../model/shell.dart";
+import "../../model/shell_job.dart" show firstLine;
 import "../../model/tool_arg.dart";
 import "../../model/web_search.dart" show webfetchToolName;
 import "../approval_gate.dart";
@@ -33,6 +34,7 @@ const browserDragToolName = "browser_drag";
 const browserScrollToolName = "browser_scroll";
 const browserBackToolName = "browser_back";
 const browserPageTextToolName = "browser_page_text";
+const browserEvalToolName = "browser_evaluate";
 const browserScreenshotToolName = "browser_screenshot";
 const browserPressToolName = "browser_press";
 const browserCredentialsPromptToolName = "browser_credentials_prompt";
@@ -65,6 +67,7 @@ class BrowserScope extends ToolScope {
     BrowserScrollTool(offer),
     BrowserBackTool(offer),
     BrowserPageTextTool(offer),
+    BrowserEvalTool(offer),
     BrowserScreenshotTool(offer),
     BrowserCredentialsPromptTool(offer),
     BrowserCredentialsHideTool(offer),
@@ -616,6 +619,61 @@ class BrowserPageTextTool extends PageTool {
     return PageStep(
       offset == 0 ? "page" : "from $offset",
       () => tab.pageText(offset: offset),
+    );
+  }
+}
+
+/// Run JavaScript in the page's own world and return its value. Where the
+/// click and type tools cannot reach — computed state, a page's own data, a
+/// framework's objects — this can; because it acts with the page's logins, it
+/// is gated as acting on the page, with the script in the approval's words.
+class BrowserEvalTool extends PageTool {
+  BrowserEvalTool(super.offer);
+
+  @override
+  String get name => browserEvalToolName;
+
+  @override
+  Phrase get runningLabel => Phrase((tr) => tr.transcript.runningAScript);
+
+  @override
+  String get description =>
+      "Run JavaScript in the page and return its value, as Playwright's "
+      "evaluate does. `script` is an expression (`document.title`, "
+      "`[...document.querySelectorAll('a')].map(a => a.href)`) or a function "
+      "(`async () => { ... return value; }`), called with no arguments; "
+      "promises are awaited. For several statements use an async IIFE: "
+      "`(async () => { ... return value; })()`. It runs in the page's own "
+      "JavaScript world, so it sees the page's variables and can call its "
+      "functions; the value must be JSON-serializable. It acts as the user "
+      "with the page's logins, so it may be put to the user first.";
+
+  @override
+  Map<String, dynamic> get schema => const {
+    "type": "object",
+    "properties": {
+      "script": {
+        "type": "string",
+        "description": "The expression or function to run in the page.",
+      },
+    },
+    "required": ["script"],
+  };
+
+  @override
+  String get usage => 'The $browserEvalToolName tool takes {"script": "..."}.';
+
+  @override
+  PageStep? step(Map<String, dynamic> args, BrowserTab tab) {
+    final script = PageTool.string(args, "script");
+    if (script == null) return null;
+    final label = firstLine(script);
+    if (label.isEmpty) return null;
+    return PageStep(
+      label,
+      () => tab.evaluate(script),
+      acting: "run script",
+      target: () async => '"$script" on ${tab.page.value?.url ?? "the page"}',
     );
   }
 }

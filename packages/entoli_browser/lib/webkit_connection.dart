@@ -10,12 +10,16 @@ import "cdp.dart";
 /// iOS's browser, behind the slice of the DevTools Protocol `CdpBrowser`'s
 /// tab sends, so the tab is the one the desktops and Android run. Each chat's
 /// page is a WKWebView made by `BrowserChannel.swift`; WebKit serves no
-/// protocol an app can reach, so a script is `evaluateJavaScript`, a picture
+/// protocol an app can reach, so a script is `evaluateJavaScript` (or
+/// `callAsyncJavaScript` for the agent's awaited script), a picture
 /// `takeSnapshot`, and input is DOM events made in the page — which the page
 /// sees as untrusted, and which cannot reach into a cross-site frame. See
 /// "On iOS" in `AGENTS.md` beside this file.
 class WebKitConnection implements CdpConnection {
-  WebKitConnection(this._channel) {
+  WebKitConnection(
+    this._channel, {
+    this.probeTimeout = const Duration(seconds: 5),
+  }) {
     _channel.setMethodCallHandler((call) async {
       if (call.method == "event") {
         _event((call.arguments as Map).cast<String, Object?>());
@@ -24,6 +28,12 @@ class WebKitConnection implements CdpConnection {
   }
 
   final MethodChannel _channel;
+
+  /// How long a page gets to answer the probe that tells one off in a script
+  /// that never yields from one waiting on a slow promise, and how long the
+  /// drop it asks for is waited on.
+  final Duration probeTimeout;
+
   final _events = StreamController<CdpEvent>.broadcast();
   final _closed = Completer<void>();
 
@@ -55,9 +65,48 @@ class WebKitConnection implements CdpConnection {
     }
     return _send(method, params, sessionId ?? "").timeout(
       timeout,
-      onTimeout: () =>
-          throw CdpException("$method took longer than ${timeout.inSeconds}s."),
+      onTimeout: () => throw CdpException.timedOut(method, timeout),
     );
+  }
+
+  /// WebKit cannot stop a script, so the wait is the script's timeout itself.
+  @override
+  Duration get scriptReplyGrace => Duration.zero;
+
+  /// A page that does not answer a probe is off in a script WebKit cannot
+  /// stop, so it is dropped and its tab reopens on the next call. The process
+  /// running the script cannot be ended with it: WebKit has no public way to
+  /// terminate one, so it runs until the app exits (see "Running a script" in
+  /// `AGENTS.md`).
+  @override
+  Future<bool> answers(String sessionId) async {
+    if (isClosed) return true;
+    try {
+      await send(
+        "Runtime.evaluate",
+        params: {"expression": "1", "contextId": _world},
+        sessionId: sessionId,
+        timeout: probeTimeout,
+      );
+      return true;
+    } on CdpTimeout {
+      try {
+        await _call("discard", sessionId).timeout(probeTimeout);
+        return false;
+      } catch (e) {
+        logFailure(
+          "browser",
+          "a page that stopped answering could not be dropped",
+          e,
+        );
+        return true;
+      }
+    } catch (e) {
+      // The page has closed, or the app is in the background, where nothing
+      // runs: there is no answer to read from either.
+      logFailure("browser", "a page that timed out could not be probed", e);
+      return true;
+    }
   }
 
   Future<Map<String, dynamic>> _send(
@@ -93,12 +142,20 @@ class WebKitConnection implements CdpConnection {
           };
         case "Runtime.evaluate":
           try {
+            final isolated = params["contextId"] == _world;
+            final expression = params["expression"] as String;
+            // The agent's own script is an async IIFE: `callAsyncJavaScript`
+            // runs it as an async function body (hence the `return`) and waits
+            // for the promise. The page script and the probes are evaluated as
+            // they are, their last expression being the answer.
+            final awaited = params["awaitPromise"] == true && !isolated;
             return {
               "result": {
                 "value": await _eval(
                   chat,
-                  params["expression"] as String,
-                  isolated: params["contextId"] == _world,
+                  awaited ? "return await ($expression);" : expression,
+                  isolated: isolated,
+                  awaited: awaited,
                 ),
               },
             };
@@ -186,8 +243,16 @@ class WebKitConnection implements CdpConnection {
     Map<String, Object?> args = const {},
   ]) => _channel.invokeMethod(method, {"chat": chat, ...args});
 
-  Future<Object?> _eval(String chat, String js, {required bool isolated}) =>
-      _call("eval", chat, {"js": js, "isolated": isolated});
+  Future<Object?> _eval(
+    String chat,
+    String js, {
+    required bool isolated,
+    bool awaited = false,
+  }) => _call("eval", chat, {
+    "js": js,
+    "isolated": isolated,
+    if (awaited) "async": true,
+  });
 
   Future<List<Object?>> _viewport(String chat) async =>
       await _eval(

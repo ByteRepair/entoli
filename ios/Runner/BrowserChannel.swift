@@ -24,7 +24,9 @@ final class BrowserChannel: NSObject, WKNavigationDelegate, WKUIDelegate {
   // running the pages, but covered, and never key — a script's focus counts as
   // a gesture.
   private var host: UIWindow?
-  private var shown: UINavigationController?
+  // The chat whose page is presented full screen, so dropping that page takes
+  // the view presenting it down too.
+  private var shown: (nav: UINavigationController, chat: String)?
 
   private init(_ channel: FlutterMethodChannel) {
     self.channel = channel
@@ -53,6 +55,13 @@ final class BrowserChannel: NSObject, WKNavigationDelegate, WKUIDelegate {
     guard let chat = args["chat"] as? String else {
       return result(FlutterError(code: "bad-args", message: "chat", details: nil))
     }
+    // A page WebKit cannot stop a script in is dropped, view and all, so the
+    // tab can open another. UI-process work, so it goes through in the
+    // background too.
+    if call.method == "discard" {
+      drop(chat)
+      return result(nil)
+    }
     // Suspended, nothing runs: say so rather than time out.
     if UIApplication.shared.applicationState == .background {
       return result(FlutterError(
@@ -70,26 +79,21 @@ final class BrowserChannel: NSObject, WKNavigationDelegate, WKUIDelegate {
     case "eval":
       let world: WKContentWorld =
         args["isolated"] as? Bool == true ? .world(name: "entoli") : .page
-      view.evaluateJavaScript(args["js"] as? String ?? "", in: nil, in: world) { [weak self] outcome in
-        // A script counts as a gesture, so a focus it made takes the
-        // keyboard; the page keeps its focus without it.
+      let js = args["js"] as? String ?? ""
+      // A script counts as a gesture, so a focus it made takes the keyboard;
+      // the page keeps its focus without it.
+      let answered: (Result<Any, Error>) -> Void = { [weak self] outcome in
         if self?.shown == nil { self?.host?.endEditing(true) }
-        switch outcome {
-        case .success(let value): result(value)
-        case .failure(let error as NSError):
-          switch WKError.Code(rawValue: error.code) {
-          // undefined, or a node: nothing the caller reads.
-          case .javaScriptResultTypeIsUnsupported: result(nil)
-          case .javaScriptExceptionOccurred:
-            result(FlutterError(
-              code: "exception",
-              message: error.userInfo["WKJavaScriptExceptionMessage"] as? String
-                ?? error.localizedDescription,
-              details: nil))
-          default:
-            result(FlutterError(code: "failed", message: error.localizedDescription, details: nil))
-          }
-        }
+        BrowserChannel.answerEval(outcome, result)
+      }
+      // The agent's own script is an async IIFE, so it runs as an async
+      // function body (its caller wraps it in a `return`) and its promise is
+      // awaited. The page script and probes take their last expression's value.
+      if args["async"] as? Bool == true {
+        view.callAsyncJavaScript(
+          js, arguments: [:], in: nil, in: world, completionHandler: answered)
+      } else {
+        view.evaluateJavaScript(js, in: nil, in: world, completionHandler: answered)
       }
     case "navigate":
       guard let url = URL(string: args["url"] as? String ?? "") else {
@@ -114,7 +118,7 @@ final class BrowserChannel: NSObject, WKNavigationDelegate, WKUIDelegate {
     case "snapshot":
       snapshot(view, args, result)
     case "show":
-      show(view)
+      show(view, chat)
       result(nil)
     default:
       result(FlutterMethodNotImplemented)
@@ -153,15 +157,44 @@ final class BrowserChannel: NSObject, WKNavigationDelegate, WKUIDelegate {
   }
 
   private func remove(_ chat: String) {
+    // A page on screen goes with the rest: nothing else would release it.
+    if let shown, shown.chat == chat {
+      shown.nav.dismiss(animated: false)
+      self.shown = nil
+    }
     watches.removeValue(forKey: chat)
     frames.removeValue(forKey: chat)
     navigating.removeValue(forKey: chat)?("The page closed.")
     views.removeValue(forKey: chat)?.removeFromSuperview()
   }
 
+  /// Drops [chat]'s page and tells Dart it is gone.
+  private func drop(_ chat: String) {
+    remove(chat)
+    send("closed", chat)
+  }
+
+  /// Answers the channel for an eval: a node or undefined is nothing the
+  /// caller reads, and a thrown script is the protocol's exception.
+  private static func answerEval(_ outcome: Result<Any, Error>, _ result: @escaping FlutterResult) {
+    switch outcome {
+    case .success(let value): result(value)
+    case .failure(let error as NSError):
+      switch WKError.Code(rawValue: error.code) {
+      case .javaScriptResultTypeIsUnsupported: result(nil)
+      case .javaScriptExceptionOccurred:
+        result(FlutterError(
+          code: "exception",
+          message: error.userInfo["WKJavaScriptExceptionMessage"] as? String
+            ?? error.localizedDescription,
+          details: nil))
+      default:
+        result(FlutterError(code: "failed", message: error.localizedDescription, details: nil))
+      }
+    }
+  }
+
   private func close() {
-    shown?.dismiss(animated: false)
-    shown = nil
     views.keys.forEach(remove)
     host?.isHidden = true
     host = nil
@@ -198,7 +231,7 @@ final class BrowserChannel: NSObject, WKNavigationDelegate, WKUIDelegate {
 
   // The real view, where the user's touches are trusted: what a challenge
   // or a passkey needs. Put back under the app when they are done.
-  private func show(_ view: WKWebView) {
+  private func show(_ view: WKWebView, _ chat: String) {
     guard shown == nil, let host,
       var top = host.windowScene?.windows.first(where: { $0 !== host })?.rootViewController
     else { return NSLog("[browser] no window to show the page in") }
@@ -210,18 +243,21 @@ final class BrowserChannel: NSObject, WKNavigationDelegate, WKUIDelegate {
     view.frame = page.view.bounds
     view.scrollView.contentInsetAdjustmentBehavior = .automatic
     page.view.addSubview(view)
+    let nav = UINavigationController(rootViewController: page)
+    nav.modalPresentationStyle = .fullScreen
     page.navigationItem.rightBarButtonItem = UIBarButtonItem(
       systemItem: .done,
-      primaryAction: UIAction { [weak self] _ in
-        self?.shown?.dismiss(animated: true)
-        self?.shown = nil
+      primaryAction: UIAction { [weak self, weak view, weak nav] _ in
+        // Dismissed from the page itself: a drop may already have cleared
+        // `shown` while this page stayed up.
+        nav?.dismiss(animated: true)
+        if self?.shown?.nav === nav { self?.shown = nil }
+        guard let self, let view, let host = self.host else { return }
         view.scrollView.contentInsetAdjustmentBehavior = .never
         view.frame = host.bounds
         host.addSubview(view)
       })
-    let nav = UINavigationController(rootViewController: page)
-    nav.modalPresentationStyle = .fullScreen
-    shown = nav
+    shown = (nav, chat)
     top.present(nav, animated: true)
   }
 
@@ -274,8 +310,7 @@ final class BrowserChannel: NSObject, WKNavigationDelegate, WKUIDelegate {
 
   func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
     guard let chat = chat(of: webView) else { return }
-    remove(chat)
-    send("closed", chat)
+    drop(chat)
   }
 
   // A link that opens a window opens in this one: there is one page per chat.
