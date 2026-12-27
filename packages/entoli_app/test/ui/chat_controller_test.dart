@@ -3598,7 +3598,7 @@ void main() {
         await app.container
             .read(appSettingsProvider.notifier)
             .setAutoCompactPercent(60);
-        app.backend.usageHolder[id] = 160000;
+        app.backend.usageHolder[id] = 250000;
         app.backend.scriptedSummary = "Everything so far.";
         await controller.send("grow a lot");
         await waitIdle(id);
@@ -3650,7 +3650,7 @@ void main() {
       final (id, controller) = await chatWithCompactSkill();
       await app.repo.saveMeta(id, ChatMeta(model: "small", provider: "fake"));
       app.backend.windowHolder["small"] = 100000;
-      // Past 80% of the model's own window, a third of Total Context.
+      // Past 80% of the model's own window, a fifth of Total Context.
       app.backend.usageHolder[id] = 85000;
       app.backend.scriptedSummary = "Everything so far.";
       await controller.send("grow");
@@ -3701,9 +3701,9 @@ void main() {
       final (id, controller) = await chatWithCompactSkill();
       await app.repo.saveMeta(id, ChatMeta(model: "big", provider: "fake"));
       app.backend.windowHolder["big"] = 1000000;
-      // Past 80% of the 256k ceiling, a fifth of the model's own: a share of
+      // Past 80% of the 400k ceiling, a third of the model's own: a share of
       // a million is a context no model reads well.
-      app.backend.usageHolder[id] = 210000;
+      app.backend.usageHolder[id] = 330000;
       app.backend.scriptedSummary = "Everything so far.";
       await controller.send("grow");
       await waitFor(

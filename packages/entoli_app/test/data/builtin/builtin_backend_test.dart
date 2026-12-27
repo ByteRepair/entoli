@@ -3110,7 +3110,7 @@ void main() {
                 ),
               ],
             ),
-            usage: const LlmUsage(inputTokens: 300000, outputTokens: 10),
+            usage: const LlmUsage(inputTokens: 330000, outputTokens: 10),
           ),
         ],
         [
@@ -3184,7 +3184,7 @@ void main() {
                 ),
               ],
             ),
-            usage: const LlmUsage(inputTokens: 300000, outputTokens: 10),
+            usage: const LlmUsage(inputTokens: 330000, outputTokens: 10),
           ),
         ],
         [

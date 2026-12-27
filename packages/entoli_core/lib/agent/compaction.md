@@ -67,7 +67,7 @@ catalog's number among the endpoints a turn would reach, so it is there before
 any turn after a restart and follows a model change.
 
 **Total Context is a ceiling, not only a guess.** `AppSettings.totalContext`
-("Total Context" under Settings > LLMs, 256k default) is the most any chat is
+("Total Context" under Settings > LLMs, 400k default) is the most any chat is
 let grow to: the window the threshold is a share of is the model's or it,
 whichever is smaller, and it where the catalog does not know the model. A
 share of a million-token window is a context no model reads well — 80% of

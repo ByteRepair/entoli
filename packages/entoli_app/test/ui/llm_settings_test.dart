@@ -1,6 +1,7 @@
 import "package:flutter/material.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/model/app_settings.dart";
+import "package:entoli_core/model/formatting.dart" show inK;
 import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_app/providers.dart";
 import "package:entoli_app/ui/settings/settings_category.dart";
@@ -34,8 +35,9 @@ void main() {
       tester.widget<Slider>(sliderIn(label)).onChanged != null;
 
   Future<void> typeTotalContext(WidgetTester tester, String text) async {
-    await scrollTo(tester, find.text("256k tokens"));
-    await tester.tap(find.text("256k tokens"));
+    final shown = find.text("${inK(SettingKeys.defaultTotalContext)} tokens");
+    await scrollTo(tester, shown);
+    await tester.tap(shown);
     await tester.pumpAndSettle();
     await tester.enterText(
       find.descendant(

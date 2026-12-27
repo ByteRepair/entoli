@@ -121,7 +121,7 @@ void main() {
     List<PromptDocument> agents = const [],
     ApproveMode approveMode = ApproveMode.never,
     int maxInBackground = 8,
-    int totalContext = 256000,
+    int totalContext = AppSettings.defaultTotalContext,
   }) async {
     config = tempConfig("agent_chat_subagents_");
     // Its own: work a test leaves running outlives it, and would take a reply
