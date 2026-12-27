@@ -158,7 +158,7 @@ class AppSession {
   static Future<AppSession> start(
     AppRestart relaunch, {
     List<Override> overrides = const [],
-    List<TerminalEnvironment> terminals = builtInTerminals,
+    List<TerminalEnvironment>? terminals,
   }) async {
     final mediaFuture = NativeTools.open().then<NativeTools?>(
       (tools) => tools,
@@ -171,7 +171,7 @@ class AppSession {
       return await _start(
         relaunch,
         overrides: overrides,
-        terminals: terminals,
+        terminals: terminals ?? builtInTerminals,
         mediaFuture: mediaFuture,
       );
     } catch (_) {
@@ -325,6 +325,9 @@ class AppSession {
         "${defaultTargetPlatform.name}.",
       ),
     );
+    // Asks the host what confinement it can enforce, which on Windows is a
+    // probe of the sandbox helper; nothing below can read it before this.
+    await environment.probe();
     final setup = TerminalSetup(
       config: config,
       environment: () => AppSettings.load(config).environment,

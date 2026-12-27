@@ -13,9 +13,16 @@ import "package:path/path.dart" as p;
 
 import "shell.dart" show CommandSandbox, pathInside, realPath;
 
-/// The errno texts a sandbox's refused write prints: Seatbelt's EPERM and
-/// Landlock's EACCES.
-final _denied = RegExp(r"Operation not permitted|Permission denied");
+/// The errno texts a sandbox's refused write prints: Seatbelt's EPERM,
+/// Landlock's EACCES and Windows's `Access is denied` (ERROR_ACCESS_DENIED;
+/// MSYS tools print the POSIX wording).
+final _denied = RegExp(
+  r"Operation not permitted|Permission denied|Access is denied",
+  caseSensitive: false,
+);
+
+/// The Windows device namespace: a pipe or device, not a file to grant.
+final _device = RegExp(r"^\\\\\.\\");
 
 /// A quoted string on the line: the shapes GNU tools, git, Python and Dart
 /// put a path in.
@@ -37,7 +44,12 @@ List<String> sandboxDenials(
   List<String> readOnly = const [],
 }) {
   if (!_denied.hasMatch(output)) return const [];
-  final grants = [...sandbox.writes, ...readOnly, "/dev"];
+  final grants = [
+    ...sandbox.writes,
+    ...readOnly,
+    // The device files a POSIX helper lets a command open; Windows has none.
+    if (!_isWindowsPath(sandbox.workspace)) "/dev",
+  ];
   late final resolved = [for (final g in grants) realPath(fs, g)];
   bool granted(String path) {
     if (grants.any((g) => pathInside(path, g))) return true;
@@ -46,12 +58,16 @@ List<String> sandboxDenials(
   }
 
   final found = <String>[];
+  final seen = <String>{};
   for (final line in output.split("\n")) {
     final error = _denied.firstMatch(line);
     if (error == null) continue;
     for (final named in _pathsOn(line, error.start)) {
       final path = _absolute(named, cwd, sandbox.home);
-      if (path == null || found.contains(path) || granted(path)) continue;
+      if (path == null) continue;
+      final key = _isWindowsPath(path) ? path.toLowerCase() : path;
+      if (seen.contains(key) || granted(path)) continue;
+      seen.add(key);
       found.add(path);
       if (found.length == _most) return found;
     }
@@ -77,11 +93,23 @@ Iterable<String> _pathsOn(String line, int at) {
 /// Not `resolveWorkspacePath`: a command's relative path is from where it
 /// stood, `..` included, not a file-tool path under the workspace.
 String? _absolute(String named, String cwd, String? home) {
-  if (!named.contains("/") || named.contains(RegExp(r"[\x00-\x1f]"))) {
+  if (!(named.contains("/") || named.contains(r"\"))) return null;
+  if (named.contains(RegExp(r"[\x00-\x1f]")) || _device.hasMatch(named)) {
     return null;
   }
-  if (named == "~" || named.startsWith("~/")) {
-    return home == null ? null : p.normalize(home + named.substring(1));
+  final paths = _isWindowsPath(named) || _isWindowsPath(cwd)
+      ? _windows
+      : p.context;
+  if (named == "~" || named.startsWith("~/") || named.startsWith(r"~\")) {
+    return home == null ? null : paths.normalize(home + named.substring(1));
   }
-  return p.normalize(p.isAbsolute(named) ? named : p.join(cwd, named));
+  return paths.normalize(
+    paths.isAbsolute(named) ? named : paths.join(cwd, named),
+  );
 }
+
+final _windows = p.Context(style: p.Style.windows);
+final _drive = RegExp(r"^[A-Za-z]:");
+
+bool _isWindowsPath(String path) =>
+    path.contains(r"\") || _drive.hasMatch(path);

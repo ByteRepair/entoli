@@ -187,13 +187,24 @@ String? cdTarget(
     : null;
 
 /// Whether [path] is [root] or under it, compared by components so `/w/x`
-/// does not match `/wextra`.
+/// does not match `/wextra`. A Windows path (a drive letter or a backslash)
+/// compares case-insensitively over either separator, as NTFS does.
 bool pathInside(String path, String root) {
   if (root == "/" || root.isEmpty) return true;
+  if (_isWindowsPath(path) || _isWindowsPath(root)) {
+    return _windowsPaths.equals(path, root) ||
+        _windowsPaths.isWithin(root, path);
+  }
   final p = _trimSlash(path);
   final r = _trimSlash(root);
   return p == r || p.startsWith("$r/");
 }
+
+final _windowsPaths = p.Context(style: p.Style.windows);
+final _driveLetter = RegExp(r"^[A-Za-z]:");
+
+bool _isWindowsPath(String path) =>
+    path.contains(r"\") || _driveLetter.hasMatch(path);
 
 /// Where a command works: [standing], each `cd` it makes, and each
 /// `git -C` it names, read off [segments]' plain words and resolved against
@@ -240,18 +251,19 @@ bool pathsOverlap(FileSystem fs, String a, String b) {
 /// landing at `/private/tmp/x`. A path not there yet resolves its nearest
 /// existing ancestor and keeps the rest as written.
 String realPath(FileSystem fs, String path) {
-  var head = p.normalize(p.absolute(path));
+  final paths = _isWindowsPath(path) ? _windowsPaths : p.context;
+  var head = paths.normalize(paths.absolute(path));
   final tail = <String>[];
   while (true) {
     try {
-      return p.joinAll([
+      return paths.joinAll([
         fs.directory(head).resolveSymbolicLinksSync(),
         ...tail,
       ]);
     } on FileSystemException {
-      final parent = p.dirname(head);
-      if (parent == head) return p.normalize(p.absolute(path));
-      tail.insert(0, p.basename(head));
+      final parent = paths.dirname(head);
+      if (parent == head) return paths.normalize(paths.absolute(path));
+      tail.insert(0, paths.basename(head));
       head = parent;
     }
   }
@@ -285,10 +297,12 @@ abstract class SandboxHelper {
   ///
   /// A prefix rather than a whole command: the driver's shell argv goes after
   /// it, ending in `-c` and the command's script — so what the command does
-  /// runs *inside* the confined shell.
+  /// runs *inside* the confined shell. [cwd] is where the command starts,
+  /// which is not [CommandSandbox.workspace] when the chat has moved.
   Future<List<String>?> prefixFor(
     CommandSandbox sandbox, {
     Map<String, String> environment = const {},
+    String? cwd,
   });
 }
 

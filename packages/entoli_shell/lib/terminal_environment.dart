@@ -16,6 +16,7 @@ import "local_shell.dart";
 import "proot.dart";
 import "seatbelt.dart";
 import "shell_driver.dart";
+import "windows_sandbox.dart";
 
 /// Where a device's commands run: the machine's own shell, a Linux under
 /// proot, or a Linux under the emulator.
@@ -29,13 +30,17 @@ abstract class TerminalEnvironment {
   /// What keeps its commands in while no Linux is picked.
   Confinement get confinement;
 
+  /// Asks the host what [confinement] can be, where that is a probe rather
+  /// than a platform fact. Nothing is left to settle on most devices.
+  Future<void> probe() async {}
+
   String cliCacheRoot({required String cache, required String dataDir}) =>
       cache;
 }
 
 /// The environments an app runs on when it names none of its own: the
 /// emulator on iOS, proot on Android, the machine's own shell elsewhere.
-const builtInTerminals = <TerminalEnvironment>[
+final builtInTerminals = <TerminalEnvironment>[
   EmulatedTerminal(),
   ProotTerminal(),
   HostTerminal(),
@@ -108,19 +113,35 @@ class TerminalSetup {
 }
 
 /// A desktop: commands run in the machine's own shell, confined by Landlock
-/// on Linux and Seatbelt on macOS.
+/// on Linux, Seatbelt on macOS and MXC on a Windows host whose probe answers
+/// a ProcessContainer tier.
 class HostTerminal extends TerminalEnvironment {
-  const HostTerminal();
+  HostTerminal({WindowsSandboxHelper? windowsSandbox})
+    : _windowsSandbox = windowsSandbox ?? WindowsSandboxHelper();
+
+  final WindowsSandboxHelper _windowsSandbox;
+
+  /// What the Windows probe found; null until [probe] runs, which counts as
+  /// no sandbox.
+  Confinement? _windows;
 
   @override
   bool get runsHere => !Platform.isAndroid && !Platform.isIOS;
 
   @override
-  Confinement get confinement => Platform.isLinux
-      ? Confinement.landlock
-      : Platform.isMacOS
-      ? Confinement.seatbelt
-      : Confinement.none;
+  Confinement get confinement {
+    if (Platform.isLinux) return Confinement.landlock;
+    if (Platform.isMacOS) return Confinement.seatbelt;
+    return _windows ?? Confinement.none;
+  }
+
+  @override
+  Future<void> probe() async {
+    if (!Platform.isWindows) return;
+    _windows = await _windowsSandbox.supported()
+        ? Confinement.mxc
+        : Confinement.none;
+  }
 
   @override
   Terminal open(TerminalSetup setup) => Terminal(
@@ -146,6 +167,8 @@ class HostTerminal extends TerminalEnvironment {
           cacheDir: p.join(setup.config.dataDir, "landlock"),
         ),
         Confinement.seatbelt => SeatbeltSandboxHelper(),
+        // The probe already found the exe and that this host runs it.
+        Confinement.mxc => _windowsSandbox,
         _ => null,
       },
       // A desktop launch's inherited PATH misses what the user's profile adds

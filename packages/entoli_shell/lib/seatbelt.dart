@@ -18,6 +18,7 @@ class SeatbeltSandboxHelper implements SandboxHelper {
   Future<List<String>?> prefixFor(
     CommandSandbox sandbox, {
     Map<String, String> environment = const {},
+    String? cwd,
   }) async {
     if (!await _probe()) return null;
     final writes = sandbox.writes;

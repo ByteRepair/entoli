@@ -989,7 +989,11 @@ class _OneShotRun extends ShellRun implements ChunkedRun, DisownableRun {
     if (sandbox != null) {
       final prefix = sandboxHelper == null
           ? null
-          : await sandboxHelper!.prefixFor(sandbox!, environment: environment);
+          : await sandboxHelper!.prefixFor(
+              sandbox!,
+              environment: environment,
+              cwd: cwd,
+            );
       if (prefix == null) {
         throw const ShellUnavailable(
           "No sandbox is available on this machine "

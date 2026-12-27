@@ -67,6 +67,17 @@ package manager: it decodes the PNG, box-averages down to seven sizes, and
 writes the BMP layers an ICO has carried since forever. One file is both the
 exe's icon and the window's, `Runner.rc` binding the ico by name.
 
+## The sandbox helper
+
+Confinement on Windows is Microsoft's MXC, the executor `wxc-exec.exe` rebuilt
+with its telemetry removed by `ByteRepair/windows-sandbox` — a workflow-only
+repo that rebuilds every upstream release and publishes it.
+`tool/windows/fetch-sandbox.ps1` downloads the latest release at build time,
+checks its `SHA256SUMS` entry and puts it beside `entoli.exe`, where the MSI's
+harvest carries it. On a Windows build without MXC's PSEC updates the probe
+says so and the app keeps `Confinement.none`, so sandboxing reads as
+unavailable rather than assumed.
+
 ## What is absent, and honestly so
 
 **No model server.** The build is like macOS's: `createLocalEngine` answers

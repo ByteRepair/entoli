@@ -15,57 +15,82 @@ List<String> findToolchainCaches({
   required String? home,
   required String path,
   Map<String, String> environment = const {},
+  FileSystem fs = const LocalFileSystem(),
+  p.Context? paths,
 }) {
+  final paths0 = paths ?? p.context;
+  final localAppData = environment["LOCALAPPDATA"];
+  final appData = environment["APPDATA"];
   final candidates = <String>[
     if (home != null) ...[
-      p.join(home, ".cache"),
-      p.join(home, "Library", "Caches"),
-      p.join(home, "Library", "Developer", "Xcode", "DerivedData"),
-      p.join(home, ".pub-cache"),
-      p.join(home, ".dartServer"),
-      p.join(home, ".dart-tool"),
-      p.join(home, ".flutter"),
-      p.join(home, ".flutter-devtools"),
-      p.join(home, ".npm"),
-      p.join(home, ".yarn"),
-      p.join(home, ".pnpm-store"),
-      p.join(home, ".bun", "install", "cache"),
-      p.join(home, ".cargo", "registry"),
-      p.join(home, ".cargo", "git"),
-      p.join(home, ".rustup", "tmp"),
-      p.join(home, ".gradle"),
-      p.join(home, ".m2", "repository"),
-      p.join(home, "go", "pkg", "mod"),
-      p.join(home, ".cocoapods"),
+      paths0.join(home, ".cache"),
+      paths0.join(home, "Library", "Caches"),
+      paths0.join(home, "Library", "Developer", "Xcode", "DerivedData"),
+      paths0.join(home, ".pub-cache"),
+      paths0.join(home, ".dartServer"),
+      paths0.join(home, ".dart-tool"),
+      paths0.join(home, ".flutter"),
+      paths0.join(home, ".flutter-devtools"),
+      paths0.join(home, ".npm"),
+      paths0.join(home, ".yarn"),
+      paths0.join(home, ".pnpm-store"),
+      paths0.join(home, ".bun", "install", "cache"),
+      paths0.join(home, ".cargo", "registry"),
+      paths0.join(home, ".cargo", "git"),
+      paths0.join(home, ".rustup", "tmp"),
+      paths0.join(home, ".gradle"),
+      paths0.join(home, ".m2", "repository"),
+      paths0.join(home, "go", "pkg", "mod"),
+      paths0.join(home, ".cocoapods"),
+      paths0.join(home, ".nuget", "packages"),
+    ],
+    // Windows tools keep their caches under the profile's AppData folders.
+    if (localAppData != null) ...[
+      paths0.join(localAppData, "Pub", "Cache"),
+      paths0.join(localAppData, "npm-cache"),
+      paths0.join(localAppData, "pip", "Cache"),
+      paths0.join(localAppData, "uv", "cache"),
+      paths0.join(localAppData, "pnpm", "store"),
+      paths0.join(localAppData, "Yarn", "Cache"),
+      paths0.join(localAppData, "go-build"),
+      paths0.join(localAppData, "NuGet", "v3-cache"),
+    ],
+    if (appData != null) ...[
+      paths0.join(appData, "npm-cache"),
+      paths0.join(appData, "Pub", "Cache"),
     ],
     ?environment["PUB_CACHE"],
     ?environment["GOMODCACHE"],
     ?environment["npm_config_cache"],
     ?environment["CARGO_HOME"],
-    ?_flutterCache(path),
+    ?_flutterCache(path, fs: fs, paths: paths0),
   ];
   final seen = <String>{};
   return [
     for (final dir in candidates)
-      if (Directory(dir).existsSync() && seen.add(p.normalize(dir)))
-        p.normalize(dir),
+      if (fs.directory(dir).existsSync() && seen.add(paths0.normalize(dir)))
+        paths0.normalize(dir),
   ];
 }
 
 /// The `bin/cache` of the Flutter SDK first on [path], resolved through the
 /// symlink a package manager puts on `PATH`; Flutter writes its engine stamp
 /// there on every run.
-String? _flutterCache(String path) {
-  for (final dir in path.split(Platform.isWindows ? ";" : ":")) {
+String? _flutterCache(
+  String path, {
+  FileSystem fs = const LocalFileSystem(),
+  p.Context? paths,
+}) {
+  final paths0 = paths ?? p.context;
+  final windows = paths0.style == p.Style.windows;
+  for (final dir in path.split(windows ? ";" : ":")) {
     if (dir.isEmpty) continue;
-    final link = File(
-      p.join(dir, Platform.isWindows ? "flutter.bat" : "flutter"),
-    );
+    final link = fs.file(paths0.join(dir, windows ? "flutter.bat" : "flutter"));
     if (!link.existsSync()) continue;
     try {
       final real = link.resolveSymbolicLinksSync();
-      final cache = p.join(p.dirname(real), "cache");
-      return Directory(cache).existsSync() ? cache : null;
+      final cache = paths0.join(paths0.dirname(real), "cache");
+      return fs.directory(cache).existsSync() ? cache : null;
     } on FileSystemException {
       return null;
     }
@@ -96,21 +121,35 @@ List<String> repositoryGitDirs(
 /// Where toolchains keep what they download under the machine user's [home],
 /// those that exist; nothing on `PATH` is here, since a program swapped there
 /// would be run later, unsandboxed, by the user.
-List<String> findToolchainHomes({required String? home}) {
-  if (home == null) return const [];
+List<String> findToolchainHomes({
+  required String? home,
+  Map<String, String> environment = const {},
+  FileSystem fs = const LocalFileSystem(),
+  p.Context? paths,
+}) {
+  final paths0 = paths ?? p.context;
+  final localAppData = environment["LOCALAPPDATA"];
+  final appData = environment["APPDATA"];
+  final seen = <String>{};
   return [
-    for (final dir in [
-      p.join(home, ".local", "share", "uv"),
-      p.join(home, ".rustup"),
+    for (final dir in <String>[
+      if (home != null) ...[
+        paths0.join(home, ".local", "share", "uv"),
+        paths0.join(home, ".rustup"),
+      ],
+      if (localAppData != null) paths0.join(localAppData, "uv"),
+      if (appData != null) paths0.join(appData, "uv", "data"),
     ])
-      if (Directory(dir).existsSync()) dir,
+      if (fs.directory(dir).existsSync() && seen.add(paths0.normalize(dir)))
+        paths0.normalize(dir),
   ];
 }
 
 /// The machine's own temp folders, which every confined command may write:
 /// `/private/tmp` and the per-user folder `getconf DARWIN_USER_TEMP_DIR`
-/// names on macOS, `/tmp` and `/var/tmp` on Linux, since `mktemp` and bash
-/// here documents do not ask `TMPDIR`.
+/// names on macOS, `/tmp` and `/var/tmp` on Linux, and the user's `%TEMP%`,
+/// `%TMP%` and the system's `%SystemRoot%\Temp` on Windows, since `mktemp`
+/// and bash here documents do not ask `TMPDIR`.
 ///
 /// Found once per process — the folders are the user's and do not move — and
 /// held as a future, so parallel sub-agents share one `getconf`.
@@ -128,7 +167,33 @@ Future<List<String>> _findSystemTemps() async {
         if (Directory(dir).existsSync()) dir,
     ];
   }
+  if (Platform.isWindows) {
+    return windowsSystemTemps(environment: Platform.environment);
+  }
   return const [];
+}
+
+/// Windows's own temp folders, those that exist: the user's `%TEMP%` and
+/// `%TMP%`, and the `Temp` folder under `%SystemRoot%`.
+List<String> windowsSystemTemps({
+  required Map<String, String> environment,
+  FileSystem fs = const LocalFileSystem(),
+  p.Context? paths,
+}) {
+  final paths0 = paths ?? p.context;
+  final seen = <String>{};
+  return [
+    for (final dir in <String?>[
+      environment["TEMP"],
+      environment["TMP"],
+      if (environment["SystemRoot"] case final root?) paths0.join(root, "Temp"),
+    ])
+      if (dir != null &&
+          dir.isNotEmpty &&
+          fs.directory(dir).existsSync() &&
+          seen.add(paths0.normalize(dir).toLowerCase()))
+        paths0.normalize(dir),
+  ];
 }
 
 /// The per-user temp folder, or null where `getconf` will not say.
@@ -164,7 +229,8 @@ class MachineSandboxFolders implements SandboxFolders {
   );
 
   @override
-  List<String> toolchainHomes() => findToolchainHomes(home: home);
+  List<String> toolchainHomes() =>
+      findToolchainHomes(home: home, environment: Platform.environment);
 
   @override
   Future<List<String>> systemTemps() => _systemTempsOnce();

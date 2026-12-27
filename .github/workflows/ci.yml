@@ -28,6 +28,7 @@ jobs:
       code: ${{ steps.diff.outputs.code }}
       applescript: ${{ steps.diff.outputs.applescript }}
       media: ${{ steps.diff.outputs.media }}
+      windows: ${{ steps.diff.outputs.windows }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -44,6 +45,9 @@ jobs:
           then echo applescript=true; else echo applescript=false; fi >> "$GITHUB_OUTPUT"
           if git diff --name-only HEAD^1 HEAD | grep -q '^tool/media/'
           then echo media=true; else echo media=false; fi >> "$GITHUB_OUTPUT"
+          if git diff --name-only HEAD^1 HEAD |
+            grep -qE '^packages/entoli_shell/|^tool/windows/|^windows/|^packages/entoli_core/lib/model/(shell|confinement|sandbox_denials)\.dart$|^packages/entoli_app/test/domain/sandbox_denials_test\.dart$|^\.github/workflows/ci\.yml$'
+          then echo windows=true; else echo windows=false; fi >> "$GITHUB_OUTPUT"
 
   # Format and analyze ahead of the suite, on its runner: a second job would
   # pay for a second Flutter setup.
@@ -157,3 +161,44 @@ jobs:
         with:
           path: tool/media/build/
           key: ${{ steps.sources-cache.outputs.cache-primary-key }}
+
+  # The Windows sandbox's path rules and its helper are Windows-shaped, so they
+  # run on a Windows runner: the path context is the host's there, and the
+  # helper is taken from its latest release so its probe and the confined
+  # command tests run for real (they skip where the host has no MXC PSEC).
+  # Only the Windows-facing tests run; the rest of the shell suite is POSIX.
+  # A windows runner costs more than the Linux one, so this runs on the pulls
+  # that touch the shell, the Windows build, or the model files it rests on.
+  windows-sandbox:
+    needs: changes
+    if: needs.changes.outputs.windows == 'true'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: ./.github/actions/flutter-setup
+
+      - name: Fetch the sandbox helper
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          New-Item -ItemType Directory -Force build/wxc | Out-Null
+          ./tool/windows/fetch-sandbox.ps1 "build/wxc"
+
+      - name: Run the Windows sandbox tests
+        shell: bash
+        working-directory: packages/entoli_shell
+        env:
+          ENTOLI_WXC: ${{ github.workspace }}/build/wxc/wxc-exec.exe
+        run: |
+          flutter test test/windows_sandbox_test.dart
+          flutter test test/windows_sandbox_live_test.dart
+          flutter test test/sandbox_grants_test.dart --name "Windows paths"
+
+      - name: Run the denial tests for Windows paths
+        shell: bash
+        working-directory: packages/entoli_app
+        env:
+          ENTOLI_WXC: ${{ github.workspace }}/build/wxc/wxc-exec.exe
+        run: flutter test test/domain/sandbox_denials_test.dart --name "Windows"

@@ -3396,6 +3396,7 @@ class _StubSandboxHelper implements SandboxHelper {
   Future<List<String>?> prefixFor(
     CommandSandbox sandbox, {
     Map<String, String> environment = const {},
+    String? cwd,
   }) async => [
     "/bin/entoli-landlock",
     "exec",

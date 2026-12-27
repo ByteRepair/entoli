@@ -1,6 +1,7 @@
 import "dart:io";
 
 import "package:file/local.dart";
+import "package:file/memory.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:path/path.dart" as p;
 import "package:entoli_core/model/sandbox_denials.dart";
@@ -85,5 +86,84 @@ void main() {
       denials("Some tests failed.\nerror: lib/x.dart:3: missing ;"),
       isEmpty,
     );
+  });
+
+  group("Windows", () {
+    late MemoryFileSystem fs;
+    late CommandSandbox win;
+
+    setUp(() {
+      fs = MemoryFileSystem(style: FileSystemStyle.windows);
+      fs
+          .directory(r"C:\Users\me\.config\entoli\ws")
+          .createSync(recursive: true);
+      fs.directory(r"C:\Users\me\work").createSync(recursive: true);
+      win = CommandSandbox(
+        workspace: r"C:\Users\me\.config\entoli\ws",
+        tmp: r"C:\Users\me\.config\entoli\tmp",
+        home: r"C:\Users\me",
+      );
+    });
+
+    List<String> denied(String output, {List<String> readOnly = const []}) =>
+        sandboxDenials(
+          fs,
+          output,
+          win,
+          cwd: r"C:\Users\me\work",
+          readOnly: readOnly,
+        );
+
+    test("reads Access is denied and MSYS's Permission denied", () {
+      expect(
+        denied(r"touch: cannot touch 'C:\Users\me\work\f': Permission denied"),
+        [r"C:\Users\me\work\f"],
+      );
+      expect(denied(r"touch: C:\Users\me\work\f: Access is denied"), [
+        r"C:\Users\me\work\f",
+      ]);
+      expect(denied(r"copy: c:\Users\me\work\f: Access is denied"), [
+        r"c:\Users\me\work\f",
+      ]);
+    });
+
+    test(
+      "a relative path is read from where the command stood, ~ from home",
+      () {
+        expect(denied(r"touch: sub\f: Access is denied"), [
+          r"C:\Users\me\work\sub\f",
+        ]);
+        expect(denied(r"bash: ~\.zshrc: Permission denied"), [
+          r"C:\Users\me\.zshrc",
+        ]);
+      },
+    );
+
+    test(
+      "a granted path compares case-insensitively, and devices are left out",
+      () {
+        expect(
+          denied(r"touch: c:\users\me\.config\entoli\ws\x: Access is denied"),
+          isEmpty,
+        );
+        expect(
+          denied(
+            r"touch: C:\Users\me\work\skill\x: Permission denied",
+            readOnly: [r"C:\Users\me\work\skill"],
+          ),
+          isEmpty,
+        );
+        expect(denied(r"error: \\.\pipe\thing: Access is denied"), isEmpty);
+      },
+    );
+
+    test("names at most five denials, ignoring repeats in case", () {
+      final output = [
+        for (var i = 0; i < 7; i++)
+          "touch: C:\\Users\\me\\work\\f$i: Access is denied",
+        r"touch: c:\users\me\work\f0: Access is denied",
+      ].join("\n");
+      expect(denied(output), hasLength(5));
+    });
   });
 }

@@ -1172,5 +1172,6 @@ class _PassThrough extends SandboxHelper {
   Future<List<String>?> prefixFor(
     CommandSandbox sandbox, {
     Map<String, String> environment = const {},
+    String? cwd,
   }) async => ["/usr/bin/env"];
 }
