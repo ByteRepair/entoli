@@ -183,6 +183,8 @@ class TurnRecorder {
       // The room's to write, as a record beside the reply rather than a part.
       case GoalEvent():
       case PlanEvent():
+      // Written by the turn as a marker beside the reply, not as a part.
+      case CompactionEvent():
       case DoneEvent():
         break;
     }

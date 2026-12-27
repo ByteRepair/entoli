@@ -8,6 +8,8 @@ import "package:flutter_test/flutter_test.dart";
 import "package:path/path.dart" as p;
 import "package:entoli_core/model/delegation.dart";
 import "package:entoli_core/agent/builtin_agent.dart";
+import "package:entoli_core/agent/context_budget.dart";
+import "package:entoli_core/agent/summarizer.dart";
 import "package:entoli_core/agent/goal_reviewer.dart";
 import "package:entoli_core/agent/tools/image_tool.dart";
 import "package:entoli_core/agent/memory/instructions.dart";
@@ -81,6 +83,9 @@ void main() {
     GoalReviewer? goalReviewer,
     bool oneShot = false,
     Asked? asked,
+    ContextBudget? context,
+    Summarize? summarize,
+    TodoList? todosBefore,
   }) {
     final tempDir = Directory.systemTemp.createTempSync("agent-test");
     // Beside the workspaces, the way the layout keeps `chats/<id>/resources`.
@@ -124,6 +129,9 @@ void main() {
       attachmentsDir: attachments ? attachmentsDir : null,
       readOnlyDirs: attachments ? [attachmentsDir] : const [],
       delegation: delegation,
+      context: context,
+      summarize: summarize,
+      todosBefore: todosBefore,
       goal: goal,
       plan: plan,
       goalReviewer: goalReviewer,
@@ -3388,6 +3396,208 @@ void main() {
       final events = await agentOver(client).run(userMessage("go")).toList();
 
       expect(events.whereType<SteerEvent>(), isEmpty);
+    });
+  });
+
+  group("a step that would cross the budget", () {
+    /// A tool call whose request the provider counted as [tokens], so the step
+    /// after it is measured over the threshold.
+    LlmCompletion ranWithUsage(int tokens, {String id = "call-1"}) =>
+        LlmCompletion(
+          message: LlmMessage(
+            role: LlmRole.assistant,
+            toolCalls: [
+              LlmToolCall(
+                id: id,
+                name: "bash",
+                argumentsJson: '{"command": "true"}',
+              ),
+            ],
+          ),
+          usage: LlmUsage(inputTokens: tokens, outputTokens: 0),
+        );
+
+    const budget = ContextBudget(window: 100000, compactAt: 900);
+    const reply = LlmOutputLimit(length: 1000, capped: true);
+
+    Future<SummaryOutcome> answers(
+      List<LlmMessage> conversation, {
+      required bool folds,
+    }) async => const Summarized("The work so far.");
+
+    test("the next request is the summary, and the turn goes on", () async {
+      final client = FakeLlmClient([
+        [ranWithUsage(950)],
+        [saidOnly("done")],
+      ]);
+      final read = <List<LlmMessage>>[];
+      final events = await agentOver(
+        client,
+        context: budget,
+        outputLimit: reply,
+        summarize: (conversation, {required folds}) {
+          read.add(conversation);
+          return answers(conversation, folds: folds);
+        },
+      ).run(userMessage("run it")).toList();
+
+      final marker = events.whereType<CompactionEvent>().single;
+      expect(marker.summary, "The work so far.");
+      expect(marker.chatTokens, greaterThan(0));
+      // What the summarizer read is what the turn had said: the call and its
+      // result, the prompt behind them.
+      expect(read.single.last.role, LlmRole.tool);
+      // The next request is the system prompt and the summary, nothing of the
+      // exchange the summary stands in for.
+      expect(
+        client.sent[1]
+            .where((m) => m.role != LlmRole.system)
+            .map((m) => m.role),
+        [LlmRole.user],
+      );
+      expect(client.sent[1].last.text, contains("The work so far."));
+      // And the turn went on to its answer.
+      expect(events.whereType<ErrorEvent>(), isEmpty);
+      expect(events.whereType<DoneEvent>(), hasLength(1));
+      expect(
+        events.whereType<TextDelta>().map((e) => e.text),
+        contains("done"),
+      );
+    });
+
+    test(
+      "a summarizer that refuses leaves the conversation as it was",
+      () async {
+        final client = FakeLlmClient([
+          [ranWithUsage(950)],
+          [saidOnly("done")],
+        ]);
+        final events = await agentOver(
+          client,
+          context: budget,
+          outputLimit: reply,
+          summarize: (conversation, {required folds}) async =>
+              const SummaryFailed("no room"),
+        ).run(userMessage("run it")).toList();
+
+        // The chat is told why, and no marker is claimed.
+        final failed = events.whereType<CompactionEvent>().single;
+        expect(failed.summary, isNull);
+        expect(failed.reason, "no room");
+        // The tool result is still in what the next request sends.
+        expect(client.sent[1].any((m) => m.role == LlmRole.tool), isTrue);
+        expect(events.whereType<ErrorEvent>(), isEmpty);
+      },
+    );
+
+    test(
+      "a summary that failed is not asked for again at the next step",
+      () async {
+        final client = FakeLlmClient([
+          [ranWithUsage(950)],
+          [ranWithUsage(950, id: "call-2")],
+          [saidOnly("done")],
+        ]);
+        var asked = 0;
+        final events = await agentOver(
+          client,
+          context: budget,
+          outputLimit: reply,
+          summarize: (conversation, {required folds}) async {
+            asked++;
+            return const SummaryFailed("no room");
+          },
+        ).run(userMessage("run it")).toList();
+
+        expect(asked, 1);
+        expect(events.whereType<CompactionEvent>(), hasLength(1));
+        expect(events.whereType<ErrorEvent>(), isEmpty);
+      },
+    );
+
+    test("a resumed turn that compacts does not take its carry-on message back "
+        "from the wrong place", () async {
+      // A session left on a reply: `resume` wraps its turn in the transient
+      // carry-on message, which a compaction replaces along with the rest.
+      session.messages.addAll(const [
+        LlmMessage(role: LlmRole.user, text: "hello"),
+        LlmMessage(role: LlmRole.assistant, text: "working"),
+      ]);
+      final client = FakeLlmClient([
+        [ranWithUsage(950)],
+        [saidOnly("done")],
+      ]);
+      final events = await agentOver(
+        client,
+        context: budget,
+        outputLimit: reply,
+        summarize: answers,
+      ).resume().toList();
+
+      expect(events.whereType<CompactionEvent>(), hasLength(1));
+      expect(events.whereType<ErrorEvent>(), isEmpty);
+      expect(events.whereType<DoneEvent>(), hasLength(1));
+    });
+
+    test(
+      "a provider that reports nothing is not compacted on a guess",
+      () async {
+        final client = FakeLlmClient([
+          [bashCall("true")],
+          [saidOnly("done")],
+        ]);
+        var asked = 0;
+        final events = await agentOver(
+          client,
+          context: const ContextBudget(window: 1000, compactAt: 900),
+          outputLimit: const LlmOutputLimit(length: 10, capped: true),
+          summarize: (conversation, {required folds}) async {
+            asked++;
+            return const Summarized("The work so far.");
+          },
+        ).run(userMessage("run it")).toList();
+
+        expect(asked, 0);
+        expect(events.whereType<CompactionEvent>(), isEmpty);
+      },
+    );
+
+    test(
+      "a reply ceiling that would overflow the window compacts below the threshold",
+      () async {
+        final client = FakeLlmClient([
+          [ranWithUsage(1000)],
+          [saidOnly("done")],
+        ]);
+        // 1000 of conversation is under the 1900 threshold, but the 1000-token
+        // reply ceiling leaves the request no room in a 2000-token window.
+        final events = await agentOver(
+          client,
+          context: const ContextBudget(window: 2000, compactAt: 1900),
+          outputLimit: reply,
+          summarize: answers,
+        ).run(userMessage("run it")).toList();
+
+        expect(events.whereType<CompactionEvent>(), hasLength(1));
+      },
+    );
+
+    test("an open task list rides the summary, as a reload words it", () async {
+      final client = FakeLlmClient([
+        [ranWithUsage(950)],
+        [saidOnly("done")],
+      ]);
+      final events = await agentOver(
+        client,
+        context: budget,
+        outputLimit: reply,
+        todosBefore: const TodoList([TodoItem("one", TodoStatus.pending)]),
+        summarize: answers,
+      ).run(userMessage("run it")).toList();
+
+      expect(events.whereType<CompactionEvent>(), hasLength(1));
+      expect(client.sent[1].last.text, contains("Your task list"));
+      expect(client.sent[1].last.text, contains("one"));
     });
   });
 }

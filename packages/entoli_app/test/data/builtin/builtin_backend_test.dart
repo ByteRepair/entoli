@@ -10,6 +10,7 @@ import "package:entoli_core/model/config.dart";
 import "package:entoli_core/model/agent_browser.dart";
 import "package:entoli_core/agent/builtin_backend.dart";
 import "package:entoli_core/agent/llm/llm_client.dart";
+import "package:entoli_core/agent/projection.dart";
 import "package:entoli_core/agent/llm/llm_registry.dart";
 import "package:entoli_app/data/builtin/llm/providers/claude_cli.dart";
 import "package:entoli_app/data/builtin/llm/providers/codex_cli.dart";
@@ -21,6 +22,11 @@ import "package:entoli_core/agent/tools/participants_tool.dart";
 import "package:entoli_core/store/file_chat_store.dart";
 import "package:entoli_core/model/agent_backend.dart";
 import "package:entoli_core/model/app_settings.dart";
+import "package:entoli_core/model/background_report.dart";
+import "package:entoli_core/model/chat_repository.dart";
+import "package:entoli_core/model/room/chat_room.dart";
+import "package:entoli_core/model/room/room_state.dart";
+import "package:entoli_core/model/sub_agents.dart";
 import "package:entoli_core/model/builtin_project.dart";
 import "package:entoli_core/model/chat_log.dart";
 import "package:entoli_core/model/llm_provider.dart";
@@ -2956,6 +2962,38 @@ void main() {
     );
     String textOf(List<LlmMessage> ask) => ask.map((m) => m.text).join("\n");
 
+    /// A chat's room over [backend], and the repository it serves: the room is
+    /// what writes the log a reload reads back.
+    Future<(ChatRoom, ChatRepository)> roomOver(BuiltinBackend backend) async {
+      final store = FileChatStore(config);
+      await store.saveState(makeState(chatId));
+      final repo = ChatRepository(
+        store,
+        backend,
+        () => AppSettings(
+          defaultProviderId: "fake",
+          defaultModelId: "fake-model",
+          approveMode: ApproveMode.never,
+        ),
+        config,
+        libraryFor: (_) => PromptLibrary([
+          PromptDocument.parse(CompletionKind.agent, "athena", "You help."),
+        ]),
+      );
+      final states = StreamController<ChatViewState>.broadcast(sync: true);
+      final room = ChatRoom(
+        ConversationRef.chat(chatId),
+        repo,
+        _ChatHost(repo, states),
+      );
+      addTearDown(() async {
+        await room.abort();
+        room.dispose();
+        await states.close();
+      });
+      return (room, repo);
+    }
+
     test("a tail too big for one ask is read in pieces, each folded into "
         "the next", () async {
       // A window the model's catalog does not know is the settings' guess,
@@ -3055,6 +3093,126 @@ void main() {
       );
       final [first, second] = client.sent;
       expect(textOf(second), textOf(first));
+    });
+
+    test("a turn that crosses the share compacts and goes on, and a reload "
+        "words the same summary", () async {
+      final backend = backendOver([
+        [
+          LlmCompletion(
+            message: LlmMessage(
+              role: LlmRole.assistant,
+              toolCalls: [
+                LlmToolCall(
+                  id: "c1",
+                  name: "bash",
+                  argumentsJson: '{"command":"true"}',
+                ),
+              ],
+            ),
+            usage: const LlmUsage(inputTokens: 300000, outputTokens: 10),
+          ),
+        ],
+        [
+          saidOnly(
+            "<summary>The user asked to run true, and it ran.</summary>",
+          ),
+        ],
+        [finish],
+        [finish],
+      ], respond: (_) => ok(""));
+      final (room, repo) = await roomOver(backend);
+
+      await room.send("run it");
+      await room.turnDone;
+
+      final chat = room.state.chat!;
+      final marker = chat.compactions.single;
+      // The call and its result are what the summary replaced.
+      expect(marker.upToMessageId, chat.messages.last.id);
+      expect(marker.coveredParts, 2);
+      // 0: the tool call, 1: the summarizer's ask, 2: the request the summary
+      // went out on.
+      final continued = client.sent[2];
+      expect(
+        continued.where((m) => m.role != LlmRole.system).map((m) => m.role),
+        [LlmRole.user],
+      );
+      expect(continued.last.text, contains("The user asked to run true"));
+
+      // A reload builds the summary the live turn read, then what the reply
+      // said after the cut.
+      final reopened = await repo.openChat(chatId);
+      expect(reopened.compactions.single.coveredParts, 2);
+      final projected = await projectionOf(
+        reopened.messages,
+        viewer: "athena",
+        load: noResources,
+        compactions: reopened.compactions,
+      );
+      expect(projected.first.text, continued.last.text);
+      expect(projected.last.role, LlmRole.assistant);
+      expect(projected.last.text, "done");
+
+      // The next turn on the same backend runs over the warm session, synced
+      // from the log: the same summary, then what the reply said after it.
+      await room.send("again");
+      await room.turnDone;
+      final next = client.sent.last;
+      expect(
+        next.firstWhere((m) => m.role == LlmRole.user).text,
+        continued.last.text,
+      );
+      expect(
+        next.map((m) => (m.role, m.text)),
+        contains((LlmRole.assistant, "done")),
+      );
+    });
+
+    test("a compacted turn that says nothing after the cut does not send the "
+        "reply again", () async {
+      final backend = backendOver([
+        [
+          LlmCompletion(
+            message: LlmMessage(
+              role: LlmRole.assistant,
+              toolCalls: [
+                LlmToolCall(
+                  id: "c1",
+                  name: "bash",
+                  argumentsJson: '{"command":"true"}',
+                ),
+              ],
+            ),
+            usage: const LlmUsage(inputTokens: 300000, outputTokens: 10),
+          ),
+        ],
+        [
+          saidOnly(
+            "<summary>The user asked to run true, and it ran.</summary>",
+          ),
+        ],
+        [saidOnly("", stop: LlmStop.refused)],
+        [finish],
+      ], respond: (_) => ok(""));
+      final (room, _) = await roomOver(backend);
+
+      await room.send("run it");
+      await room.turnDone;
+      expect(room.state.chat!.compactions.single.coveredParts, 2);
+      final continued = client.sent[2];
+      expect(continued.last.text, contains("The user asked to run true"));
+
+      // Nothing was said after the cut, so the warm session holds no tail:
+      // the next turn still sends the summary and none of what it replaced.
+      await room.send("again");
+      await room.turnDone;
+      final next = client.sent.last;
+      expect(
+        next.firstWhere((m) => m.role == LlmRole.user).text,
+        continued.last.text,
+      );
+      expect(next.any((m) => m.role == LlmRole.tool), isFalse);
     });
   });
 
@@ -3570,4 +3728,34 @@ class _RecordingTab implements BrowserTab {
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// A chat's room with nobody watching: the room is what writes the log, so a
+/// test that wants the marker a turn leaves on it runs the turn through one.
+class _ChatHost implements RoomHost {
+  _ChatHost(this._repo, this._states);
+
+  final ChatRepository _repo;
+  final StreamController<ChatViewState> _states;
+
+  @override
+  RoomSettings get settings => SoloSettings(_repo.libraryOf);
+
+  @override
+  void stateChanged(ChatViewState state) => _states.add(state);
+
+  @override
+  void firstSaid(String text) {}
+
+  @override
+  Future<void> turnEnded(TurnEnd? reason, String errorLine) async {}
+
+  @override
+  void settledDone() {}
+
+  @override
+  ChatSubAgents get subAgents => const NoSubAgents();
+
+  @override
+  void report(ConversationRef to, BackgroundReport report) {}
 }

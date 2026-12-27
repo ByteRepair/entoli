@@ -117,6 +117,33 @@ class ContextEvent extends AgentEvent {
   final int? outputTokens;
 }
 
+/// The agent compacted its own conversation inside this turn: everything up to
+/// the cut is replaced for the model by [summary]. The log keeps the messages
+/// and gains a marker at the cut; see `Turn`.
+class CompactionEvent extends AgentEvent {
+  const CompactionEvent({
+    required String this.summary,
+    required this.chatTokens,
+  }) : reason = null;
+
+  /// The summarizer answered nothing, and [reason] says why; the conversation
+  /// was left as it was.
+  const CompactionEvent.failed(String this.reason)
+    : summary = null,
+      chatTokens = 0;
+
+  /// What the model reads instead of everything up to the cut, or null where
+  /// none came back.
+  final String? summary;
+
+  /// The conversation's estimated size with the summary standing in; see
+  /// [ConversationCompaction.chatTokens].
+  final int chatTokens;
+
+  /// Why the summary came back empty, where it did.
+  final String? reason;
+}
+
 /// An HTML artifact was rendered and saved, persisted as a [MessagePart] that
 /// carries the artifact identity a reloaded chat needs to redraw it.
 class ArtifactEvent extends AgentEvent {

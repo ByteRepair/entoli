@@ -15,6 +15,7 @@ import "../model/project_folder.dart";
 import "../model/prompt_library.dart";
 import "../model/shell.dart" show CommandSandbox, shellQuoted;
 import "../model/tone.dart";
+import "llm/llm_client.dart" show LlmMessage, LlmRole;
 
 /// The prompt prose, embedded at build time from
 /// `assets/prompts/projects/default/system/` (`tool/gen_prompts.dart`). Only
@@ -306,6 +307,14 @@ String summarizedTurnText(String summary, {String? carried}) {
       "itself, unchanged.\n\n<summary>\n$summary\n</summary>";
   return carried == null ? text : "$text\n\n$carried";
 }
+
+/// The summary turn itself, as the conversation holds it: the live turn that
+/// compacted and a reload of the same marker must word it the same, so this is
+/// the one place it is built.
+LlmMessage summaryTurn(String summary, {String? carried}) => LlmMessage(
+  role: LlmRole.user,
+  text: summarizedTurnText(summary, carried: carried),
+);
 
 /// A participant's [instructions] as its turn reads them. The first line is
 /// its handle: the room contract tells a participant not to write its own,
