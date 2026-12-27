@@ -17,7 +17,7 @@ import "reader.dart" show SettingReader;
 import "turn_driver.dart";
 import "activity.dart";
 import "host.dart";
-import "message.dart" show MessageMoment;
+import "message.dart" show CompactionCut, MessageMoment;
 
 /// The conversation as rows, the core's account of what is on the page:
 /// the chat page draws these, and nothing it draws decides what a row is.
@@ -26,8 +26,11 @@ class Transcript {
 
   /// [chat] walked off its thread in order. A turn opener carrying a mode that
   /// differs from the running one leads with a [ModeRow]. A compaction boundary
-  /// is said after the message it covers, and a change to the chat's tracked
-  /// work after the message its record names. A reply that ended with `end_turn` is not a row: it is
+  /// is said after the message it covers, or, where the marker cut inside a
+  /// reply still being written, between the parts it took and those said after
+  /// it: then it is the reply's own ([MessageRow.cut]) and no [CompactionRow]
+  /// is drawn. A change to the chat's tracked work is said after the message
+  /// its record names. A reply that ended with `end_turn` is not a row: it is
   /// on the log, not the page. Nor is a reaction: it shows on the message it
   /// answers.
   factory Transcript.of(
@@ -52,7 +55,15 @@ class Transcript {
         on = opener;
         rows.add(ModeRow(on, at: m.id));
       }
-      if (drawnAsRow(m)) {
+      final marker = byBoundary[m.id];
+      final drawn = drawnAsRow(m);
+      // A cut inside the reply is the reply's own: the divider is drawn between
+      // the parts the summary covered and those said after them, rather than
+      // under the whole message.
+      final cut = drawn && marker != null
+          ? _cutOf(marker, m.parts.length)
+          : null;
+      if (drawn) {
         rows.add(
           MessageRow(
             m,
@@ -64,11 +75,13 @@ class Transcript {
                   p.requestId: answers[p.requestId],
             },
             cardStates: chat.cardStates,
+            cut: cut,
           ),
         );
       }
-      final marker = byBoundary[m.id];
-      if (marker != null) rows.add(CompactionRow(marker.summary, after: m.id));
+      if (marker != null && cut == null) {
+        rows.add(CompactionRow(marker.summary, after: m.id));
+      }
       for (final (i, mark) in (goals[m.id] ?? const <GoalMark>[]).indexed) {
         rows.add(GoalRow(mark, key: "goal:${m.id}:$i"));
       }
@@ -95,6 +108,14 @@ class Transcript {
 
   final String chatId;
   final List<TranscriptRow> rows;
+}
+
+/// Where [marker] cut a message of [parts] parts: null unless it took some of
+/// it and not all, a cut at either end being the whole message's.
+CompactionCut? _cutOf(ConversationCompaction marker, int parts) {
+  final covered = marker.coveredParts;
+  if (covered == null || covered <= 0 || covered >= parts) return null;
+  return CompactionCut(summary: marker.summary, covered: covered);
 }
 
 /// One row of the conversation. [key] is stable across a streamed delta,
@@ -159,6 +180,7 @@ final class MessageRow extends TranscriptRow {
     this.reactions = const [],
     this.answers = const {},
     this.cardStates = CardStates.none,
+    this.cut,
   });
 
   final Message message;
@@ -175,6 +197,11 @@ final class MessageRow extends TranscriptRow {
   final Map<String, IntegrationAnswer?> answers;
 
   final CardStates cardStates;
+
+  /// Where a compaction took over this message while it was being written: the
+  /// divider is drawn between the parts the summary covered and the rest, so
+  /// what was said after the cut reads below it.
+  final CompactionCut? cut;
 
   @override
   String get key => keyOf(message.id);
@@ -236,12 +263,14 @@ final class CompactionRow extends TranscriptRow {
   static final text = Phrase((tr) => tr.transcript.compactConversation);
 
   /// What pressing the divider opens: the summary the model reads in place of
-  /// the messages above.
-  ActivityDetail detail(Translations tr) => ActivityDetail(
-    title: text.said(tr),
-    glyph: TranscriptGlyph.compact,
-    sections: [DetailSection(body: DetailProse(summary))],
-  );
+  /// the messages above. By summary rather than by row, so a divider drawn
+  /// inside the reply it cut (`CompactionBlock`) opens the same.
+  static ActivityDetail detailOf(String summary, Translations tr) =>
+      ActivityDetail(
+        title: text.said(tr),
+        glyph: TranscriptGlyph.compact,
+        sections: [DetailSection(body: DetailProse(summary))],
+      );
 
   @override
   String get key => "compaction:$after";

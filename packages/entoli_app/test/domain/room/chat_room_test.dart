@@ -197,10 +197,13 @@ void main() {
       expect(marker.chatTokens, 12);
       expect(marker.coveredParts, 1);
       expect(reply.parts, hasLength(2));
-      expect(
-        Transcript.of(chat.state.id, chat).rows.whereType<CompactionRow>(),
-        hasLength(1),
-      );
+      // The divider is the reply's own, between the part the summary covers
+      // and the one said after it.
+      final rows = Transcript.of(chat.state.id, chat).rows;
+      expect(rows.whereType<CompactionRow>(), isEmpty);
+      final row = rows.whereType<MessageRow>().last;
+      expect(row.cut?.summary, "The work so far.");
+      expect(row.cut?.covered, 1);
 
       // A reload reads the same marker off the log.
       final reopened = await app.repo.openChat(chat.state.id);

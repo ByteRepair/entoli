@@ -115,10 +115,13 @@ being written, `coveredParts` counting the reply's parts the summary covered —
 and writes it through the turn's own recorder, behind the parts it names, and
 updates the chat it shows. Not through `ChatRepository.appendCompaction`, whose
 re-thread resets the backend's session — the one the running turn is holding.
-The divider is the one every marker gets, drawn after the message it names, so
-a cut inside a reply shows under the reply rather than between the parts it
-covered. The projection keeps what the cut left: `coveredParts` says how many
-of the boundary reply's parts are summarized, the rest is read verbatim, so
+The divider is the one every marker gets, drawn where the cut fell: under the
+message it names where the summary took the whole of it, and inside the reply
+where it took only some — `Transcript.of` hands the cut to `MessageRow.cut`,
+and `MessageLayout` draws the divider between the parts it covered and the rest,
+so what the turn went on to say reads below it. The projection keeps what the
+cut left: `coveredParts` says how many of the boundary reply's parts are
+summarized, the rest is read verbatim, so
 what the turn continued with is what a reload rebuilds. `coveredEntries` is set
 to where the summary turn now ends and the covered ids are not extended
 mid-turn — the reply is still being written — so the next turn's `_syncSession`

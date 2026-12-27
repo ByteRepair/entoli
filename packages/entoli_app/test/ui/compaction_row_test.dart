@@ -1,3 +1,5 @@
+import "package:flutter/material.dart";
+import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/model/l10n/translation.dart"
     show Verbatim, englishWords;
@@ -5,11 +7,15 @@ import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/room/room_state.dart"
     show CompactionFailed, CompactionRefused;
 import "package:entoli_core/transcript/activity.dart" show TranscriptHandOff;
+import "package:entoli_core/transcript/message.dart" show CompactionCut;
 import "package:entoli_core/transcript/transcript.dart";
 import "package:entoli_core/view/chat/activity/card.dart" show ActivityCard;
+import "package:entoli_core/view/chat/widgets/message_bubble.dart";
 import "package:entoli_core/view/chat/widgets/message_text.dart"
     show MarkdownMessageText;
 import "package:entoli_core/view/chat/widgets/retry_button.dart";
+import "package:entoli_core/view/transcript_bindings.dart"
+    show transcriptOverrides;
 
 import "../harness.dart" show makeState, pumpTranscriptRow;
 
@@ -74,6 +80,50 @@ void main() {
 
     expect(find.text(reason), findsOneWidget);
     expect(find.byType(RetryButton), findsNothing);
+  });
+
+  testWidgets("a reply that was cut in the middle draws the divider where "
+      "the cut fell", (tester) async {
+    const summary = "The **handover** so far.";
+    final message = Message(
+      id: "m1",
+      role: MessageRole.assistant,
+      createdAt: DateTime(2026),
+      parts: const [
+        TextPart(text: "First part."),
+        TextPart(text: "Second part."),
+      ],
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: transcriptOverrides,
+        child: MaterialApp(
+          home: Scaffold(
+            body: MessageBubble(
+              chatId: "c1",
+              message: message,
+              cut: const CompactionCut(summary: summary, covered: 1),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    double dy(String text) =>
+        tester.getTopLeft(find.textContaining(text, findRichText: true)).dy;
+    final covered = dy("First part.");
+    final divider = tester.getTopLeft(find.text(CompactionRow.text.english)).dy;
+    final rest = dy("Second part.");
+
+    expect(covered, lessThan(divider));
+    expect(divider, lessThan(rest));
+    expect(find.textContaining("handover", findRichText: true), findsNothing);
+
+    await tester.tap(find.text(CompactionRow.text.english));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(ActivityCard), findsOneWidget);
+    expect(find.textContaining("handover", findRichText: true), findsOneWidget);
   });
 
   testWidgets("a refused /compact offers nothing to retry", (tester) async {

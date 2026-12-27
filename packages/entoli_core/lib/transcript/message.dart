@@ -78,6 +78,15 @@ final class ShellRunBlock extends MessageBlock {
   final ShellRunPart run;
 }
 
+/// The bar a compaction leaves where it took over a reply that was still
+/// being written: what was said above it is in [summary], and what follows
+/// was said after the cut.
+final class CompactionBlock extends MessageBlock {
+  const CompactionBlock(this.summary);
+
+  final String summary;
+}
+
 /// What the user said while the turn ran, where the turn read it — or what
 /// the app said to it, which is not theirs.
 final class SteerBlock extends MessageBlock {
@@ -249,16 +258,48 @@ class MessageMoment {
   BotMood get mood => waiting ? BotMood.thinking : BotMood.idle;
 }
 
+/// A compaction that landed inside a message: the reply's first [covered]
+/// parts are what [summary] stands in for, and what follows was said after the
+/// cut. A marker that covers its message whole is a row under it instead.
+class CompactionCut {
+  const CompactionCut({required this.summary, required this.covered});
+
+  final String summary;
+
+  /// How many of the message's parts the summary covers.
+  final int covered;
+
+  // By value: a bubble lays the message out again when the cut moves, and not
+  // when it has not.
+  @override
+  bool operator ==(Object other) =>
+      other is CompactionCut &&
+      other.summary == summary &&
+      other.covered == covered;
+
+  @override
+  int get hashCode => Object.hash(summary, covered);
+}
+
 /// A message split the way it reads: everything the model did as activities of
 /// their own, everything it said in bubbles, in the order it happened. The
 /// rules of the layout — what breaks a run of activities, where the caret goes,
 /// when a spinner shows — are here.
 class MessageLayout {
-  MessageLayout(this.message, {required this.chatId, required this.catalog});
+  MessageLayout(
+    this.message, {
+    required this.chatId,
+    required this.catalog,
+    this.cut,
+  });
 
   final Message message;
   final String chatId;
   final ActivityCatalog catalog;
+
+  /// Where a compaction took over the reply: the divider is drawn between the
+  /// parts it covered and those said after it.
+  final CompactionCut? cut;
 
   bool get _isUser => message.role == MessageRole.user;
 
@@ -334,7 +375,15 @@ class _Assembler {
       for (final part in parts.whereType<ToolCallPart>()) part.toolCall.id,
     };
 
+    final cut = layout.cut;
     for (var i = 0; i < parts.length; i++) {
+      // What the summary covered ends here: the divider takes the boundary's
+      // place, and the rest of the reply reads below it.
+      if (i == cut?.covered) {
+        _flushRun();
+        _closeBubble();
+        _out.add(CompactionBlock(cut!.summary));
+      }
       final part = parts[i];
       switch (part) {
         case ToolResultPart(:final result) when calls.contains(result.callId):

@@ -28,6 +28,7 @@ import "../activity/label.dart" show ActivityGroup;
 import "../../selection/copy_format.dart" show replyContentOf;
 import "../../selection/rich_selection_area.dart";
 import "../../translation.dart";
+import "compaction_divider.dart";
 import "markdown_link.dart" show openMarkdownLink;
 import "reaction_button.dart";
 import "retry_button.dart";
@@ -51,6 +52,7 @@ class MessageBubble extends ConsumerStatefulWidget {
     this.onReply,
     this.reactions = const [],
     this.steerKey,
+    this.cut,
   });
 
   /// Which chat's `resources/` the attachments are read back from.
@@ -95,6 +97,10 @@ class MessageBubble extends ConsumerStatefulWidget {
   /// id: what the chapter rail finds it by.
   final GlobalKey Function(String id)? steerKey;
 
+  /// Where a compaction took over the reply while it was still being written:
+  /// the divider is drawn between the parts it covered and the rest.
+  final CompactionCut? cut;
+
   @override
   ConsumerState<MessageBubble> createState() => _MessageBubbleState();
 }
@@ -118,7 +124,9 @@ class _MessageBubbleState extends ConsumerState<MessageBubble> {
   @override
   void didUpdateWidget(MessageBubble old) {
     super.didUpdateWidget(old);
-    if (!identical(old.message, widget.message)) _layout = _layoutOf();
+    if (!identical(old.message, widget.message) || old.cut != widget.cut) {
+      _layout = _layoutOf();
+    }
   }
 
   @override
@@ -181,6 +189,7 @@ class _MessageBubbleState extends ConsumerState<MessageBubble> {
     widget.message,
     chatId: widget.chatId,
     catalog: ref.read(activityCatalogProvider),
+    cut: widget.cut,
   );
 
   @override
@@ -460,6 +469,9 @@ class _MessageBubbleState extends ConsumerState<MessageBubble> {
             ],
           ),
           ShellRunBlock(:final run) => ShellRunBubble(run: run),
+          // Not part of what the message says, so a drag across the reply
+          // leaves the caption off the clipboard.
+          CompactionBlock(:final summary) => _label(CompactionDivider(summary)),
           SteerBlock() => Align(
             key: widget.steerKey?.call(block.message.id),
             alignment: Alignment.centerRight,
