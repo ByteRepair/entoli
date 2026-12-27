@@ -49,8 +49,8 @@ String sentenceList(List<String> items, String word) => switch (items) {
 /// `@agent` mention hands the work to. Its own system message so the body above
 /// it is byte-identical between two chats and between a chat and the warm-up.
 ///
-/// Empty where there is nothing to say, and a caller sends no second message
-/// then.
+/// Never empty: the workspace is named whether or not the turn has a shell, so
+/// a caller always sends this second message.
 String turnPrompt({
   required String workspace,
   required String projectWorkspace,
@@ -113,7 +113,9 @@ String turnPrompt({
 
   // The file tools resolve `chat:` and `project:` themselves; a command is
   // text the shell runs as typed, so it gets the paths by variable.
-  final names = sharedWorkspace
+  final names = !canRunCommands
+      ? ""
+      : sharedWorkspace
       ? "\n\n"
             "In a command, `\$ENTOLI_CHAT_WORKSPACE` and "
             "`\$ENTOLI_PROJECT_WORKSPACE` hold these two\npaths. The file tools "
@@ -123,16 +125,18 @@ String turnPrompt({
             "tools do not need\nit: they take paths relative to it.";
   // Models write scratch to a literal /tmp out of habit unless told
   // otherwise. The sandbox's TMPDIR is this same directory.
-  final tmp =
-      "\n\n"
-      "Temporary and intermediate files go in $workspaceDisplay/.entoli-tmp "
-      "(make it\nif it is not there), never in `/tmp`.";
+  final tmp = !canRunCommands
+      ? ""
+      : "\n\n"
+            "Temporary and intermediate files go in $workspaceDisplay/.entoli-tmp "
+            "(make it\nif it is not there), never in `/tmp`.";
+  // A turn without a shell still reads and writes files in the workspace, so
+  // the workspace is named either way.
   final parts = [
-    if (canRunCommands)
-      """
+    """
 ## Your workspace
 
-Your shell starts in this conversation's own workspace: $workspaceDisplay
+Your ${canRunCommands ? "shell starts" : "files are"} in this conversation's own workspace: $workspaceDisplay
 It is yours; the files in it survive between turns, and nothing else writes
 there. $scope$tmp$shared${home()}$names""",
     if (canRunCommands && projectFolder != null)
