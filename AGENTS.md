@@ -163,6 +163,7 @@ instead of every session. A section named in a cross-reference is listed below.
   and what speaks, A provider's models, The system engines, Where the models
   live, Hearing and speaking
 - `packages/entoli_voice/lib/system-engines.md` — The system engines in detail
+- `packages/entoli_tutorial/lib/AGENTS.md` — The tutorial
 - `packages/entoli_files/lib/AGENTS.md` — The choosers, The hand-offs, A
   backup's way out
 - `packages/entoli_links/lib/AGENTS.md` — Opening links and receiving incoming

@@ -14,12 +14,14 @@ import "../../app/voice/voice_models.dart" show speechReadyProvider;
 import "package:entoli_core/view/fonts.dart";
 import "package:entoli_core/view/theme.dart";
 import "../selection.dart";
+import "../tutorial.dart" show tutorialComposerAnchor;
 import "../voice/read_aloud.dart";
 import "../widgets/app_mark.dart";
 import "../widgets/chip_row.dart";
 import "../widgets/completion_field.dart";
 import "package:entoli_core/view/widgets/side_panel_frame.dart";
 import "package:entoli_core/view/widgets/scrolling.dart";
+import "package:entoli_tutorial/entoli_tutorial.dart" show TutorialAnchor;
 import "chat_settings_page.dart";
 import "../../app/chat_session.dart";
 import "../../app/devices/project.dart";
@@ -131,9 +133,9 @@ class _NewChatState extends ConsumerState<_NewChat> {
         children: [
           const _CommandHint(),
           switch (slot) {
-            ComposerReady(:final binding) => Composer(
-              model: _model,
-              binding: binding,
+            ComposerReady(:final binding) => TutorialAnchor(
+              id: tutorialComposerAnchor,
+              child: Composer(model: _model, binding: binding),
             ),
             _ => const ViewOnlyBar(),
           },
@@ -701,7 +703,12 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
     Widget docked(Widget child) => DockRise(dock: dock, child: child);
     return switch (slot) {
       ComposerReady(:final binding) => over(
-        docked(Composer(key: _composer, model: _model, binding: binding)),
+        docked(
+          TutorialAnchor(
+            id: tutorialComposerAnchor,
+            child: Composer(key: _composer, model: _model, binding: binding),
+          ),
+        ),
       ),
       ComposerAnswering() => over(
         Column(

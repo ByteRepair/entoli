@@ -1,4 +1,5 @@
 import "package:entoli_core/view/translation.dart";
+import "package:entoli_tutorial/entoli_tutorial.dart" show TutorialSession;
 import "package:flutter/services.dart";
 import "package:flutter/widgets.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
@@ -29,15 +30,21 @@ class _AppMenuSyncState extends ConsumerState<AppMenuSync> {
     super.initState();
     _answering = this;
     _menus.onPicked = _picked;
+    TutorialSession.activeListenable.addListener(_tutorialChanged);
   }
 
   @override
   void dispose() {
+    TutorialSession.activeListenable.removeListener(_tutorialChanged);
     if (identical(_answering, this)) {
       _answering = null;
       _menus.onPicked = null;
     }
     super.dispose();
+  }
+
+  void _tutorialChanged() {
+    if (mounted) setState(() {});
   }
 
   void _picked(AppItem item) {
@@ -63,6 +70,8 @@ class _AppMenuSyncState extends ConsumerState<AppMenuSync> {
 /// Runs the item [event]'s keys make; true where it ran, so the key goes no
 /// further.
 bool runKey(KeyEvent event, WidgetRef ref, Commands Function() commands) {
+  // The tutorial owns the keyboard while it runs.
+  if (TutorialSession.active) return true;
   if (event is! KeyDownEvent) return false;
   final item = appItemOf(event);
   if (item == null) return false;

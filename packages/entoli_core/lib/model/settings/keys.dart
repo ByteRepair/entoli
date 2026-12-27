@@ -931,6 +931,14 @@ abstract final class SettingKeys {
     fallback: true,
   );
 
+  /// Whether the guided tutorial was finished or skipped. A launch where this
+  /// is off shows it, so leaving in the middle asks again.
+  static const tutorialFinished = DefaultedSetting<bool>(
+    "tutorialFinished",
+    BoolCodec(),
+    fallback: false,
+  );
+
   /// Whether the app checks the latest release at startup and puts the newer
   /// build in place of this one, where the platform can do that — the three
   /// desktops are, and each sees the row. Written only when off, so a settings

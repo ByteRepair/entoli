@@ -1,0 +1,10 @@
+/// A guided tutorial: floating guide windows anchored to widgets on the page.
+library;
+
+export "src/anchor.dart";
+export "src/copy.dart";
+export "src/guide.dart";
+export "src/markdown.dart";
+export "src/route.dart";
+export "src/session.dart";
+export "src/step.dart";

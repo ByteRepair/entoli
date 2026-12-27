@@ -13,6 +13,7 @@ environment:
 # One lock for the app and the packages it shares code with.
 workspace:
   - packages/entoli_core
+  - packages/entoli_tutorial
   - packages/entoli_share_viewer
   - packages/entoli_voice
   - packages/entoli_files
