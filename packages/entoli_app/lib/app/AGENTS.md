@@ -18,6 +18,6 @@ the one above it:
   what the sidebar lists). The model never calls one.
 
 The sidebar is `SidebarData` over four sources (`sidebar_sources.dart`). A
-chat's read model is `ChatModel` over its conversation and paired-device
+chat's read model is `ChatData` over its conversation and paired-device
 sources, with the local host and the mirror driver as the commands; see
 `chat/AGENTS.md`.

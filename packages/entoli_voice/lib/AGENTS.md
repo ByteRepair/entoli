@@ -14,7 +14,7 @@ system engines", which is also where the reasoning for that split is.
 
 **A voice turn is an ordinary turn, and that is the constraint the rest is
 written to keep.** Taking turns, `VoiceController` hands what it heard to
-`ChatController.send` and reads the reply back out of the chat; in a live
+`HostedChat.send` and reads the reply back out of the chat; in a live
 conversation the voice hands the agent the user's own words the same way (see
 "How a session talks" in `packages/entoli_app/lib/ui/voice/AGENTS.md`): same
 `TurnSettings`, same model, same approve mode, same tools — `bash`, `task`,

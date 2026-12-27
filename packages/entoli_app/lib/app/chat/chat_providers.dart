@@ -16,7 +16,7 @@ import "../../data/sync/sync_hub.dart" show RemoteChatEntry, TransferDirection;
 import "../../providers.dart";
 import "../hosted_chat.dart" show HostedChat;
 import "../open_chats.dart" show openChatsProvider;
-import "chat_model.dart";
+import "chat_data.dart";
 import "chat_source.dart";
 import "local_chat_host.dart";
 import "local_chat_source.dart";
@@ -119,10 +119,10 @@ CopyProgress? chatProgress({
       };
 }
 
-/// One chat's [ChatModel], over the source its home device gives it: the
+/// One chat's [ChatData], over the source its home device gives it: the
 /// local room for a chat that runs here, the hub for one mirrored from a
 /// paired device.
-final chatModelProvider = Provider.autoDispose.family<ChatModel, String>((
+final chatDataProvider = Provider.autoDispose.family<ChatData, String>((
   ref,
   chatId,
 ) {
@@ -131,7 +131,7 @@ final chatModelProvider = Provider.autoDispose.family<ChatModel, String>((
   final source = mirrored
       ? ref.watch(mirrorChatSourceProvider(chatId))
       : ref.watch(localChatSourceProvider(chatId));
-  final model = ChatModel(source: source, facts: ValueChatFactsSource(facts));
+  final model = ChatData(source: source, facts: ValueChatFactsSource(facts));
   ref.onDispose(() {
     model.dispose();
     facts.dispose();
@@ -176,8 +176,8 @@ ChatFacts _factsOf(Ref ref, String chatId, {required bool mirrored}) {
 }
 
 /// A chat's conversation view, from whichever model it has.
-class ChatModelView extends Notifier<ChatViewState> {
-  ChatModelView(this.chatId);
+class ChatDataView extends Notifier<ChatViewState> {
+  ChatDataView(this.chatId);
 
   final String chatId;
 
@@ -188,7 +188,7 @@ class ChatModelView extends Notifier<ChatViewState> {
     if (!isMirrorEntry(ref.watch(remoteEntryProvider(chatId)))) {
       ref.watch(localChatHostProvider(chatId));
     }
-    final model = ref.watch(chatModelProvider(chatId));
+    final model = ref.watch(chatDataProvider(chatId));
     void changed() {
       final view = model.state.view;
       if (!identical(view, state)) state = view;
@@ -200,8 +200,8 @@ class ChatModelView extends Notifier<ChatViewState> {
   }
 }
 
-final chatModelViewProvider = NotifierProvider.autoDispose
-    .family<ChatModelView, ChatViewState, String>(ChatModelView.new);
+final chatDataViewProvider = NotifierProvider.autoDispose
+    .family<ChatDataView, ChatViewState, String>(ChatDataView.new);
 
 /// Every sub-agent's room, kept while its chat is: a deleted chat's go with
 /// it.

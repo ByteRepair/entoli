@@ -9,14 +9,14 @@ import "devices/chat.dart";
 import "hosted_chat.dart";
 
 /// Sends a turn — a trigger's, a shortcut's — through its [HostedChat], the
-/// same path the user takes. The controller is the single owner of
+/// same path the user takes. The host is the single owner of
 /// `isRunning`, the recorder and the event stream, so a turn started
 /// headlessly is the one the user sees if they open the chat while it runs.
 ///
 /// For a chat already driving a turn, [send] waits for that turn before
 /// speaking, so the `turnDone` it awaits after is its own.
-class ChatControllerTurnSender implements TurnSender {
-  ChatControllerTurnSender(this._ref);
+class HostedChatTurnSender implements TurnSender {
+  HostedChatTurnSender(this._ref);
 
   final Ref _ref;
 
@@ -30,24 +30,24 @@ class ChatControllerTurnSender implements TurnSender {
     final chat = _ref.read(heldChatProvider(chatId));
     final hold = _ref.listen(chat.view, (_, _) {});
     try {
-      final controller = chat.hosted;
+      final hosted = chat.hosted;
       // Not the turn this send will start: whatever is running now. One await
       // covers a fan-out, the way the runner's own completion does.
-      final running = controller.turnDone;
+      final running = hosted.turnDone;
       if (running != null) await running;
-      await controller.send(prompt);
-      final outcome = TurnOutcome.of(await controller.turnDone);
-      return (outcome: outcome, snippet: controller.replyText);
+      await hosted.send(prompt);
+      final outcome = TurnOutcome.of(await hosted.turnDone);
+      return (outcome: outcome, snippet: hosted.replyText);
     } finally {
       hold.close();
     }
   }
 }
 
-/// The sub-sessions' chats through their controllers: what one is told is
+/// The sub-sessions' chats through their hosts: what one is told is
 /// said in the room the user sees, and its stop is the page's.
-class ChatControllerSessionChats implements SessionChats {
-  ChatControllerSessionChats(this._container);
+class HostedChatSessionChats implements SessionChats {
+  HostedChatSessionChats(this._container);
 
   final ProviderContainer _container;
 
@@ -70,11 +70,11 @@ class ChatControllerSessionChats implements SessionChats {
 
 /// A chat's turn as its page would show it — waiting on an approval or an
 /// answer, running, or not — and its stop button, for Shortcuts. Asks the
-/// controller where one exists, and where none does it is idle: reading the
-/// notifier of a chat nobody has open would build one, and load a
+/// host where one exists, and where none does it is idle: reading the
+/// view of a chat nobody has open would open one, and load a
 /// conversation nobody is looking at.
-class ChatControllerTurnControl implements TurnControl {
-  ChatControllerTurnControl(this._ref);
+class HostedChatTurnControl implements TurnControl {
+  HostedChatTurnControl(this._ref);
 
   final Ref _ref;
 
@@ -93,7 +93,7 @@ class ChatControllerTurnControl implements TurnControl {
       // turn counts as the chat's.
       return state.isRunning ? TurnStatus.running : TurnStatus.idle;
     }
-    // A chat's turn runs only under its controller: what the backend may
+    // A chat's turn runs only under its host: what the backend may
     // still have running in it is its sub-agents', which are not the chat's
     // turn to stop.
     return TurnStatus.idle;

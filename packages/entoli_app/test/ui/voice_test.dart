@@ -47,7 +47,7 @@ import "../tracked_disk.dart";
 /// A turn that has both said something and stopped: `isRunning` alone is false
 /// before it starts too.
 bool _finished(TestApp app, String id) {
-  final view = app.container.read(chatModelViewProvider(id));
+  final view = app.container.read(chatDataViewProvider(id));
   return !view.isRunning && (view.chat?.messages.length ?? 0) >= 2;
 }
 
@@ -96,7 +96,7 @@ void main() {
     final chat = await app.seedChat();
     final id = chat.state.id;
     await waitFor(
-      () => app.container.read(chatModelViewProvider(id)).chat != null,
+      () => app.container.read(chatDataViewProvider(id)).chat != null,
       what: "the chat to load",
     );
     await seat().open(id);
@@ -221,7 +221,7 @@ void main() {
         expect((await app.repo.listChats()).single.id, id);
         expect(app.container.read(selectedChatIdProvider), id);
         final messages = app.container
-            .read(chatModelViewProvider(id))
+            .read(chatDataViewProvider(id))
             .chat!
             .messages;
         expect(messages.first.plainText, "list the files");
@@ -371,7 +371,7 @@ void main() {
       await waitFor(
         () =>
             (app.container
-                    .read(chatModelViewProvider(id))
+                    .read(chatDataViewProvider(id))
                     .chat
                     ?.messages
                     .length ??
@@ -452,7 +452,7 @@ void main() {
       await waitFor(
         () =>
             app.container
-                .read(chatModelViewProvider(id))
+                .read(chatDataViewProvider(id))
                 .chat!
                 .messages
                 .last
@@ -488,7 +488,7 @@ void main() {
 
     test("what is asked for after the work waits, until wanted now", () async {
       final id = await startWork(Completer<void>());
-      ChatViewState view() => app.container.read(chatModelViewProvider(id));
+      ChatViewState view() => app.container.read(chatDataViewProvider(id));
 
       live.say(
         const HandedOff("call_2", heard: "then run the review", later: true),
@@ -513,7 +513,7 @@ void main() {
 
     test("what was asked for after is told when changed on screen", () async {
       final id = await startWork(Completer<void>());
-      ChatViewState view() => app.container.read(chatModelViewProvider(id));
+      ChatViewState view() => app.container.read(chatDataViewProvider(id));
       live.say(
         const HandedOff("call_2", heard: "then run the review", later: true),
       );
@@ -557,7 +557,7 @@ void main() {
         ..say(const Answered(heard: "hm", said: ""));
       await pumpEventQueue();
       expect(
-        app.container.read(chatModelViewProvider(id)).chat!.messages,
+        app.container.read(chatDataViewProvider(id)).chat!.messages,
         hasLength(2),
       );
 
@@ -567,7 +567,7 @@ void main() {
       await waitFor(
         () =>
             app.container
-                .read(chatModelViewProvider(id))
+                .read(chatDataViewProvider(id))
                 .chat!
                 .messages
                 .length ==
@@ -598,7 +598,7 @@ void main() {
         await waitFor(
           () =>
               app.container
-                  .read(chatModelViewProvider(id))
+                  .read(chatDataViewProvider(id))
                   .chat
                   ?.messages
                   .length ==
@@ -622,7 +622,7 @@ void main() {
       app.backend.push(const StepLimitEvent(50));
       hold.complete();
       await waitFor(
-        () => !app.container.read(chatModelViewProvider(id)).isRunning,
+        () => !app.container.read(chatDataViewProvider(id)).isRunning,
         what: "the turn to give up",
       );
       await pumpEventQueue();
@@ -639,7 +639,7 @@ void main() {
       await pumpEventQueue();
       await startNewVoiceChat();
       await waitFor(
-        () => !app.container.read(chatModelViewProvider(id)).isRunning,
+        () => !app.container.read(chatDataViewProvider(id)).isRunning,
         what: "the turn to be interrupted",
       );
       await pumpEventQueue();
@@ -667,7 +667,7 @@ void main() {
       Message? say;
       await waitFor(() {
         say = app.container
-            .read(chatModelViewProvider(id))
+            .read(chatDataViewProvider(id))
             .chat!
             .messages
             .where((m) => m.plainText == "the second test")
@@ -680,7 +680,7 @@ void main() {
       // It went with the say, so it is not kept a second time.
       expect(
         app.container
-            .read(chatModelViewProvider(id))
+            .read(chatDataViewProvider(id))
             .chat!
             .messages
             .where((m) => m.plainText == "stop the uh"),
@@ -785,7 +785,7 @@ void main() {
         await pumpEventQueue();
         expect(
           app.container
-              .read(chatModelViewProvider(id))
+              .read(chatDataViewProvider(id))
               .steering
               .map((say) => say.plainText),
           ["no, open a pull request"],
@@ -892,7 +892,7 @@ void main() {
       await pumpEventQueue();
 
       expect(
-        app.container.read(chatModelViewProvider(id)).chat?.messages,
+        app.container.read(chatDataViewProvider(id)).chat?.messages,
         isEmpty,
       );
     });
@@ -1074,7 +1074,7 @@ void main() {
       // `isRunning` is set before the stream is listened to.
       await waitFor(() {
         final said =
-            app.container.read(chatModelViewProvider(id)).chat?.messages ??
+            app.container.read(chatDataViewProvider(id)).chat?.messages ??
             const <Message>[];
         return said.isNotEmpty && said.last.plainText.isNotEmpty;
       }, what: "the reply to start");
@@ -1087,7 +1087,7 @@ void main() {
       await startNewVoiceChat();
 
       await waitFor(
-        () => !app.container.read(chatModelViewProvider(id)).isRunning,
+        () => !app.container.read(chatDataViewProvider(id)).isRunning,
         what: "the turn to be interrupted",
       );
       // Out of the backend's list, which is what takes the notification away.
@@ -1101,7 +1101,7 @@ void main() {
       seat().close();
       await startNewVoiceChat();
 
-      expect(app.container.read(chatModelViewProvider(id)).isRunning, isTrue);
+      expect(app.container.read(chatDataViewProvider(id)).isRunning, isTrue);
     });
 
     test("talked over, the turn after it is what the session shows", () async {
@@ -1110,7 +1110,7 @@ void main() {
       await waitFor(
         () =>
             app.container
-                .read(chatModelViewProvider(id))
+                .read(chatDataViewProvider(id))
                 .chat!
                 .messages
                 .where((m) => m.role == MessageRole.user)
@@ -1119,7 +1119,7 @@ void main() {
         what: "the second question",
       );
       await waitFor(
-        () => app.container.read(chatModelViewProvider(id)).isRunning,
+        () => app.container.read(chatDataViewProvider(id)).isRunning,
         what: "its turn",
       );
 
@@ -1157,7 +1157,7 @@ void main() {
 
       unawaited(seat().open(null));
       await waitFor(
-        () => !app.container.read(chatModelViewProvider(id)).isRunning,
+        () => !app.container.read(chatDataViewProvider(id)).isRunning,
         what: "the turn to be interrupted",
       );
     });
@@ -1247,7 +1247,7 @@ void main() {
 
       held.complete();
       await waitFor(
-        () => !app.container.read(chatModelViewProvider(id)).isRunning,
+        () => !app.container.read(chatDataViewProvider(id)).isRunning,
         what: "the turn to finish",
       );
       app.voice.session!.fallSilent();
@@ -1284,7 +1284,7 @@ void main() {
 
       held.complete();
       await waitFor(() => session.listening, what: "the microphone to open");
-      expect(app.container.read(chatModelViewProvider(id)).isRunning, isFalse);
+      expect(app.container.read(chatDataViewProvider(id)).isRunning, isFalse);
     },
   );
 
@@ -1336,7 +1336,7 @@ void main() {
     final id = await startVoice();
     app.voice.session!.hear("run something");
     await waitFor(
-      () => !app.container.read(chatModelViewProvider(id)).isRunning,
+      () => !app.container.read(chatDataViewProvider(id)).isRunning,
       what: "the turn",
     );
 
@@ -1375,7 +1375,7 @@ void main() {
       );
       final id = made.state.id;
       await waitFor(
-        () => app.container.read(chatModelViewProvider(id)).chat != null,
+        () => app.container.read(chatDataViewProvider(id)).chat != null,
         what: "the chat to load",
       );
       await seat().open(id);

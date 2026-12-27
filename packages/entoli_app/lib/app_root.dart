@@ -87,7 +87,7 @@ import "ui/routes.dart";
 import "app/chat/chat_providers.dart";
 import "app/devices/chat.dart";
 import "ui/app_shell.dart";
-import "app/controller_turn_sender.dart";
+import "app/hosted_chat_turn_sender.dart";
 import "app/l10n/language.dart";
 import "ui/assistant/incoming_assistant.dart";
 import "ui/focus_follows_keyboard.dart";
@@ -502,9 +502,9 @@ class AppSession {
         ),
         reminderAlarmsProvider.overrideWithValue(await alarms),
         triggersProvider.overrideWith(() => Triggers(triggers)),
-        turnSenderProvider.overrideWith((ref) => ChatControllerTurnSender(ref)),
+        turnSenderProvider.overrideWith((ref) => HostedChatTurnSender(ref)),
         chatPresenterProvider.overrideWith(SelectionChatPresenter.new),
-        turnControlProvider.overrideWith(ChatControllerTurnControl.new),
+        turnControlProvider.overrideWith(HostedChatTurnControl.new),
         chatEditorProvider.overrideWith((ref) => ref.read(chatEditsProvider)),
         backupHandoffProvider.overrideWithValue(platformBackupHandoff(handoff)),
         appRestartProvider.overrideWithValue(relaunch),
@@ -585,7 +585,7 @@ class AppSession {
               omada: omada,
               sessions: ChildSessions(
                 container.read(chatRepositoryProvider),
-                ChatControllerSessionChats(container),
+                HostedChatSessionChats(container),
                 ref.chatId,
                 project,
               ),

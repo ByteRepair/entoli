@@ -109,7 +109,7 @@ void main() {
     expect(app.backend.answered.single.answers, ["sqlite", "No"]);
     expect(
       app.container
-          .read(chatModelViewProvider(id))
+          .read(chatDataViewProvider(id))
           .questions
           .values
           .every((q) => q.isEmpty),
@@ -269,7 +269,7 @@ void main() {
 
     await endTurn(tester);
 
-    expect(app.container.read(chatModelViewProvider(id)).questions, isEmpty);
+    expect(app.container.read(chatDataViewProvider(id)).questions, isEmpty);
     expect(find.byType(QuestionPanel), findsNothing);
   });
 

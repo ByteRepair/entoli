@@ -21,7 +21,7 @@ page subscribes for the chat's life and cancels the subscription on dispose.
 ## A chat whose home device is elsewhere
 
 **A page reaches a chat through its `DeviceChat`, never through the host.**
-`DeviceChat.model` is the chat's `ChatModel`, its snapshot holds the conversation and the facts of where it lives, what drives it
+`DeviceChat.model` is the chat's `ChatData`, its snapshot holds the conversation and the facts of where it lives, what drives it
 `DeviceChat.driver`, and the few things only the device running it does
 `DeviceChat.hosted`, null elsewhere. `ui/` does not import
 `app/chat/local_chat_host.dart` or `app/chat/local_chat_source.dart` at all.
@@ -209,7 +209,7 @@ content was somewhere to type, the voice one is the composer's own circle, and
 Open Chat is the drawer the bar already opens.
 
 **And it is only a screen.** Nothing is created to stand behind it: no chat, no
-`LocalChatHost`, no `ChatModel`; only the composer's draft is kept, in
+`LocalChatHost`, no `ChatData`; only the composer's draft is kept, in
 `<dataDir>/state.json`.
 The project is `selectedProjectProvider`'s
 — or another device's copy of it picked on the screen, `NewChatSession.place` —

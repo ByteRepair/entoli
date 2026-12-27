@@ -1,4 +1,4 @@
-import "package:entoli_app/app/controller_turn_sender.dart";
+import "package:entoli_app/app/hosted_chat_turn_sender.dart";
 import "package:entoli_core/model/turn_sender.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_test/flutter_test.dart";
@@ -6,7 +6,7 @@ import "package:flutter_test/flutter_test.dart";
 import "../harness.dart";
 
 /// The controllers' turn control, as `main` binds it.
-final _turns = Provider(ChatControllerTurnControl.new);
+final _turns = Provider(HostedChatTurnControl.new);
 
 void main() {
   late TestApp app;

@@ -21,8 +21,8 @@ enum TurnOutcome {
 
 /// Says a prompt in a chat, by id, and waits for the turn it starts to end,
 /// for a caller with no chat page of its own; the turn goes through the same
-/// `ChatController` the UI uses. Not `TurnDriver`, which is the controller's
-/// own face to its page.
+/// `HostedChat` the UI uses. Not `TurnDriver`, which is the host's own face
+/// to its page.
 abstract interface class TurnSender {
   /// [snippet] is the reply's text, for a caller that says what came of it.
   Future<({TurnOutcome outcome, String snippet})> send(

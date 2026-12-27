@@ -32,7 +32,7 @@ import "package:entoli_app/providers.dart"
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_app/app/chat/chat_providers.dart";
 import "package:entoli_app/app/hosted_chat.dart";
-import "package:entoli_app/app/controller_turn_sender.dart";
+import "package:entoli_app/app/hosted_chat_turn_sender.dart";
 import "package:entoli_core/transcript/transcript.dart"
     show Transcript, CompactionRow, MessageRow, ModeRow;
 
@@ -59,7 +59,7 @@ void main() {
     () async {
       await TrackedDisk.atRest();
       return !(target ?? app).container
-          .read(chatModelViewProvider(id))
+          .read(chatDataViewProvider(id))
           .isRunning;
     },
     what: "the turn",
@@ -96,7 +96,7 @@ void main() {
   }
 
   ChatViewState viewOf(String id) =>
-      app.container.read(chatModelViewProvider(id));
+      app.container.read(chatDataViewProvider(id));
 
   Chat chatOf(String id) => viewOf(id).chat!;
 
@@ -447,11 +447,11 @@ void main() {
       reply.parts.whereType<ErrorPart>().single.message,
       contains("usage limit"),
     );
-    expect(app.container.read(chatModelViewProvider(id)).isRunning, isFalse);
+    expect(app.container.read(chatDataViewProvider(id)).isRunning, isFalse);
     // Every message is answered by the main agent, and its phase is open once
     // the turn is over.
     expect(
-      app.container.read(chatModelViewProvider(id)).roomPhase,
+      app.container.read(chatDataViewProvider(id)).roomPhase,
       RoomPhase.open,
     );
     final stored = await app.repo.openChat(id);
@@ -489,7 +489,7 @@ void main() {
 
     // From here the caret says the turn is alive, and a label beside it would
     // be the second thing saying so.
-    expect(app.container.read(chatModelViewProvider(id)).status, isNull);
+    expect(app.container.read(chatDataViewProvider(id)).status, isNull);
     app.backend.hold!.complete();
   });
 
@@ -503,7 +503,7 @@ void main() {
     ];
     final (id, _) = await chatWithOneTurn("run it");
 
-    final view = app.container.read(chatModelViewProvider(id));
+    final view = app.container.read(chatDataViewProvider(id));
     expect(view.shellOutput, isEmpty);
     final stored = await app.repo.openChat(id);
     expect(stored.messages.last.parts.whereType<ToolCallPart>(), hasLength(1));
@@ -1083,7 +1083,7 @@ void main() {
       // Stopped once the call's end has reached the reply, as a real one
       // has long before anything stops it: the state says when, not a wait.
       final counted = Completer<void>();
-      final watching = app.container.listen(chatModelViewProvider(id), (
+      final watching = app.container.listen(chatDataViewProvider(id), (
         _,
         next,
       ) {
@@ -1194,7 +1194,7 @@ void main() {
         );
         final controller = app.container.read(hostedChatOf(id));
         await waitFor(
-          () => app.container.read(chatModelViewProvider(id)).chat != null,
+          () => app.container.read(chatDataViewProvider(id)).chat != null,
           what: "the chat loading",
         );
         return (id, controller);
@@ -1332,7 +1332,7 @@ void main() {
 
       await interruptLiveTurns(app.container);
 
-      expect(app.container.read(chatModelViewProvider(id)).isRunning, isFalse);
+      expect(app.container.read(chatDataViewProvider(id)).isRunning, isFalse);
       final stored = await app.store.load(id);
       expect(
         (await app.store.readRecords(id)).whereType<TurnEndRecord>(),
@@ -1463,7 +1463,7 @@ void main() {
       ];
       final (id, controller) = await startTurn("hello");
       await waitFor(
-        () => app.container.read(chatModelViewProvider(id)).retry != null,
+        () => app.container.read(chatDataViewProvider(id)).retry != null,
         what: "the retry row",
       );
 
@@ -1472,7 +1472,7 @@ void main() {
       await controller.interrupt();
 
       expect(app.backend.resumes, isEmpty);
-      final view = app.container.read(chatModelViewProvider(id));
+      final view = app.container.read(chatDataViewProvider(id));
       expect(view.isRunning, isFalse);
       expect(view.retry, isNull);
 
@@ -1491,7 +1491,7 @@ void main() {
       ];
       final (id, controller) = await startTurn("hello");
       await waitFor(
-        () => app.container.read(chatModelViewProvider(id)).retry != null,
+        () => app.container.read(chatDataViewProvider(id)).retry != null,
         what: "the retry row",
       );
 
@@ -1500,7 +1500,7 @@ void main() {
 
       expect(await done, TurnEnd.aborted);
       expect(app.backend.resumes, isEmpty);
-      expect(app.container.read(chatModelViewProvider(id)).isRunning, isFalse);
+      expect(app.container.read(chatDataViewProvider(id)).isRunning, isFalse);
       // What a reload reads: stopped, not a failure to carry on.
       final ends = (await app.store.readRecords(id)).whereType<TurnEndRecord>();
       expect(ends.last.reason, TurnEnd.aborted);
@@ -1569,7 +1569,7 @@ void main() {
       await app.repo.moveChat(chatId, project);
       app.container.invalidate(localChatHostProvider(chatId));
       await waitFor(() async {
-        final chat = app.container.read(chatModelViewProvider(chatId)).chat;
+        final chat = app.container.read(chatDataViewProvider(chatId)).chat;
         return chat != null && chat.state.project == project;
       }, what: "the reloaded chat");
     }
@@ -1591,7 +1591,7 @@ void main() {
         await moveAndReload(app, chat.state.id, null);
         expect(
           app.container
-              .read(chatModelViewProvider(chat.state.id))
+              .read(chatDataViewProvider(chat.state.id))
               .chat!
               .state
               .project,
@@ -1607,7 +1607,7 @@ void main() {
 
     test("a chat rebuilt under its page answers the next message", () async {
       final (id, _) = await chatWithOneTurn("hello");
-      final page = app.container.listen(chatModelViewProvider(id), (_, _) {});
+      final page = app.container.listen(chatDataViewProvider(id), (_, _) {});
       addTearDown(page.close);
 
       // What a move does to an open chat: a new room under the same page.
@@ -1658,20 +1658,20 @@ void main() {
         final (id, _) = await startTurn("hello");
         await waitFor(
           () =>
-              app.container.read(chatModelViewProvider(id)).roomPhase ==
+              app.container.read(chatDataViewProvider(id)).roomPhase ==
               RoomPhase.waitingOnYou,
           what: "the question",
         );
 
         // The phase answers who may speak, not whether a turn is alive: the
         // spinner and the refusal to edit ride on isRunning, which is still set.
-        final view = app.container.read(chatModelViewProvider(id));
+        final view = app.container.read(chatDataViewProvider(id));
         expect(view.roomPhase, RoomPhase.waitingOnYou);
         expect(view.isRunning, isTrue);
         app.backend.hold!.complete();
         await waitIdle(id);
         expect(
-          app.container.read(chatModelViewProvider(id)).roomPhase,
+          app.container.read(chatDataViewProvider(id)).roomPhase,
           RoomPhase.open,
         );
         // Let the teardown see a finished hold rather than completing twice.
@@ -2157,7 +2157,7 @@ void main() {
       // Said for a member with no turn in flight: relay starts it at once,
       // mid-sibling-turn.
       await controller.send("and @build after this");
-      final chat = app.container.read(chatModelViewProvider(id)).chat!;
+      final chat = app.container.read(chatDataViewProvider(id)).chat!;
       final said = chat.messages
           .where((m) => textOf(m) == "and @build after this")
           .single;
@@ -2268,7 +2268,7 @@ void main() {
           project: "team",
         );
         await waitFor(
-          () => app.container.read(chatModelViewProvider(id)).retry != null,
+          () => app.container.read(chatDataViewProvider(id)).retry != null,
           what: "the retry row",
         );
 
@@ -2317,7 +2317,7 @@ void main() {
 
         // Said to the member who is already speaking, held for after.
         await controller.send("again @explore, one more thing", queue: true);
-        final chat = app.container.read(chatModelViewProvider(id)).chat!;
+        final chat = app.container.read(chatDataViewProvider(id)).chat!;
         final said = chat.messages
             .where((m) => textOf(m) == "again @explore, one more thing")
             .single;
@@ -2368,7 +2368,7 @@ void main() {
       // would have its reply on the chat by then: there is none.
       expect(
         app.container
-            .read(chatModelViewProvider(id))
+            .read(chatDataViewProvider(id))
             .chat!
             .messages
             .where((m) => m.role == MessageRole.assistant),
@@ -2388,7 +2388,7 @@ void main() {
       );
       await waitIdle(id, limit: const Duration(seconds: 5));
 
-      final chat = app.container.read(chatModelViewProvider(id)).chat!;
+      final chat = app.container.read(chatDataViewProvider(id)).chat!;
       final said = chat.messages
           .where((m) => textOf(m) == "one more thing")
           .single;
@@ -2553,7 +2553,7 @@ void main() {
 
       // Waiting for the turn's next step: not on the log, and no turn of
       // its own.
-      var view = app.container.read(chatModelViewProvider(id));
+      var view = app.container.read(chatDataViewProvider(id));
       expect(view.steering.map(textOf), ["use the other file"]);
       expect(
         view.chat!.messages.where((m) => textOf(m) == "use the other file"),
@@ -2562,7 +2562,7 @@ void main() {
 
       app.backend.deliverSteers();
       await waitFor(
-        () => app.container.read(chatModelViewProvider(id)).steering.isEmpty,
+        () => app.container.read(chatDataViewProvider(id)).steering.isEmpty,
         what: "the steer read",
       );
       app.backend.hold?.complete();
@@ -2570,7 +2570,7 @@ void main() {
       await waitIdle(id, limit: const Duration(seconds: 5));
 
       expect(app.backend.prompts, hasLength(1));
-      view = app.container.read(chatModelViewProvider(id));
+      view = app.container.read(chatDataViewProvider(id));
       final reply = view.chat!.messages.last;
       expect(reply.role, MessageRole.assistant);
       expect(reply.parts.whereType<SteerPart>().map((p) => textOf(p.message)), [
@@ -2604,7 +2604,7 @@ void main() {
       expect(said, hasLength(1));
       expect(said.single.role, MessageRole.user);
       expect(app.backend.prompts[1].prompt.id, said.single.id);
-      expect(app.container.read(chatModelViewProvider(id)).steering, isEmpty);
+      expect(app.container.read(chatDataViewProvider(id)).steering, isEmpty);
     });
 
     test("a waiting steer can be sent after the turn, or taken back", () async {
@@ -2628,7 +2628,7 @@ void main() {
         bytes: Uint8List.fromList([1, 2, 3]),
       );
       await controller.send("never mind", attachments: [picture]);
-      final steering = app.container.read(chatModelViewProvider(id)).steering;
+      final steering = app.container.read(chatDataViewProvider(id)).steering;
       await controller.queueSteer(steering.first.id);
       // Back as the composer held it, the file read back off the chat.
       final back = await controller.withdrawSay(steering.last.id);
@@ -2642,14 +2642,10 @@ void main() {
       );
 
       // Neither is the turn's to read any more; the queued one is on the log.
-      expect(app.container.read(chatModelViewProvider(id)).steering, isEmpty);
+      expect(app.container.read(chatDataViewProvider(id)).steering, isEmpty);
       expect(app.backend.steers!.take(), isEmpty);
       expect(
-        app.container
-            .read(chatModelViewProvider(id))
-            .chat!
-            .messages
-            .map(textOf),
+        app.container.read(chatDataViewProvider(id)).chat!.messages.map(textOf),
         contains("keep this for later"),
       );
 
@@ -2679,7 +2675,7 @@ void main() {
 
       // On the log, but drawn above the composer, so the running reply is
       // still the conversation's last row.
-      var view = app.container.read(chatModelViewProvider(id));
+      var view = app.container.read(chatDataViewProvider(id));
       expect(view.queued.map(textOf), ["then review it"]);
       expect(view.chat!.messages.last.id, view.queued.single.id);
       expect(view.drawn!.messages.last.role, MessageRole.assistant);
@@ -2693,7 +2689,7 @@ void main() {
       );
       await waitIdle(id, limit: const Duration(seconds: 5));
 
-      view = app.container.read(chatModelViewProvider(id));
+      view = app.container.read(chatDataViewProvider(id));
       expect(view.queued, isEmpty);
       expect(view.drawn!.messages.map(textOf), contains("then review it"));
     });
@@ -2705,14 +2701,11 @@ void main() {
       final (id, controller) = await startTurn("hello, take your time");
       await waitFor(() => app.backend.prompts.isNotEmpty, what: "the turn");
       await controller.send("do it now", queue: true);
-      final queued = app.container
-          .read(chatModelViewProvider(id))
-          .queued
-          .single;
+      final queued = app.container.read(chatDataViewProvider(id)).queued.single;
 
       expect(await controller.steerQueued(queued.id), isTrue);
 
-      final view = app.container.read(chatModelViewProvider(id));
+      final view = app.container.read(chatDataViewProvider(id));
       expect(view.queued, isEmpty);
       expect(view.steering.map(textOf), ["do it now"]);
       // The queued one stays on the log, never said and never drawn.
@@ -2722,7 +2715,7 @@ void main() {
 
       app.backend.deliverSteers();
       await waitFor(
-        () => app.container.read(chatModelViewProvider(id)).steering.isEmpty,
+        () => app.container.read(chatDataViewProvider(id)).steering.isEmpty,
         what: "the steer read",
       );
       app.backend.hold?.complete();
@@ -2747,7 +2740,7 @@ void main() {
 
       await controller.send("read me now");
       await controller.send("wait for later", queue: true);
-      final view = app.container.read(chatModelViewProvider(id));
+      final view = app.container.read(chatDataViewProvider(id));
       final steered = view.steering.single;
       final queued = view.queued.single;
 
@@ -2757,7 +2750,7 @@ void main() {
       // A request, not a read: the turn is the one that takes the say.
       expect(app.backend.steers!.preempts.value, 1);
       expect(
-        app.container.read(chatModelViewProvider(id)).steering.map(textOf),
+        app.container.read(chatDataViewProvider(id)).steering.map(textOf),
         ["read me now"],
       );
     });
@@ -2779,7 +2772,7 @@ void main() {
         queue: true,
       );
       await controller.send("never mind", queue: true);
-      final queued = app.container.read(chatModelViewProvider(id)).queued;
+      final queued = app.container.read(chatDataViewProvider(id)).queued;
 
       final back = await controller.withdrawSay(queued.first.id);
       await controller.removeSay(queued.last.id);
@@ -2790,12 +2783,12 @@ void main() {
         await app.store.readResource(id, queued.first.files.single.resource),
         isNull,
       );
-      expect(app.container.read(chatModelViewProvider(id)).queued, isEmpty);
+      expect(app.container.read(chatDataViewProvider(id)).queued, isEmpty);
       app.backend.hold?.complete();
       app.backend.hold = null;
       await waitIdle(id, limit: const Duration(seconds: 5));
       expect(app.backend.prompts, hasLength(1));
-      final view = app.container.read(chatModelViewProvider(id));
+      final view = app.container.read(chatDataViewProvider(id));
       expect(
         view.drawn!.messages.where(drawnAsRow).map(textOf),
         isNot(anyOf(contains("look at this"), contains("never mind"))),
@@ -2912,9 +2905,7 @@ void main() {
         project: project,
       );
       final driver = app.container.read(
-        Provider<ChatControllerTurnSender>(
-          (ref) => ChatControllerTurnSender(ref),
-        ),
+        Provider<HostedChatTurnSender>((ref) => HostedChatTurnSender(ref)),
       );
       await driver.send(id, text);
       await waitIdle(id, limit: const Duration(seconds: 5));
@@ -2973,7 +2964,7 @@ void main() {
       // the banner itself rather than a beat of the loop.
       await waitFor(
         () => app.container
-            .read(chatModelViewProvider(id))
+            .read(chatDataViewProvider(id))
             .approvals
             .values
             .expand((a) => a)
@@ -2981,7 +2972,7 @@ void main() {
         what: "the approval banner",
       );
       final banner = app.container
-          .read(chatModelViewProvider(id))
+          .read(chatDataViewProvider(id))
           .approvals
           .values
           .expand((a) => a)
@@ -3062,7 +3053,7 @@ void main() {
 
   group("goal", () {
     ChatGoal? goalOn(String id) =>
-        app.container.read(chatModelViewProvider(id)).chat?.goal;
+        app.container.read(chatDataViewProvider(id)).chat?.goal;
     Future<ChatGoal?> goalAfterRestart(String id) async =>
         (await restartedChat(id)).goal;
 
@@ -3148,7 +3139,7 @@ void main() {
         app.backend.hold = Completer<void>();
         await controller.send("hold the room");
         await waitFor(
-          () => app.container.read(chatModelViewProvider(id)).isRunning,
+          () => app.container.read(chatDataViewProvider(id)).isRunning,
           what: "the turn",
         );
         await controller.send("/goal ship it");
@@ -3454,8 +3445,7 @@ void main() {
       await controller.send("grow");
       await waitFor(
         () =>
-            app.container.read(chatModelViewProvider(id)).compactFailure !=
-            null,
+            app.container.read(chatDataViewProvider(id)).compactFailure != null,
         what: "the failure",
       );
       return (id, controller);
@@ -3522,7 +3512,7 @@ void main() {
       app.backend.hold = Completer<void>();
       await controller.send("hold the room");
       await waitFor(
-        () => app.container.read(chatModelViewProvider(id)).isRunning,
+        () => app.container.read(chatDataViewProvider(id)).isRunning,
         what: "the turn",
       );
       await controller.send("/compact");
@@ -3531,7 +3521,7 @@ void main() {
       // The refusal is what the chat shows as a compaction that did not land.
       expect(
         app.container
-            .read(chatModelViewProvider(id))
+            .read(chatDataViewProvider(id))
             .compactFailure
             ?.reason
             .english,
@@ -3543,7 +3533,7 @@ void main() {
       expect(app.backend.compactionCalls, isEmpty);
       // The wait is over, so the refusal is not left standing.
       expect(
-        app.container.read(chatModelViewProvider(id)).compactFailure,
+        app.container.read(chatDataViewProvider(id)).compactFailure,
         isNull,
       );
     });
@@ -3645,7 +3635,7 @@ void main() {
       final (id, controller) = await chatWithCompactSkill();
       // The chat page watching it: a controller nobody listens to is paused,
       // and so is what it listens to.
-      final page = app.container.listen(chatModelViewProvider(id), (_, _) {});
+      final page = app.container.listen(chatDataViewProvider(id), (_, _) {});
       addTearDown(page.close);
       await app.repo.saveMeta(id, ChatMeta(model: "big", provider: "fake"));
       app.backend.windowHolder["big"] = 256000;
@@ -3698,7 +3688,7 @@ void main() {
         final (id, controller) = await failedAutoCompact();
         expect(
           app.container
-              .read(chatModelViewProvider(id))
+              .read(chatDataViewProvider(id))
               .compactFailure
               ?.reason
               .english,
@@ -3711,7 +3701,7 @@ void main() {
         await controller.send("go on");
         await waitIdle(id);
         expect(
-          app.container.read(chatModelViewProvider(id)).compactFailure,
+          app.container.read(chatDataViewProvider(id)).compactFailure,
           isNull,
         );
       },
@@ -3732,7 +3722,7 @@ void main() {
       );
       expect(app.backend.compactionCalls, hasLength(2));
       expect(
-        app.container.read(chatModelViewProvider(id)).compactFailure,
+        app.container.read(chatDataViewProvider(id)).compactFailure,
         isNull,
       );
     });

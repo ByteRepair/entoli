@@ -12,11 +12,11 @@ import "../../data/sync/remote_workspace.dart";
 import "../../data/sync/sync_hub.dart" show CopyProgress;
 import "../../providers.dart";
 import "../app_items.dart";
-import "../chat/chat_model.dart";
+import "../chat/chat_data.dart";
 import "../chat/chat_providers.dart"
     show
-        chatModelProvider,
-        chatModelViewProvider,
+        chatDataProvider,
+        chatDataViewProvider,
         chatProgress,
         hostedChatOf,
         localChatHostProvider,
@@ -46,7 +46,7 @@ sealed class DeviceChat {
   bool get runsHere => runsOn == null;
 
   /// The chat's read model: its conversation and the facts of where it lives.
-  ProviderListenable<ChatModel> get model => chatModelProvider(id);
+  ProviderListenable<ChatData> get model => chatDataProvider(id);
 
   /// What its home device is called, null where that is this one.
   ProviderListenable<String?> get homeName;
@@ -236,7 +236,7 @@ final class HeldChat {
   final Ref _ref;
   final String id;
 
-  ProviderListenable<ChatViewState> get view => chatModelViewProvider(id);
+  ProviderListenable<ChatViewState> get view => chatDataViewProvider(id);
 
   HostedChat get hosted => _ref.read(hostedChatOf(id));
 
@@ -276,5 +276,5 @@ final deviceChatProvider = Provider.family<DeviceChat, String>((ref, id) {
 
 /// A chat's view, whichever it is.
 final chatViewProvider = Provider.family<ChatViewState, String>(
-  (ref, id) => ref.watch(chatModelViewProvider(id)),
+  (ref, id) => ref.watch(chatDataViewProvider(id)),
 );

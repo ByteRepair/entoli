@@ -1,4 +1,4 @@
-import "package:entoli_app/app/chat/chat_model.dart";
+import "package:entoli_app/app/chat/chat_data.dart";
 import "package:entoli_app/app/chat/chat_source.dart";
 import "package:entoli_app/data/sync/copy_transfers.dart"
     show TransferDirection;
@@ -70,7 +70,7 @@ void main() {
   test("combines the conversation with the facts of where it lives", () {
     final source = _FakeSource(ChatViewState(status: "one"));
     final facts = _FakeFacts(desktop);
-    final model = ChatModel(source: source, facts: facts);
+    final model = ChatData(source: source, facts: facts);
     addTearDown(() {
       model.dispose();
       source.close();
@@ -86,7 +86,7 @@ void main() {
   test("a source change notifies with the new view, facts kept", () {
     final source = _FakeSource(ChatViewState(status: "one"));
     final facts = _FakeFacts(desktop);
-    final model = ChatModel(source: source, facts: facts);
+    final model = ChatData(source: source, facts: facts);
     addTearDown(() {
       model.dispose();
       source.close();
@@ -104,7 +104,7 @@ void main() {
   test("a facts change notifies with the new facts, view kept", () {
     final source = _FakeSource(ChatViewState(status: "one"));
     final facts = _FakeFacts(desktop);
-    final model = ChatModel(source: source, facts: facts);
+    final model = ChatData(source: source, facts: facts);
     addTearDown(() {
       model.dispose();
       source.close();
@@ -124,8 +124,8 @@ void main() {
     final af = _FakeFacts(here);
     final b = _FakeSource(ChatViewState(status: "b"));
     final bf = _FakeFacts(desktop);
-    final first = ChatModel(source: a, facts: af);
-    final second = ChatModel(source: b, facts: bf);
+    final first = ChatData(source: a, facts: af);
+    final second = ChatData(source: b, facts: bf);
     addTearDown(() {
       first.dispose();
       second.dispose();
@@ -144,7 +144,7 @@ void main() {
   test("disposing detaches both sources and stops listening", () {
     final source = _FakeSource(ChatViewState(status: "one"));
     final facts = _FakeFacts(desktop);
-    final model = ChatModel(source: source, facts: facts);
+    final model = ChatData(source: source, facts: facts);
     addTearDown(() {
       source.close();
       facts.close();

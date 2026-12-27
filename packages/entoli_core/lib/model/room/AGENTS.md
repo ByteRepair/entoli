@@ -85,9 +85,9 @@ each under `model/room/`:
 - **`RoomHost`** and **`RoomSettings`** — what the room needs of whoever
   holds it: where its state goes and what it is told as turns come and go
   (naming the chat, the failure notification, auto-compact), and the
-  settings it reads fresh at each use. `ChatController` is the host: a
-  Riverpod `Notifier` that builds one room and implements `TurnDriver` over
-  it. `SoloSettings` is a room of one.
+  settings it reads fresh at each use. `LocalChatHost` is the host: it builds
+  one room and implements `RoomHost` and `HostedChat` over it. `SoloSettings`
+  is a room of one.
 
 A piece is named in the plural for the things it keeps or makes (`Turns`,
 `Steers`, `Answers`, `HeldStops`, `Withdrawals`, `GoalChanges`, `PlanChanges`,
@@ -504,7 +504,7 @@ anything per-chat: the user said the failure is visible enough when they are
 route the port is the no-op it always was, and the failure waits visibly in
 the chat.
 
-Reminder turns auto-retry too — they drive the same controller — which is the
-point: a transient blip no longer fails a scheduled task. `MirrorChatController`
+Reminder turns auto-retry too — they drive the same host — which is the
+point: a transient blip no longer fails a scheduled task. `MirrorChatDriver`
 is out of this entirely; it runs no turns locally.
 

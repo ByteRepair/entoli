@@ -19,7 +19,7 @@ void main() {
   Future<String> open() async {
     final id = (await app.seedChat()).state.id;
     app.container.read(selectedChatIdProvider.notifier).select(id);
-    app.container.read(chatModelViewProvider(id));
+    app.container.read(chatDataViewProvider(id));
     return id;
   }
 
@@ -64,7 +64,7 @@ void main() {
     app.container.read(selectedChatIdProvider.notifier).select(first);
     await app.container.pump();
 
-    expect(app.container.read(chatModelViewProvider(first)).isRunning, isFalse);
+    expect(app.container.read(chatDataViewProvider(first)).isRunning, isFalse);
     expect(held(first), isTrue);
     expect(app.container.read(hostedChatOf(first)).replyText, isEmpty);
   });
@@ -95,7 +95,7 @@ void main() {
 
     turn.complete();
     await waitFor(
-      () => !app.container.read(chatModelViewProvider(id)).isRunning,
+      () => !app.container.read(chatDataViewProvider(id)).isRunning,
       what: "the turn",
     );
     await open();
@@ -105,7 +105,7 @@ void main() {
 
   test("a chat something listens to stays until the listener leaves", () async {
     final id = await open();
-    final page = app.container.listen(chatModelViewProvider(id), (_, _) {});
+    final page = app.container.listen(chatDataViewProvider(id), (_, _) {});
 
     await openOthers();
     expect(held(id), isTrue);

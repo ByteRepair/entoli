@@ -172,7 +172,7 @@ void main() {
   // provider container, so it imports no Riverpod.
   test("the read models import no Riverpod", () {
     final models = [
-      p.join(appLib, "app", "chat", "chat_model.dart"),
+      p.join(appLib, "app", "chat", "chat_data.dart"),
       p.join(appLib, "app", "chat", "chat_source.dart"),
       p.join(appLib, "app", "sidebar", "sidebar_data.dart"),
       p.join(appLib, "app", "sidebar", "sidebar_sources.dart"),

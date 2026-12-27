@@ -1,8 +1,8 @@
 import "../model/models.dart";
 import "../model/reaction.dart";
 
-/// What a page needs of whatever is driving its turn. `ChatController` for a
-/// chat on this device, `MirrorChatController` for one whose home device is a
+/// What a page needs of whatever is driving its turn. `HostedChat` for a
+/// chat on this device, `MirrorChatDriver` for one whose home device is a
 /// paired peer — the widgets between them are the same either way, and only
 /// where the work happens differs.
 abstract interface class TurnDriver {

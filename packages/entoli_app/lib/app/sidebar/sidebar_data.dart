@@ -321,7 +321,6 @@ class SidebarData extends ChangeNotifier {
           background: runtime?.background ?? 0,
           keptOffline: entry.kept,
           mutable: entry.usable,
-          offline: !entry.usable,
           openable: entry.openable,
           done: _done.contains(entry.chatId),
         ),

@@ -57,7 +57,7 @@ one that never stopped listening. A second engine would break it, and that is
 the reason there is not one. See "Staying alive off screen".
 
 **A kill is no longer the only way to leave a log open.**
-`ChatController.interrupt` does it deliberately: it cancels the agent and lets
+`LocalChatHost.interrupt` does it deliberately: it cancels the agent and lets
 the turn close with no terminal record, so the chat offers Continue exactly as
 one killed with the process does.
 
@@ -80,9 +80,9 @@ voice session handing the microphone to another is one — see "Taking turns".
 relaunch used to abort every live turn, so work nobody stopped came back
 recorded as though they had.
 
-It reaches only the chats a `ChatController` is already driving, and a
+It reaches only the chats a `LocalChatHost` is already driving, and a
 trigger's turn now has one — `TriggerRunner` drives the turn through
-`ChatController` via `TurnSender`, the same path the user and
+`HostedChat` via `TurnSender`, the same path the user and
 `VoiceController` take, so `interruptLiveTurns` reaches it.
 
 `Chat.unfinished` carries the answer out of the store as a bool — an id would

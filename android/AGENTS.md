@@ -111,9 +111,9 @@ Stopping is one path. The notification's Stop asks Dart, Dart aborts every
 running turn, and the emptied `runningTurns` is what then stops the service — so
 the notification goes when the work does rather than when the button is pressed.
 What made that a second path rather than one was the *record*: `TurnEnd.aborted`
-used to be set by `ChatController.abort`, the caller, so a turn stopped from
+used to be set by `LocalChatHost.abort`, the caller, so a turn stopped from
 anywhere else was logged as having finished. It rides on `DoneEvent.aborted`
-now, which the backend sets wherever `abort` is reached, and the controller still
+now, which the backend sets wherever `abort` is reached, and the host still
 sets it before awaiting because a backend that closed the stream without the
 event would let `onDone` record the turn first.
 `onTimeout` (Android 15 caps a `dataSync` service at six hours a day, and crashes

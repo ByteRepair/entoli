@@ -2068,7 +2068,7 @@ void main() {
         ],
       );
       addTearDown(container.dispose);
-      final provider = chatModelProvider(state.id);
+      final provider = chatDataProvider(state.id);
 
       // Listened, not read: disposing this provider unfollows the chat.
       container.listen(provider, (_, _) {});
