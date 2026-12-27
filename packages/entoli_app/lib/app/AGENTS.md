@@ -14,10 +14,10 @@ the one above it:
   model; each exposes a snapshot or changes, and the model listens to them
   itself. The model never reads a provider for them.
 - **Commands**: the object that changes things, apart from the model
-  (`TurnDriver`/`HostedChat` for a chat, `chat_actions.dart` and
-  `project_actions.dart` for the sidebar). The model never calls one.
+  (`TurnDriver`/`HostedChat` for a chat, `ChatEdits` and `ProjectEdits` for
+  what the sidebar lists). The model never calls one.
 
-The sidebar is `SidebarData` over three sources (`sidebar_sources.dart`). A
+The sidebar is `SidebarData` over four sources (`sidebar_sources.dart`). A
 chat's read model is `ChatModel` over its conversation and paired-device
 sources, with the local host and the mirror driver as the commands; see
 `chat/AGENTS.md`.

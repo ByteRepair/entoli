@@ -32,11 +32,16 @@ final remoteEntryProvider = Provider.family<RemoteChatEntry?, String>(
   ),
 );
 
+/// A chat that runs here: its room's view, as the room writes it. The host
+/// owns the room and writes this; the model reads it.
+final localChatSourceProvider = Provider.autoDispose
+    .family<LocalChatSource, String>((ref, chatId) => LocalChatSource());
+
 /// A chat that runs here: the host with its room, kept alive by [OpenChats]
-/// while anything is working. The model over its source is built beside it.
+/// while anything is working.
 final localChatHostProvider = Provider.autoDispose
     .family<LocalChatHost, String>((ref, chatId) {
-      final source = LocalChatSource();
+      final source = ref.watch(localChatSourceProvider(chatId));
       final container = ref.container;
       final host = LocalChatHost(
         ref,
@@ -79,19 +84,6 @@ final mirrorChatDriverProvider = Provider.autoDispose
     .family<MirrorChatDriver, String>(
       (ref, chatId) => MirrorChatDriver(ref, chatId),
     );
-
-/// Keeps this provider alive as long as [OpenChats] holds the chat: only a
-/// chat that runs here, since a mirror follows while something watches it.
-void _keepLocal(Ref ref, String chatId) {
-  if (isMirrorEntry(ref.read(remoteEntryProvider(chatId)))) return;
-  final open = ref.read(openChatsProvider);
-  final token = open.hold(
-    chatId,
-    keepAlive: ref.keepAlive,
-    working: () => ref.read(localChatHostProvider(chatId)).working,
-  );
-  ref.onDispose(() => open.dropped(token));
-}
 
 /// What a mirrored chat's view is built from: the hub's mirror of it.
 final mirrorChatSourceProvider = Provider.autoDispose
@@ -138,7 +130,7 @@ final chatModelProvider = Provider.autoDispose.family<ChatModel, String>((
   final facts = _watchFacts(ref, chatId, mirrored: mirrored);
   final source = mirrored
       ? ref.watch(mirrorChatSourceProvider(chatId))
-      : ref.watch(localChatHostProvider(chatId)).source;
+      : ref.watch(localChatSourceProvider(chatId));
   final model = ChatModel(source: source, facts: ValueChatFactsSource(facts));
   ref.onDispose(() {
     model.dispose();
@@ -173,13 +165,8 @@ ValueNotifier<ChatFacts> _watchFacts(
 }
 
 ChatFacts _factsOf(Ref ref, String chatId, {required bool mirrored}) {
-  final entry = ref.read(remoteEntryProvider(chatId));
   return ChatFacts(
-    runsOn: isMirrorEntry(entry) ? entry!.deviceId : null,
-    homeName: entry?.deviceName,
-    online: entry?.online ?? false,
-    kept: entry?.kept ?? false,
-    copied: entry?.local ?? false,
+    runsHere: !isMirrorEntry(ref.read(remoteEntryProvider(chatId))),
     progress: chatProgress(
       copy: ref.read(copyProgressProvider)[chatId],
       loadedPercent: mirrored ? ref.read(mirrorLoadsProvider)[chatId] : null,
@@ -196,7 +183,11 @@ class ChatModelView extends Notifier<ChatViewState> {
 
   @override
   ChatViewState build() {
-    _keepLocal(ref, chatId);
+    // Reading a chat's view opens the room a chat that runs here runs in:
+    // its conversation is loaded from disk by the host.
+    if (!isMirrorEntry(ref.watch(remoteEntryProvider(chatId)))) {
+      ref.watch(localChatHostProvider(chatId));
+    }
     final model = ref.watch(chatModelProvider(chatId));
     void changed() {
       final view = model.state.view;

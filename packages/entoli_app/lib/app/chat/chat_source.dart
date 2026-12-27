@@ -2,7 +2,6 @@ import "package:entoli_core/model/room/room_state.dart";
 import "package:flutter/foundation.dart";
 
 import "../../data/sync/copy_transfers.dart" show CopyProgress;
-import "../devices/device.dart" show Access;
 
 /// One chat's conversation view from its source: the snapshot, and what says
 /// it changed. [attach] starts the source (following a mirror, opening a
@@ -17,67 +16,25 @@ abstract interface class ChatSource {
 }
 
 /// What the paired-device side says about a chat beside its conversation:
-/// where it runs, whether that device can be written to, whether a copy is
-/// kept here, and how far one crossing has got.
+/// whether its turns run here, and how far a copy's files have got.
 class ChatFacts {
-  const ChatFacts({
-    this.runsOn,
-    this.homeName,
-    this.online = false,
-    this.kept = false,
-    this.copied = false,
-    this.progress,
-  });
+  const ChatFacts({this.runsHere = true, this.progress});
 
-  /// This device's own.
-  const ChatFacts.here()
-    : runsOn = null,
-      homeName = null,
-      online = true,
-      kept = false,
-      copied = false,
-      progress = null;
-
-  /// The paired device its turns run on; null for this device's own and a
-  /// copy's.
-  final String? runsOn;
-
-  /// What that device is called; null where this device.
-  final String? homeName;
-
-  /// Whether its home device can be written to now.
-  final bool online;
-
-  /// Whether a copy of it is kept here for when that device is away.
-  final bool kept;
-
-  /// Whether the copy kept here is the chat for now: read, written and run
-  /// here.
-  final bool copied;
+  /// Whether it runs here: this device's own, or the copy kept of a paired
+  /// device's chat while that device is away.
+  final bool runsHere;
 
   /// How far a copy's files have got across, while one is crossing.
   final CopyProgress? progress;
 
-  bool get runsHere => runsOn == null;
-
-  bool get livesHere => runsHere && !copied;
-
-  Access get access =>
-      runsHere || copied || online ? Access.full : Access.readOnly;
-
   @override
   bool operator ==(Object other) =>
       other is ChatFacts &&
-      other.runsOn == runsOn &&
-      other.homeName == homeName &&
-      other.online == online &&
-      other.kept == kept &&
-      other.copied == copied &&
+      other.runsHere == runsHere &&
       other.progress == progress;
 
   @override
-  int get hashCode =>
-      Object.hash(runsOn, homeName, online, kept, copied, progress);
+  int get hashCode => Object.hash(runsHere, progress);
 }
 
 /// Where a chat's [ChatFacts] come from.

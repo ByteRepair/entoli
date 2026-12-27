@@ -67,20 +67,18 @@ class SidebarData extends ChangeNotifier {
 
   /// The chats either side lists: not expired, and a mirrored one only while
   /// it is openable or is the one being read.
-  Iterable<SidebarChat> visible({String? reading}) => [
+  Iterable<SidebarChat> visible() => [
     for (final chat in _chats.values)
       if (!chat.state.isExpired() &&
-          (chat.meta.openable || chat.state.id == reading))
+          (chat.meta.openable || chat.state.id == _opened))
         chat,
   ];
 
-  /// [group]'s chats, newest data included. [reading] is the chat on screen: a
-  /// mirrored one whose device is away stays listed while it is open.
-  SidebarProject project(ProjectGroup group, {String? reading}) =>
-      SidebarProject(group, [
-        for (final chat in visible(reading: reading))
-          if (chat.belongsTo(group)) chat,
-      ]);
+  /// [group]'s chats, newest data included.
+  SidebarProject project(ProjectGroup group) => SidebarProject(group, [
+    for (final chat in visible())
+      if (chat.belongsTo(group)) chat,
+  ]);
 
   /// A paired device's chat changed, was added or went.
   void _onRemotes() {
@@ -89,15 +87,17 @@ class SidebarData extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// The chat on screen: its finished mark is seen, and one that finishes
-  /// while on screen does not earn one.
+  /// The chat on screen: one that finished off screen loses its mark, one
+  /// that finishes on screen does not earn one, and a mirrored one whose
+  /// device is away stays listed while it is the one being read.
   void opened(String? id) {
-    if (_disposed) return;
+    if (_disposed || _opened == id) return;
     _opened = id;
-    if (id == null || !_done.remove(id)) return;
-    final chat = _chats[id];
-    if (chat != null) {
-      _chats[id] = chat.copyWith(meta: chat.meta.copyWith(done: false));
+    if (id != null && _done.remove(id)) {
+      final chat = _chats[id];
+      if (chat != null) {
+        _chats[id] = chat.copyWith(meta: chat.meta.copyWith(done: false));
+      }
     }
     notifyListeners();
   }

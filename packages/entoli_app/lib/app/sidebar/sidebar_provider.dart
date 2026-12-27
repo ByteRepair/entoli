@@ -11,19 +11,18 @@ import "sidebar_sources.dart";
 /// and the backend's running turns and activity. The view takes a reference
 /// and reads it; no caller invalidates it.
 final sidebarDataProvider = Provider<SidebarData>((ref) {
-  // The hub's list reaches the model through the source it is given, not by a
-  // provider pushing into the model.
+  // The hub's list is bridged into a notifier the model listens to: watching
+  // the hub here would rebuild the model, and its state with it, on every
+  // change.
   final paired = ValueNotifier<List<RemoteChatEntry>>(
     ref.read(remoteChatsProvider),
   );
   ref.listen(remoteChatsProvider, (_, remotes) => paired.value = remotes);
   final data = SidebarData(
     local: RepositoryLocalChatsSource(ref.watch(chatRepositoryProvider)),
-    remotes: ValuePairedChatsSource(paired),
-    busy: ValueBusyChatsSource(ref.watch(busyChatsProvider)),
-    activity: ValueActivityChatsSource(
-      ref.watch(agentBackendProvider).chatActivities,
-    ),
+    remotes: paired,
+    busy: ref.watch(busyChatsProvider),
+    activity: ref.watch(agentBackendProvider).chatActivities,
   );
   ref.onDispose(() {
     data.dispose();

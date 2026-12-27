@@ -152,17 +152,41 @@ void main() {
   );
 
   // A chat may live on a paired device, and only `DeviceChat` knows which:
-  // a page that named this device's host would drive the wrong one.
+  // a page that named this device's host, or the providers that build it,
+  // would drive the wrong one.
   test("no page reaches a chat's host but through its DeviceChat", () {
     final ui = p.join(appLib, "ui");
     final forbidden = {
       p.join(appLib, "app", "chat", "local_chat_host.dart"),
       p.join(appLib, "app", "chat", "local_chat_source.dart"),
+      p.join(appLib, "app", "chat", "chat_providers.dart"),
     };
     expect([
       for (final MapEntry(key: file, value: imports) in _graph.entries)
         if (p.isWithin(ui, file) && imports.any(forbidden.contains))
           _relative(file),
+    ], isEmpty);
+  });
+
+  // A read model is plain Dart over its sources: it is built and read with no
+  // provider container, so it imports no Riverpod.
+  test("the read models import no Riverpod", () {
+    final models = [
+      p.join(appLib, "app", "chat", "chat_model.dart"),
+      p.join(appLib, "app", "chat", "chat_source.dart"),
+      p.join(appLib, "app", "sidebar", "sidebar_data.dart"),
+      p.join(appLib, "app", "sidebar", "sidebar_sources.dart"),
+      p.join(appLib, "app", "sidebar", "sidebar_chat.dart"),
+      p.join(appLib, "app", "sidebar", "sidebar_project.dart"),
+    ];
+    final riverpod = RegExp(
+      r'^(?:import|export)\s+"package:[^"]*riverpod[^"]*"',
+      multiLine: true,
+    );
+    expect(models.where((file) => !_texts.containsKey(file)), isEmpty);
+    expect([
+      for (final file in models)
+        if (riverpod.hasMatch(_texts[file]!)) _relative(file),
     ], isEmpty);
   });
 

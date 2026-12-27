@@ -131,8 +131,8 @@ void main() {
     );
   }
 
-  List<String> visibleIds(SidebarData data, {String? reading}) => [
-    for (final chat in data.visible(reading: reading)) chat.state.id,
+  List<String> visibleIds(SidebarData data) => [
+    for (final chat in data.visible()) chat.state.id,
   ];
 
   group("local chats", () {
@@ -285,9 +285,10 @@ void main() {
         t.paired.set([remote(state("m"), online: false, running: true)]);
         await pumpEventQueue();
         expect(t.data.visible(), isEmpty);
-        expect(visibleIds(t.data, reading: "m"), ["m"]);
 
-        final chat = t.data.visible(reading: "m").single;
+        t.data.opened("m");
+        expect(visibleIds(t.data), ["m"]);
+        final chat = t.data.visible().single;
         expect(chat.meta.running, isFalse);
         expect(chat.meta.offline, isTrue);
         expect(chat.meta.mutable, isFalse);

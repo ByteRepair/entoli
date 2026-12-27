@@ -1,6 +1,7 @@
 import "package:entoli_app/app/chat/chat_model.dart";
 import "package:entoli_app/app/chat/chat_source.dart";
-import "package:entoli_app/app/devices/device.dart" show Access;
+import "package:entoli_app/data/sync/copy_transfers.dart"
+    show TransferDirection;
 import "package:entoli_core/model/room/room_state.dart";
 import "package:flutter/foundation.dart";
 import "package:flutter_test/flutter_test.dart";
@@ -62,12 +63,9 @@ class _FakeFacts implements ChatFactsSource {
 }
 
 void main() {
-  final desktop = const ChatFacts(
-    runsOn: "desk",
-    homeName: "Desktop",
-    online: true,
-    kept: true,
-  );
+  const download = (direction: TransferDirection.download, percent: 40);
+  const desktop = ChatFacts(runsHere: false, progress: download);
+  const here = ChatFacts();
 
   test("combines the conversation with the facts of where it lives", () {
     final source = _FakeSource(ChatViewState(status: "one"));
@@ -115,15 +113,15 @@ void main() {
     var notified = 0;
     model.addListener(() => notified++);
 
-    facts.push(const ChatFacts.here());
+    facts.push(here);
     expect(notified, 1);
     expect(model.view.status, "one");
-    expect(model.facts, const ChatFacts.here());
+    expect(model.facts, here);
   });
 
   test("two models share nothing", () {
     final a = _FakeSource(ChatViewState(status: "a"));
-    final af = _FakeFacts(const ChatFacts.here());
+    final af = _FakeFacts(here);
     final b = _FakeSource(ChatViewState(status: "b"));
     final bf = _FakeFacts(desktop);
     final first = ChatModel(source: a, facts: af);
@@ -158,36 +156,16 @@ void main() {
     expect(source.detached, 1);
     expect(facts.detached, 1);
     source.push(ChatViewState(status: "two"));
-    facts.push(const ChatFacts.here());
+    facts.push(here);
     expect(notified, 0);
   });
 
-  group("facts", () {
-    test("a local chat runs here and is written here", () {
-      const facts = ChatFacts.here();
-      expect(facts.runsHere, isTrue);
-      expect(facts.livesHere, isTrue);
-      expect(facts.access, Access.full);
-    });
-
-    test("a mirrored chat is read-only while its device is away", () {
-      const online = ChatFacts(
-        runsOn: "desk",
-        homeName: "Desktop",
-        online: true,
-      );
-      const away = ChatFacts(runsOn: "desk", homeName: "Desktop");
-      expect(online.runsHere, isFalse);
-      expect(online.livesHere, isFalse);
-      expect(online.access, Access.full);
-      expect(away.access, Access.readOnly);
-    });
-
-    test("a kept copy is written here even while the device is away", () {
-      const copy = ChatFacts(homeName: "Desktop", kept: true, copied: true);
-      expect(copy.runsHere, isTrue);
-      expect(copy.livesHere, isFalse);
-      expect(copy.access, Access.full);
-    });
+  test("facts that say the same thing are equal, so a repeat is no change", () {
+    expect(
+      const ChatFacts(runsHere: false, progress: download),
+      const ChatFacts(runsHere: false, progress: download),
+    );
+    expect(here, isNot(const ChatFacts(runsHere: false)));
+    expect(here, isNot(const ChatFacts(progress: download)));
   });
 }
