@@ -7,6 +7,7 @@ import "package:flutter/services.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/agent/memory/store.dart";
+import "package:entoli_core/model/agent_backend.dart" show ChatActivity;
 import "package:entoli_core/model/builtin_project.dart";
 import "package:entoli_core/model/chat_meta.dart";
 import "package:entoli_core/model/models.dart";
@@ -23,6 +24,7 @@ import "package:entoli_app/app/sidebar/sidebar_project.dart" show pinnedHeading;
 import "package:entoli_app/ui/memory/memory_page.dart";
 import "package:entoli_app/ui/sidebar/project_palette.dart";
 import "package:entoli_app/ui/sidebar/project_settings_page.dart";
+import "package:entoli_app/ui/sidebar/chat_indicator.dart";
 import "package:entoli_app/ui/sidebar/sidebar.dart";
 import "package:entoli_app/ui/chat/share_chat_dialog.dart";
 import "package:entoli_app/ui/selection.dart";
@@ -299,6 +301,146 @@ void main() {
     app.backend.runningTurns.value = const {};
     await tester.pump();
     expect(find.byType(CircularProgressIndicator), findsNothing);
+  });
+
+  group("what a chat's indicator shows", () {
+    /// The indicator in [title]'s own row, not another chat's.
+    Finder indicatorOf(String title) => find.descendant(
+      of: find.ancestor(of: find.text(title), matching: find.byType(PaperSlip)),
+      matching: find.byType(SidebarChatIndicator),
+    );
+
+    testWidgets("background work puts its count inside the spinner", (
+      tester,
+    ) async {
+      final chat = await io(tester, () => app.seedChat());
+      await pumpBeside(tester);
+
+      app.backend.chatActivities.value = {
+        chat.state.id: const ChatActivity(background: 2),
+      };
+      await tester.pump();
+
+      final indicator = indicatorOf("old chat");
+      expect(
+        find.descendant(
+          of: indicator,
+          matching: find.byType(CircularProgressIndicator),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: indicator, matching: find.text("2")),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: indicator,
+          matching: find.byIcon(Icons.question_mark),
+        ),
+        findsNothing,
+      );
+    });
+
+    testWidgets("a prompt waiting on the user shows a question mark", (
+      tester,
+    ) async {
+      final chat = await io(tester, () => app.seedChat());
+      await pumpBeside(tester);
+
+      app.backend.chatActivities.value = {
+        chat.state.id: const ChatActivity(waiting: true),
+      };
+      await tester.pump();
+
+      final indicator = indicatorOf("old chat");
+      expect(
+        find.descendant(
+          of: indicator,
+          matching: find.byIcon(Icons.question_mark),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: indicator,
+          matching: find.byType(CircularProgressIndicator),
+        ),
+        findsNothing,
+      );
+    });
+
+    testWidgets("a prompt with background work keeps the spinner and puts ? "
+        "inside", (tester) async {
+      final chat = await io(tester, () => app.seedChat());
+      await pumpBeside(tester);
+
+      app.backend.chatActivities.value = {
+        chat.state.id: const ChatActivity(waiting: true, background: 1),
+      };
+      await tester.pump();
+
+      final indicator = indicatorOf("old chat");
+      expect(
+        find.descendant(
+          of: indicator,
+          matching: find.byType(CircularProgressIndicator),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: indicator,
+          matching: find.byIcon(Icons.question_mark),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets("a chat that finished is marked until it is opened", (
+      tester,
+    ) async {
+      final chat = await io(tester, () => app.seedChat());
+      await pumpBeside(tester);
+      app.backend.runningTurns.value = {chat.state.id};
+      await tester.pump();
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.byIcon(Icons.circle), findsNothing);
+
+      app.backend.runningTurns.value = const {};
+      await tester.pump();
+      final indicator = indicatorOf("old chat");
+      final ball = find.descendant(
+        of: indicator,
+        matching: find.byIcon(Icons.circle),
+      );
+      expect(ball, findsOneWidget);
+      expect(
+        tester.widget<Icon>(ball).color,
+        MorningEdition.light.edition.success,
+      );
+
+      await tester.tap(find.text("old chat"));
+      await settleIo(tester);
+      expect(find.byIcon(Icons.circle), findsNothing);
+    });
+
+    testWidgets("a chat that starts work again loses its finished mark", (
+      tester,
+    ) async {
+      final chat = await io(tester, () => app.seedChat());
+      await pumpBeside(tester);
+      app.backend.runningTurns.value = {chat.state.id};
+      await tester.pump();
+      app.backend.runningTurns.value = const {};
+      await tester.pump();
+      expect(find.byIcon(Icons.circle), findsOneWidget);
+
+      app.backend.runningTurns.value = {chat.state.id};
+      await tester.pump();
+      expect(find.byIcon(Icons.circle), findsNothing);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    });
   });
 
   group("what the list looks like", () {

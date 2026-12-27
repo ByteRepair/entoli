@@ -33,10 +33,25 @@ class BackgroundJobs {
 
   final _chats = <String, ChatJobs>{};
 
+  /// How many background jobs each chat runs, by chat: one a call waits on
+  /// is not counted, and neither is a chat with none.
+  final ValueNotifier<Map<String, int>> background = ValueNotifier(const {});
+
   ChatJobs forChat(String chatId) => _chats.putIfAbsent(
     chatId,
-    () => ChatJobs._(_fs, _inboxes.forChat(chatId)),
+    () => ChatJobs._(_fs, _inboxes.forChat(chatId), chatId, _reportBackground),
   );
+
+  void _reportBackground(String chatId, int count) {
+    if ((background.value[chatId] ?? 0) == count) return;
+    final next = {...background.value};
+    if (count == 0) {
+      next.remove(chatId);
+    } else {
+      next[chatId] = count;
+    }
+    background.value = next;
+  }
 
   Future<void> closeChat(String chatId) async =>
       _chats.remove(chatId)?._close();
@@ -64,13 +79,20 @@ String startedJobAnswer({required int jobId, required String log}) =>
     "exits, even after this turn is over.";
 
 class ChatJobs implements ChatShellJobs {
-  ChatJobs._(this._fs, this._inbox);
+  ChatJobs._(this._fs, this._inbox, this._chatId, this._onBackground);
 
   final FileSystem _fs;
   final ChatInbox _inbox;
+  final String _chatId;
+  final void Function(String chatId, int count) _onBackground;
 
   @override
   final ValueNotifier<List<ShellJob>> jobs = ValueNotifier(const []);
+
+  void _setJobs(List<ShellJob> next) {
+    jobs.value = next;
+    _onBackground(_chatId, next.where((job) => !job.blocking).length);
+  }
 
   /// What each running job still is: its run and whether a call is waiting on
   /// it. Removed when it ends or the chat closes.
@@ -139,7 +161,7 @@ class ChatJobs implements ChatShellJobs {
       pid: await run.pid,
       blocking: blocking,
     );
-    if (!_closed) jobs.value = [...jobs.value, entry.job];
+    if (!_closed) _setJobs([...jobs.value, entry.job]);
     unawaited(
       run.result.then(
         (r) => _end(entry, r),
@@ -196,10 +218,10 @@ class ChatJobs implements ChatShellJobs {
       await _report(entry, result.returnCode);
     }
     if (!_closed) {
-      jobs.value = [
+      _setJobs([
         for (final j in jobs.value)
           if (j.id != entry.id) j,
-      ];
+      ]);
     }
   }
 
@@ -240,7 +262,7 @@ class ChatJobs implements ChatShellJobs {
     // not move the chat, since it is no longer the command the chat waits on.
     if (entry.run case final DisownableRun run) run.disown();
     final job = entry.job = entry.job.copyWith(blocking: false);
-    jobs.value = [for (final j in jobs.value) j.id == job.id ? job : j];
+    _setJobs([for (final j in jobs.value) j.id == job.id ? job : j]);
     entry.answer.complete(entry.startedAnswer);
     return true;
   }
@@ -326,6 +348,7 @@ class ChatJobs implements ChatShellJobs {
     _closed = true;
     final runs = [for (final entry in _live.values) entry.run];
     _live.clear();
+    _onBackground(_chatId, 0);
     jobs.dispose();
     await Future.wait(runs.map((r) => r.kill()));
   }
