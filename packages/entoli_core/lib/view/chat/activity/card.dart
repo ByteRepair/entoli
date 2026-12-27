@@ -175,12 +175,6 @@ class _ActivityCardState extends State<ActivityCard> {
     final live = _detail.live;
     final filled = _detail.filled.toList();
 
-    Widget body(DetailSection section, {required bool last}) => DetailBodyView(
-      section.body!,
-      isError: section.isError,
-      caret: live && last && !section.isError,
-    );
-
     return NotificationListener<ScrollNotification>(
       onNotification: _follow.onNotification,
       child: SingleChildScrollView(
@@ -212,9 +206,14 @@ class _ActivityCardState extends State<ActivityCard> {
                           ),
                         ),
                       ),
-                    body(
-                      section,
-                      last: extra == null && i == filled.length - 1,
+                    DetailBodyView(
+                      section.body!,
+                      isError: section.isError,
+                      caret:
+                          live &&
+                          extra == null &&
+                          i == filled.length - 1 &&
+                          !section.isError,
                     ),
                   ],
                 ],
@@ -256,6 +255,11 @@ Future<void> showActivityDetail(BuildContext context, OpensDetail detail) =>
             : detail,
       ),
     );
+
+/// [detail] as a sheet over [context], for a row that holds the detail it
+/// opens and follows no source.
+Future<void> showDetailCard(BuildContext context, ActivityDetail detail) =>
+    showActivityCard<void>(context, (_) => ActivityCard(detail: detail));
 
 class _DetailCard extends ConsumerWidget {
   const _DetailCard({required this.opens});

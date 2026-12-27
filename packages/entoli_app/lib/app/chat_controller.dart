@@ -290,27 +290,25 @@ class ChatController extends Notifier<ChatViewState>
     // session, which a model switch is measured against too.
     final used = ref.read(agentBackendProvider).usageFor(chatId);
     if (used == null) return;
-    // Never throws: a turn waits on this, and must not fail for it.
-    try {
-      await _room.compactIfFull(used: used);
-    } catch (e) {
-      logFailure("compact", "auto-compact failed", e);
-    }
+    await _guarded(() => _room.compactIfFull(used: used));
   }
 
   /// Tries a compaction that failed again: the conversation is as it stood
   /// when it failed, so this is the same ask.
   @override
-  Future<void> retryCompaction() => _gate.compact(() async {
+  Future<void> retryCompaction() =>
+      _gate.compact(() => _guarded(_room.retryCompact));
+
+  /// Runs [compact], logging what it throws: a turn waits on an automatic
+  /// compaction, and a tap must not fail for one.
+  Future<void> _guarded(Future<void> Function() compact) async {
     if (!ref.mounted) return;
     try {
-      await _room.retryCompact(
-        used: ref.read(agentBackendProvider).usageFor(chatId),
-      );
+      await compact();
     } catch (e) {
-      logFailure("compact", "compact retry failed", e);
+      logFailure("compact", "compaction failed", e);
     }
-  });
+  }
 
   /// A failure the user cannot see is one the app has to say: the turn is
   /// over, the chat is on disk, and the tap opens it. [line] is what the

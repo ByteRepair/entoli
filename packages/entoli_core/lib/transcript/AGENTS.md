@@ -94,9 +94,10 @@ an `ActivityCard` that follows its source while it is open
 (`showActivityDetail`, `card.dart`), the plan and an artifact on their own
 pages, and says what an open threw. The app's, `ContextHandOff`
 (`packages/entoli_app/lib/ui/chat/activity/context_hand_off.dart`), adds a file,
-a skill, the agent's browser and the page a message is edited on
-(`editMessage`), so a bubble's Edit shows exactly where `MessageActions.canEdit`
-says. `MessageBubble` keeps its public shape and lays its message out through
+a skill, the agent's browser, the page a message is edited on (`editMessage`)
+and the retry of a failed compaction (`retryCompaction`), so a bubble's Edit
+shows exactly where `MessageActions.canEdit` says. `MessageBubble` keeps its
+public shape and lays its message out through
 `MessageLayout`, re-laid only when it is handed another message.
 
 ## Background jobs, in the reply

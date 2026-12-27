@@ -3466,6 +3466,21 @@ void main() {
       return (chat.state.id, controller);
     }
 
+    /// A chat whose settled turn asked for an automatic compaction the
+    /// summarizer failed: scriptedSummary null, nothing answered.
+    Future<(String, ChatController)> failedAutoCompact() async {
+      final (id, controller) = await chatWithCompactSkill();
+      app.backend.usageHolder[id] = 210000;
+      await controller.send("grow");
+      await waitFor(
+        () =>
+            app.container.read(chatControllerProvider(id)).compactFailure !=
+            null,
+        what: "the failure",
+      );
+      return (id, controller);
+    }
+
     test("dispatches to the callback, not to a model", () async {
       final (id, controller) = await chatWithCompactSkill();
       app.backend.scriptedSummary = "The user said hello.";
@@ -3700,16 +3715,7 @@ void main() {
     test(
       "an automatic compaction that lands nothing says why, in the chat",
       () async {
-        final (id, controller) = await chatWithCompactSkill();
-        app.backend.usageHolder[id] = 210000;
-        // scriptedSummary null: the summarizer said nothing.
-        await controller.send("grow");
-        await waitFor(
-          () =>
-              app.container.read(chatControllerProvider(id)).compactFailure !=
-              null,
-          what: "the failure",
-        );
+        final (id, controller) = await failedAutoCompact();
         expect(
           app.container
               .read(chatControllerProvider(id))
@@ -3732,18 +3738,12 @@ void main() {
     );
 
     test("a failed automatic compaction is tried again, from Retry", () async {
-      final (id, controller) = await chatWithCompactSkill();
-      app.backend.usageHolder[id] = 210000;
-      // scriptedSummary null: the summarizer said nothing.
-      await controller.send("grow");
-      await waitFor(
-        () =>
-            app.container.read(chatControllerProvider(id)).compactFailure !=
-            null,
-        what: "the failure",
-      );
+      final (id, controller) = await failedAutoCompact();
       expect(app.backend.compactionCalls, hasLength(1));
 
+      // Retry asks for compaction wherever the threshold stands now: it was
+      // the failure that asked, not a fresh reading of the context.
+      app.backend.usageHolder[id] = 1000;
       app.backend.scriptedSummary = "The user said hello.";
       await controller.retryCompaction();
       await waitFor(

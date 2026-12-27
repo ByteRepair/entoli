@@ -7,7 +7,8 @@ import "../../translation.dart";
 class RetryButton extends StatelessWidget {
   const RetryButton({super.key, required this.onRetry});
 
-  /// Null leaves the button off when nothing can be retried now.
+  /// Null draws it disabled: nothing can be retried now. A row that offers no
+  /// Retry at all leaves the button out instead.
   final VoidCallback? onRetry;
 
   @override

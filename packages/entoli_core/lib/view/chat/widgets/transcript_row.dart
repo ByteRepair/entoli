@@ -2,7 +2,7 @@ import "package:flutter/material.dart";
 
 import "../../../transcript/transcript.dart";
 import "../../translation.dart";
-import "../activity/card.dart" show ActivityCard, handOffOf, showActivityCard;
+import "../activity/card.dart" show handOffOf, showDetailCard;
 import "mark_row.dart";
 import "message_text.dart";
 import "omada_separator.dart";
@@ -24,10 +24,7 @@ class TranscriptRowView extends StatelessWidget {
     final WorkRow row => MarkRow(row),
     final CompactionRow row => ConversationSeparator(
       text: CompactionRow.text.said(context.tr),
-      onTap: () => showActivityCard<void>(
-        context,
-        (_) => ActivityCard(detail: row.detail(context.tr)),
-      ),
+      onTap: () => showDetailCard(context, row.detail(context.tr)),
     ),
     CompactionFailedRow(:final reason, :final onRetry) => ConversationSeparator(
       text: CompactionFailedRow.text.said(context.tr),

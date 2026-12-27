@@ -19,7 +19,8 @@ class DetailBodyView extends StatelessWidget {
 
   final DetailBody body;
 
-  /// Draws the text in the error colour.
+  /// Draws the text in the error colour. Prose is written by a model and
+  /// finished, so it keeps the reply's own style: neither this nor [caret].
   final bool isError;
 
   /// Ends the text with a caret: the last section of a live detail.
@@ -31,34 +32,41 @@ class DetailBodyView extends StatelessWidget {
       text,
       onTapLink: (href) => openMarkdownLink(context, href),
     ),
-    DetailOutput(:final text) => _block(context, text),
+    DetailOutput(:final text) => _block(context, text.trimRight()),
     DetailText(:final text) => _plain(context, text),
   };
 
+  /// [text] in [style], ending in a caret where one is due.
+  Widget _drawn(BuildContext context, String text, TextStyle? style) {
+    if (!caret) return Text(text, style: style);
+    return caretText(text, style, color: Theme.of(context).colorScheme.primary);
+  }
+
   Widget _plain(BuildContext context, String text) {
     final theme = Theme.of(context);
-    final style = theme.textTheme.bodyMedium?.copyWith(
-      color: isError ? theme.colorScheme.error : null,
-      height: 1.5,
+    return _drawn(
+      context,
+      text,
+      theme.textTheme.bodyMedium?.copyWith(
+        color: isError ? theme.colorScheme.error : null,
+        height: 1.5,
+      ),
     );
-    if (!caret) return Text(text, style: style);
-    return caretText(text, style, color: theme.colorScheme.primary);
   }
 
   Widget _block(BuildContext context, String text) {
     final theme = Theme.of(context);
-    final style = codeBlockStyle(
-      theme,
-    ).copyWith(color: isError ? theme.colorScheme.error : null);
-    // The newline output ends on would draw as a blank line under it.
-    final shown = text.trimRight();
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(12),
       decoration: codeBlockDecoration(theme),
-      child: caret
-          ? caretText(shown, style, color: theme.colorScheme.primary)
-          : Text(shown, style: style),
+      child: _drawn(
+        context,
+        text,
+        codeBlockStyle(
+          theme,
+        ).copyWith(color: isError ? theme.colorScheme.error : null),
+      ),
     );
   }
 }

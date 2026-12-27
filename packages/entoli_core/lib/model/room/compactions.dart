@@ -148,6 +148,43 @@ final class Compactions implements RoomCommand {
     await _compact(instructions: null, recheck: true, viewer: author);
   }
 
+  /// Tries a compaction that failed again, at the user's asking: what the
+  /// threshold asked for once is not its to refuse now. The failure is thrown
+  /// away first, so the chat shows the try; a second failure says its own
+  /// reason, and a throw is said the same way.
+  Future<void> retry() async {
+    await _loading.done;
+    final chat = _view.chat;
+    if (chat == null) return;
+    if (_view.isRunning) {
+      return _view.compactionFailed(
+        CompactionRefused(Phrase((tr) => tr.transcript.waitBeforeCompacting)),
+      );
+    }
+    _view.compactionFailed(null);
+    final last = chat.messages.lastWhereOrNull(
+      (m) => m.role == MessageRole.assistant,
+    );
+    try {
+      await _compact(
+        instructions: null,
+        recheck: true,
+        viewer: nameOf(last?.author),
+      );
+    } catch (e) {
+      logFailure(
+        "compact",
+        "compact retry failed for ${_conversation.chatId}",
+        e,
+      );
+      _view.compactionFailed(
+        CompactionFailed(
+          Verbatim("Compacting failed: ${"$e".split("\n").first}"),
+        ),
+      );
+    }
+  }
+
   Future<CompactOutcome> _summarize(
     Chat chat,
     String? instructions, {

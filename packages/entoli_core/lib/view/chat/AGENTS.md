@@ -183,8 +183,8 @@ Its product is the marker, not a reply — and where no marker lands, the turn
 ends `error` with the backend's reason on the reply, in an error part's red.
 
 **The marker is a `ConversationSeparator`** — the same full-width divider the
-Omada mode flips are — emitted by `entriesOf` just after the boundary message
-it covers, captioned "Compact Conversation". The caption is a button: pressing
+Omada mode flips are — emitted by `Transcript.of` just after the boundary
+message it covers, captioned "Compact Conversation". The caption is a button: pressing
 it opens the summary in an `ActivityCard` drawer (`CompactionRow.detail`), set
 as prose (`DetailProse`) and drawn in `MarkdownMessageText`, the widget a
 reply's text is encoded in — the same markdown, code blocks and link taps,
@@ -204,11 +204,13 @@ appends a `CompactionFailedRow` after the last message — a divider captioned
 "Could not compact the conversation" in the error red, with the reason beneath
 it in `ErrorMessageText` and, for one that failed, the same `RetryButton` a
 failed reply offers. Retry tries the compaction again (`retryCompaction`),
-throwing the old failure away first: a failed compaction is worth nothing to
-keep, so it is not a thread to go back to. A refusal — a `/compact` sent while
-a turn runs — has nothing to retry and is cleared as that turn ends. It is view
-state, not a log record: a turn opening clears it, and so does a marker
-landing.
+wherever the threshold stands now — what it asked for once is not its to
+refuse — throwing the old failure away first: a failed compaction is worth
+nothing to keep, so it is not a thread to go back to. It is offered only while
+no turn runs, as a reply's is, so a mid-turn failure shows the reason alone and
+Retry arrives when the turn ends; a refusal — a `/compact` sent while a turn
+runs — has nothing to retry and is cleared as that turn ends. It is view state,
+not a log record: a turn opening clears it, and so does a marker landing.
 
 
 ## The plan, on screen

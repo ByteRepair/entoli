@@ -1,5 +1,7 @@
 import "package:flutter/material.dart";
 
+import "../activity/label.dart" show labelStyle;
+
 /// A boundary said between the turns either side of it. Metadata rather than a
 /// message: untinted, not selectable.
 ///
@@ -41,19 +43,13 @@ class ConversationSeparator extends StatelessWidget {
           )
         : TextButton(
             onPressed: onTap,
-            style: TextButton.styleFrom(
-              foregroundColor: color,
-              textStyle: theme.textTheme.bodySmall,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              minimumSize: const Size(0, 32),
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              visualDensity: VisualDensity.compact,
-              shape: const StadiumBorder(),
-            ),
+            // The one frameless label button, so a caption that opens looks
+            // like every other label that does.
+            style: labelStyle(color, style),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(text),
+                Text(text, style: style),
                 const SizedBox(width: 2),
                 Icon(
                   Icons.chevron_right,

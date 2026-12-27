@@ -96,7 +96,7 @@ final class RoomView {
             // A refusal said while the turn ran is true no longer; a failed
             // compaction stands until it is tried again.
             clearCompactFailure:
-                quiet && _state.compactFailure is CompactionRefused,
+                quiet && _clearsAtSettle(_state.compactFailure),
             unfinishedNotice: reason == TurnEnd.stepLimit
                 ? Phrase((tr) => tr.transcript.stepLimitReached)
                 : null,
@@ -113,9 +113,22 @@ final class RoomView {
   );
 
   /// A compaction did not land, with why; null clears what was said.
-  void compactionFailed(CompactionFailure? failure) => show(
-    failure == null
-        ? _state.copyWith(clearCompactFailure: true)
-        : _state.copyWith(compactFailure: failure),
-  );
+  void compactionFailed(CompactionFailure? failure) {
+    // Nothing changed, nothing to say: clearing a failure that is not standing
+    // is one rebuild every delta does not need.
+    if (failure == null && _state.compactFailure == null) return;
+    show(
+      failure == null
+          ? _state.copyWith(clearCompactFailure: true)
+          : _state.copyWith(compactFailure: failure),
+    );
+  }
 }
+
+/// Whether [failure] stops being true once the room goes quiet: a refusal
+/// waited on a turn that has now ended, while a failed compaction stands until
+/// it is tried again.
+bool _clearsAtSettle(CompactionFailure? failure) => switch (failure) {
+  CompactionRefused() => true,
+  CompactionFailed() || null => false,
+};

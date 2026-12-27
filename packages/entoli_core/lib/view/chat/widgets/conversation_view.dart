@@ -472,6 +472,7 @@ class ConversationViewState extends ConsumerState<ConversationView>
                 widget.chatId,
                 chat,
                 compactFailure: view.compactFailure,
+                running: view.isRunning,
               ),
             ),
     );

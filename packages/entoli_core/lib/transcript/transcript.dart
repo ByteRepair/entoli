@@ -12,7 +12,7 @@ import "../model/integration_request.dart" show integrationAnswers;
 import "../model/reaction.dart";
 import "../model/reply_suggestions.dart";
 import "../model/room/room_state.dart"
-    show ChatViewState, CompactionFailed, CompactionFailure;
+    show ChatViewState, CompactionFailed, CompactionFailure, CompactionRefused;
 import "reader.dart" show SettingReader;
 import "turn_driver.dart";
 import "activity.dart";
@@ -34,6 +34,7 @@ class Transcript {
     String chatId,
     Chat chat, {
     CompactionFailure? compactFailure,
+    bool running = false,
   }) {
     final rows = <TranscriptRow>[];
     var on = false;
@@ -75,13 +76,17 @@ class Transcript {
         rows.add(PlanRow(mark, key: "plan:${m.id}:$i"));
       }
     }
-    if (compactFailure != null) {
+    if (compactFailure case final failure?) {
       rows.add(
         CompactionFailedRow(
-          compactFailure.reason,
-          onRetry: compactFailure is CompactionFailed
-              ? (handOff) => handOff.retryCompaction(chatId)
-              : null,
+          failure.reason,
+          onRetry: switch (failure) {
+            // A running turn is not asked to compact: Retry comes back with
+            // the turn's end, as a reply's does.
+            CompactionFailed() when !running =>
+              (handOff) => handOff.retryCompaction(chatId),
+            CompactionFailed() || CompactionRefused() => null,
+          },
         ),
       );
     }
@@ -249,8 +254,8 @@ final class CompactionFailedRow extends TranscriptRow {
 
   final Phrase reason;
 
-  /// Runs the compaction again; null where it cannot be retried, a `/compact`
-  /// refused while a turn runs.
+  /// Runs the compaction again; null where it cannot be retried now — a
+  /// `/compact` refused while a turn runs, or a failure while one does.
   final Future<void> Function(TranscriptHandOff handOff)? onRetry;
 
   static final text = Phrase(
