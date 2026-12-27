@@ -14,7 +14,7 @@ import "../llm/llm_client.dart";
 import "../../model/artifact.dart" show artifactToolName;
 import "agent_tool.dart";
 import "ask_tool.dart";
-import "file_tools.dart" show gatedFileRun;
+import "gated_file_run.dart";
 import "turn.dart";
 
 /// The plan tools, over a `PLAN.md` in the chat's own workspace. Named in
