@@ -839,6 +839,9 @@ class _OneShotRun extends ShellRun implements ChunkedRun, DisownableRun {
 
   Process? _process;
 
+  /// The sandbox helper's prefix for this run, released once it ends.
+  List<String>? _prefix;
+
   /// The id to signal the command's whole group by: the shell's own pid under
   /// `setsid`, or the group bash's job control made.
   late final Future<int?> _group;
@@ -972,6 +975,11 @@ class _OneShotRun extends ShellRun implements ChunkedRun, DisownableRun {
     } finally {
       timer?.cancel();
       _escalate?.cancel();
+      final prefix = _prefix;
+      final helper = sandboxHelper;
+      if (prefix != null && helper is ReleasingSandboxHelper) {
+        await helper.release(prefix);
+      }
       _ShellState._delete(groupFile.host);
       if (!_pid.isCompleted) _pid.complete(null);
       if (!_chunks.isClosed) unawaited(_chunks.close());
@@ -1009,6 +1017,7 @@ class _OneShotRun extends ShellRun implements ChunkedRun, DisownableRun {
       }
       // The helper's prefix, then the driver's whole shell argv.
       shell = [...prefix, ...command];
+      _prefix = prefix;
     }
     final started = await LocalShell._spawnInGroup(
       shell,

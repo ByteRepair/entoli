@@ -125,7 +125,13 @@ void main() {
       expect(process["env"], contains("TMPDIR=$tmp"));
       expect((policy["filesystem"] as Map)["readwritePaths"], [workspace, tmp]);
       expect((policy["filesystem"] as Map)["readonlyPaths"], [home]);
-      File(prefix[1]).deleteSync();
+
+      await helper.release(prefix);
+      expect(
+        File(prefix[1]).existsSync(),
+        isFalse,
+        reason: "the policy file goes when the run is over",
+      );
     });
 
     test("does without a tmp where the sandbox has none", () async {
@@ -149,7 +155,8 @@ void main() {
         ),
         isEmpty,
       );
-      File(prefix[1]).deleteSync();
+      await helper.release(prefix);
+      expect(File(prefix[1]).existsSync(), isFalse);
     });
 
     test("fails closed where there is no exe", () async {

@@ -1048,11 +1048,13 @@ void main() {
     // What is pinned here is where a run starts and what it reports, not the
     // confinement, so the helper confines nothing.
     late LocalShell shell;
+    late _PassThrough helper;
     late Directory sub;
     const sandbox = CommandSandbox(workspace: "/");
 
     setUp(() {
-      final driver = LocalShell.hostDriver(sandboxHelper: _PassThrough());
+      helper = _PassThrough();
+      final driver = LocalShell.hostDriver(sandboxHelper: helper);
       shell = LocalShell(driver: ({String? project}) => driver);
       sub = Directory(p.join(workspace.path, "sub"))..createSync();
     });
@@ -1103,6 +1105,13 @@ void main() {
       await run("export MARK=one");
       final next = await run(r"echo ${MARK:-unset}");
       expect(next.output, "unset\n");
+    });
+
+    test("what the helper built for a run is released when it ends", () async {
+      await run("true");
+      expect(helper.released, [
+        ["/usr/bin/env"],
+      ]);
     });
 
     test(
@@ -1167,11 +1176,16 @@ void main() {
 
 /// A sandbox helper that confines nothing, for tests about where a confined
 /// run starts rather than what it may write.
-class _PassThrough extends SandboxHelper {
+class _PassThrough implements ReleasingSandboxHelper {
+  final released = <List<String>>[];
+
   @override
   Future<List<String>?> prefixFor(
     CommandSandbox sandbox, {
     Map<String, String> environment = const {},
     String? cwd,
   }) async => ["/usr/bin/env"];
+
+  @override
+  Future<void> release(List<String> prefix) async => released.add(prefix);
 }

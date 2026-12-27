@@ -188,7 +188,9 @@ release (`tool/windows/fetch-sandbox.ps1` in the root repo) and ships it beside
 `entoli.exe`. `WindowsSandboxHelper` writes one MXC request JSON per command —
 writes only the grant, reads over the user's profile folders, localhost alone
 unless `network`, the environment layered over the profile block MXC builds —
-and prefixes the shell argv with `wxc-exec.exe <policy> --`. Windows has no
+and prefixes the shell argv with `wxc-exec.exe <policy> --`. The policy sits in
+the system temp, carries the command's environment, and is removed when the run
+ends (`ReleasingSandboxHelper`). Windows has no
 `setsid` and no Ctrl-C: a stop or timeout is `taskkill /T /F` on `wxc-exec.exe`,
 whose job (`KILL_ON_JOB_CLOSE`) ends the tree. A host the probe (`wxc-exec
 --probe`) answers no to stays `Confinement.none`, and the Terminal page keeps

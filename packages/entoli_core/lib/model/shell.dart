@@ -310,6 +310,13 @@ abstract class SandboxHelper {
   });
 }
 
+/// A [SandboxHelper] whose prefix owns something on disk — Windows's
+/// per-command policy file — released once the run ends. A prefix that is argv
+/// alone has nothing to let go and does not implement this.
+abstract interface class ReleasingSandboxHelper implements SandboxHelper {
+  Future<void> release(List<String> prefix);
+}
+
 /// The machine's folders a `SandboxGrant` opens beside the workspace, which
 /// only the machine can answer for.
 abstract class SandboxFolders {

@@ -18,7 +18,7 @@ import "package:entoli_core/model/shell.dart";
 /// sits beside the app's exe, where the MSI installs it; `ENTOLI_WXC` names
 /// one elsewhere. A missing exe or a failed write answers null, so the
 /// command is not run unconfined.
-class WindowsSandboxHelper implements SandboxHelper {
+class WindowsSandboxHelper implements ReleasingSandboxHelper {
   WindowsSandboxHelper({
     String? executable,
     this.fs = const LocalFileSystem(),
@@ -111,6 +111,19 @@ class WindowsSandboxHelper implements SandboxHelper {
     } on Exception catch (e) {
       logFailure("sandbox", "the MXC policy file could not be written", e);
       return null;
+    }
+  }
+
+  @override
+  Future<void> release(List<String> prefix) async {
+    // `wxc-exec` reads the policy as it starts; the file carries the command's
+    // environment, so it lives no longer than the run.
+    if (prefix.length < 2) return;
+    try {
+      final file = fs.file(prefix[1]);
+      if (file.existsSync()) file.deleteSync();
+    } on FileSystemException catch (e) {
+      logFailure("sandbox", "the MXC policy file could not be removed", e);
     }
   }
 }
