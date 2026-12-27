@@ -20,6 +20,7 @@ import "../llm/readable_client.dart" show fileBudgetBytes;
 import "../memory/instructions.dart";
 import "../templates.dart" show sentenceList, substitute, systemProse;
 import "agent_tool.dart";
+import "gated_file_run.dart";
 import "pdf_tool.dart";
 import "skill_tool.dart";
 import "turn.dart";
@@ -91,31 +92,6 @@ Future<String?> _unread(
 Future<void> _stamp(Turn turn, String path) async {
   final stamp = fileStampOf(turn.fs, path);
   if (stamp != null) turn.readFiles[path] = stamp;
-}
-
-/// Run a file tool behind the workspace gate and answer [call] with how it
-/// went: the workspaces and what was granted run, the machine is asked.
-/// [ruleSubject] is what the rules match: the path, for `read`, `write` and
-/// `edit`; for any other tool they match the tool alone.
-Stream<AgentEvent> gatedFileRun(
-  Turn turn,
-  LlmToolCall call,
-  String path,
-  String tool,
-  Future<ShellResult> Function() run, {
-  String? ruleSubject,
-}) async* {
-  final outcome = GateOutcome();
-  yield* turn.gate.path(
-    call,
-    path,
-    tool,
-    run,
-    outcome,
-    granted: (await turn.gate.permissions()).writableDirs,
-    ruleSubject: ruleSubject,
-  );
-  yield ToolResultEvent(outcome.resultOf(call));
 }
 
 List<AgentTool> _fileTools(ToolOffer offer) => [

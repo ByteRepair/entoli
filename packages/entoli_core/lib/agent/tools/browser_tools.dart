@@ -17,7 +17,7 @@ import "../approval_gate.dart";
 import "../llm/llm_client.dart";
 import "../templates.dart" show notExecuted;
 import "agent_tool.dart";
-import "file_tools.dart" show gatedFileRun;
+import "gated_file_run.dart";
 import "turn.dart";
 
 /// The browser tools, offered where Settings > Agent Browser has picked one, on
