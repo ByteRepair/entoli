@@ -9,50 +9,72 @@ import "package:path/path.dart" as p;
 
 /// One call the worker received: what was asked, and the answer it waits on.
 class _Request {
-  _Request(this.id, this.op, this.json);
+  _Request(this.id, this.op, this.requestJson);
 
   final int id;
   final String op;
-  final String json;
+  final String requestJson;
 
   /// The call's arguments as the shim will read them.
-  Map<String, Object?> get args => (jsonDecode(json) as Map).cast();
+  late final Map<String, Object?> args = (jsonDecode(requestJson) as Map)
+      .cast();
 
   final _answer = Completer<String>();
 
-  /// Answers the call with what the shim would have written.
-  void answer(String response) => _answer.complete(response);
+  /// Answers the call with the shim's `ok` envelope.
+  void succeed([Object? result]) =>
+      _answer.complete(jsonEncode({"ok": true, "result": result}));
+
+  /// Answers the call with the shim's failure envelope.
+  void fail(String error) =>
+      _answer.complete(jsonEncode({"ok": false, "error": error}));
 }
 
 /// A worker that answers nothing until the test answers the request, and
 /// hands each request over the moment it arrives.
 class _FakeWorker implements MediaWorker {
-  final calls = <_Request>[];
+  int callCount = 0;
+
+  /// Calls that arrived while one before them was still unanswered.
+  int overlaps = 0;
+  int _outstanding = 0;
   final cancels = <int>[];
   bool closed = false;
-  final _waiting = <Completer<_Request>>[];
+  final _takers = <Completer<_Request>>[];
   final _unclaimed = <_Request>[];
 
   @override
   Future<String> call(int callId, String op, String requestJson) {
+    callCount++;
+    if (_outstanding > 0) overlaps++;
+    _outstanding++;
     final request = _Request(callId, op, requestJson);
-    calls.add(request);
-    if (_waiting.isNotEmpty) {
-      _waiting.removeAt(0).complete(request);
+    request._answer.future.then((_) => _outstanding--);
+    if (_takers.isNotEmpty) {
+      _takers.removeAt(0).complete(request);
     } else {
       _unclaimed.add(request);
     }
     return request._answer.future;
   }
 
-  /// The next request the worker receives, or one already received and not
-  /// yet taken. Staging does real file I/O before it reaches the worker, so
-  /// this waits for the call itself rather than a fixed number of turns.
-  Future<_Request> nextRequest() {
-    if (_unclaimed.isNotEmpty) return Future.value(_unclaimed.removeAt(0));
-    final waiting = Completer<_Request>();
-    _waiting.add(waiting);
-    return waiting.future;
+  /// The next request the worker receives for [call], or one already received
+  /// and not yet taken. Staging does real file I/O before it reaches the
+  /// worker, so this waits for the call itself rather than a fixed number of
+  /// turns; a call that ends without reaching the worker fails here with its
+  /// error.
+  Future<_Request> nextRequest(MediaCall call) async {
+    if (_unclaimed.isNotEmpty) return _unclaimed.removeAt(0);
+    final taker = Completer<_Request>();
+    _takers.add(taker);
+    final first = await Future.any<Object?>([taker.future, call.outcome]);
+    if (first is _Request) return first;
+    // The call ended before the worker; it will never be handed over.
+    _takers.remove(taker);
+    throw StateError(
+      "The call ended before reaching the worker: "
+      "${(first as MediaOutcome).error}",
+    );
   }
 
   @override
@@ -96,26 +118,26 @@ void main() {
       final worker = _FakeWorker();
       final tools = NativeTools.over(worker);
       final first = tools.call(PdfOp.info.op, {"path": "a.pdf"});
-      final second = tools.call(PdfOp.render.op, {
-        "path": "a.pdf",
-        "out_dir": "out",
-      });
+      // Reads only: nothing awaits disk I/O before the worker, so a call
+      // dispatched early reaches the worker before this one is answered.
+      final second = tools.call(MediaOp.probe.op, {"path": "b.mp4"});
 
-      final firstRequest = await worker.nextRequest();
-      expect(worker.calls, hasLength(1));
+      final firstRequest = await worker.nextRequest(first);
+      expect(worker.callCount, 1);
       expect(firstRequest.id, greaterThan(0));
       expect(firstRequest.op, PdfOp.info.op);
       expect(firstRequest.args, {"path": "a.pdf"});
 
-      firstRequest.answer('{"ok":true,"result":{"pages":1}}');
+      firstRequest.succeed({"pages": 1});
       expect((await first.outcome).result, {"pages": 1});
 
-      final secondRequest = await worker.nextRequest();
-      expect(worker.calls, hasLength(2));
+      final secondRequest = await worker.nextRequest(second);
+      expect(worker.callCount, 2);
       expect(secondRequest.id, isNot(firstRequest.id));
-      expect(secondRequest.op, PdfOp.render.op);
-      secondRequest.answer('{"ok":true,"result":null}');
+      expect(secondRequest.op, MediaOp.probe.op);
+      secondRequest.succeed();
       expect((await second.outcome).ok, isTrue);
+      expect(worker.overlaps, 0);
     });
 
     test("cancelling a call raises only that call's id", () async {
@@ -126,11 +148,11 @@ void main() {
         "output": "out.mp4",
       });
       final second = tools.call(PdfOp.info.op, {"path": "b.pdf"});
-      final firstRequest = await worker.nextRequest();
+      final firstRequest = await worker.nextRequest(first);
 
       first.cancel();
       expect(worker.cancels, [firstRequest.id]);
-      firstRequest.answer('{"ok":false,"error":"Stopped."}');
+      firstRequest.fail("Stopped.");
       final outcome = await first.outcome;
       expect(outcome.ok, isFalse);
       expect(outcome.error, "Stopped.");
@@ -138,7 +160,7 @@ void main() {
       first.cancel();
       expect(worker.cancels, [firstRequest.id]);
 
-      final secondRequest = await worker.nextRequest();
+      final secondRequest = await worker.nextRequest(second);
       expect(secondRequest.id, isNot(firstRequest.id));
       second.cancel();
       expect(worker.cancels, [firstRequest.id, secondRequest.id]);
@@ -149,22 +171,22 @@ void main() {
       final tools = NativeTools.over(worker);
       final first = tools.call(PdfOp.info.op, {"path": "a.pdf"});
       final second = tools.call(PdfOp.info.op, {"path": "b.pdf"});
-      final firstRequest = await worker.nextRequest();
+      final firstRequest = await worker.nextRequest(first);
 
       second.cancel();
       expect(worker.cancels, isEmpty);
       final stopped = await second.outcome;
       expect(stopped.ok, isFalse);
       expect(stopped.error, "Stopped.");
-      firstRequest.answer('{"ok":true,"result":1}');
+      firstRequest.succeed(1);
       expect((await first.outcome).result, 1);
-      expect(worker.calls, hasLength(1));
+      expect(worker.callCount, 1);
 
       final third = tools.call(PdfOp.info.op, {"path": "c.pdf"});
-      final thirdRequest = await worker.nextRequest();
-      expect(worker.calls, hasLength(2));
+      final thirdRequest = await worker.nextRequest(third);
+      expect(worker.callCount, 2);
       expect(thirdRequest.id, isNot(firstRequest.id));
-      thirdRequest.answer('{"ok":true,"result":3}');
+      thirdRequest.succeed(3);
       expect((await third.outcome).result, 3);
     });
 
@@ -179,7 +201,7 @@ void main() {
       }).outcome;
       expect(outcome.ok, isFalse);
       expect(outcome.error, "The media library is closed.");
-      expect(worker.calls, isEmpty);
+      expect(worker.callCount, 0);
     });
   });
 
@@ -210,18 +232,13 @@ void main() {
           "path": input,
           "output": destination,
         }, stagingRoot: staging);
-        final request = await worker.nextRequest();
+        final request = await worker.nextRequest(call);
         final staged = request.args["output"] as String;
         expect(p.isWithin(staging, staged), isTrue);
         expect(p.basename(staged), "out.mp4");
         expect(File(destination).existsSync(), isFalse);
         File(staged).writeAsStringSync("converted");
-        request.answer(
-          jsonEncode({
-            "ok": true,
-            "result": {"output": staged, "video_codec": "mpeg4"},
-          }),
-        );
+        request.succeed({"output": staged, "video_codec": "mpeg4"});
         final outcome = await call.outcome;
         expect(outcome.ok, isTrue);
         final result = (outcome.result as Map).cast<String, Object?>();
@@ -245,10 +262,10 @@ void main() {
           "path": p.join(dir, "in.png"),
           "output": destination,
         }, stagingRoot: staging);
-        final request = await worker.nextRequest();
+        final request = await worker.nextRequest(call);
         final staged = request.args["output"] as String;
         File(staged).writeAsStringSync("partial");
-        request.answer('{"ok":false,"error":"boom"}');
+        request.fail("boom");
         final outcome = await call.outcome;
         expect(outcome.ok, isFalse);
         expect(outcome.error, "boom");
@@ -269,17 +286,12 @@ void main() {
         "output": source,
         "degrees": 90,
       }, stagingRoot: staging);
-      final request = await worker.nextRequest();
+      final request = await worker.nextRequest(call);
       final staged = request.args["output"] as String;
       expect(p.equals(staged, source), isFalse);
       expect(File(source).readAsBytesSync(), [1, 2, 3]);
       File(staged).writeAsBytesSync([4, 5, 6]);
-      request.answer(
-        jsonEncode({
-          "ok": true,
-          "result": {"output": staged},
-        }),
-      );
+      request.succeed({"output": staged});
       final outcome = await call.outcome;
       expect(outcome.ok, isTrue);
       expect((outcome.result as Map)["output"], source);
@@ -300,10 +312,10 @@ void main() {
         "width": 1,
         "height": 1,
       }, stagingRoot: staging);
-      final request = await worker.nextRequest();
+      final request = await worker.nextRequest(call);
       final staged = request.args["output"] as String;
       File(staged).writeAsBytesSync([4, 5, 6]);
-      request.answer('{"ok":false,"error":"boom"}');
+      request.fail("boom");
       final outcome = await call.outcome;
       expect(outcome.ok, isFalse);
       expect(outcome.error, "boom");
@@ -323,20 +335,15 @@ void main() {
           "path": p.join(dir, "a.pdf"),
           "out_dir": outDir,
         }, stagingRoot: staging);
-        final request = await worker.nextRequest();
+        final request = await worker.nextRequest(call);
         final staged = request.args["out_dir"] as String;
         expect(p.isWithin(staging, staged), isTrue);
         final page = p.join(staged, "page-1.png");
         File(page).writeAsBytesSync([1]);
-        request.answer(
-          jsonEncode({
-            "ok": true,
-            "result": {
-              "files": [page],
-              "pages": 1,
-            },
-          }),
-        );
+        request.succeed({
+          "files": [page],
+          "pages": 1,
+        });
         final outcome = await call.outcome;
         expect(outcome.ok, isTrue);
         final finalPage = p.join(outDir, "page-1.png");
@@ -356,19 +363,14 @@ void main() {
         "path": p.join(dir, "a.pdf"),
         "out_dir": outDir,
       }, stagingRoot: staging);
-      final request = await worker.nextRequest();
+      final request = await worker.nextRequest(call);
       final staged = request.args["out_dir"] as String;
       final page = p.join(staged, "page-1.png");
       File(page).writeAsBytesSync([1]);
-      request.answer(
-        jsonEncode({
-          "ok": true,
-          "result": {
-            "files": [page, page],
-            "pages": 1,
-          },
-        }),
-      );
+      request.succeed({
+        "files": [page, page],
+        "pages": 1,
+      });
       final outcome = await call.outcome;
       expect(outcome.ok, isTrue);
       expect((outcome.result as Map)["files"], [p.join(outDir, "page-1.png")]);
@@ -389,21 +391,16 @@ void main() {
         "path": p.join(dir, "a.pdf"),
         "out_dir": outDir,
       }, stagingRoot: staging);
-      final request = await worker.nextRequest();
+      final request = await worker.nextRequest(call);
       final staged = request.args["out_dir"] as String;
       final p1 = p.join(staged, "page-1.png");
       final p2 = p.join(staged, "page-2.png");
       File(p1).writeAsBytesSync([4, 5, 6]);
       File(p2).writeAsBytesSync([7, 8, 9]);
-      request.answer(
-        jsonEncode({
-          "ok": true,
-          "result": {
-            "files": [p1, p2],
-            "pages": 2,
-          },
-        }),
-      );
+      request.succeed({
+        "files": [p1, p2],
+        "pages": 2,
+      });
       final outcome = await call.outcome;
       expect(outcome.ok, isFalse);
       expect(outcome.error, contains("directory"));
@@ -424,14 +421,15 @@ void main() {
           "path": p.join(dir, "in.mp4"),
           "output": destination,
         }, stagingRoot: staging);
-        final request = await worker.nextRequest();
+        final request = await worker.nextRequest(call);
         final staged = request.args["output"] as String;
         File(staged).writeAsStringSync("partial");
         call.cancel();
         expect(worker.cancels, [request.id]);
-        request.answer('{"ok":false,"error":"Stopped."}');
+        request.fail("Stopped.");
         final outcome = await call.outcome;
         expect(outcome.error, "Stopped.");
+        expect(worker.callCount, 1);
         expect(File(destination).existsSync(), isFalse);
         expect(children(staging), isEmpty);
       },
@@ -447,13 +445,13 @@ void main() {
         "path": "in.mp4",
         "output": p.join(dir, "out.mp4"),
       }, stagingRoot: staging);
-      final request = await worker.nextRequest();
+      final request = await worker.nextRequest(first);
       second.cancel();
       expect((await second.outcome).error, "Stopped.");
       expect(children(staging), isEmpty);
-      request.answer('{"ok":true,"result":{"pages":1}}');
+      request.succeed({"pages": 1});
       expect((await first.outcome).ok, isTrue);
-      expect(worker.calls, hasLength(1));
+      expect(worker.callCount, 1);
     });
 
     test("a read is forwarded unchanged", () async {
@@ -465,10 +463,10 @@ void main() {
       final call = tools.call(PdfOp.info.op, {
         "path": path,
       }, stagingRoot: staging);
-      final request = await worker.nextRequest();
+      final request = await worker.nextRequest(call);
       expect(request.args, {"path": path});
       expect(Directory(staging).existsSync(), isFalse);
-      request.answer('{"ok":true,"result":{"pages":1}}');
+      request.succeed({"pages": 1});
       expect((await call.outcome).result, {"pages": 1});
     });
 
@@ -483,16 +481,11 @@ void main() {
         "path": input,
         "output": destination,
       });
-      final request = await worker.nextRequest();
+      final request = await worker.nextRequest(call);
       final staged = request.args["output"] as String;
       expect(p.equals(staged, destination), isFalse);
       File(staged).writeAsStringSync("converted");
-      request.answer(
-        jsonEncode({
-          "ok": true,
-          "result": {"output": staged},
-        }),
-      );
+      request.succeed({"output": staged});
       final outcome = await call.outcome;
       expect(outcome.ok, isTrue);
       expect((outcome.result as Map)["output"], destination);
@@ -510,7 +503,7 @@ void main() {
         }).outcome;
         expect(outcome.ok, isFalse);
         expect(outcome.error, "A media write needs the output path.");
-        expect(worker.calls, isEmpty);
+        expect(worker.callCount, 0);
       },
     );
 
@@ -518,9 +511,9 @@ void main() {
       final worker = _FakeWorker();
       final tools = NativeTools.over(worker);
       final call = tools.call(PdfOp.info.op, {"path": "a\ud800b\ud83d\ude00c"});
-      final request = await worker.nextRequest();
+      final request = await worker.nextRequest(call);
       expect(request.args["path"], "a\uFFFDb\u{1F600}c");
-      request.answer('{"ok":true,"result":{"pages":1}}');
+      request.succeed({"pages": 1});
       await call.outcome;
     });
   });
