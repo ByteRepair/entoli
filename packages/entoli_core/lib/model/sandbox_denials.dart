@@ -11,18 +11,24 @@
 import "package:file/file.dart";
 import "package:path/path.dart" as p;
 
-import "shell.dart" show CommandSandbox, pathInside, realPath;
+import "shell.dart"
+    show CommandSandbox, isTildePath, isWindowsPath, pathInside, realPath;
 
 /// The errno texts a sandbox's refused write prints: Seatbelt's EPERM,
 /// Landlock's EACCES and Windows's `Access is denied` (ERROR_ACCESS_DENIED;
-/// MSYS tools print the POSIX wording).
+/// MSYS tools print the POSIX wording). Case matters: an application's own
+/// lowercase "permission denied" is not the kernel's.
 final _denied = RegExp(
   r"Operation not permitted|Permission denied|Access is denied",
-  caseSensitive: false,
 );
 
 /// The Windows device namespace: a pipe or device, not a file to grant.
 final _device = RegExp(r"^\\\\\.\\");
+
+/// A Git Bash drive path: `/c/Users/...` is `C:\Users\...`.
+final _msysDrive = RegExp(r"^/([A-Za-z])(?:/(.*))?$");
+
+final _control = RegExp(r"[\x00-\x1f]");
 
 /// A quoted string on the line: the shapes GNU tools, git, Python and Dart
 /// put a path in.
@@ -44,12 +50,9 @@ List<String> sandboxDenials(
   List<String> readOnly = const [],
 }) {
   if (!_denied.hasMatch(output)) return const [];
-  final grants = [
-    ...sandbox.writes,
-    ...readOnly,
-    // The device files a POSIX helper lets a command open; Windows has none.
-    if (!_isWindowsPath(sandbox.workspace)) "/dev",
-  ];
+  final windows = isWindowsPath(sandbox.workspace) || isWindowsPath(cwd);
+  final at = windows ? _unMsys(cwd) : cwd;
+  final grants = [...sandbox.writes, ...readOnly];
   late final resolved = [for (final g in grants) realPath(fs, g)];
   bool granted(String path) {
     if (grants.any((g) => pathInside(path, g))) return true;
@@ -63,9 +66,9 @@ List<String> sandboxDenials(
     final error = _denied.firstMatch(line);
     if (error == null) continue;
     for (final named in _pathsOn(line, error.start)) {
-      final path = _absolute(named, cwd, sandbox.home);
+      final path = _absolute(named, at, sandbox.home, windows: windows);
       if (path == null) continue;
-      final key = _isWindowsPath(path) ? path.toLowerCase() : path;
+      final key = isWindowsPath(path) ? path.toLowerCase() : path;
       if (seen.contains(key) || granted(path)) continue;
       seen.add(key);
       found.add(path);
@@ -92,24 +95,29 @@ Iterable<String> _pathsOn(String line, int at) {
 /// name a program, not a write, and a bare file name is what that looks like.
 /// Not `resolveWorkspacePath`: a command's relative path is from where it
 /// stood, `..` included, not a file-tool path under the workspace.
-String? _absolute(String named, String cwd, String? home) {
+String? _absolute(
+  String named,
+  String cwd,
+  String? home, {
+  required bool windows,
+}) {
   if (!(named.contains("/") || named.contains(r"\"))) return null;
-  if (named.contains(RegExp(r"[\x00-\x1f]")) || _device.hasMatch(named)) {
-    return null;
-  }
-  final paths = _isWindowsPath(named) || _isWindowsPath(cwd)
-      ? _windows
-      : p.context;
-  if (named == "~" || named.startsWith("~/") || named.startsWith(r"~\")) {
+  if (_control.hasMatch(named) || _device.hasMatch(named)) return null;
+  // The device files a POSIX helper lets a command open; no folder to grant.
+  if (named == "/dev" || named.startsWith("/dev/")) return null;
+  final paths = windows ? p.windows : p.context;
+  if (isTildePath(named) || named.startsWith(r"~\")) {
     return home == null ? null : paths.normalize(home + named.substring(1));
   }
-  return paths.normalize(
-    paths.isAbsolute(named) ? named : paths.join(cwd, named),
-  );
+  final name = windows ? _unMsys(named) : named;
+  return paths.normalize(paths.isAbsolute(name) ? name : paths.join(cwd, name));
 }
 
-final _windows = p.Context(style: p.Style.windows);
-final _drive = RegExp(r"^[A-Za-z]:");
-
-bool _isWindowsPath(String path) =>
-    path.contains(r"\") || _drive.hasMatch(path);
+/// A Git Bash `pwd` or error spells a drive as `/c/Users/...`: the Windows
+/// path it means is `C:\Users\...`.
+String _unMsys(String path) {
+  final match = _msysDrive.firstMatch(path);
+  if (match == null) return path;
+  final rest = (match.group(2) ?? "").replaceAll("/", r"\");
+  return "${match.group(1)!.toUpperCase()}:\\$rest";
+}

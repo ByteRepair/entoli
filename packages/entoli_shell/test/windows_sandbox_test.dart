@@ -1,7 +1,6 @@
 import "dart:convert";
 import "dart:io";
 
-import "package:file/memory.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:path/path.dart" as p;
 import "package:entoli_core/model/confinement.dart";
@@ -23,7 +22,7 @@ void main() {
         sandbox,
         cwd: r"C:\work",
         environment: {"FOO": "bar"},
-        readOnly: [r"C:\Users\me\.ssh"],
+        readOnly: [r"C:\Users\me"],
       );
 
       expect(request["version"], "1.0.0");
@@ -38,7 +37,7 @@ void main() {
 
       final filesystem = request["filesystem"] as Map<String, Object?>;
       expect(filesystem["readwritePaths"], sandbox.writes);
-      expect(filesystem["readonlyPaths"], [r"C:\Users\me\.ssh"]);
+      expect(filesystem["readonlyPaths"], [r"C:\Users\me"]);
 
       expect(request["network"], {
         "egress": {"default": "deny"},
@@ -67,57 +66,56 @@ void main() {
     });
   });
 
-  group("homeReadOnlyPaths", () {
-    test("grants the profile's entries except those holding a write", () {
-      final fs = MemoryFileSystem(style: FileSystemStyle.windows);
-      fs.directory(r"C:\Users\me\.ssh").createSync(recursive: true);
-      fs.directory(r"C:\Users\me\Documents").createSync(recursive: true);
-      fs
-          .directory(r"C:\Users\me\.config\entoli\projects\p")
-          .createSync(recursive: true);
-      fs.file(r"C:\Users\me\.gitconfig").createSync();
-
-      final found = homeReadOnlyPaths(fs, r"C:\Users\me", [
-        r"C:\Users\me\.config\entoli\projects\p\chats\c",
-      ]);
-
-      expect(found, [
-        r"C:\Users\me\.gitconfig",
-        r"C:\Users\me\.ssh",
-        r"C:\Users\me\Documents",
-      ]);
+  group("mxcSupported", () {
+    test("the base-container tier and no error is supported", () {
+      expect(
+        mxcSupported('{"tier":"base-container","warnings":[],"probes":{}}'),
+        isTrue,
+      );
     });
 
-    test("grants nothing without a home or with one that is missing", () {
-      final fs = MemoryFileSystem(style: FileSystemStyle.windows);
-      expect(homeReadOnlyPaths(fs, null, const []), isEmpty);
-      expect(homeReadOnlyPaths(fs, r"C:\Users\nobody", const []), isEmpty);
+    test("an error, another tier or junk is unsupported", () {
+      expect(
+        mxcSupported('{"error":"no psec","warnings":[],"probes":{}}'),
+        isFalse,
+      );
+      expect(mxcSupported('{"tier":"appcontainer","probes":{}}'), isFalse);
+      expect(mxcSupported('{"warnings":[],"probes":{}}'), isFalse);
+      expect(mxcSupported('{"tier":"","probes":{}}'), isFalse);
+      expect(mxcSupported("not json"), isFalse);
+      expect(mxcSupported("[]"), isFalse);
     });
   });
 
   group("WindowsSandboxHelper", () {
-    test("prefixes wxc-exec with the policy file in tmp", () async {
+    test("prefixes wxc-exec with a policy outside the workspace", () async {
       final root = tempDir("entoli_wxc_");
       final exe = p.join(root.path, "wxc-exec.exe");
       File(exe).writeAsStringSync("");
       final workspace = p.join(root.path, "workspace");
       Directory(workspace).createSync();
       final tmp = p.join(root.path, "tmp");
+      final home = p.join(root.path, "home");
+      Directory(home).createSync();
 
       final helper = WindowsSandboxHelper(
         executable: exe,
         environment: {"ENTOLI_WXC": ""},
       );
       final prefix = await helper.prefixFor(
-        CommandSandbox(workspace: workspace, tmp: tmp, home: root.path),
+        CommandSandbox(workspace: workspace, tmp: tmp, home: home),
         environment: {"FOO": "bar"},
         cwd: workspace,
       );
-
       expect(prefix, isNotNull);
       expect(prefix![0], exe);
       expect(prefix[2], "--");
       expect(prefix.length, 3);
+      expect(
+        p.isWithin(workspace, prefix[1]),
+        isFalse,
+        reason: "the policy file carries the environment, not in the grant",
+      );
 
       final policy = jsonDecode(File(prefix[1]).readAsStringSync());
       expect(policy["containment"], "processcontainer");
@@ -126,6 +124,32 @@ void main() {
       expect(process["env"], contains("FOO=bar"));
       expect(process["env"], contains("TMPDIR=$tmp"));
       expect((policy["filesystem"] as Map)["readwritePaths"], [workspace, tmp]);
+      expect((policy["filesystem"] as Map)["readonlyPaths"], [home]);
+      File(prefix[1]).deleteSync();
+    });
+
+    test("does without a tmp where the sandbox has none", () async {
+      final root = tempDir("entoli_wxc_");
+      final exe = p.join(root.path, "wxc-exec.exe");
+      File(exe).writeAsStringSync("");
+      final helper = WindowsSandboxHelper(
+        executable: exe,
+        environment: {"ENTOLI_WXC": ""},
+      );
+      final prefix = await helper.prefixFor(
+        CommandSandbox(workspace: root.path),
+        environment: const {},
+        cwd: root.path,
+      );
+      expect(prefix, isNotNull);
+      final policy = jsonDecode(File(prefix![1]).readAsStringSync()) as Map;
+      expect(
+        ((policy["process"] as Map)["env"] as List).where(
+          (e) => "$e".startsWith("TMPDIR="),
+        ),
+        isEmpty,
+      );
+      File(prefix[1]).deleteSync();
     });
 
     test("fails closed where there is no exe", () async {
@@ -170,7 +194,7 @@ void main() {
           return ProcessResult(
             0,
             0,
-            '{"tier":"basecontainer","warnings":[],"probes":{}}',
+            '{"tier":"base-container","warnings":[],"probes":{}}',
             "",
           );
         },
@@ -180,51 +204,49 @@ void main() {
       expect(calls, 1);
     });
 
-    test("is unsupported without an exe or when the probe fails", () async {
-      final root = tempDir("entoli_wxc_");
-      final missing = WindowsSandboxHelper(
-        executable: p.join(root.path, "absent.exe"),
-        environment: const {},
-      );
-      expect(await missing.supported(), isFalse);
+    test(
+      "answers no without an exe, and asks again where it could not tell",
+      () async {
+        final root = tempDir("entoli_wxc_");
+        final missing = WindowsSandboxHelper(
+          executable: p.join(root.path, "absent.exe"),
+          environment: const {},
+        );
+        expect(await missing.supported(), isFalse);
 
-      final exe = p.join(root.path, "wxc-exec.exe");
-      File(exe).writeAsStringSync("");
-      final refusing = WindowsSandboxHelper(
-        executable: exe,
-        environment: const {},
-        run: (_, _) async => ProcessResult(0, 1, '{"error":"no psec"}', ""),
-      );
-      expect(await refusing.supported(), isFalse);
+        final exe = p.join(root.path, "wxc-exec.exe");
+        File(exe).writeAsStringSync("");
+        var refused = 0;
+        final refusing = WindowsSandboxHelper(
+          executable: exe,
+          environment: const {},
+          run: (_, _) async {
+            refused++;
+            return ProcessResult(0, 1, '{"error":"no psec"}', "");
+          },
+        );
+        expect(await refusing.supported(), isFalse);
+        expect(await refusing.supported(), isFalse);
+        expect(refused, 1, reason: "a refusal is the host's answer");
 
-      final throwing = WindowsSandboxHelper(
-        executable: exe,
-        environment: const {},
-        run: (_, _) async =>
-            throw ProcessException("wxc-exec.exe", const [], "boom"),
-      );
-      expect(await throwing.supported(), isFalse);
-    });
-  });
-
-  group("mxcSupported", () {
-    test("a tier and no error is supported", () {
-      expect(
-        mxcSupported('{"tier":"basecontainer","warnings":[],"probes":{}}'),
-        isTrue,
-      );
-    });
-
-    test("an error, an absent tier or junk is unsupported", () {
-      expect(
-        mxcSupported('{"error":"no psec","warnings":[],"probes":{}}'),
-        isFalse,
-      );
-      expect(mxcSupported('{"warnings":[],"probes":{}}'), isFalse);
-      expect(mxcSupported('{"tier":"","probes":{}}'), isFalse);
-      expect(mxcSupported("not json"), isFalse);
-      expect(mxcSupported("[]"), isFalse);
-    });
+        var failed = 0;
+        final failing = WindowsSandboxHelper(
+          executable: exe,
+          environment: const {},
+          run: (_, _) async {
+            failed++;
+            throw ProcessException("wxc-exec.exe", const [], "boom");
+          },
+        );
+        expect(await failing.supported(), isFalse);
+        expect(await failing.supported(), isFalse);
+        expect(
+          failed,
+          2,
+          reason: "a probe that could not run is not an answer",
+        );
+      },
+    );
   });
 
   test("MXC confinement enforces the sandbox, a missing one does not", () {

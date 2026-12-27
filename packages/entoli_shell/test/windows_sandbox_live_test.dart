@@ -67,11 +67,16 @@ void main() {
       const Duration(milliseconds: 800),
     );
     expect(result.timedOut, isTrue);
-    await Future<void>.delayed(const Duration(seconds: 3));
-    expect(
-      File(marker).existsSync(),
-      isFalse,
-      reason: "a child of the confined command outlived the timeout",
-    );
+    // A child that outlived the timeout would write the marker after its two
+    // seconds; watch that window rather than sleep through it.
+    final until = DateTime.now().add(const Duration(seconds: 5));
+    while (DateTime.now().isBefore(until)) {
+      expect(
+        File(marker).existsSync(),
+        isFalse,
+        reason: "a child of the confined command outlived the timeout",
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
   });
 }

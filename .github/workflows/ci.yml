@@ -173,6 +173,8 @@ jobs:
     needs: changes
     if: needs.changes.outputs.windows == 'true'
     runs-on: windows-latest
+    env:
+      ENTOLI_WXC: ${{ github.workspace }}/build/wxc/wxc-exec.exe
     steps:
       - uses: actions/checkout@v7.0.1
 
@@ -189,16 +191,11 @@ jobs:
       - name: Run the Windows sandbox tests
         shell: bash
         working-directory: packages/entoli_shell
-        env:
-          ENTOLI_WXC: ${{ github.workspace }}/build/wxc/wxc-exec.exe
         run: |
-          flutter test test/windows_sandbox_test.dart
-          flutter test test/windows_sandbox_live_test.dart
+          flutter test test/windows_sandbox_test.dart test/windows_sandbox_live_test.dart
           flutter test test/sandbox_grants_test.dart --name "Windows paths"
 
       - name: Run the denial tests for Windows paths
         shell: bash
         working-directory: packages/entoli_app
-        env:
-          ENTOLI_WXC: ${{ github.workspace }}/build/wxc/wxc-exec.exe
         run: flutter test test/domain/sandbox_denials_test.dart --name "Windows"

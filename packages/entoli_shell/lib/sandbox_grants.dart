@@ -65,12 +65,27 @@ List<String> findToolchainCaches({
     ?environment["CARGO_HOME"],
     ?_flutterCache(path, fs: fs, paths: paths0),
   ];
+  return _existingDirs(candidates, fs: fs, paths: paths0);
+}
+
+/// [candidates] that exist, normalised and deduplicated — case-insensitively
+/// on Windows, where one folder is one folder whatever its case.
+List<String> _existingDirs(
+  Iterable<String?> candidates, {
+  required FileSystem fs,
+  required p.Context paths,
+}) {
+  final fold = paths.style == p.Style.windows;
   final seen = <String>{};
-  return [
-    for (final dir in candidates)
-      if (fs.directory(dir).existsSync() && seen.add(paths0.normalize(dir)))
-        paths0.normalize(dir),
-  ];
+  final found = <String>[];
+  for (final dir in candidates) {
+    if (dir == null || dir.isEmpty) continue;
+    final normalized = paths.normalize(dir);
+    final key = fold ? normalized.toLowerCase() : normalized;
+    if (!seen.add(key)) continue;
+    if (fs.directory(normalized).existsSync()) found.add(normalized);
+  }
+  return found;
 }
 
 /// The `bin/cache` of the Flutter SDK first on [path], resolved through the
@@ -78,18 +93,17 @@ List<String> findToolchainCaches({
 /// there on every run.
 String? _flutterCache(
   String path, {
-  FileSystem fs = const LocalFileSystem(),
-  p.Context? paths,
+  required FileSystem fs,
+  required p.Context paths,
 }) {
-  final paths0 = paths ?? p.context;
-  final windows = paths0.style == p.Style.windows;
+  final windows = paths.style == p.Style.windows;
   for (final dir in path.split(windows ? ";" : ":")) {
     if (dir.isEmpty) continue;
-    final link = fs.file(paths0.join(dir, windows ? "flutter.bat" : "flutter"));
+    final link = fs.file(paths.join(dir, windows ? "flutter.bat" : "flutter"));
     if (!link.existsSync()) continue;
     try {
       final real = link.resolveSymbolicLinksSync();
-      final cache = paths0.join(paths0.dirname(real), "cache");
+      final cache = paths.join(paths.dirname(real), "cache");
       return fs.directory(cache).existsSync() ? cache : null;
     } on FileSystemException {
       return null;
@@ -130,19 +144,18 @@ List<String> findToolchainHomes({
   final paths0 = paths ?? p.context;
   final localAppData = environment["LOCALAPPDATA"];
   final appData = environment["APPDATA"];
-  final seen = <String>{};
-  return [
-    for (final dir in <String>[
+  return _existingDirs(
+    <String>[
       if (home != null) ...[
         paths0.join(home, ".local", "share", "uv"),
         paths0.join(home, ".rustup"),
       ],
       if (localAppData != null) paths0.join(localAppData, "uv"),
       if (appData != null) paths0.join(appData, "uv", "data"),
-    ])
-      if (fs.directory(dir).existsSync() && seen.add(paths0.normalize(dir)))
-        paths0.normalize(dir),
-  ];
+    ],
+    fs: fs,
+    paths: paths0,
+  );
 }
 
 /// The machine's own temp folders, which every confined command may write:
@@ -181,19 +194,16 @@ List<String> windowsSystemTemps({
   p.Context? paths,
 }) {
   final paths0 = paths ?? p.context;
-  final seen = <String>{};
-  return [
-    for (final dir in <String?>[
+  return _existingDirs(
+    <String?>[
       environment["TEMP"],
       environment["TMP"],
-      if (environment["SystemRoot"] case final root?) paths0.join(root, "Temp"),
-    ])
-      if (dir != null &&
-          dir.isNotEmpty &&
-          fs.directory(dir).existsSync() &&
-          seen.add(paths0.normalize(dir).toLowerCase()))
-        paths0.normalize(dir),
-  ];
+      if (environment["SystemRoot"] case final root? when root.isNotEmpty)
+        paths0.join(root, "Temp"),
+    ],
+    fs: fs,
+    paths: paths0,
+  );
 }
 
 /// The per-user temp folder, or null where `getconf` will not say.

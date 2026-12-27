@@ -40,11 +40,11 @@ abstract class TerminalEnvironment {
 
 /// The environments an app runs on when it names none of its own: the
 /// emulator on iOS, proot on Android, the machine's own shell elsewhere.
-final builtInTerminals = <TerminalEnvironment>[
+final builtInTerminals = List<TerminalEnvironment>.unmodifiable([
   EmulatedTerminal(),
   ProotTerminal(),
   HostTerminal(),
-];
+]);
 
 /// An environment opened on this device: the Linux it offers, the shell turns
 /// run in, and where a CLI provider's program runs.
@@ -116,14 +116,12 @@ class TerminalSetup {
 /// on Linux, Seatbelt on macOS and MXC on a Windows host whose probe answers
 /// a ProcessContainer tier.
 class HostTerminal extends TerminalEnvironment {
-  HostTerminal({WindowsSandboxHelper? windowsSandbox})
-    : _windowsSandbox = windowsSandbox ?? WindowsSandboxHelper();
+  HostTerminal();
 
-  final WindowsSandboxHelper _windowsSandbox;
+  late final WindowsSandboxHelper _windowsSandbox = WindowsSandboxHelper();
 
-  /// What the Windows probe found; null until [probe] runs, which counts as
-  /// no sandbox.
-  Confinement? _windows;
+  /// What the Windows probe found; [Confinement.none] until [probe] runs.
+  Confinement _windows = Confinement.none;
 
   @override
   bool get runsHere => !Platform.isAndroid && !Platform.isIOS;
@@ -132,7 +130,7 @@ class HostTerminal extends TerminalEnvironment {
   Confinement get confinement {
     if (Platform.isLinux) return Confinement.landlock;
     if (Platform.isMacOS) return Confinement.seatbelt;
-    return _windows ?? Confinement.none;
+    return _windows;
   }
 
   @override

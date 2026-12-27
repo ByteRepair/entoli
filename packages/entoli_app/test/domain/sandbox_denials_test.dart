@@ -139,6 +139,22 @@ void main() {
       },
     );
 
+    test("Git Bash's /c/... paths become the drive paths they mean", () {
+      expect(denied(r"touch: /c/Users/me/work/f: Permission denied"), [
+        r"C:\Users\me\work\f",
+      ]);
+      expect(
+        sandboxDenials(
+          fs,
+          r"touch: sub\f: Access is denied",
+          win,
+          cwd: r"/c/Users/me/work",
+        ),
+        [r"C:\Users\me\work\sub\f"],
+      );
+      expect(denied(r"bash: /dev/null: Permission denied"), isEmpty);
+    });
+
     test(
       "a granted path compares case-insensitively, and devices are left out",
       () {

@@ -142,7 +142,7 @@ void main() {
   });
 
   group("Windows paths", () {
-    final windows = p.Context(style: p.Style.windows);
+    final windows = p.windows;
 
     test("caches under the profile and AppData", () {
       final fs = MemoryFileSystem(style: FileSystemStyle.windows);
