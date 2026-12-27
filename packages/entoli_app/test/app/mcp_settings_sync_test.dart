@@ -1,11 +1,19 @@
+import "dart:io";
+
+import "package:entoli_app/app/prompts/agent_files.dart";
 import "package:entoli_app/app/settings/mcp_servers.dart";
 import "package:entoli_app/app/settings/scope.dart";
 import "package:entoli_app/app/settings_sync.dart";
 import "package:entoli_app/data/sync/settings_sync.dart";
 import "package:entoli_app/providers.dart" show mcpServersProvider;
 import "package:entoli_core/agent/mcp/mcp_connection.dart";
+import "package:entoli_core/model/agent_definition.dart";
 import "package:entoli_core/model/mcp_server_config.dart";
+import "package:entoli_core/model/models.dart";
+import "package:entoli_core/model/prompt_library.dart";
 import "package:entoli_core/model/settings/keys.dart";
+import "package:entoli_core/model/sync/settings_merge.dart";
+import "package:entoli_core/store/prompts/skill_import.dart" show agentFilePath;
 import "package:entoli_core/transcript/reader.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_test/flutter_test.dart";
@@ -137,6 +145,83 @@ void main() {
     });
     expect(app.secrets.mcpSecret(_remote.secretKeyOf("X-Api-Key")), "sk-2");
     expect(hub.connectionTo(_remote), isNot(same(before)));
+  });
+
+  Set<String>? toolsOf(String agent) => AgentDefinition.of(
+    PromptDocument.parse(
+      CompletionKind.agent,
+      agent,
+      File(agentFilePath(app.config, agent)).readAsStringSync(),
+    ),
+  ).tools;
+
+  test("a server that arrives is granted to this device's agents", () async {
+    await syncOn();
+    await AgentFiles(
+      app.config,
+    ).write("listed", "---\ntools: read\n---\n\nWork.");
+    await driver.write({
+      "mcp": const {"on": true},
+      "mcp:r1": _remote.toJson(),
+      "mcp:r2": RemoteMcpServer(
+        id: "r2",
+        name: "gitlab",
+        url: Uri.parse("https://gitlab.example/mcp"),
+      ).toJson(),
+    });
+    // The one already here is not granted again; the one that arrived is.
+    expect(toolsOf("listed"), {"read", "mcp:gitlab"});
+  });
+
+  test("a server renamed on the other device carries its grant", () async {
+    await syncOn();
+    await AgentFiles(
+      app.config,
+    ).write("listed", "---\ntools: read, mcp:github\n---\n\nWork.");
+    await AgentFiles(
+      app.config,
+    ).write("other", "---\ntools: read\n---\n\nWork.");
+    await driver.write({
+      "mcp": const {"on": true},
+      "mcp:r1": {..._remote.toJson(), "name": "git"},
+    });
+    expect(toolsOf("listed"), {"read", "mcp:github", "mcp:git"});
+    expect(toolsOf("other"), {"read"});
+  });
+
+  test("switching MCP sync on grants the servers it syncs", () async {
+    await AgentFiles(
+      app.config,
+    ).write("listed", "---\ntools: read\n---\n\nWork.");
+    await syncOn();
+    await waitFor(
+      () => toolsOf("listed")!.contains("mcp:github"),
+      what: "the server to be granted",
+    );
+    expect(toolsOf("listed"), {"read", "mcp:github"});
+  });
+
+  test("a pair sharing the servers anew grants the ones that are on", () async {
+    await AgentFiles(
+      app.config,
+    ).write("listed", "---\ntools: read\n---\n\nWork.");
+    // Another kind renewed takes no grant with it.
+    await driver.renewed({const SyncedProfile()});
+    expect(toolsOf("listed"), {"read"});
+    await driver.renewed({const SyncedMcpServers()});
+    expect(toolsOf("listed"), {"read", "mcp:github"});
+  });
+
+  test("a server switched off here is still synced, and not granted", () async {
+    await lists.setEnabled(const AppAddress(), _remote, false);
+    await AgentFiles(
+      app.config,
+    ).write("listed", "---\ntools: read\n---\n\nWork.");
+    await syncOn();
+    await pumpEventQueue();
+    expect(driver.read()["mcp:r1"]?["enabled"], isFalse);
+    await driver.renewed({const SyncedMcpServers()});
+    expect(toolsOf("listed"), {"read"});
   });
 
   test("a server's status follows the connection opened in place of a "

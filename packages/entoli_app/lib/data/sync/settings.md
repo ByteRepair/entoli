@@ -31,7 +31,15 @@ MCP servers are a kind too (`mcp:<id>`, with their headers), and the one kind
 a device can leave out: each that syncs them holds an `mcp` item, and where
 either lacks it the kind's items stay out of the merge on both sides
 (`SyncedKind.sharedBy`), so switching it off on one device is not read as
-removing every server from the other. The merge is symmetric, which the tests hold: either side
+removing every server from the other. A server that arrives switched on is
+granted to the agents that list their tools, as adding one in Settings is, and
+a renamed one carries its grant across; one switched off syncs as off and is
+not granted. Switching MCP sync off and on while the two are connected grants
+the servers it syncs on that device, and the peer, which saw the kind left out
+and so has lost it from its base, is sent it as shared anew
+(`SyncedSettings.renewed`): that is how a device that synced before there was a
+grant to make gets them, with no server touched. The merge is
+symmetric, which the tests hold: either side
 reaches the same items. `SettingsSync`
 (`packages/entoli_app/lib/data/sync/settings_sync.dart`, owned by the hub) is
 the exchange: on connecting and on every change each side sends a

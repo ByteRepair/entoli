@@ -1,3 +1,5 @@
+import "package:entoli_core/agent/mcp/mcp_server.dart" show McpServerKind;
+import "package:entoli_core/model/mcp_server_config.dart";
 import "package:entoli_core/model/project.dart" show everyProject;
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
@@ -17,10 +19,20 @@ class AgentGrants {
   Future<void> grantEverywhere(String id) =>
       _everywhere((files) => files.addTool(id));
 
-  /// [id] granted to every agent [renamed] was: the connector it names was
-  /// renamed, and an agent that listed it lists it still.
-  Future<void> grantRenamed(String renamed, String id) =>
-      _everywhere((files) => files.addToolBeside(id, renamed));
+  /// [server]'s grants as saving it makes them, wherever it was saved: one
+  /// switched on reaches every agent, which covers a rename in the same save,
+  /// and otherwise a rename carries the grant to the agents that listed it.
+  Future<void> grantServer(
+    McpServerConfig server, {
+    McpServerConfig? was,
+  }) async {
+    final id = McpServerKind.idOf(server.name);
+    if (server.enabled && was?.enabled != true) return grantEverywhere(id);
+    if (was != null && was.name != server.name) {
+      final renamed = McpServerKind.idOf(was.name);
+      return _everywhere((files) => files.addToolBeside(id, renamed));
+    }
+  }
 
   Future<void> _everywhere(
     Future<bool> Function(AgentFiles files) grant,

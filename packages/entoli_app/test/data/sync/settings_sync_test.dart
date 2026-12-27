@@ -11,6 +11,7 @@ class _Settings implements SyncedSettings {
 
   SyncedItems items;
   var writes = 0;
+  final renewals = <Set<SyncedKind>>[];
 
   @override
   SyncedItems read() => items;
@@ -23,6 +24,9 @@ class _Settings implements SyncedSettings {
     writes++;
     this.items = items;
   }
+
+  @override
+  Future<void> renewed(Set<SyncedKind> kinds) async => renewals.add(kinds);
 }
 
 class _Ledger implements SettingsLedger {
@@ -229,5 +233,43 @@ void main() {
     // Answered, if only with its own precedence, so B's offer is not left
     // waiting.
     expect(pair.sent["A"]!.last.reply, isTrue);
+  });
+
+  test("a kind the pair stopped sharing is renewed when it comes back", () async {
+    const servers = {
+      "mcp": {"on": true},
+      "mcp:r1": {
+        "id": "r1",
+        "name": "github",
+        "url": "https://mcp.example/mcp",
+      },
+    };
+    onA.items = {...onA.items, ...servers};
+    onB.items = {...onA.items};
+    await connect();
+    await a.choose("B", "A");
+    await settle();
+    expect(onA.renewals, isEmpty);
+    expect(onB.renewals, isEmpty);
+
+    // A leaves the servers out: the merge drops the kind, and the base with it.
+    onA.items = {
+      for (final MapEntry(:key, :value) in onA.items.entries)
+        if (!key.startsWith("mcp")) key: value,
+    };
+    a.changed();
+    await settle();
+    expect(onB.renewals, isEmpty);
+    // B keeps its own servers, as the app does: a kind left out is not read
+    // as having been removed.
+    onB.items = {...onB.items, ...servers};
+
+    // A takes the sync up again: the pair shares the kind anew.
+    onA.items = {...onA.items, ...servers};
+    a.changed();
+    await settle();
+    expect(onB.renewals.single.any((kind) => kind is SyncedMcpServers), isTrue);
+    // A sent the kind, so its own offer already carried it.
+    expect(onA.renewals, isEmpty);
   });
 }

@@ -91,15 +91,7 @@ class McpServerLists {
     // A secret is not in the settings the sync watches.
     if (at is AppAddress) _ref.read(settingsSyncProvider)?.changed();
     await _hub.forget(server.id);
-    if (before != null && before.name != server.name) {
-      await _ref
-          .read(agentGrantsProvider)
-          .grantRenamed(
-            McpServerKind.idOf(before.name),
-            McpServerKind.idOf(server.name),
-          );
-    }
-    if (server.enabled && !(before?.enabled ?? false)) await _grant(server);
+    await _ref.read(agentGrantsProvider).grantServer(server, was: before);
   }
 
   Future<void> setEnabled(

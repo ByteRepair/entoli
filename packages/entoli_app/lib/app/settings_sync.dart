@@ -1,16 +1,20 @@
+import "dart:async";
+
 import "package:collection/collection.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/llm_provider.dart";
 import "package:entoli_core/model/app_secrets.dart";
+import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/mcp_server_config.dart";
 import "package:entoli_core/model/profile.dart";
 import "package:entoli_core/model/settings/keys.dart";
-import "package:entoli_core/transcript/reader.dart" show ActingReader;
 import "package:entoli_core/model/sync/settings_merge.dart";
+import "package:entoli_core/transcript/reader.dart" show ActingReader;
 
 import "../data/sync/sync_hub.dart";
 import "../providers.dart";
+import "prompts/agent_grants.dart";
 import "settings/scope.dart";
 
 /// Where one [SyncedKind] is kept on this device.
@@ -200,6 +204,34 @@ class _KeptMcpServers extends _Kept {
       ActingReader(_ref),
       const AppAddress(),
     ).write(SettingKeys.mcpServers, servers);
+    await _grant([
+      for (final (:server, item: _) in incoming)
+        (server: server, was: before[server.id]),
+    ]);
+  }
+
+  /// Every enabled server this device syncs granted to its agents as adding
+  /// one is: what switching MCP sync on does, and a pair sharing the servers
+  /// anew, for a device that synced before there was a grant to make.
+  Future<void> grantHeld() => _grant([
+    for (final server in _settings.mcpServers.whereType<RemoteMcpServer>())
+      if (server.enabled) (server: server, was: null),
+  ]);
+
+  /// [grants] made to this device's agents, each [was] its server's copy here
+  /// before it moved, or null for one granted as newly added. A lost grant is
+  /// logged, never thrown: the settings go through regardless, and the peer's
+  /// offer must still be answered.
+  Future<void> _grant(
+    Iterable<({McpServerConfig server, McpServerConfig? was})> grants,
+  ) async {
+    for (final (:server, :was) in grants) {
+      try {
+        await _ref.read(agentGrantsProvider).grantServer(server, was: was);
+      } catch (e) {
+        logFailure("mcp", "granting a synced server to the agents failed", e);
+      }
+    }
   }
 }
 
@@ -210,6 +242,9 @@ class SettingsSyncDriver implements SyncedSettings {
     _sync.settings = this;
     _watch = _ref.listen<AppSettings>(appSettingsProvider, (before, now) {
       if (_writing) return;
+      if (before?.syncMcpServers == false && now.syncMcpServers) {
+        unawaited(_mcpServers.grantHeld());
+      }
       if (_kept.any((kept) => kept.changed(before, now))) _sync.changed();
     });
   }
@@ -217,12 +252,13 @@ class SettingsSyncDriver implements SyncedSettings {
   final Ref _ref;
   final SettingsSync _sync;
   late final ProviderSubscription<AppSettings> _watch;
+  late final _mcpServers = _KeptMcpServers(_ref);
   late final _kept = [
     for (final kind in SyncedKind.all)
       switch (kind) {
         SyncedProfile() => _KeptProfile(_ref),
         SyncedProviders() => _KeptProviders(_ref),
-        SyncedMcpServers() => _KeptMcpServers(_ref),
+        SyncedMcpServers() => _mcpServers,
       },
   ];
 
@@ -244,6 +280,13 @@ class SettingsSyncDriver implements SyncedSettings {
       }
     } finally {
       _writing = false;
+    }
+  }
+
+  @override
+  Future<void> renewed(Set<SyncedKind> kinds) async {
+    if (kinds.any((kind) => kind is SyncedMcpServers)) {
+      await _mcpServers.grantHeld();
     }
   }
 
