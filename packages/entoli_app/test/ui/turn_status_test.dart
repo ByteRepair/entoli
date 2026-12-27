@@ -109,7 +109,8 @@ void main() {
   ) async {
     final chat = await io(tester, () => app.repo.createChat());
     final id = chat.state.id;
-    app.backend.usageHolder[id] = 210000;
+    // Past 80% of the 400k default ceiling.
+    app.backend.usageHolder[id] = 330000;
     // scriptedSummary null: the summarizer said nothing.
     app.container.read(selectedChatIdProvider.notifier).select(id);
     await app.pump(tester, const ChatPage(), settle: false);

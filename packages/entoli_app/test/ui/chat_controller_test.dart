@@ -3470,7 +3470,8 @@ void main() {
     /// summarizer failed: scriptedSummary null, nothing answered.
     Future<(String, ChatController)> failedAutoCompact() async {
       final (id, controller) = await chatWithCompactSkill();
-      app.backend.usageHolder[id] = 210000;
+      // Past 80% of the 400k default ceiling.
+      app.backend.usageHolder[id] = 330000;
       await controller.send("grow");
       await waitFor(
         () =>
