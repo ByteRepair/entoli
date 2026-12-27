@@ -96,7 +96,7 @@ final class RoomView {
             // A refusal said while the turn ran is true no longer; a failed
             // compaction stands until it is tried again.
             clearCompactFailure:
-                quiet && _clearsAtSettle(_state.compactFailure),
+                quiet && (_state.compactFailure?.clearsAtSettle ?? false),
             unfinishedNotice: reason == TurnEnd.stepLimit
                 ? Phrase((tr) => tr.transcript.stepLimitReached)
                 : null,
@@ -124,11 +124,3 @@ final class RoomView {
     );
   }
 }
-
-/// Whether [failure] stops being true once the room goes quiet: a refusal
-/// waited on a turn that has now ended, while a failed compaction stands until
-/// it is tried again.
-bool _clearsAtSettle(CompactionFailure? failure) => switch (failure) {
-  CompactionRefused() => true,
-  CompactionFailed() || null => false,
-};

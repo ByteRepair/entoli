@@ -48,9 +48,8 @@ final class Compactions implements RoomCommand {
     final chat = _view.chat;
     if (chat == null) return;
     if (_view.isRunning) {
-      return _view.compactionFailed(
-        CompactionRefused(Phrase((tr) => tr.transcript.waitBeforeCompacting)),
-      );
+      _refuseWhileRunning();
+      return;
     }
     await _open(
       _repo.composeUserPrompt(
@@ -116,9 +115,7 @@ final class Compactions implements RoomCommand {
     await _loading.done;
     final current = _view.chat;
     if (current == null) return;
-    final last = current.messages.lastWhereOrNull(
-      (m) => m.role == MessageRole.assistant,
-    );
+    final last = _lastReply(current);
     final author = nameOf(last?.author);
     final reading = used ?? last?.context?.total;
     // Read before the guards: the turn that asks for this is settling still.
@@ -157,14 +154,11 @@ final class Compactions implements RoomCommand {
     final chat = _view.chat;
     if (chat == null) return;
     if (_view.isRunning) {
-      return _view.compactionFailed(
-        CompactionRefused(Phrase((tr) => tr.transcript.waitBeforeCompacting)),
-      );
+      _refuseWhileRunning();
+      return;
     }
     _view.compactionFailed(null);
-    final last = chat.messages.lastWhereOrNull(
-      (m) => m.role == MessageRole.assistant,
-    );
+    final last = _lastReply(chat);
     try {
       await _compact(
         instructions: null,
@@ -177,11 +171,7 @@ final class Compactions implements RoomCommand {
         "compact retry failed for ${_conversation.chatId}",
         e,
       );
-      _view.compactionFailed(
-        CompactionFailed(
-          Verbatim("Compacting failed: ${"$e".split("\n").first}"),
-        ),
-      );
+      _view.compactionFailed(CompactionFailed(Verbatim(_failureLine(e))));
     }
   }
 
@@ -200,7 +190,22 @@ final class Compactions implements RoomCommand {
       );
     } catch (e) {
       logFailure("compact", "compact failed for ${_conversation.chatId}", e);
-      return NotCompacted("Compacting failed: ${"$e".split("\n").first}");
+      return NotCompacted(_failureLine(e));
     }
   }
+
+  /// Refused, and said, while a turn runs: a compaction mid-turn rewrites the
+  /// session underneath it.
+  void _refuseWhileRunning() => _view.compactionFailed(
+    CompactionRefused(Phrase((tr) => tr.transcript.waitBeforeCompacting)),
+  );
+
+  /// The reply whose context a compaction is measured from.
+  static Message? _lastReply(Chat chat) =>
+      chat.messages.lastWhereOrNull((m) => m.role == MessageRole.assistant);
+
+  /// A failure as the chat says it: one line, the summary's budget being
+  /// already spent.
+  static String _failureLine(Object e) =>
+      "Compacting failed: ${"$e".split("\n").first}";
 }

@@ -77,7 +77,7 @@ class ChatController extends Notifier<ChatViewState>
     ) {
       final (before, now) = (previous?.value, next.value);
       if (before != null && now != null && now < before) {
-        unawaited(_gate.compact(_maybeAutoCompact));
+        unawaited(_compactWith(_maybeAutoCompact));
       }
     });
     ref.onDispose(() {
@@ -114,7 +114,7 @@ class ChatController extends Notifier<ChatViewState>
 
   @override
   void settledDone() {
-    unawaited(_gate.compact(_maybeAutoCompact));
+    unawaited(_compactWith(_maybeAutoCompact));
     unawaited(_maybeSuggestReplies());
   }
 
@@ -290,25 +290,25 @@ class ChatController extends Notifier<ChatViewState>
     // session, which a model switch is measured against too.
     final used = ref.read(agentBackendProvider).usageFor(chatId);
     if (used == null) return;
-    await _guarded(() => _room.compactIfFull(used: used));
+    await _room.compactIfFull(used: used);
   }
 
   /// Tries a compaction that failed again: the conversation is as it stood
   /// when it failed, so this is the same ask.
   @override
-  Future<void> retryCompaction() =>
-      _gate.compact(() => _guarded(_room.retryCompact));
+  Future<void> retryCompaction() => _compactWith(_room.retryCompact);
 
-  /// Runs [compact], logging what it throws: a turn waits on an automatic
-  /// compaction, and a tap must not fail for one.
-  Future<void> _guarded(Future<void> Function() compact) async {
-    if (!ref.mounted) return;
-    try {
-      await compact();
-    } catch (e) {
-      logFailure("compact", "compaction failed", e);
-    }
-  }
+  /// Runs [compact] through the [_TurnGate], logging what it throws: a turn
+  /// waits on an automatic compaction, and a tap must not fail for one.
+  Future<void> _compactWith(Future<void> Function() compact) =>
+      _gate.compact(() async {
+        if (!ref.mounted) return;
+        try {
+          await compact();
+        } catch (e) {
+          logFailure("compact", "compaction failed", e);
+        }
+      });
 
   /// A failure the user cannot see is one the app has to say: the turn is
   /// over, the chat is on disk, and the tap opens it. [line] is what the

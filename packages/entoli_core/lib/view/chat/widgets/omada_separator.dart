@@ -1,6 +1,6 @@
 import "package:flutter/material.dart";
 
-import "../activity/label.dart" show labelStyle;
+import "../activity/label.dart" show labelChevron, labelStyle;
 
 /// A boundary said between the turns either side of it. Metadata rather than a
 /// message: untinted, not selectable.
@@ -51,11 +51,7 @@ class ConversationSeparator extends StatelessWidget {
               children: [
                 Text(text, style: style),
                 const SizedBox(width: 2),
-                Icon(
-                  Icons.chevron_right,
-                  size: 16,
-                  color: color.withValues(alpha: 0.6),
-                ),
+                labelChevron(color),
               ],
             ),
           );

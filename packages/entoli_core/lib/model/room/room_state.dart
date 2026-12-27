@@ -170,16 +170,25 @@ sealed class CompactionFailure {
 
   /// What the chat says, and what the row under the conversation carries.
   final Phrase reason;
+
+  /// Whether it stops being true once the room goes quiet.
+  bool get clearsAtSettle;
 }
 
 /// Refused because a turn was running: nothing to retry while it does.
 final class CompactionRefused extends CompactionFailure {
   const CompactionRefused(super.reason);
+
+  @override
+  bool get clearsAtSettle => true;
 }
 
 /// The summarizer failed. The chat can try the compaction again.
 final class CompactionFailed extends CompactionFailure {
   const CompactionFailed(super.reason);
+
+  @override
+  bool get clearsAtSettle => false;
 }
 
 /// Who may speak in the room — see [ChatViewState.roomPhase].

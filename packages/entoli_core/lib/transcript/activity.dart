@@ -433,10 +433,6 @@ final class DetailOutput extends DetailBody {
 /// Model-written prose, set as markdown the way a reply is.
 final class DetailProse extends DetailBody {
   const DetailProse(super.text);
-
-  /// [text], or null where there is nothing to show.
-  static DetailProse? of(String? text) =>
-      text == null ? null : DetailProse(text);
 }
 
 /// One labelled block of a detail page. A section with nothing in it is

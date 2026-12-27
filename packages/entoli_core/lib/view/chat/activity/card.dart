@@ -209,11 +209,7 @@ class _ActivityCardState extends State<ActivityCard> {
                     DetailBodyView(
                       section.body!,
                       isError: section.isError,
-                      caret:
-                          live &&
-                          extra == null &&
-                          i == filled.length - 1 &&
-                          !section.isError,
+                      caret: live && extra == null && i == filled.length - 1,
                     ),
                   ],
                 ],
