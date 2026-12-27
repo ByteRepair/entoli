@@ -47,6 +47,10 @@ class SharedChatHandOff extends PageHandOff {
   @override
   Future<String?> editMessage(String text) async => null;
 
+  /// Never asked: a shared chat has no room to compact again.
+  @override
+  Future<void> retryCompaction(String chatId) async {}
+
   void _inApp(String message) {
     if (context.mounted) notify(context, message);
   }

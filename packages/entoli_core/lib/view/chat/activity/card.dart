@@ -5,10 +5,9 @@ import "package:flutter_riverpod/misc.dart" show ProviderListenable;
 import "../../../transcript/reader.dart" show WidgetReader;
 import "../../../transcript/activity.dart";
 import "../../widgets/scrolling.dart" show ScrollFollow;
-import "../widgets/code_style.dart" show codeBlockDecoration, codeBlockStyle;
-import "../widgets/message_text.dart" show caretText;
 import "../widgets/shell_run.dart" show ShellCommandText;
 import "glyphs.dart";
+import "section_body.dart" show DetailBodyView;
 export "../../../transcript/activity.dart" show LiveMessage, liveMessageOf;
 import "../../translation.dart";
 
@@ -174,34 +173,13 @@ class _ActivityCardState extends State<ActivityCard> {
     final muted = theme.colorScheme.onSurfaceVariant;
     final extra = widget.below;
     final live = _detail.live;
-    final mono = _detail.mono;
     final filled = _detail.filled.toList();
 
-    Widget body(DetailSection section, {required bool last}) {
-      final style = mono
-          ? codeBlockStyle(
-              theme,
-            ).copyWith(color: section.isError ? theme.colorScheme.error : null)
-          : theme.textTheme.bodyMedium?.copyWith(
-              color: section.isError ? theme.colorScheme.error : null,
-              height: 1.5,
-            );
-      final caret = live && last && !section.isError;
-      final text = caret
-          ? caretText(section.body!, style, color: theme.colorScheme.primary)
-          // The newline output ends on would draw as a blank line under it.
-          : Text(
-              mono ? section.body!.trimRight() : section.body!,
-              style: style,
-            );
-      if (!mono) return text;
-      return Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(12),
-        decoration: codeBlockDecoration(theme),
-        child: text,
-      );
-    }
+    Widget body(DetailSection section, {required bool last}) => DetailBodyView(
+      section.body!,
+      isError: section.isError,
+      caret: live && last && !section.isError,
+    );
 
     return NotificationListener<ScrollNotification>(
       onNotification: _follow.onNotification,

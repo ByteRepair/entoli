@@ -220,11 +220,12 @@ void main() {
     await room.send("hello");
     await waitFor(() => host.settled == 1, what: "the settle");
 
-    // Shown as the turn runs; the room lets it go when it goes quiet.
+    // Kept after the turn ends, so the chat can offer to try again.
     expect(
-      host.states.map((s) => s.compactFailure?.english).nonNulls,
+      host.states.map((s) => s.compactFailure?.reason.english).nonNulls,
       contains("no room"),
     );
+    expect(room.state.compactFailure?.reason.english, "no room");
     expect(room.state.chat!.compactions, isEmpty);
   });
 

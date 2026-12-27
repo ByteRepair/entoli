@@ -11,6 +11,7 @@ import "../prompt_library.dart" show nameOf;
 import "loading.dart";
 import "rewrites.dart";
 import "room_command.dart";
+import "room_state.dart" show CompactionFailed, CompactionRefused;
 import "room_view.dart";
 import "turn.dart";
 
@@ -48,7 +49,7 @@ final class Compactions implements RoomCommand {
     if (chat == null) return;
     if (_view.isRunning) {
       return _view.compactionFailed(
-        Phrase((tr) => tr.transcript.waitBeforeCompacting),
+        CompactionRefused(Phrase((tr) => tr.transcript.waitBeforeCompacting)),
       );
     }
     await _open(
@@ -96,7 +97,9 @@ final class Compactions implements RoomCommand {
     if (stopped?.call() ?? false) return null;
     switch (outcome) {
       case NotCompacted(:final reason):
-        if (recheck) _view.compactionFailed(Verbatim(reason));
+        if (recheck) {
+          _view.compactionFailed(CompactionFailed(Verbatim(reason)));
+        }
         return reason;
       case Compacted(:final marker):
         await _rewrites.make(

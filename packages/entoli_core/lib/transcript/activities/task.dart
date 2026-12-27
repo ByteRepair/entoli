@@ -145,14 +145,19 @@ final class SubAgentActivity extends Activity {
       sections: [
         DetailSection(
           label: tr.transcript.prompt,
-          body: stringArg(run.call?.argumentsJson, promptArg) ?? prompt,
+          body: DetailText(
+            stringArg(run.call?.argumentsJson, promptArg) ?? prompt,
+          ),
         ),
         // The transcript's text joined, so left out where it is drawn.
         if (!drawn)
-          DetailSection(label: tr.transcript.output, body: result?.output),
+          DetailSection(
+            label: tr.transcript.output,
+            body: DetailText.of(result?.output),
+          ),
         DetailSection(
           label: tr.transcript.error,
-          body: result?.exceptionInfo,
+          body: DetailText.of(result?.exceptionInfo),
           isError: true,
         ),
       ],

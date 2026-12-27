@@ -43,10 +43,10 @@ nothing to read, a step that could not be cut to fit (with the budget), a
 summarizer that said nothing or failed, prefixed with the part where it did. The
 manual turn ends as `error` with "The conversation could not be compacted." and
 the reason on its reply, since a `done` with nothing after it is the compact
-that seemed never to run. An automatic one has
-no turn, so the reason is `ChatViewState.compactFailure`, which the chat draws
-as a divider with the reason in red where the marker would have been; see "A
-compact turn, and its divider" in
+that seemed never to run. An automatic one has no turn, so the reason is
+`ChatViewState.compactFailure` — a `CompactionFailed`, which the chat draws in
+red where the marker would have been, with a Retry that tries the compaction
+again; see "A compact turn, and its divider" in
 `packages/entoli_core/lib/view/chat/AGENTS.md`.
 
 **Usage is parsed, not estimated, where the provider says anything.**

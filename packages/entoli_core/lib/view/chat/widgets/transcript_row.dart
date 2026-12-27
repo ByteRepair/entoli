@@ -2,10 +2,11 @@ import "package:flutter/material.dart";
 
 import "../../../transcript/transcript.dart";
 import "../../translation.dart";
+import "../activity/card.dart" show ActivityCard, handOffOf, showActivityCard;
 import "mark_row.dart";
-import "markdown_link.dart" show openMarkdownLink;
 import "message_text.dart";
 import "omada_separator.dart";
+import "retry_button.dart";
 
 /// Past this a reply is a line of text too long to track back to the start of.
 const double readableWidth = 760;
@@ -21,16 +22,24 @@ class TranscriptRowView extends StatelessWidget {
   Widget build(BuildContext context) => switch (row) {
     final ModeRow row => ConversationSeparator(text: row.text(context.tr)),
     final WorkRow row => MarkRow(row),
-    CompactionRow(:final summary) => ConversationSeparator(
+    final CompactionRow row => ConversationSeparator(
       text: CompactionRow.text.said(context.tr),
-      body: MarkdownMessageText(
-        summary,
-        onTapLink: (href) => openMarkdownLink(context, href),
+      onTap: () => showActivityCard<void>(
+        context,
+        (_) => ActivityCard(detail: row.detail(context.tr)),
       ),
     ),
-    CompactionFailedRow(:final reason) => ConversationSeparator(
+    CompactionFailedRow(:final reason, :final onRetry) => ConversationSeparator(
       text: CompactionFailedRow.text.said(context.tr),
-      body: ErrorMessageText(reason.said(context.tr)),
+      isError: true,
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ErrorMessageText(reason.said(context.tr)),
+          if (onRetry != null)
+            RetryButton(onRetry: () => onRetry(handOffOf(context))),
+        ],
+      ),
     ),
     final MessageRow row => message(row),
   };

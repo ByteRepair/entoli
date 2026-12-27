@@ -183,14 +183,14 @@ Its product is the marker, not a reply — and where no marker lands, the turn
 ends `error` with the backend's reason on the reply, in an error part's red.
 
 **The marker is a `ConversationSeparator`** — the same full-width divider the
-Omada mode flips are, generalized to take a caption and furniture beneath the
-line — emitted by `entriesOf` just after the boundary message it covers,
-captioned "Compact Conversation". The summary is rendered beneath it in
-`MarkdownMessageText`, the widget a reply's text is encoded in — the same markdown,
-code blocks and link taps, in the gutter a reply keeps, always visible,
-nothing to tap. It is not selectable: the divider is metadata, and a selection
-container of its own is the per-row container the bubble's single region
-replaced. Auto-compact
+Omada mode flips are — emitted by `entriesOf` just after the boundary message
+it covers, captioned "Compact Conversation". The caption is a button: pressing
+it opens the summary in an `ActivityCard` drawer (`CompactionRow.detail`), set
+as prose (`DetailProse`) and drawn in `MarkdownMessageText`, the widget a
+reply's text is encoded in — the same markdown, code blocks and link taps,
+selectable there as a drawer's sections are. Inline, the summary read as a
+reply and took the height of one; the divider says where the boundary is, and
+the summary is a tap away. Auto-compact
 leaves the same trace with no turn around it: unawaited after a settled turn,
 and when the chat's model changes to one with a smaller window, the divider its
 only evidence, the way the memory extraction's note is. A turn the user starts
@@ -198,13 +198,17 @@ while one runs waits for it: started under it, the turn would send the session
 sized against the old window, and to a CLI program that is one stdin line.
 
 **A compaction that does not land is drawn too**, because failing without a
-word is the worst way it can fail: `ChatViewState.compactFailure` holds the
-`Phrase` reason, and the page appends a `CompactionFailedRow` after the last
-message — a divider captioned "Could not compact the conversation" with the
-reason beneath it in `ErrorMessageText`'s error red. It is view state, not a log
-record: an automatic one is said again at the next settle that fails, a
-`/compact` refused while a turn runs is cleared as that turn ends, a turn
-opening clears it, and so does a marker landing.
+word is the worst way it can fail: `ChatViewState.compactFailure` is a
+`CompactionFailed` or a `CompactionRefused` with the reason, and the page
+appends a `CompactionFailedRow` after the last message — a divider captioned
+"Could not compact the conversation" in the error red, with the reason beneath
+it in `ErrorMessageText` and, for one that failed, the same `RetryButton` a
+failed reply offers. Retry tries the compaction again (`retryCompaction`),
+throwing the old failure away first: a failed compaction is worth nothing to
+keep, so it is not a thread to go back to. A refusal — a `/compact` sent while
+a turn runs — has nothing to retry and is cleared as that turn ends. It is view
+state, not a log record: a turn opening clears it, and so does a marker
+landing.
 
 
 ## The plan, on screen

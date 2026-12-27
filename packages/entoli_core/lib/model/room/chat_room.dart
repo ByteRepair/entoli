@@ -432,6 +432,13 @@ class ChatRoom {
   /// See [Compactions.ifFull].
   Future<void> compactIfFull({int? used}) => _compactions.ifFull(used: used);
 
+  /// Tries a failed compaction again, throwing the failure away first so the
+  /// chat shows the try, or the why it failed.
+  Future<void> retryCompact({int? used}) {
+    _view.compactionFailed(null);
+    return _compactions.ifFull(used: used);
+  }
+
   // Stopping.
 
   /// Stops the room as the user does: every running turn ends `aborted`.

@@ -298,6 +298,20 @@ class ChatController extends Notifier<ChatViewState>
     }
   }
 
+  /// Tries a compaction that failed again: the conversation is as it stood
+  /// when it failed, so this is the same ask.
+  @override
+  Future<void> retryCompaction() => _gate.compact(() async {
+    if (!ref.mounted) return;
+    try {
+      await _room.retryCompact(
+        used: ref.read(agentBackendProvider).usageFor(chatId),
+      );
+    } catch (e) {
+      logFailure("compact", "compact retry failed", e);
+    }
+  });
+
   /// A failure the user cannot see is one the app has to say: the turn is
   /// over, the chat is on disk, and the tap opens it. [line] is what the
   /// failing turn reported. Gated on the app being hidden and the chat not

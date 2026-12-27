@@ -16,6 +16,7 @@ IconData iconOf(TranscriptGlyph glyph) => switch (glyph) {
   TranscriptGlyph.permissionGranted => Icons.gpp_good_outlined,
   TranscriptGlyph.permissionDenied => Icons.gpp_maybe_outlined,
   TranscriptGlyph.plan => Icons.checklist,
+  TranscriptGlyph.compact => Icons.compress,
   TranscriptGlyph.artifact => Icons.insert_chart_outlined,
   TranscriptGlyph.skill => Icons.extension,
   TranscriptGlyph.folderAdd => Icons.create_new_folder_outlined,

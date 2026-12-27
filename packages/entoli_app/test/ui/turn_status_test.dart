@@ -5,12 +5,13 @@ import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/model/agent_backend.dart";
 import "package:entoli_core/model/l10n/translation.dart" show englishWords;
 import "package:entoli_core/transcript/transcript.dart"
-    show CompactionFailedRow;
+    show CompactionFailedRow, CompactionRow;
 import "package:entoli_app/app/chat_controller.dart";
 import "package:entoli_app/ui/chat/chat_page.dart";
 import "package:entoli_app/ui/chat/widgets/composer.dart";
 import "package:entoli_app/ui/selection.dart";
 
+import "../fakes.dart" show FakeBackend;
 import "../harness.dart";
 
 /// The row the spinner is on: what the turn last said about itself is shown
@@ -101,5 +102,36 @@ void main() {
 
     expect(reason, findsOneWidget);
     expect(find.text(CompactionFailedRow.text.english), findsOneWidget);
+  });
+
+  testWidgets("a failed automatic compaction offers Retry, which compacts", (
+    tester,
+  ) async {
+    final chat = await io(tester, () => app.repo.createChat());
+    final id = chat.state.id;
+    app.backend.usageHolder[id] = 210000;
+    // scriptedSummary null: the summarizer said nothing.
+    app.container.read(selectedChatIdProvider.notifier).select(id);
+    await app.pump(tester, const ChatPage(), settle: false);
+    await pumpUntil(tester, find.byType(Composer));
+    await io(
+      tester,
+      () =>
+          app.container.read(chatControllerProvider(id).notifier).send("grow"),
+    );
+
+    final reason = find.text(FakeBackend.compactFailure);
+    await pumpUntil(tester, reason);
+    expect(find.text(CompactionFailedRow.text.english), findsOneWidget);
+
+    app.backend.scriptedSummary = "The user said hello.";
+    await tester.tap(find.text(englishWords.common.retry));
+    await pumpUntil(tester, find.text(CompactionRow.text.english));
+
+    expect(find.text(CompactionFailedRow.text.english), findsNothing);
+    expect(
+      (await io(tester, () => app.repo.openChat(id))).compactions,
+      hasLength(1),
+    );
   });
 }

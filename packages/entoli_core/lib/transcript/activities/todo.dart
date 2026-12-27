@@ -44,14 +44,16 @@ final class TodoActivity extends ToolActivity {
       ),
       sections: [
         DetailSection(
-          body: [
-            for (final item in list.items)
-              "${switch (item.status) {
-                TodoStatus.completed => "✓",
-                TodoStatus.inProgress => "→",
-                TodoStatus.pending => "○",
-              }} ${item.content}",
-          ].join("\n"),
+          body: DetailText(
+            [
+              for (final item in list.items)
+                "${switch (item.status) {
+                  TodoStatus.completed => "✓",
+                  TodoStatus.inProgress => "→",
+                  TodoStatus.pending => "○",
+                }} ${item.content}",
+            ].join("\n"),
+          ),
         ),
       ],
     );
