@@ -198,6 +198,12 @@ const _scriptTimeout = Duration(seconds: 30);
 final _scriptTimedOut =
     "The script did not finish within ${_scriptTimeout.inSeconds} seconds.";
 
+/// What the agent hears where the script could not be stopped and left its
+/// page unable to answer: iOS's WebKit drops the page rather than wedge it.
+final _scriptDroppedPage =
+    "$_scriptTimedOut The page stopped answering, so it was closed; the next "
+    "browser call opens it again.";
+
 const _scriptNavigated =
     "The page navigated while the script ran; its result was lost.";
 
@@ -618,7 +624,14 @@ class _CdpTab implements BrowserTab {
           e.message.contains("took longer") ||
           (e.message == "Internal error" &&
               watch.elapsed >= _scriptTimeout - const Duration(seconds: 1));
-      if (timedOut) throw CdpException(_scriptTimedOut);
+      if (timedOut) {
+        // WebKit cannot stop a script that never yields: where the page no
+        // longer answers, it is dropped and its tab reopens on the next call.
+        if (!await page.cdp.answers(page.session)) {
+          throw CdpException(_scriptDroppedPage);
+        }
+        throw CdpException(_scriptTimedOut);
+      }
       if (e.message.contains("context") ||
           e.message.contains("navigat") ||
           e.message.contains("detached")) {

@@ -69,7 +69,8 @@ and the classifier's `action`. It does not run while a sign-in is being filled
 in, nor on an origin the user signed in on through the panel, since a script
 could read what they typed in a form a scrub would not know. The protocol's
 timeout stops a script that runs too long on the desktops and Android; WebKit
-on iOS has no way to interrupt a synchronous loop.
+on iOS cannot interrupt one, so a page left unable to answer after a script
+timed out is closed, and the next browser call opens it again at its address.
 
 ### Uploads (the `browser_upload` tool)
 

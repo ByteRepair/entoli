@@ -64,6 +64,11 @@ class CdpConnection {
     );
   }
 
+  /// Whether the page behind [sessionId] still answers, asked after a script
+  /// timed out. Chrome stops the script itself; a transport that cannot
+  /// (`WebKitConnection`) drops a page that does not answer.
+  Future<bool> answers(String sessionId) async => true;
+
   void _receive(dynamic data) {
     // A closing socket still delivers what was in flight.
     if (isClosed) return;

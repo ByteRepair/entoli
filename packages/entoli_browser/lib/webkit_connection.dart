@@ -16,7 +16,10 @@ import "cdp.dart";
 /// sees as untrusted, and which cannot reach into a cross-site frame. See
 /// "On iOS" in `AGENTS.md` beside this file.
 class WebKitConnection implements CdpConnection {
-  WebKitConnection(this._channel) {
+  WebKitConnection(
+    this._channel, {
+    this.probeTimeout = const Duration(seconds: 5),
+  }) {
     _channel.setMethodCallHandler((call) async {
       if (call.method == "event") {
         _event((call.arguments as Map).cast<String, Object?>());
@@ -25,6 +28,12 @@ class WebKitConnection implements CdpConnection {
   }
 
   final MethodChannel _channel;
+
+  /// How long a page gets to answer the probe that tells one off in a script
+  /// that never yields from one waiting on a slow promise, and how long the
+  /// drop it asks for is waited on.
+  final Duration probeTimeout;
+
   final _events = StreamController<CdpEvent>.broadcast();
   final _closed = Completer<void>();
 
@@ -59,6 +68,36 @@ class WebKitConnection implements CdpConnection {
       onTimeout: () =>
           throw CdpException("$method took longer than ${timeout.inSeconds}s."),
     );
+  }
+
+  /// A page that does not answer a probe is off in a script WebKit cannot
+  /// stop, so it is dropped and its tab reopens on the next call. The process
+  /// running the script cannot be ended with it: WebKit waits for the page's
+  /// close to be acknowledged, which a stuck script never does.
+  @override
+  Future<bool> answers(String sessionId) async {
+    if (isClosed) return true;
+    try {
+      await _eval(sessionId, "1", isolated: true).timeout(probeTimeout);
+      return true;
+    } on TimeoutException {
+      try {
+        await _call("discard", sessionId).timeout(probeTimeout);
+        return false;
+      } catch (e) {
+        logFailure(
+          "browser",
+          "a page that stopped answering could not be dropped",
+          e,
+        );
+        return true;
+      }
+    } catch (e) {
+      // The page has closed, or the app is in the background, where nothing
+      // runs: there is no answer to read from either.
+      logFailure("browser", "a page that timed out could not be probed", e);
+      return true;
+    }
   }
 
   Future<Map<String, dynamic>> _send(

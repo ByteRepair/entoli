@@ -220,9 +220,9 @@ kinds of page, and `show()` and its Done. The app is suspended in the
 background, so the browser works only while it is open, and a call made
 otherwise says so. What it lacks beyond Android's: drag, uploads and downloads
 (a download is a navigation WebKit cancels), the user's card input is as
-untrusted as the agent's, and a way to stop a script that runs too long — WebKit
-has no protocol timeout, so one may still be running after the call says it did
-not finish.
+untrusted as the agent's, and a way to stop a script once it runs — WebKit has
+no protocol timeout, so a script that never yields is left with its page
+dropped (see "Running a script").
 
 ## Running a script
 
@@ -235,6 +235,24 @@ hand back an unresolved promise. `pageEvaluation` (`page_script.dart`) wraps
 the script in the function-call and await for both. The call is not retried on a
 navigation, since a script can have side effects, and a navigation it starts is
 waited for before the view is read.
+
+**A script WebKit cannot stop takes its page with it.** `callAsyncJavaScript`
+has no timeout and no cancel, so a script that never yields leaves the page
+unable to answer anything, where one waiting on a slow promise does not. When
+the call times out, `CdpConnection.answers` (overridden by `WebKitConnection`)
+probes the page in the page script's world: one that answers is left alone and
+the timeout is reported as on the desktops; one that does not is `discard`ed,
+which drops its `WKWebView`, and the agent is told the page was closed. Its tab
+reopens at the address it had on the next browser call.
+
+**The process running the script outlives its page.** WebKit holds a
+shutdown-preventing scope until the web content process acknowledges its page's
+close, and a script stuck in a loop never does, so `discard` frees the tab and
+the view but the process spins on until the app exits — where a healthy page's
+is shut down in the moment its view goes. The simulator showed both: a probe
+answered in 5 ms on a page waiting on a promise and never on one stuck in a
+loop, the dropped views deallocating at once, and the stuck process still up
+minutes later while its healthy neighbour went the same second.
 
 ## The file chooser
 
