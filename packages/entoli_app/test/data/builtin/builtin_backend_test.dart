@@ -2195,6 +2195,29 @@ void main() {
 
       expect(notified, 0);
     });
+
+    test("a prompt waiting on the user is published as waiting", () async {
+      final backend = backendOver([
+        [bashCall("rm -rf build")],
+        [finish],
+      ]);
+      final turn = asking(backend, "clean").forEach((_) {});
+      final pending = await untilPending(
+        "the approval",
+        () => backend.pendingApprovals(chatId),
+      );
+
+      expect(backend.chatActivities.value[chatId]?.waiting, isTrue);
+
+      await backend.respondApproval(
+        chatId,
+        pending.single.id,
+        ApprovalResponse.allow,
+      );
+      expect(backend.chatActivities.value[chatId]?.waiting ?? false, isFalse);
+
+      await turn;
+    });
   });
 
   group("sessions", () {

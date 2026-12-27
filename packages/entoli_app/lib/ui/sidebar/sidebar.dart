@@ -25,6 +25,7 @@ import "package:entoli_core/view/widgets/context_menu_region.dart";
 import "package:entoli_core/view/edition.dart" show Corners;
 import "package:entoli_core/view/widgets/paper.dart";
 import "package:entoli_core/view/widgets/paper_slip.dart";
+import "chat_indicator.dart";
 import "project_palette.dart";
 import "pull_requests.dart";
 import "sliding_list.dart";
@@ -424,13 +425,11 @@ class _ChatTile extends ConsumerWidget {
             contentPadding: const EdgeInsets.only(left: 12, right: 12),
             minLeadingWidth: 16,
             horizontalTitleGap: 8,
-            // The slot is there whether or not a turn is, so the title does not
-            // move each time one starts or ends.
+            // The slot is there whether or not the chat has anything running,
+            // so the title does not move each time one starts or ends.
             leading: SizedBox.square(
               dimension: 16,
-              child: meta.running
-                  ? const CircularProgressIndicator(strokeWidth: 2)
-                  : const SizedBox.shrink(),
+              child: SidebarChatIndicator(meta),
             ),
             // The heading above says when, so the row is the title and nothing else.
             title: Text(
