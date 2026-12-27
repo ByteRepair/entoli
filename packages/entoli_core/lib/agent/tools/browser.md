@@ -32,7 +32,10 @@ The tools are `BrowserScope`'s (see "Tools" in `packages/entoli_core/lib/agent/t
 
 `browser_screenshot` is offered only where the model reads images
 (`ModelInfo.readsImages`, unknown counting as yes, as the client does); its
-image rides the result the way a generated one does.
+image rides the result the way a generated one does. Given `path`, it is
+written there instead and the result names the path, with no image on it; the
+write goes behind the same workspace gate and read-before-overwrite check as
+any other file.
 
 **Typing is two things.** `browser_type` with a `ref` replaces a field's text
 — click it, select its contents, insert. Without one it types at whatever has
