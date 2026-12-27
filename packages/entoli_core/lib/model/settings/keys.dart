@@ -122,10 +122,9 @@ abstract final class SettingKeys {
 
   static const subAgentDepthStops = [1, 2, 3, 4, 5];
 
-  /// The window the guess lands on: 128k sits under every hosted window
-  /// today — underestimating costs an early compaction, overestimating costs
-  /// a failed request, so the safe guess is the small one.
-  static const defaultTotalContext = 256000;
+  /// The most context a chat is let grow to unless the user sets one, and the
+  /// window a model the catalog does not know is given.
+  static const defaultTotalContext = 400000;
 
   /// The bounds Total Context is clamped to, at load and at the settings
   /// row's save — two sites that must agree, named once.
