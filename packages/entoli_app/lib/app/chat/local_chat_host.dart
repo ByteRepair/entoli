@@ -1,102 +1,83 @@
 import "dart:async";
 
-import "package:flutter_riverpod/flutter_riverpod.dart";
-import "package:flutter_riverpod/misc.dart" show ProviderListenable;
-import "package:entoli_core/model/log.dart";
-import "package:entoli_core/model/chat_log.dart";
-import "package:entoli_core/model/chat_repository.dart";
-import "package:entoli_core/model/reminder_alarms.dart";
+import "package:entoli_core/model/agent_backend.dart" show ConversationRef;
 import "package:entoli_core/model/answer.dart";
 import "package:entoli_core/model/background_report.dart";
+import "package:entoli_core/model/chat_log.dart";
+import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/models.dart";
-import "package:entoli_core/model/reaction.dart";
 import "package:entoli_core/model/project_settings.dart"
     show OmadaOrdering, defaultOmadaOrdering;
+import "package:entoli_core/model/reaction.dart";
+import "package:entoli_core/model/reminder_alarms.dart";
 import "package:entoli_core/model/room/chat_room.dart";
 import "package:entoli_core/model/room/room_state.dart";
 import "package:entoli_core/model/room/roster.dart";
-import "package:entoli_core/model/room/sub_agent_rooms.dart";
-import "package:entoli_core/model/agent_backend.dart" show ConversationRef;
 import "package:entoli_core/model/sub_agents.dart" show ChatSubAgents;
 import "package:entoli_core/transcript/translation.dart";
+import "package:flutter_riverpod/flutter_riverpod.dart";
 
-import "../core/l10n/translation.dart";
-import "../providers.dart";
-import "hosted_chat.dart";
-import "open_chats.dart";
+import "../../providers.dart";
+import "../../core/l10n/translation.dart";
+import "../hosted_chat.dart";
+import "local_chat_source.dart";
 
-/// A chat on this device: the [ChatRoom] that drives it, held by Riverpod,
-/// plus the services around a turn that the room is not.
-class ChatController extends Notifier<ChatViewState>
-    implements HostedChat, RoomHost {
-  ChatController(this.chatId);
+/// A chat that runs here: the room, its turn gate and the services around a
+/// turn. The commands — what turns it and changes it. Its state is in
+/// [LocalChatSource], which this host writes through its room.
+class LocalChatHost implements HostedChat, RoomHost {
+  LocalChatHost(
+    this._ref,
+    this.chatId,
+    this.source, {
+    required ChatSubAgents Function() subAgents,
+    required void Function(ConversationRef, BackgroundReport) report,
+  }) : _subAgentsOf = subAgents,
+       _reportTo = report {
+    _room = ChatRoom(
+      ConversationRef.chat(chatId),
+      _ref.read(chatRepositoryProvider),
+      this,
+    );
+  }
+
+  final Ref _ref;
+  late final ProviderContainer _container = _ref.container;
+  final String chatId;
+  final LocalChatSource source;
+  final ChatSubAgents Function() _subAgentsOf;
+  final void Function(ConversationRef, BackgroundReport) _reportTo;
+  late final ChatRoom _room;
+  final _gate = _TurnGate();
 
   @override
   bool get rulesWritable => true;
 
-  final String chatId;
-
-  late ChatRoom _room;
-  final _gate = _TurnGate();
-
-  @override
-  ChatViewState build() {
-    _room = ChatRoom(
-      ConversationRef.chat(chatId),
-      ref.read(chatRepositoryProvider),
-      this,
-    );
-    final room = _room;
-    final open = ref.read(openChatsProvider)
-      ..hold(
-        chatId,
-        keepAlive: ref.keepAlive,
-        // What it left running is still to report back, and only a room
-        // that is open hears it.
-        working: () =>
-            _gate.isBusy ||
-            room.owesAWake ||
-            room.holdsExchanges ||
-            state.isRunning ||
-            state.runningJobs.isNotEmpty ||
-            state.runningSubAgents.isNotEmpty,
-      );
-    // Kept alive past its page: clear a controller that outlived it, or its
-    // id re-opens the deleted chat from memory.
-    final deletionSub = ref.read(chatRepositoryProvider).changes.listen((
-      event,
-    ) {
-      if (event is Deleted && event.chatId == chatId) room.reset();
-    });
-    // A switch to a model with a smaller window: the session sized against
-    // the old one may be past the new one's threshold, and the next turn would
-    // send all of it — to a CLI program as one line on its stdin.
-    ref.listen(contextWindowProvider((chatId: chatId, participant: null)), (
-      previous,
-      next,
-    ) {
-      final (before, now) = (previous?.value, next.value);
-      if (before != null && now != null && now < before) {
-        unawaited(_compactWith(_maybeAutoCompact));
-      }
-    });
-    ref.onDispose(() {
-      open.dropped(chatId);
-      room.dispose();
-      deletionSub.cancel();
-    });
-    return room.state;
+  /// Whether this chat must stay open: a turn starting or running, work the
+  /// room has not settled, or a background job or sub-agent outliving one.
+  bool get working {
+    final view = _room.state;
+    return _gate.isBusy ||
+        _room.owesAWake ||
+        _room.holdsExchanges ||
+        view.isRunning ||
+        view.runningJobs.isNotEmpty ||
+        view.runningSubAgents.isNotEmpty;
   }
+
+  void windowShrunk() => unawaited(_compactWith(_maybeAutoCompact));
+
+  void reset() => _room.reset();
+
+  void dispose() => _room.dispose();
 
   // The room's host.
 
   @override
-  late final RoomSettings settings = _ChatSettings(() => ref);
+  late final RoomSettings settings = _ChatSettings(_container);
 
   @override
-  void stateChanged(ChatViewState next) {
-    if (ref.mounted) state = next;
-  }
+  void stateChanged(ChatViewState next) => source.show(next);
 
   @override
   void firstSaid(String text) => unawaited(_maybeNameChat(text));
@@ -106,11 +87,11 @@ class ChatController extends Notifier<ChatViewState>
       _notifyFailure(reason, errorLine);
 
   @override
-  ChatSubAgents get subAgents => ref.read(chatSubAgentsProvider(chatId));
+  ChatSubAgents get subAgents => _subAgentsOf();
 
   @override
   void report(ConversationRef to, BackgroundReport report) =>
-      ref.read(subAgentRoomsProvider).report(to, report);
+      _reportTo(to, report);
 
   @override
   void settledDone() {
@@ -228,13 +209,13 @@ class ChatController extends Notifier<ChatViewState>
     ToolApproval? approval,
   }) async {
     await _room.respondApproval(approvalId, r, approval: approval);
-    if (!ref.mounted) return;
+    if (!_ref.mounted) return;
     // A project-tier answer (always in project) wrote `project.json` behind
     // the settings page's back: the provider loaded once at startup and its
     // state is stale until told. Same for the chat's `meta.json`, whose
     // change the repository already streams.
-    ref.invalidate(projectSettingsProvider(null));
-    ref.invalidate(projectSettingsProvider(state.chat?.state.project));
+    _ref.invalidate(projectSettingsProvider(null));
+    _ref.invalidate(projectSettingsProvider(_room.state.chat?.state.project));
   }
 
   @override
@@ -247,24 +228,25 @@ class ChatController extends Notifier<ChatViewState>
   /// chat is already named. Nothing waits on this: it is a model call of its
   /// own.
   ///
-  /// Guards after each await, before any read of [state]: an invalidated
-  /// controller (a chat moved while a turn was starting) keeps its in-flight
-  /// futures, and a read through the disposed notifier throws.
+  /// Guards after each await, before any read of the state: a chat moved
+  /// while a turn was starting keeps its in-flight futures, and a read through
+  /// its disposed room throws.
   Future<void> _maybeNameChat(String prompt) async {
-    if (!ref.mounted) return;
-    final repo = ref.read(chatRepositoryProvider);
+    if (!_ref.mounted) return;
+    final repo = _ref.read(chatRepositoryProvider);
     if (await _isHeadless()) return;
     final title = await repo.suggestTitle(prompt);
-    if (!ref.mounted) return;
-    final chat = state.chat;
+    if (!_ref.mounted) return;
+    final chat = _room.state.chat;
     if (title == null || chat == null) return;
     applyTitle(title);
     await repo.retitle(chatId, title);
   }
 
   Future<void> _maybeSuggestReplies() async {
-    if (!ref.mounted) return;
-    final suggester = ref.read(chatRepositoryProvider).replySuggester;
+    if (!_ref.mounted) return;
+    final suggester = _ref.read(chatRepositoryProvider).replySuggester;
+    final state = _room.state;
     final thread = state.chat?.messages ?? const <Message>[];
     // A settle can drain a queued message into the next turn first, whose
     // reply is still being written. Checked before the meta read, which
@@ -272,9 +254,9 @@ class ChatController extends Notifier<ChatViewState>
     if (suggester == null || state.isRunning || !suggester.wants(thread)) {
       return;
     }
-    if (await _isHeadless() || !ref.mounted) return;
+    if (await _isHeadless() || !_ref.mounted) return;
     final suggested = await suggester.suggest(thread);
-    if (ref.mounted && suggested != null) await _room.suggest(suggested);
+    if (_ref.mounted && suggested != null) await _room.suggest(suggested);
   }
 
   /// Compacts when the session has grown past the configured share of the
@@ -285,10 +267,10 @@ class ChatController extends Notifier<ChatViewState>
   /// and a chat with no turn yet are both "unknown", and the estimate lives in
   /// the summarizer's own budget, not here.
   Future<void> _maybeAutoCompact() async {
-    if (!ref.mounted) return;
+    if (!_ref.mounted) return;
     // The backend's one per-chat fact: the newest request's reading of the
     // session, which a model switch is measured against too.
-    final used = ref.read(agentBackendProvider).usageFor(chatId);
+    final used = _ref.read(agentBackendProvider).usageFor(chatId);
     if (used == null) return;
     await _room.compactIfFull(used: used);
   }
@@ -302,7 +284,7 @@ class ChatController extends Notifier<ChatViewState>
   /// waits on an automatic compaction, and a tap must not fail for one.
   Future<void> _compactWith(Future<void> Function() compact) =>
       _gate.compact(() async {
-        if (!ref.mounted) return;
+        if (!_ref.mounted) return;
         try {
           await compact();
         } catch (e) {
@@ -317,11 +299,11 @@ class ChatController extends Notifier<ChatViewState>
   /// a double.
   Future<void> _notifyFailure(TurnEnd? reason, String line) async {
     if (reason != TurnEnd.error) return;
-    if (!ref.read(appHiddenProvider)) return;
-    if (await _isHeadless() || !ref.mounted) return;
-    final alarms = ref.read(reminderAlarmsProvider);
-    final tr = ref.read(translationProvider);
-    final title = state.chat?.state.title ?? tr.chat.chatFailed;
+    if (!_ref.read(appHiddenProvider)) return;
+    if (await _isHeadless() || !_ref.mounted) return;
+    final alarms = _ref.read(reminderAlarmsProvider);
+    final tr = _ref.read(translationProvider);
+    final title = _room.state.chat?.state.title ?? tr.chat.chatFailed;
     await alarms.notify(
       title: title,
       body: line.isEmpty ? tr.chat.theTurnFailed : line,
@@ -332,32 +314,30 @@ class ChatController extends Notifier<ChatViewState>
 
   /// A chat nobody watches — a trigger's — is its manager's to notify.
   Future<bool> _isHeadless() async =>
-      (await ref.read(chatRepositoryProvider).loadMeta(chatId)).headless ==
+      (await _ref.read(chatRepositoryProvider).loadMeta(chatId)).headless ==
       true;
 }
 
 /// What a room on this device runs by: the project's settings over the
-/// app's, each read when the room asks.
+/// app's, each read when the room asks. Reads through the container: a room
+/// let go from its provider may still have a turn settling, and its settings
+/// outlive the provider's ref.
 class _ChatSettings implements RoomSettings {
-  _ChatSettings(this._currentRef);
+  _ChatSettings(this._container);
 
-  /// The `ref` of the build that asks: a rebuild keeps the notifier and
-  /// retires the `ref` its last build read through.
-  final Ref Function() _currentRef;
-
-  Ref get _ref => _currentRef();
+  final ProviderContainer _container;
 
   @override
   Roster roster(String? project) => Roster(
-    omada: _ref.read(omadaOnProvider(project)),
-    library: _ref.read(promptLibraryProvider(project)),
+    omada: _container.read(omadaOnProvider(project)),
+    library: _container.read(promptLibraryProvider(project)),
   );
 
   /// The project's pick, else the app default, else relay.
   @override
   OmadaOrdering ordering(String? project) =>
-      _ref.read(projectSettingsProvider(project)).omadaOrdering ??
-      _ref.read(appSettingsProvider).omadaOrdering ??
+      _container.read(projectSettingsProvider(project)).omadaOrdering ??
+      _container.read(appSettingsProvider).omadaOrdering ??
       defaultOmadaOrdering;
 
   /// Dispatch waves, not turns — a three-member fan-out is one generation
@@ -366,13 +346,13 @@ class _ChatSettings implements RoomSettings {
   /// conversation may run.
   @override
   int maxGenerations(String? project) =>
-      _ref.read(projectSettingsProvider(project)).omadaMaxGenerations ??
-      _ref.read(appSettingsProvider).omadaMaxGenerations;
+      _container.read(projectSettingsProvider(project)).omadaMaxGenerations ??
+      _container.read(appSettingsProvider).omadaMaxGenerations;
 
   @override
   RetryPolicy get retry => RetryPolicy(
-    rounds: _ref.read(appSettingsProvider).turnRetries,
-    wait: _ref.read(retryBackoffProvider),
+    rounds: _container.read(appSettingsProvider).turnRetries,
+    wait: _container.read(retryBackoffProvider),
   );
 }
 
@@ -422,48 +402,3 @@ class _TurnGate {
     }
   }
 }
-
-/// Disposed once nothing listens and [OpenChats] lets it go.
-final chatControllerProvider = NotifierProvider.autoDispose
-    .family<ChatController, ChatViewState, String>(ChatController.new);
-
-/// The chat [id] as this device drives it. The one way to the
-/// controller from outside this file: reading it builds one, and loads the
-/// conversation.
-ProviderListenable<HostedChat> hostedChatOf(String id) =>
-    chatControllerProvider(id).notifier;
-
-/// Every sub-agent's room, kept while its chat is: a deleted chat's go with
-/// it.
-final subAgentRoomsProvider = Provider<SubAgentRooms>((ref) {
-  final repo = ref.watch(chatRepositoryProvider);
-  // Built, a chat's room loads and hears the inbox; the open chats keep it
-  // while the turn a report wakes runs.
-  final rooms = SubAgentRooms(
-    repo,
-    openChat: (id) => ref.read(chatControllerProvider(id)),
-    maxInBackground: ref.watch(agentBackendProvider).subAgentsAtOnce,
-  );
-  final deleted = repo.changes.listen(rooms.hear);
-  ref.onDispose(deleted.cancel);
-  return rooms;
-});
-
-/// A chat's sub-agents at work, which its room lists and its Stop reaches.
-final chatSubAgentsProvider = Provider.family<ChatSubAgents, String>(
-  (ref, chatId) => ref.watch(subAgentRoomsProvider).of(chatId),
-);
-
-/// Stop whatever turns are running the way the app going away stops them:
-/// **interrupted rather than aborted**. See "Carrying on an interrupted turn"
-/// for why, and for what this does not reach.
-Future<void> interruptLiveTurns(ProviderContainer container) => container
-    .read(subAgentRoomsProvider)
-    .leave(
-      () => Future.wait([
-        for (final id
-            in container.read(agentBackendProvider).runningTurns.value)
-          if (container.exists(chatControllerProvider(id)))
-            container.read(hostedChatOf(id)).interrupt(),
-      ]),
-    );

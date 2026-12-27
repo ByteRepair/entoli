@@ -20,27 +20,28 @@ page subscribes for the chat's life and cancels the subscription on dispose.
 
 ## A chat whose home device is elsewhere
 
-**A page reaches a chat through its `DeviceChat`, never through
-`chatControllerProvider`.** Its state is `chatViewProvider`, what drives it
+**A page reaches a chat through its `DeviceChat`, never through the host.**
+`DeviceChat.model` is the chat's `ChatData`, its snapshot holds the conversation and the facts of where it lives, what drives it
 `DeviceChat.driver`, and the few things only the device running it does
 `DeviceChat.hosted`, null elsewhere. `ui/` does not import
-`app/chat_controller.dart` at all.
+`app/chat/local_chat_host.dart` or `app/chat/local_chat_source.dart` at all.
 
-**Nothing but its own file and `devices/chat.dart` names the controller.** What
+**Nothing but its own files and `devices/chat.dart` name the host.** What
 drives a chat on the device running it with no page in front of it — serving a
 mirror, a trigger's send, voice, the app going away — reads
 `heldChatProvider(id)`: a `HeldChat`, whose `hosted` is a `HostedChat`
 (`app/hosted_chat.dart`: `TurnDriver`, and what only the device running it does
 — `ask`, `interrupt`, `turnDone`, `applyState`, answering an integration,
-trying a failed compaction again) and
-whose `view` is its state. Reading either builds the controller and loads the
-conversation, so `isOpen`, `openHosted`, `isRunning` and `reload` answer for one
-without building it. `test/core/import_graph_test.dart` holds both rules.
+trying a failed compaction again) and whose `view` is its state's
+conversation. Reading either builds the host and loads the conversation, so
+`isOpen`, `openHosted`, `isRunning` and `reload` answer for one without
+building it. `test/core/import_graph_test.dart` holds both rules.
 
-`MirrorChatController` is the counterpart of `ChatController` for a chat being
-mirrored from a paired device. See "Driving a turn from the other end" in
-`packages/entoli_app/lib/data/sync/AGENTS.md` for the `TurnDriver` the two
-share and what the home device takes and from whom.
+A mirrored chat is the same two halves behind its own source and driver
+(`MirrorChatSource` reading the hub, `MirrorChatDriver` sending to the home
+device), in `packages/entoli_app/lib/app/chat/`. See "Driving a turn from the
+other end" in `packages/entoli_app/lib/data/sync/AGENTS.md` for the
+`TurnDriver` the two share and what the home device takes and from whom.
 
 What a chat is here is `DeviceChat`
 (`packages/entoli_app/lib/app/devices/chat.dart`): a `LocalChat`, the
@@ -54,11 +55,11 @@ out with it; `banner` is a strip, a full-width row under the title bar that the
 conversation scrolls beneath rather than one laid over it, and `bottom` is a
 composer or a bar saying why there is none.
 
-**A chat moved to another project reloads the controller, and the move
-aborts a running turn first.** The controller is a cache of what it read
-off disk — project included — so the sidebar disposes it on a move rather
-than patching it: the next read comes back from the new project, and the
-composer composes against the new project's library from the next message.
+**A chat moved to another project reloads its host and model, and the move
+aborts a running turn first.** The host is a cache of what it read off disk
+— project included — so the sidebar disposes it on a move rather than patching
+it: the next read comes back from the new project, and the composer composes
+against the new project's library from the next message.
 `ChatRepository.moveChat` aborts a running turn before closing the shell
 and moving, since a turn still standing in the old directories would remake
 them under the project it left. Messages already composed keep what their
@@ -68,24 +69,24 @@ on the message, not looked up per turn.
 
 ## The chats kept in memory
 
-**A chat's controller outlives its page, but only for the five chats
-selected last.** `chatControllerProvider` is auto-disposed and each
-controller takes a keep-alive in its build, which `OpenChats`
-(`packages/entoli_app/lib/app/open_chats.dart`) owns: told of every selection by
-`SelectedChatId`, it keeps the `OpenChats.kept` most recent and lets the
-rest go at the next selection or turn end. Kept alive at all, because going
-back to a chat should not reload its log; bounded, because a session that
-opened every chat held each one's whole `ChatViewState` and `ChatRoom`.
+**A chat's host outlives its page, but only for the five chats selected
+last.** `localChatHostProvider` is auto-disposed and takes a keep-alive in its
+build, which `OpenChats` (`packages/entoli_app/lib/app/open_chats.dart`) owns:
+told of every selection by `SelectedChatId`, it keeps the `OpenChats.kept` most
+recent and lets the rest go at the next selection or turn end. Kept alive at
+all, because going back to a chat should not reload its log; bounded, because a
+session that opened every chat held each one's whole `ChatViewState` and
+`ChatRoom`.
 
 **Letting go is only closing the keep-alive**, so nothing working is lost:
 a chat with a turn running or a browser up (`busyChatsProvider`), a room
 still settling or holding what was said to the voice, a turn being started, a background job or an automatic
-compaction (the controller's own `working`) keeps its link; anything listening — a page,
+compaction (the host's own `working`) keeps its link; anything listening — a page,
 voice, a chat served to a mirror, a headless send until it reads the reply —
-keeps the controller until it leaves. A reader that only `read`s the
-controller and acts at once (an expiry, a move, the sidebar's rename) gets
-one that lasts until the next sweep, and an evicted chat read again is
-built from disk. Disposal writes the chat's `sm.json` and drops its copy.
+keeps the host until it leaves. A reader that only `read`s the host and acts
+at once (an expiry, a move, the sidebar's rename) gets one that lasts until the
+next sweep, and an evicted chat read again is built from disk. Disposal writes
+the chat's `sm.json` and drops its copy.
 
 
 ## A shared chat
@@ -208,7 +209,8 @@ content was somewhere to type, the voice one is the composer's own circle, and
 Open Chat is the drawer the bar already opens.
 
 **And it is only a screen.** Nothing is created to stand behind it: no chat, no
-`ChatController`; only the composer's draft is kept, in `<dataDir>/state.json`.
+`LocalChatHost`, no `ChatData`; only the composer's draft is kept, in
+`<dataDir>/state.json`.
 The project is `selectedProjectProvider`'s
 — or another device's copy of it picked on the screen, `NewChatSession.place` —
 and the settings are `_NewChat`'s own, and `Project.startChat` spends both on a

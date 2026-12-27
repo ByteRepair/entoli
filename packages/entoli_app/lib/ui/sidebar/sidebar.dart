@@ -7,7 +7,6 @@ import "package:entoli_core/view/translation.dart";
 
 import "../../app/devices/project.dart";
 import "../../app/project_groups.dart";
-import "../../app/remote_projects.dart";
 import "../../app/sidebar/sidebar_chat.dart";
 import "../../app/sidebar/sidebar_data.dart";
 import "../../app/sidebar/sidebar_project.dart";
@@ -258,11 +257,10 @@ class _ProjectChatList extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final group = ref.watch(shownProjectProvider);
-    final reading = ref.watch(readingRemoteProvider);
     return ListenableBuilder(
       listenable: data,
       builder: (context, _) {
-        final project = data.project(group, reading: reading);
+        final project = data.project(group);
         final failed = data.error == null
             ? null
             : Text(context.tr.shell.errorE(e: data.error!));

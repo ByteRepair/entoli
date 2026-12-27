@@ -49,7 +49,7 @@ migration, so `Trigger.fromJson` reads one shape.
   disarms the trigger, with a notification saying so, and never re-points
   the prompt at some other conversation.
 - **The sender** (`TurnSender`, `turn_sender.dart`) is the one
-  `ChatController.send` path, as before — and the one Shortcuts' Ask
+  `HostedChat.send` path, as before — and the one Shortcuts' Ask
   takes, which is why it is not named for triggers.
 
 ## The agent's own

@@ -112,8 +112,8 @@ skill and an agent of the same name do not collide. A name the library did not
 know is not recorded, so a path stays prose on every later reading even if a
 skill of that name turns up.
 
-It is on the repository rather than in `ChatController` because that is what
-makes it unskippable. The controller was the only sender when this landed, and a
+It is on the repository rather than in `LocalChatHost` because that is what
+makes it unskippable. The host was the only sender when this landed, and a
 second one — a headless entry point, a share target that sends rather than
 prefills — would have compiled perfectly while quietly sending the four
 characters the user typed. Composing a message is now the same kind of thing as

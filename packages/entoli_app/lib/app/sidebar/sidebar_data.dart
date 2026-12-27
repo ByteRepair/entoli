@@ -7,39 +7,41 @@ import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/offline_project.dart" show isOfflineProject;
 import "package:flutter/foundation.dart";
 
-import "../../data/sync/paired_chats.dart" show RemoteChatEntry;
 import "../project_groups.dart";
 import "sidebar_chat.dart";
 import "sidebar_project.dart";
+import "sidebar_sources.dart";
 
 /// The sidebar's data: one [SidebarChat] per chat, kept current from the
 /// repository, the paired devices' chats and the backend's running turns and
 /// activity.
 ///
-/// The view holds a reference and reads it; only this class's own listeners
-/// change it. A change replaces the affected item and notifies.
+/// The view holds a reference and reads it; only the sources this class listens
+/// to change it. A change replaces the affected item and notifies.
 class SidebarData extends ChangeNotifier {
   SidebarData({
-    required ChatRepository repository,
-    required ValueListenable<Set<String>> busy,
-    required ValueListenable<Map<String, ChatActivity>> activities,
-    List<RemoteChatEntry> remotes = const [],
-  }) : _repository = repository,
+    required LocalChatsSource local,
+    required PairedChatsSource remotes,
+    required BusyChatsSource busy,
+    required ActivityChatsSource activity,
+  }) : _local = local,
+       _remotesSource = remotes,
        _busy = busy,
-       _activity = activities,
-       _activitiesHere = activities.value {
-    _remotes = remotes;
+       _activity = activity,
+       _activitiesHere = activity.value {
     _busyHere = busy.value;
     _mergeRemotes();
-    _subscription = repository.changes.listen(_onRepoEvent);
+    _subscription = local.changes.listen(_onRepoEvent);
+    remotes.addListener(_onRemotes);
     busy.addListener(_syncInputs);
-    activities.addListener(_syncInputs);
+    activity.addListener(_syncInputs);
     unawaited(_load());
   }
 
-  final ChatRepository _repository;
-  final ValueListenable<Set<String>> _busy;
-  final ValueListenable<Map<String, ChatActivity>> _activity;
+  final LocalChatsSource _local;
+  final PairedChatsSource _remotesSource;
+  final BusyChatsSource _busy;
+  final ActivityChatsSource _activity;
   late final StreamSubscription<RepoEvent> _subscription;
 
   final Map<String, SidebarChat> _chats = {};
@@ -49,7 +51,6 @@ class SidebarData extends ChangeNotifier {
   /// own mark, since the backend forgets a completed task the moment it is.
   final Set<String> _done = {};
 
-  List<RemoteChatEntry> _remotes = const [];
   Set<String> _busyHere = const {};
   Map<String, ChatActivity> _activitiesHere = const {};
   String? _opened;
@@ -66,38 +67,37 @@ class SidebarData extends ChangeNotifier {
 
   /// The chats either side lists: not expired, and a mirrored one only while
   /// it is openable or is the one being read.
-  Iterable<SidebarChat> visible({String? reading}) => [
+  Iterable<SidebarChat> visible() => [
     for (final chat in _chats.values)
       if (!chat.state.isExpired() &&
-          (chat.meta.openable || chat.state.id == reading))
+          (chat.meta.openable || chat.state.id == _opened))
         chat,
   ];
 
-  /// [group]'s chats, newest data included. [reading] is the chat on screen: a
-  /// mirrored one whose device is away stays listed while it is open.
-  SidebarProject project(ProjectGroup group, {String? reading}) =>
-      SidebarProject(group, [
-        for (final chat in visible(reading: reading))
-          if (chat.belongsTo(group)) chat,
-      ]);
+  /// [group]'s chats, newest data included.
+  SidebarProject project(ProjectGroup group) => SidebarProject(group, [
+    for (final chat in visible())
+      if (chat.belongsTo(group)) chat,
+  ]);
 
   /// A paired device's chat changed, was added or went.
-  void setRemotes(List<RemoteChatEntry> remotes) {
+  void _onRemotes() {
     if (_disposed) return;
-    _remotes = remotes;
     _mergeRemotes();
     notifyListeners();
   }
 
-  /// The chat on screen: its finished mark is seen, and one that finishes
-  /// while on screen does not earn one.
+  /// The chat on screen: one that finished off screen loses its mark, one
+  /// that finishes on screen does not earn one, and a mirrored one whose
+  /// device is away stays listed while it is the one being read.
   void opened(String? id) {
-    if (_disposed) return;
+    if (_disposed || _opened == id) return;
     _opened = id;
-    if (id == null || !_done.remove(id)) return;
-    final chat = _chats[id];
-    if (chat != null) {
-      _chats[id] = chat.copyWith(meta: chat.meta.copyWith(done: false));
+    if (id != null && _done.remove(id)) {
+      final chat = _chats[id];
+      if (chat != null) {
+        _chats[id] = chat.copyWith(meta: chat.meta.copyWith(done: false));
+      }
     }
     notifyListeners();
   }
@@ -106,13 +106,13 @@ class SidebarData extends ChangeNotifier {
     if (_loading) return;
     _loading = true;
     try {
-      final local = await _repository.listChats();
+      final local = await _local.list();
       if (_disposed) return;
       for (final state in local) {
         final existing = _chats[state.id];
         if (existing != null && !existing.isLocal) continue;
         _chats[state.id] = existing == null
-            ? _local(state)
+            ? _localChat(state)
             : _withState(existing, state);
       }
       _error = null;
@@ -161,7 +161,9 @@ class SidebarData extends ChangeNotifier {
         if (isOfflineProject(state.project)) return false;
         final old = _chats[state.id];
         if (old != null && !old.isLocal) return false;
-        _chats[state.id] = old == null ? _local(state) : _withState(old, state);
+        _chats[state.id] = old == null
+            ? _localChat(state)
+            : _withState(old, state);
         return true;
       case Moved(:final chatId, :final project):
         if (isOfflineProject(project)) return false;
@@ -282,13 +284,14 @@ class SidebarData extends ChangeNotifier {
   }
 
   void _mergeRemotes() {
-    final ids = {for (final entry in _remotes) entry.chatId};
+    final remotes = _remotesSource.value;
+    final ids = {for (final entry in remotes) entry.chatId};
     _chats.removeWhere((id, chat) {
       if (chat.isLocal || ids.contains(id)) return false;
       _done.remove(id);
       return true;
     });
-    for (final entry in _remotes) {
+    for (final entry in remotes) {
       final origin = entry.local ? SidebarOrigin.copy : SidebarOrigin.mirrored;
       final runtime = entry.local ? _runtime(entry.chatId) : null;
       final running = runtime?.running ?? (entry.running && entry.online);
@@ -318,7 +321,6 @@ class SidebarData extends ChangeNotifier {
           background: runtime?.background ?? 0,
           keptOffline: entry.kept,
           mutable: entry.usable,
-          offline: !entry.usable,
           openable: entry.openable,
           done: _done.contains(entry.chatId),
         ),
@@ -326,7 +328,7 @@ class SidebarData extends ChangeNotifier {
     }
   }
 
-  SidebarChat _local(ChatState state) {
+  SidebarChat _localChat(ChatState state) {
     final runtime = _runtime(state.id);
     return SidebarChat.local(
       state,
@@ -346,6 +348,7 @@ class SidebarData extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     unawaited(_subscription.cancel());
+    _remotesSource.removeListener(_onRemotes);
     _busy.removeListener(_syncInputs);
     _activity.removeListener(_syncInputs);
     super.dispose();

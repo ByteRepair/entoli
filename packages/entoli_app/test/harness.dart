@@ -84,12 +84,11 @@ import "package:entoli_app/data/builtin/llm/providers/presets.dart"
     show CliProvider, llmProviderPresets;
 import "package:entoli_app/data/local/apple_fm.dart" show AppleFm;
 import "package:entoli_app/providers.dart";
-import "package:entoli_app/app/chat_controller.dart";
+import "package:entoli_app/app/chat/chat_providers.dart";
 import "package:entoli_app/app/l10n/language.dart";
 import "package:entoli_app/app/sidebar/sidebar_data.dart";
 import "package:entoli_app/app/sidebar/sidebar_provider.dart";
 import "package:entoli_app/ui/chat/chat_page.dart";
-import "package:entoli_app/app/mirror_controller.dart";
 import "package:entoli_app/ui/chat/widgets/composer.dart";
 import "package:entoli_core/view/chat/widgets/message_bubble.dart";
 import "package:entoli_app/ui/focus_follows_keyboard.dart";
@@ -413,8 +412,8 @@ class TestApp {
           ],
           if (remoteWorkspace != null)
             remoteWorkspaceProvider.overrideWith((ref, id) => remoteWorkspace),
-          mirrorChatControllerProvider.overrideWith2(
-            (id) => FakeMirrorChat(id, mirrors),
+          mirrorChatSourceProvider.overrideWith(
+            (ref, id) => FixedChatSource(mirrors[id] ?? ChatViewState()),
           ),
           if (hub == null)
             remoteProjectProvider.overrideWith2(
@@ -854,10 +853,7 @@ Future<String> heldTurn(
     settle: false,
   );
   await pumpUntil(tester, find.byType(Composer));
-  await io(
-    tester,
-    () => app.container.read(chatControllerProvider(id).notifier).send(prompt),
-  );
+  await io(tester, () => app.container.read(hostedChatOf(id)).send(prompt));
   await pumpUntil(tester, until);
   return id;
 }

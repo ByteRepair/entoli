@@ -19,7 +19,7 @@ part "protocol.g.dart";
 /// it (`handshake.dart`, `_establish`).
 ///
 /// Commands never travel: a prompt sent from a mirror is *run* on the chat's
-/// home device, through the same `ChatController` a local one goes through.
+/// home device, through the same `LocalChatHost` a local one goes through.
 @freezed
 sealed class SyncMessage with _$SyncMessage {
   /// The home device's chat list, sent right after `hello` and again

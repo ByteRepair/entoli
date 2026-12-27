@@ -88,6 +88,10 @@ instead of every session. A section named in a cross-reference is listed below.
   Notices, The side panel frame
 - `packages/entoli_core/lib/view/workspace/AGENTS.md` — The workspace explorer
 - `packages/entoli_app/AGENTS.md` — The app package
+- `packages/entoli_app/lib/app/AGENTS.md` — The app layer's surfaces: View,
+  Model, Model sources, Commands
+- `packages/entoli_app/lib/app/chat/AGENTS.md` — A chat's model, sources and
+  commands
 - `packages/entoli_app/lib/core/platform/AGENTS.md` — Putting the update in
   place
 - `packages/entoli_app/lib/ui/AGENTS.md` — Opening a link, Links into Entoli,
@@ -225,8 +229,8 @@ the contrast with a second, OpenCode backend; with one backend nothing
 user-facing names it.
 
 - `conv.jsonl` is the source of truth: a log, not a document. `ChatRoom`
-  (`packages/entoli_core/lib/model/room/`, held by the `ChatController`
-  notifier) appends a turn's events as they arrive; `ChatRepository` resolves
+  (`packages/entoli_core/lib/model/room/`, held by a `LocalChatHost` in
+  `packages/entoli_app/lib/app/chat/`) appends a turn's events as they arrive; `ChatRepository` resolves
   the model and owns rewinding. Context is re-injected only when a turn is
   resent; otherwise the agent's own session carries it.
 - The agent runs **on top of** Entoli: skills and agents are Entoli's,

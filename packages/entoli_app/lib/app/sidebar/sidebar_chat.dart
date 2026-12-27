@@ -28,7 +28,6 @@ class SidebarChatMeta {
     required this.keptOffline,
     required this.remote,
     required this.mutable,
-    required this.offline,
     required this.openable,
     required this.done,
   });
@@ -41,7 +40,6 @@ class SidebarChatMeta {
     int background = 0,
     bool keptOffline = false,
     bool mutable = true,
-    bool offline = false,
     bool openable = true,
     bool done = false,
   }) => SidebarChatMeta(
@@ -54,7 +52,6 @@ class SidebarChatMeta {
     keptOffline: keptOffline,
     remote: origin != SidebarOrigin.local,
     mutable: mutable,
-    offline: offline,
     openable: openable,
     done: done,
   );
@@ -82,8 +79,8 @@ class SidebarChatMeta {
   /// Writes can reach its owner now.
   final bool mutable;
 
-  /// A mirror whose device is away.
-  final bool offline;
+  /// A mirror whose device is away: nothing can be written to it.
+  bool get offline => !mutable;
 
   /// Listed without being opened: online, or kept here while away.
   final bool openable;
@@ -115,7 +112,6 @@ class SidebarChatMeta {
     keptOffline: keptOffline,
     remote: remote,
     mutable: mutable,
-    offline: offline,
     openable: openable,
     done: done ?? this.done,
   );

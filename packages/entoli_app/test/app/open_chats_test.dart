@@ -1,7 +1,7 @@
 import "dart:async";
 import "dart:io";
 
-import "package:entoli_app/app/chat_controller.dart";
+import "package:entoli_app/app/chat/chat_providers.dart";
 import "package:entoli_app/app/open_chats.dart";
 import "package:entoli_app/app/selection.dart";
 import "package:flutter_test/flutter_test.dart";
@@ -19,7 +19,7 @@ void main() {
   Future<String> open() async {
     final id = (await app.seedChat()).state.id;
     app.container.read(selectedChatIdProvider.notifier).select(id);
-    app.container.read(chatControllerProvider(id));
+    app.container.read(chatDataViewProvider(id));
     return id;
   }
 
@@ -32,14 +32,14 @@ void main() {
     await app.container.pump();
   }
 
-  bool held(String id) => app.container.exists(chatControllerProvider(id));
+  bool held(String id) => app.container.exists(localChatHostProvider(id));
 
   test("a chat selected more than five chats ago is let go, and its card "
       "states written", () async {
     final first = await open();
-    await app.container
-        .read(chatControllerProvider(first).notifier)
-        .setCardState("call", {"page": 2});
+    await app.container.read(hostedChatOf(first)).setCardState("call", {
+      "page": 2,
+    });
     final second = await open();
 
     await openOthers();
@@ -54,6 +54,19 @@ void main() {
       () async => (await app.repo.cards.of(first)).of("call") == null,
       what: "the copy dropped",
     );
+  });
+
+  test("a chat let go is built again when selected again", () async {
+    final first = await open();
+    await openOthers();
+    expect(held(first), isFalse);
+
+    app.container.read(selectedChatIdProvider.notifier).select(first);
+    await app.container.pump();
+
+    expect(app.container.read(chatDataViewProvider(first)).isRunning, isFalse);
+    expect(held(first), isTrue);
+    expect(app.container.read(hostedChatOf(first)).replyText, isEmpty);
   });
 
   test("the five most recently selected stay", () async {
@@ -75,14 +88,14 @@ void main() {
       ..scriptedEvents = const []
       ..hold = turn;
     final id = await open();
-    await app.container.read(chatControllerProvider(id).notifier).send("hi");
+    await app.container.read(hostedChatOf(id)).send("hi");
 
     await openOthers();
     expect(held(id), isTrue);
 
     turn.complete();
     await waitFor(
-      () => !app.container.read(chatControllerProvider(id)).isRunning,
+      () => !app.container.read(chatDataViewProvider(id)).isRunning,
       what: "the turn",
     );
     await open();
@@ -92,7 +105,7 @@ void main() {
 
   test("a chat something listens to stays until the listener leaves", () async {
     final id = await open();
-    final page = app.container.listen(chatControllerProvider(id), (_, _) {});
+    final page = app.container.listen(chatDataViewProvider(id), (_, _) {});
 
     await openOthers();
     expect(held(id), isTrue);

@@ -2,7 +2,7 @@ import "package:flutter/material.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/model/agent_backend.dart";
 import "package:entoli_core/model/ask.dart";
-import "package:entoli_app/app/chat_controller.dart";
+import "package:entoli_app/app/chat/chat_providers.dart";
 import "package:entoli_app/ui/chat/widgets/composer.dart";
 import "package:entoli_app/ui/chat/widgets/question_panel.dart";
 
@@ -109,7 +109,7 @@ void main() {
     expect(app.backend.answered.single.answers, ["sqlite", "No"]);
     expect(
       app.container
-          .read(chatControllerProvider(id))
+          .read(chatDataViewProvider(id))
           .questions
           .values
           .every((q) => q.isEmpty),
@@ -269,7 +269,7 @@ void main() {
 
     await endTurn(tester);
 
-    expect(app.container.read(chatControllerProvider(id)).questions, isEmpty);
+    expect(app.container.read(chatDataViewProvider(id)).questions, isEmpty);
     expect(find.byType(QuestionPanel), findsNothing);
   });
 

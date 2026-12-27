@@ -1,6 +1,6 @@
 import "dart:async";
 
-import "package:entoli_app/app/chat_controller.dart";
+import "package:entoli_app/app/chat/chat_providers.dart";
 import "package:entoli_app/app/chat_edits.dart";
 import "package:entoli_app/app/chat_settings_draft.dart";
 import "package:entoli_app/app/selection.dart";
@@ -263,7 +263,7 @@ void main() {
     await app.store.saveState(copy.state.copyWith(project: project));
     app.container.read(selectedChatIdProvider.notifier).select("c");
     final loaded = Completer<void>();
-    final chat = app.container.listen(chatControllerProvider("c"), (_, now) {
+    final chat = app.container.listen(chatDataViewProvider("c"), (_, now) {
       if (now.chat != null && !loaded.isCompleted) loaded.complete();
     });
     if (chat.read().chat == null) await loaded.future;

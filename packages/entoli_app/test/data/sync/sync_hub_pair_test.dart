@@ -33,7 +33,7 @@ import "package:entoli_core/model/sync/protocol.dart";
 import "package:entoli_core/model/sync/workspace_call.dart";
 import "package:entoli_core/model/workspace.dart" show WorkspaceText;
 import "package:entoli_app/providers.dart" show syncHubProvider;
-import "package:entoli_app/app/mirror_controller.dart";
+import "package:entoli_app/app/chat/chat_providers.dart";
 import "package:archive/archive.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_test/flutter_test.dart";
@@ -2042,33 +2042,46 @@ void main() {
     });
   });
 
-  /// The read-only page's controller over a real mirror, where there is a peer
-  /// to lose.
+  /// The read-only page's model over a real mirror, where there is a peer to
+  /// lose.
   test(
-    "the mirror controller replays the log, and says when it went stale",
+    "the mirror's model replays the log, and says when it went stale",
     () async {
       final state = _seedChat(home);
       final links = loopbackPair();
       await pair(links.$1, links.$2);
 
       final container = ProviderContainer(
-        overrides: [syncHubProvider.overrideWithValue(away.hub)],
+        overrides: [
+          syncHubProvider.overrideWithValue(away.hub),
+          remoteEntryProvider.overrideWith(
+            (ref, id) => id == state.id
+                ? RemoteChatEntry(
+                    chatId: state.id,
+                    deviceId: "home",
+                    deviceName: "Home",
+                    state: state,
+                    online: true,
+                  )
+                : null,
+          ),
+        ],
       );
       addTearDown(container.dispose);
-      final provider = mirrorChatControllerProvider(state.id);
+      final provider = chatDataProvider(state.id);
 
       // Listened, not read: disposing this provider unfollows the chat.
       container.listen(provider, (_, _) {});
-      await waitForSync(() => container.read(provider).chat != null);
-      expect(container.read(provider).chat!.messages, hasLength(2));
-      expect(container.read(provider).status, isNull);
+      await waitForSync(() => container.read(provider).view.chat != null);
+      expect(container.read(provider).view.chat!.messages, hasLength(2));
+      expect(container.read(provider).view.status, isNull);
 
       await links.$1.close();
       await links.$2.close();
-      await waitForSync(() => container.read(provider).status != null);
-      expect(container.read(provider).status, contains("offline"));
+      await waitForSync(() => container.read(provider).view.status != null);
+      expect(container.read(provider).view.status, contains("offline"));
       // The snapshot is what stays readable.
-      expect(container.read(provider).chat!.messages, hasLength(2));
+      expect(container.read(provider).view.chat!.messages, hasLength(2));
     },
   );
 }

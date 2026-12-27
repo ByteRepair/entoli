@@ -9,13 +9,20 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_riverpod/misc.dart" show ProviderListenable;
 
 import "../../data/sync/remote_workspace.dart";
-import "../../data/sync/sync_hub.dart"
-    show CopyProgress, RemoteChatEntry, TransferDirection;
+import "../../data/sync/sync_hub.dart" show CopyProgress;
 import "../../providers.dart";
 import "../app_items.dart";
-import "../chat_controller.dart";
+import "../chat/chat_data.dart";
+import "../chat/chat_providers.dart"
+    show
+        chatDataProvider,
+        chatDataViewProvider,
+        chatProgress,
+        hostedChatOf,
+        localChatHostProvider,
+        mirrorChatDriverProvider,
+        remoteEntryProvider;
 import "../hosted_chat.dart";
-import "../mirror_controller.dart";
 import "../sub_agent_records.dart";
 import "device.dart";
 
@@ -38,11 +45,14 @@ sealed class DeviceChat {
 
   bool get runsHere => runsOn == null;
 
+  /// The chat's read model: its conversation and the facts of where it lives.
+  ProviderListenable<ChatData> get model => chatDataProvider(id);
+
   /// What its home device is called, null where that is this one.
   ProviderListenable<String?> get homeName;
 
   /// Whether a copy of a paired device's is kept here.
-  late final ProviderListenable<bool> kept = _entryProvider(
+  late final ProviderListenable<bool> kept = remoteEntryProvider(
     id,
   ).select((entry) => entry?.kept ?? false);
 
@@ -54,8 +64,6 @@ sealed class DeviceChat {
 
   /// What of it can be changed now.
   ProviderListenable<Access> get access;
-
-  ProviderListenable<ChatViewState> get view;
 
   /// What its turns and edits are driven through: null where it can be read
   /// and not written to.
@@ -106,9 +114,6 @@ class LocalChat extends DeviceChat {
 
   @override
   late final access = constant(Access.full);
-
-  @override
-  ProviderListenable<ChatViewState> get view => chatControllerProvider(id);
 
   @override
   ProviderListenable<TurnDriver> get driver => hostedChatOf(id);
@@ -170,34 +175,26 @@ class MirroredChat extends DeviceChat {
   ProviderListenable<String?> get homeName => _homeNameOf(id);
 
   @override
-  ProviderListenable<Access> get access => _entryProvider(
+  ProviderListenable<Access> get access => remoteEntryProvider(
     id,
   ).select((entry) => entry?.online ?? false ? Access.full : Access.readOnly);
-
-  @override
-  ProviderListenable<ChatViewState> get view =>
-      mirrorChatControllerProvider(id);
 
   /// Its records too, on their way from [deviceId].
   @override
   late final ProviderListenable<CopyProgress?> progress = Provider.autoDispose(
-    (ref) =>
-        ref.watch(_copyProgress) ??
-        switch (ref.watch(_loaded)) {
-          final percent? => (
-            direction: TransferDirection.download,
-            percent: percent,
-          ),
-          null => null,
-        },
+    (ref) => chatProgress(
+      copy: ref.watch(_copyProgress),
+      loadedPercent: ref.watch(
+        mirrorLoadsProvider.select((chats) => chats[id]),
+      ),
+      mirrored: true,
+    ),
   );
-
-  late final _loaded = mirrorLoadsProvider.select((chats) => chats[id]);
 
   @override
   late final ProviderListenable<TurnDriver?> driver = Provider.autoDispose(
     (ref) => ref.watch(access) == Access.full
-        ? ref.watch(mirrorChatControllerProvider(id).notifier)
+        ? ref.watch(mirrorChatDriverProvider(id))
         : null,
   );
 
@@ -225,17 +222,8 @@ class MirroredChat extends DeviceChat {
   Future<String?> readPlan() => _ref.read(syncHubProvider).planText(id);
 }
 
-/// A paired device's chat as the sync hub lists it; null for this one's.
-final _entryProvider = Provider.family<RemoteChatEntry?, String>(
-  (ref, id) => ref.watch(
-    remoteChatsProvider.select(
-      (chats) => chats.where((chat) => chat.chatId == id).firstOrNull,
-    ),
-  ),
-);
-
 ProviderListenable<String?> _homeNameOf(String id) =>
-    _entryProvider(id).select((entry) => entry?.deviceName);
+    remoteEntryProvider(id).select((entry) => entry?.deviceName);
 
 /// What this device holds of a chat in memory, whoever runs it now: for
 /// what drives or asks after one with no page in front of it. Not a
@@ -248,14 +236,13 @@ final class HeldChat {
   final Ref _ref;
   final String id;
 
-  ProviderListenable<ChatViewState> get view => chatControllerProvider(id);
+  ProviderListenable<ChatViewState> get view => chatDataViewProvider(id);
 
   HostedChat get hosted => _ref.read(hostedChatOf(id));
 
   /// Whether it is held in memory. Reading [hosted] or [view] of one that is
-  /// not builds its controller, and loads a conversation nobody may be
-  /// looking at.
-  bool get isOpen => _ref.exists(chatControllerProvider(id));
+  /// not builds its room, and loads a conversation nobody may be looking at.
+  bool get isOpen => _ref.exists(localChatHostProvider(id));
 
   HostedChat? get openHosted => isOpen ? hosted : null;
 
@@ -265,7 +252,8 @@ final class HeldChat {
   /// Let it go where it is open, to be read from disk again when next
   /// asked for: what it held is no longer what the disk says.
   void reload() {
-    if (isOpen) _ref.invalidate(chatControllerProvider(id));
+    if (!isOpen) return;
+    _ref.invalidate(localChatHostProvider(id));
   }
 }
 
@@ -273,7 +261,7 @@ final heldChatProvider = Provider.family<HeldChat, String>(HeldChat.new);
 
 final deviceChatProvider = Provider.family<DeviceChat, String>((ref, id) {
   final paired = ref.watch(
-    _entryProvider(id).select(
+    remoteEntryProvider(id).select(
       (entry) => entry == null
           ? null
           : (deviceId: entry.deviceId, copied: entry.local),
@@ -288,5 +276,5 @@ final deviceChatProvider = Provider.family<DeviceChat, String>((ref, id) {
 
 /// A chat's view, whichever it is.
 final chatViewProvider = Provider.family<ChatViewState, String>(
-  (ref, id) => ref.watch(ref.watch(deviceChatProvider(id)).view),
+  (ref, id) => ref.watch(chatDataViewProvider(id)),
 );

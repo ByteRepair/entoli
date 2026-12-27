@@ -12,7 +12,7 @@ import "../providers.dart";
 import "composer.dart";
 import "composer_draft.dart";
 import "devices/chat.dart";
-import "mirror_controller.dart" show Undelivered;
+import "chat/mirror_chat_driver.dart" show Undelivered;
 import "session_composer.dart";
 
 /// One chat's composer apart from how it is drawn: the words, and what they

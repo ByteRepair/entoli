@@ -548,29 +548,37 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
   Widget build(BuildContext context) {
     ref.watch(chatSessionProvider(widget.chatId));
     final on = ref.watch(deviceChatProvider(widget.chatId));
-    final view = ref.watch(on.view);
+    final model = ref.watch(on.model);
     final driver = ref.watch(on.driver);
-    final chat = view.chat;
-    if (chat == null) return const _Waiting();
-    if (on.runsHere && _expiryChecked != widget.chatId) {
-      _expiryChecked = widget.chatId;
-      _checkExpiry(context, chat.state);
-    }
-    return _page(
-      context,
-      chat: chat,
-      view: view,
-      // An edit, a regenerate or a reaction is a turn, which an imported
-      // chat refuses until it is enabled.
-      editing: chat.state.imported ? null : driver,
-      whenEmpty: on.runsHere
-          ? _EmptyChat(project: chat.state.project, controller: _controller)
-          // Still crossing, rather than a chat with nothing in it yet.
-          : ref.watch(on.progress) != null
-          ? const Center(child: CircularProgressIndicator())
-          : Center(child: Text(context.tr.chat.noMessagesYet)),
-      banner: ChatStrip(chatId: widget.chatId),
-      bottom: _turnBar(view: view, driver: driver),
+    return ListenableBuilder(
+      listenable: model,
+      builder: (context, _) {
+        final surface = model.state;
+        final view = surface.view;
+        final facts = surface.facts;
+        final chat = view.chat;
+        if (chat == null) return const _Waiting();
+        if (facts.runsHere && _expiryChecked != widget.chatId) {
+          _expiryChecked = widget.chatId;
+          _checkExpiry(context, chat.state);
+        }
+        return _page(
+          context,
+          chat: chat,
+          view: view,
+          // An edit, a regenerate or a reaction is a turn, which an imported
+          // chat refuses until it is enabled.
+          editing: chat.state.imported ? null : driver,
+          whenEmpty: facts.runsHere
+              ? _EmptyChat(project: chat.state.project, controller: _controller)
+              // Still crossing, rather than a chat with nothing in it yet.
+              : facts.progress != null
+              ? const Center(child: CircularProgressIndicator())
+              : Center(child: Text(context.tr.chat.noMessagesYet)),
+          banner: ChatStrip(chatId: widget.chatId),
+          bottom: _turnBar(view: view, driver: driver),
+        );
+      },
     );
   }
 

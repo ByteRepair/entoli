@@ -22,7 +22,6 @@ import "../../app/devices/device.dart";
 import "../../app/palette.dart";
 import "../../app/project_edits.dart";
 import "../../app/project_groups.dart";
-import "../../app/remote_projects.dart" show readingRemoteProvider;
 import "../../app/sidebar/sidebar_provider.dart";
 export "../../app/palette.dart";
 import "../app_routes.dart";
@@ -162,17 +161,16 @@ class _ProjectPaletteState extends ConsumerState<ProjectPalette> {
   Widget build(BuildContext context) {
     final selected = ref.watch(selectedProjectProvider);
     final selectedChat = ref.watch(selectedChatIdProvider);
-    final reading = ref.watch(readingRemoteProvider);
     final projects = ref.watch(projectListingProvider);
     final data = ref.watch(sidebarDataProvider);
 
     return ListenableBuilder(
       listenable: data,
       builder: (context, _) {
-        final chats = data.visible(reading: reading).toList();
+        final chats = data.visible().toList();
 
         _Choice grouped(ProjectGroup g) {
-          final project = data.project(g, reading: reading);
+          final project = data.project(g);
           return _Choice(
             build: (active) => _Row(
               active: active,

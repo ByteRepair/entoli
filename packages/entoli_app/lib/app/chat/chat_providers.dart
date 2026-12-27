@@ -1,0 +1,242 @@
+import "dart:async";
+
+import "package:entoli_core/model/chat_repository.dart" show Deleted;
+import "package:entoli_core/model/room/room_state.dart";
+import "package:entoli_core/model/room/sub_agent_rooms.dart";
+import "package:entoli_core/model/sub_agents.dart" show ChatSubAgents;
+import "package:entoli_core/transcript/translation.dart";
+import "package:flutter/foundation.dart";
+import "package:flutter_riverpod/flutter_riverpod.dart";
+import "package:flutter_riverpod/misc.dart"
+    show ProviderFamily, ProviderListenable;
+
+import "../../core/l10n/translation.dart";
+import "../../data/sync/copy_transfers.dart" show CopyProgress;
+import "../../data/sync/sync_hub.dart" show RemoteChatEntry, TransferDirection;
+import "../../providers.dart";
+import "../hosted_chat.dart" show HostedChat;
+import "../open_chats.dart" show openChatsProvider;
+import "chat_data.dart";
+import "chat_source.dart";
+import "local_chat_host.dart";
+import "local_chat_source.dart";
+import "mirror_chat_driver.dart";
+import "mirror_chat_source.dart";
+
+/// The hub's entry for one chat, or null for this device's own.
+final remoteEntryProvider = Provider.family<RemoteChatEntry?, String>(
+  (ref, id) => ref.watch(
+    remoteChatsProvider.select(
+      (chats) => chats.where((chat) => chat.chatId == id).firstOrNull,
+    ),
+  ),
+);
+
+/// A chat that runs here: its room's view, as the room writes it. The host
+/// owns the room and writes this; the model reads it.
+final localChatSourceProvider = Provider.autoDispose
+    .family<LocalChatSource, String>((ref, chatId) => LocalChatSource());
+
+/// A chat that runs here: the host with its room, kept alive by [OpenChats]
+/// while anything is working.
+final localChatHostProvider = Provider.autoDispose
+    .family<LocalChatHost, String>((ref, chatId) {
+      final source = ref.watch(localChatSourceProvider(chatId));
+      final container = ref.container;
+      final host = LocalChatHost(
+        ref,
+        chatId,
+        source,
+        subAgents: () => container.read(chatSubAgentsProvider(chatId)),
+        report: (to, report) =>
+            container.read(subAgentRoomsProvider).report(to, report),
+      );
+      final open = ref.read(openChatsProvider);
+      final token = open.hold(
+        chatId,
+        keepAlive: ref.keepAlive,
+        working: () => host.working,
+      );
+      final deleted = ref.read(chatRepositoryProvider).changes.listen((event) {
+        if (event is Deleted && event.chatId == chatId) host.reset();
+      });
+      ref.listen(contextWindowProvider((chatId: chatId, participant: null)), (
+        previous,
+        next,
+      ) {
+        final (before, now) = (previous?.value, next.value);
+        if (before != null && now != null && now < before) host.windowShrunk();
+      });
+      ref.onDispose(() {
+        open.dropped(token);
+        deleted.cancel();
+        host.dispose();
+      });
+      return host;
+    });
+
+/// The one way to the local host from outside this file.
+ProviderListenable<HostedChat> hostedChatOf(String id) =>
+    localChatHostProvider(id);
+
+/// The commands of a chat mirrored from a paired device.
+final mirrorChatDriverProvider = Provider.autoDispose
+    .family<MirrorChatDriver, String>(
+      (ref, chatId) => MirrorChatDriver(ref, chatId),
+    );
+
+/// What a mirrored chat's view is built from: the hub's mirror of it.
+final mirrorChatSourceProvider = Provider.autoDispose
+    .family<ChatSource, String>((ref, chatId) {
+      final hub = ref.watch(syncHubProvider);
+      return MirrorChatSource(
+        hub,
+        chatId,
+        offline: () =>
+            ref.read(translationProvider).chat.offlineShowingWhatThisDevice,
+      );
+    });
+
+/// Whether the hub lists [entry] as a mirror of another device's chat, rather
+/// than this device's own or the copy kept of it.
+bool isMirrorEntry(RemoteChatEntry? entry) => entry != null && !entry.local;
+
+/// How far a copy of a chat's files has got: its own copying progress, or a
+/// mirror's download fallback.
+CopyProgress? chatProgress({
+  required CopyProgress? copy,
+  required int? loadedPercent,
+  required bool mirrored,
+}) {
+  if (!mirrored) return copy;
+  return copy ??
+      switch (loadedPercent) {
+        final percent? => (
+          direction: TransferDirection.download,
+          percent: percent,
+        ),
+        null => null,
+      };
+}
+
+/// One chat's [ChatData], over the source its home device gives it: the
+/// local room for a chat that runs here, the hub for one mirrored from a
+/// paired device.
+final chatDataProvider = Provider.autoDispose.family<ChatData, String>((
+  ref,
+  chatId,
+) {
+  final mirrored = ref.watch(remoteEntryProvider(chatId).select(isMirrorEntry));
+  final facts = _watchFacts(ref, chatId, mirrored: mirrored);
+  final source = mirrored
+      ? ref.watch(mirrorChatSourceProvider(chatId))
+      : ref.watch(localChatSourceProvider(chatId));
+  final model = ChatData(source: source, facts: ValueChatFactsSource(facts));
+  ref.onDispose(() {
+    model.dispose();
+    facts.dispose();
+  });
+  return model;
+});
+
+/// The facts a chat's model reads, kept current from the hub's entries and
+/// the copy progress.
+ValueNotifier<ChatFacts> _watchFacts(
+  Ref ref,
+  String chatId, {
+  required bool mirrored,
+}) {
+  final facts = ValueNotifier<ChatFacts>(
+    _factsOf(ref, chatId, mirrored: mirrored),
+  );
+  void update() => facts.value = _factsOf(ref, chatId, mirrored: mirrored);
+  ref.listen(remoteEntryProvider(chatId), (_, _) => update());
+  ref.listen(
+    copyProgressProvider.select((chats) => chats[chatId]),
+    (_, _) => update(),
+  );
+  if (mirrored) {
+    ref.listen(
+      mirrorLoadsProvider.select((chats) => chats[chatId]),
+      (_, _) => update(),
+    );
+  }
+  return facts;
+}
+
+ChatFacts _factsOf(Ref ref, String chatId, {required bool mirrored}) {
+  return ChatFacts(
+    runsHere: !isMirrorEntry(ref.read(remoteEntryProvider(chatId))),
+    progress: chatProgress(
+      copy: ref.read(copyProgressProvider)[chatId],
+      loadedPercent: mirrored ? ref.read(mirrorLoadsProvider)[chatId] : null,
+      mirrored: mirrored,
+    ),
+  );
+}
+
+/// A chat's conversation view, from whichever model it has.
+class ChatDataView extends Notifier<ChatViewState> {
+  ChatDataView(this.chatId);
+
+  final String chatId;
+
+  @override
+  ChatViewState build() {
+    // Reading a chat's view opens the room a chat that runs here runs in:
+    // its conversation is loaded from disk by the host.
+    if (!isMirrorEntry(ref.watch(remoteEntryProvider(chatId)))) {
+      ref.watch(localChatHostProvider(chatId));
+    }
+    final model = ref.watch(chatDataProvider(chatId));
+    void changed() {
+      final view = model.state.view;
+      if (!identical(view, state)) state = view;
+    }
+
+    model.addListener(changed);
+    ref.onDispose(() => model.removeListener(changed));
+    return model.state.view;
+  }
+}
+
+final chatDataViewProvider = NotifierProvider.autoDispose
+    .family<ChatDataView, ChatViewState, String>(ChatDataView.new);
+
+/// Every sub-agent's room, kept while its chat is: a deleted chat's go with
+/// it.
+final Provider<SubAgentRooms> subAgentRoomsProvider = Provider<SubAgentRooms>((
+  ref,
+) {
+  final repo = ref.watch(chatRepositoryProvider);
+  // Built, a chat's room loads and hears the inbox; the open chats keep it
+  // while the turn a report wakes runs.
+  final rooms = SubAgentRooms(
+    repo,
+    openChat: (id) => ref.read(localChatHostProvider(id)),
+    maxInBackground: ref.watch(agentBackendProvider).subAgentsAtOnce,
+  );
+  final deleted = repo.changes.listen(rooms.hear);
+  ref.onDispose(deleted.cancel);
+  return rooms;
+});
+
+/// A chat's sub-agents at work, which its room lists and its Stop reaches.
+final ProviderFamily<ChatSubAgents, String> chatSubAgentsProvider =
+    Provider.family<ChatSubAgents, String>(
+      (ref, chatId) => ref.watch(subAgentRoomsProvider).of(chatId),
+    );
+
+/// Stop whatever turns are running the way the app going away stops them:
+/// **interrupted rather than aborted**. See "Carrying on an interrupted turn"
+/// for why, and for what this does not reach.
+Future<void> interruptLiveTurns(ProviderContainer container) => container
+    .read(subAgentRoomsProvider)
+    .leave(
+      () => Future.wait<void>([
+        for (final id
+            in container.read(agentBackendProvider).runningTurns.value)
+          if (container.exists(localChatHostProvider(id)))
+            container.read(hostedChatOf(id)).interrupt(),
+      ]),
+    );

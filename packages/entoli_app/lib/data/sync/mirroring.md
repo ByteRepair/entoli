@@ -100,7 +100,7 @@ hang.
 
 **The other way, an attachment rides inside its prompt.** A mirror's `send`
 puts each attachment's bytes in `promptSend`'s (or `chatStart`'s) `files`,
-base64; the home device hands them to its own `ChatController.send`, which
+base64; the home device hands them to its own `LocalChatHost.send`, which
 saves them under the chat as a local attachment would be. It used to send them
 ahead as unrequested chunks, which needed a per-peer holding area, a way to
 say some never came, and a cleanup for those never claimed — all for a case an
@@ -143,10 +143,11 @@ be a stale answer to a question asked because the old one was stale.
 
 ### What a mirror looks like
 
-`MirrorChatController` is deliberately its own provider family rather than an
-arm of `chatControllerProvider`: that one's build hits the local disk and wires
-appends into the repository, both of which are exactly wrong for a chat whose
-home device is elsewhere. Records replay through the same pure
+`MirrorChatSource` (`packages/entoli_app/lib/app/chat/mirror_chat_source.dart`)
+is deliberately its own source rather than an arm of the local room: that one
+hits the local disk and wires appends into the repository, both of which are
+exactly wrong for a chat whose home device is elsewhere. Records replay through
+the same pure
 `chatFrom`/`replayTree` a reload uses, so the page draws the log rather than a
 second rendering of it.
 
@@ -263,10 +264,10 @@ copy, since a move is not a state write. Moving is not routed: where to is a
 project on the home device, which this device cannot list yet.
 
 **Editing the conversation is a turn verb.** Edit, regenerate and the thread
-arrows go through `TurnDriver` to the home device's `ChatController`, taken
+arrows go through `TurnDriver` to the home device's `LocalChatHost`, taken
 from a following device like a prompt, and the editing row shows while the
-device is online. A thread change is computed from the conversation the controller
-holds, which is the home device's.
+device is online. A thread change is computed from the conversation the home device's host
+holds.
 
 The model picker is left off a mirror's settings, since it offers this
 device's providers.
@@ -410,8 +411,8 @@ starters are that device's library.
 `remoteChatsProvider` bridges the hub's `ValueNotifier` into Riverpod, and is
 deliberately separate from `chatListProvider`, which reads the local store and
 stays sync-unaware. Two sources of truth; the sidebar's `SidebarData` reads both
-into its one `SidebarChat` per chat, a mirror's `running` coming off its
-`RemoteChatEntry`.
+through its sources (`sidebar_sources.dart`) into its one `SidebarChat` per
+chat, a mirror's `running` coming off its `RemoteChatEntry`.
 
 ### A sub-agent's transcript
 
