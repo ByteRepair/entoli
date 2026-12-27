@@ -27,15 +27,12 @@ class ChatModel extends ChangeNotifier {
 
   ChatFacts get facts => _state.facts;
 
-  void _onSource() => _update(view: _chat.state);
+  void _onSource() => _refresh();
 
-  void _onFacts() => _update(facts: _factsSource.facts);
+  void _onFacts() => _refresh();
 
-  void _update({ChatViewState? view, ChatFacts? facts}) {
-    _state = ChatModelState(
-      view: view ?? _state.view,
-      facts: facts ?? _state.facts,
-    );
+  void _refresh() {
+    _state = ChatModelState(view: _chat.state, facts: _factsSource.facts);
     notifyListeners();
   }
 

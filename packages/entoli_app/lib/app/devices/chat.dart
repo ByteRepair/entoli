@@ -9,7 +9,7 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_riverpod/misc.dart" show ProviderListenable;
 
 import "../../data/sync/remote_workspace.dart";
-import "../../data/sync/sync_hub.dart" show CopyProgress, TransferDirection;
+import "../../data/sync/sync_hub.dart" show CopyProgress;
 import "../../providers.dart";
 import "../app_items.dart";
 import "../chat/chat_model.dart";
@@ -17,6 +17,7 @@ import "../chat/chat_providers.dart"
     show
         chatModelProvider,
         chatModelViewProvider,
+        chatProgress,
         hostedChatOf,
         localChatHostProvider,
         mirrorChatDriverProvider,
@@ -181,15 +182,13 @@ class MirroredChat extends DeviceChat {
   /// Its records too, on their way from [deviceId].
   @override
   late final ProviderListenable<CopyProgress?> progress = Provider.autoDispose(
-    (ref) =>
-        ref.watch(_copyProgress) ??
-        switch (ref.watch(mirrorLoadsProvider.select((chats) => chats[id]))) {
-          final percent? => (
-            direction: TransferDirection.download,
-            percent: percent,
-          ),
-          null => null,
-        },
+    (ref) => chatProgress(
+      copy: ref.watch(_copyProgress),
+      loadedPercent: ref.watch(
+        mirrorLoadsProvider.select((chats) => chats[id]),
+      ),
+      mirrored: true,
+    ),
   );
 
   @override

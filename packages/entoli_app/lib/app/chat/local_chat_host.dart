@@ -34,7 +34,6 @@ class LocalChatHost implements HostedChat, RoomHost {
     required void Function(ConversationRef, BackgroundReport) report,
   }) : _subAgentsOf = subAgents,
        _reportTo = report {
-    _container = _ref.container;
     _room = ChatRoom(
       ConversationRef.chat(chatId),
       _ref.read(chatRepositoryProvider),
@@ -43,7 +42,7 @@ class LocalChatHost implements HostedChat, RoomHost {
   }
 
   final Ref _ref;
-  late final ProviderContainer _container;
+  late final ProviderContainer _container = _ref.container;
   final String chatId;
   final LocalChatSource source;
   final ChatSubAgents Function() _subAgentsOf;

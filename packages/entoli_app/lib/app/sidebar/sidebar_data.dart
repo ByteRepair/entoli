@@ -6,7 +6,6 @@ import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/offline_project.dart" show isOfflineProject;
 import "package:flutter/foundation.dart";
 
-import "../../data/sync/paired_chats.dart" show RemoteChatEntry;
 import "../project_groups.dart";
 import "sidebar_chat.dart";
 import "sidebar_project.dart";
@@ -25,7 +24,6 @@ class SidebarData extends ChangeNotifier {
   }) : _local = local,
        _remotesSource = remotes,
        _busy = busy {
-    _remotes = remotes.value;
     _busyHere = busy.value;
     _mergeRemotes();
     _subscription = local.changes.listen(_onRepoEvent);
@@ -42,7 +40,6 @@ class SidebarData extends ChangeNotifier {
   final Map<String, SidebarChat> _chats = {};
   final List<RepoEvent> _pending = [];
 
-  List<RemoteChatEntry> _remotes = const [];
   Set<String> _busyHere = const {};
   Object? _error;
   bool _ready = false;
@@ -75,7 +72,6 @@ class SidebarData extends ChangeNotifier {
   /// A paired device's chat changed, was added or went.
   void _onRemotes() {
     if (_disposed) return;
-    _remotes = _remotesSource.value;
     _mergeRemotes();
     notifyListeners();
   }
@@ -187,9 +183,10 @@ class SidebarData extends ChangeNotifier {
   }
 
   void _mergeRemotes() {
-    final ids = {for (final entry in _remotes) entry.chatId};
+    final remotes = _remotesSource.value;
+    final ids = {for (final entry in remotes) entry.chatId};
     _chats.removeWhere((id, chat) => !chat.isLocal && !ids.contains(id));
-    for (final entry in _remotes) {
+    for (final entry in remotes) {
       final origin = entry.local ? SidebarOrigin.copy : SidebarOrigin.mirrored;
       _chats[entry.chatId] = SidebarChat(
         state: entry.state,

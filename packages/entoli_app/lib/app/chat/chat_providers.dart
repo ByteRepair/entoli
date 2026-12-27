@@ -11,6 +11,7 @@ import "package:flutter_riverpod/misc.dart"
     show ProviderFamily, ProviderListenable;
 
 import "../../core/l10n/translation.dart";
+import "../../data/sync/copy_transfers.dart" show CopyProgress;
 import "../../data/sync/sync_hub.dart" show RemoteChatEntry, TransferDirection;
 import "../../providers.dart";
 import "../hosted_chat.dart" show HostedChat;
@@ -82,8 +83,7 @@ final mirrorChatDriverProvider = Provider.autoDispose
 /// Keeps this provider alive as long as [OpenChats] holds the chat: only a
 /// chat that runs here, since a mirror follows while something watches it.
 void _keepLocal(Ref ref, String chatId) {
-  final entry = ref.read(remoteEntryProvider(chatId));
-  if (entry != null && !entry.local) return;
+  if (isMirrorEntry(ref.read(remoteEntryProvider(chatId)))) return;
   final open = ref.read(openChatsProvider);
   final token = open.hold(
     chatId,
@@ -92,24 +92,6 @@ void _keepLocal(Ref ref, String chatId) {
   );
   ref.onDispose(() => open.dropped(token));
 }
-
-/// The [ChatModel] of a chat that runs here, over the local room's source.
-final localChatModelProvider = Provider.autoDispose.family<ChatModel, String>((
-  ref,
-  chatId,
-) {
-  final facts = _watchFacts(ref, chatId);
-  final host = ref.watch(localChatHostProvider(chatId));
-  final model = ChatModel(
-    source: host.source,
-    facts: ValueChatFactsSource(facts),
-  );
-  ref.onDispose(() {
-    model.dispose();
-    facts.dispose();
-  });
-  return model;
-});
 
 /// What a mirrored chat's view is built from: the hub's mirror of it.
 final mirrorChatSourceProvider = Provider.autoDispose
@@ -123,23 +105,27 @@ final mirrorChatSourceProvider = Provider.autoDispose
       );
     });
 
-/// The [ChatModel] of a chat mirrored from a paired device, over what the hub
-/// has of it.
-final mirrorChatModelProvider = Provider.autoDispose.family<ChatModel, String>((
-  ref,
-  chatId,
-) {
-  final facts = _watchFacts(ref, chatId);
-  final model = ChatModel(
-    source: ref.watch(mirrorChatSourceProvider(chatId)),
-    facts: ValueChatFactsSource(facts),
-  );
-  ref.onDispose(() {
-    model.dispose();
-    facts.dispose();
-  });
-  return model;
-});
+/// Whether the hub lists [entry] as a mirror of another device's chat, rather
+/// than this device's own or the copy kept of it.
+bool isMirrorEntry(RemoteChatEntry? entry) => entry != null && !entry.local;
+
+/// How far a copy of a chat's files has got: its own copying progress, or a
+/// mirror's download fallback.
+CopyProgress? chatProgress({
+  required CopyProgress? copy,
+  required int? loadedPercent,
+  required bool mirrored,
+}) {
+  if (!mirrored) return copy;
+  return copy ??
+      switch (loadedPercent) {
+        final percent? => (
+          direction: TransferDirection.download,
+          percent: percent,
+        ),
+        null => null,
+      };
+}
 
 /// One chat's [ChatModel], over the source its home device gives it: the
 /// local room for a chat that runs here, the hub for one mirrored from a
@@ -148,55 +134,57 @@ final chatModelProvider = Provider.autoDispose.family<ChatModel, String>((
   ref,
   chatId,
 ) {
-  final place = ref.watch(
-    remoteEntryProvider(chatId).select(
-      (entry) =>
-          entry == null ? null : (device: entry.deviceId, copied: entry.local),
-    ),
-  );
-  return place == null || place.copied
-      ? ref.watch(localChatModelProvider(chatId))
-      : ref.watch(mirrorChatModelProvider(chatId));
+  final mirrored = ref.watch(remoteEntryProvider(chatId).select(isMirrorEntry));
+  final facts = _watchFacts(ref, chatId, mirrored: mirrored);
+  final source = mirrored
+      ? ref.watch(mirrorChatSourceProvider(chatId))
+      : ref.watch(localChatHostProvider(chatId)).source;
+  final model = ChatModel(source: source, facts: ValueChatFactsSource(facts));
+  ref.onDispose(() {
+    model.dispose();
+    facts.dispose();
+  });
+  return model;
 });
 
 /// The facts a chat's model reads, kept current from the hub's entries and
 /// the copy progress.
-ValueNotifier<ChatFacts> _watchFacts(Ref ref, String chatId) {
-  final facts = ValueNotifier<ChatFacts>(_factsOf(ref, chatId));
-  void update() => facts.value = _factsOf(ref, chatId);
+ValueNotifier<ChatFacts> _watchFacts(
+  Ref ref,
+  String chatId, {
+  required bool mirrored,
+}) {
+  final facts = ValueNotifier<ChatFacts>(
+    _factsOf(ref, chatId, mirrored: mirrored),
+  );
+  void update() => facts.value = _factsOf(ref, chatId, mirrored: mirrored);
   ref.listen(remoteEntryProvider(chatId), (_, _) => update());
   ref.listen(
     copyProgressProvider.select((chats) => chats[chatId]),
     (_, _) => update(),
   );
-  ref.listen(
-    mirrorLoadsProvider.select((chats) => chats[chatId]),
-    (_, _) => update(),
-  );
+  if (mirrored) {
+    ref.listen(
+      mirrorLoadsProvider.select((chats) => chats[chatId]),
+      (_, _) => update(),
+    );
+  }
   return facts;
 }
 
-ChatFacts _factsOf(Ref ref, String chatId) {
+ChatFacts _factsOf(Ref ref, String chatId, {required bool mirrored}) {
   final entry = ref.read(remoteEntryProvider(chatId));
-  final copy = ref.read(copyProgressProvider)[chatId];
-  final mirror = entry != null && !entry.local;
-  final progress = mirror
-      ? copy ??
-            switch (ref.read(mirrorLoadsProvider)[chatId]) {
-              final percent? => (
-                direction: TransferDirection.download,
-                percent: percent,
-              ),
-              null => null,
-            }
-      : copy;
   return ChatFacts(
-    runsOn: entry == null || entry.local ? null : entry.deviceId,
+    runsOn: isMirrorEntry(entry) ? entry!.deviceId : null,
     homeName: entry?.deviceName,
     online: entry?.online ?? false,
     kept: entry?.kept ?? false,
     copied: entry?.local ?? false,
-    progress: progress,
+    progress: chatProgress(
+      copy: ref.read(copyProgressProvider)[chatId],
+      loadedPercent: mirrored ? ref.read(mirrorLoadsProvider)[chatId] : null,
+      mirrored: mirrored,
+    ),
   );
 }
 
@@ -210,7 +198,11 @@ class ChatModelView extends Notifier<ChatViewState> {
   ChatViewState build() {
     _keepLocal(ref, chatId);
     final model = ref.watch(chatModelProvider(chatId));
-    void changed() => state = model.state.view;
+    void changed() {
+      final view = model.state.view;
+      if (!identical(view, state)) state = view;
+    }
+
     model.addListener(changed);
     ref.onDispose(() => model.removeListener(changed));
     return model.state.view;
