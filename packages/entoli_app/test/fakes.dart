@@ -870,6 +870,13 @@ class FakeBackend implements AgentBackend {
   @override
   final ValueNotifier<Set<String>> runningTurns = ValueNotifier(const {});
 
+  /// What each chat waits on or has running, set by a test the way the
+  /// backend would: a scripted turn leaves none of it behind.
+  @override
+  final ValueNotifier<Map<String, ChatActivity>> chatActivities = ValueNotifier(
+    const {},
+  );
+
   /// The memory notes a test wants the page to see: a real holder.
   final MemoryNotes memoryNoteHolder = MemoryNotes();
 

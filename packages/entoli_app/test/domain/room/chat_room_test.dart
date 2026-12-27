@@ -27,6 +27,7 @@ import "package:entoli_core/model/room/roster.dart";
 import "package:entoli_core/model/room/chat_room.dart";
 import "package:entoli_core/model/room/room_state.dart";
 import "package:entoli_core/model/sub_agents.dart";
+import "package:entoli_core/transcript/transcript.dart";
 
 import "../../fakes.dart";
 import "../../harness.dart";
@@ -170,6 +171,87 @@ void main() {
     expect(room.state.isRunning, isFalse);
     expect(room.replyText, "hi");
   });
+
+  test(
+    "a compaction inside a turn lands its marker on the log and the chat",
+    () async {
+      app.backend.scriptedEvents = const [
+        ResponseStart("r1"),
+        TextDelta("working"),
+        CompactionEvent(summary: "The work so far.", chatTokens: 12),
+        ResponseStart("r2"),
+        TextDelta("done"),
+        DoneEvent(),
+      ];
+      final (room, host) = await openRoom();
+      await room.send("hello");
+      await waitFor(() => host.settled == 1, what: "the settle");
+
+      final chat = room.state.chat!;
+      final reply = chat.messages.last;
+      final marker = chat.compactions.single;
+      // The cut is inside the reply: the part it had written is covered, and
+      // whatever was said after the compaction stays after it.
+      expect(marker.upToMessageId, reply.id);
+      expect(marker.summary, "The work so far.");
+      expect(marker.chatTokens, 12);
+      expect(marker.coveredParts, 1);
+      expect(reply.parts, hasLength(2));
+      expect(
+        Transcript.of(chat.state.id, chat).rows.whereType<CompactionRow>(),
+        hasLength(1),
+      );
+
+      // A reload reads the same marker off the log.
+      final reopened = await app.repo.openChat(chat.state.id);
+      expect(reopened.compactions.single.upToMessageId, reply.id);
+      expect(reopened.compactions.single.coveredParts, 1);
+    },
+  );
+
+  test("a compaction that fails inside a turn says why on the chat", () async {
+    app.backend.scriptedEvents = const [
+      ResponseStart("r1"),
+      TextDelta("working"),
+      CompactionEvent.failed("no room"),
+      DoneEvent(),
+    ];
+    final (room, host) = await openRoom();
+    await room.send("hello");
+    await waitFor(() => host.settled == 1, what: "the settle");
+
+    // Kept after the turn ends, so the chat can offer to try again.
+    expect(
+      host.states.map((s) => s.compactFailure?.reason.english).nonNulls,
+      contains("no room"),
+    );
+    expect(room.state.compactFailure?.reason.english, "no room");
+    expect(room.state.chat!.compactions, isEmpty);
+  });
+
+  test(
+    "a reply that grew after a mid-turn cut still compacts at the settle",
+    () async {
+      app.backend.scriptedEvents = const [
+        ResponseStart("r1"),
+        TextDelta("working"),
+        CompactionEvent(summary: "Halfway.", chatTokens: 5),
+        ResponseStart("r2"),
+        TextDelta(" and more of it"),
+        DoneEvent(),
+      ];
+      app.backend.scriptedSummary = "Everything so far.";
+      final (room, host) = await openRoom();
+      await room.send("hello");
+      await waitFor(() => host.settled == 1, what: "the settle");
+
+      // The marker covers the first of the reply's two parts; what came after
+      // the cut is not in its summary, so a turn that ended over the share is
+      // compacted again.
+      await room.compactIfFull(used: 999999);
+      expect(app.backend.compactionCalls, hasLength(1));
+    },
+  );
 
   test("a bare /goal on an empty chat is never handed to a model", () async {
     app.backend.scriptedEvents = const [TextDelta("hi"), DoneEvent()];

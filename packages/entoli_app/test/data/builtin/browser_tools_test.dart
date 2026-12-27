@@ -28,7 +28,7 @@ class FakeBrowserTab implements BrowserTab {
   final calls = <String>[];
 
   @override
-  final page = ValueNotifier<BrowserPage?>(null);
+  final ValueNotifier<BrowserPage?> page = ValueNotifier(null);
 
   @override
   bool trustedInput = true;
@@ -215,6 +215,12 @@ class FakeBrowserTab implements BrowserTab {
   }
 
   @override
+  Future<String> evaluate(String script) async {
+    calls.add("eval $script");
+    return "evaluated";
+  }
+
+  @override
   Future<BrowserShot> screenshot({int? ref, bool markClick = false}) async {
     calls.add("shot ${ref ?? "view"}${markClick ? " marked" : ""}");
     return BrowserShot(
@@ -275,6 +281,7 @@ void main() {
     bool seesImages = true,
     bool oneShot = false,
     bool noAsk = false,
+    bool attachments = false,
     ApproveMode browserApprove = ApproveMode.never,
     BrowserUploadPolicy uploads = BrowserUploadPolicy.classifier,
     void Function(String chat)? inWorkspace,
@@ -291,6 +298,8 @@ void main() {
     final chat = p.join(tempDir.path, "chats", "chat-1");
     Directory(chat).createSync(recursive: true);
     inWorkspace?.call(chat);
+    final resources = p.join(chat, "resources");
+    if (attachments) Directory(resources).createSync(recursive: true);
     return BuiltinAgent(
       fs: const LocalFileSystem(),
       session: session ?? sessionOpening(const BrowserScope()),
@@ -314,6 +323,7 @@ void main() {
       ),
       browser: tab,
       seesImages: seesImages,
+      attachmentsDir: attachments ? resources : null,
       browserApprove: browserApprove,
       browserUploads: uploads,
       policy: () async => StandingPermissions(permissions: permissions),
@@ -341,7 +351,11 @@ void main() {
         ).run(userMessage("hi")).toList();
         expect(
           offered(seeing),
-          containsAll([browserGotoToolName, browserScreenshotToolName]),
+          containsAll([
+            browserGotoToolName,
+            browserEvalToolName,
+            browserScreenshotToolName,
+          ]),
         );
 
         final blind = FakeLlmClient([
@@ -446,6 +460,32 @@ void main() {
       final (tool, args) = classifier.asked.single;
       expect(tool, browserTypeToolName);
       expect(jsonDecode(args)["action"], contains("press Enter"));
+    });
+
+    test("a script is asked about by what it runs and where", () async {
+      final tab = FakeBrowserTab()
+        ..page.value = const BrowserPage(
+          url: "https://example.com/a",
+          opened: 1,
+        );
+      final classifier = _StubClassifier(ClassifierVerdict.allow);
+      await agentOver(
+        FakeLlmClient([
+          [
+            call(browserEvalToolName, {"script": "document.title"}),
+          ],
+          [finish],
+        ]),
+        tab: tab,
+        browserApprove: ApproveMode.auto,
+        classifier: classifier,
+      ).run(userMessage("read")).toList();
+      final (tool, args) = classifier.asked.single;
+      expect(tool, browserEvalToolName);
+      final action = jsonDecode(args)["action"] as String;
+      expect(action, contains("document.title"));
+      expect(action, contains("https://example.com/a"));
+      expect(tab.calls, ["eval document.title"]);
     });
 
     test(
@@ -571,13 +611,16 @@ void main() {
               call(browserGotoToolName, {"url": "https://example.com"}),
             ],
             [call(browserScreenshotToolName, {})],
+            [
+              call(browserEvalToolName, {"script": "document.title"}),
+            ],
             [finish],
           ]),
           tab: tab,
         ).run(userMessage("go")).toList();
         expect(tab.calls, isEmpty);
         final refused = events.whereType<ToolResultEvent>().toList();
-        expect(refused, hasLength(2));
+        expect(refused, hasLength(3));
         for (final result in refused) {
           expect(result.result.exceptionInfo, contains("hidden the browser"));
         }
@@ -923,6 +966,108 @@ void main() {
     expect(
       events.whereType<ToolResultEvent>().first.result.output,
       contains("(10, 20)"),
+    );
+  });
+
+  test("a screenshot saved to a path goes to disk, not the model", () async {
+    late String chat;
+    final tab = FakeBrowserTab()..lastClick = (x: 5, y: 6);
+    final events = await agentOver(
+      FakeLlmClient([
+        [
+          call(browserScreenshotToolName, {
+            "ref": 4,
+            "path": "shots/page.png",
+            "last_click": true,
+          }),
+        ],
+        [finish],
+      ]),
+      tab: tab,
+      inWorkspace: (dir) => chat = dir,
+    ).run(userMessage("look")).toList();
+    final saved = File(p.join(chat, "shots", "page.png"));
+    expect(saved.existsSync(), isTrue);
+    expect(saved.readAsBytesSync(), orderedEquals([1, 2, 3]));
+    expect(events.whereType<ImageEvent>(), isEmpty);
+    final output = events.whereType<ToolResultEvent>().first.result.output;
+    expect(output, startsWith("Screenshot saved to shots/page.png."));
+    expect(output, contains("(10, 20)"));
+    expect(output, contains("red dot is the last click, at (5, 6)"));
+    expect(tab.calls, ["shot 4 marked"]);
+  });
+
+  test("a screenshot cannot be saved into the chat's attachments", () async {
+    final tab = FakeBrowserTab();
+    final events = await agentOver(
+      FakeLlmClient([
+        [
+          call(browserScreenshotToolName, {"path": "resources/x.png"}),
+        ],
+        [finish],
+      ]),
+      tab: tab,
+      attachments: true,
+    ).run(userMessage("look")).toList();
+    expect(tab.calls, isEmpty);
+    expect(
+      events.whereType<ToolResultEvent>().first.result.exceptionInfo,
+      contains("read-only"),
+    );
+  });
+
+  test("a screenshot does not overwrite a file it has not read", () async {
+    late String chat;
+    final tab = FakeBrowserTab();
+    final events = await agentOver(
+      FakeLlmClient([
+        [
+          call(browserScreenshotToolName, {"path": "notes.txt"}),
+        ],
+        [finish],
+      ]),
+      tab: tab,
+      inWorkspace: (dir) {
+        chat = dir;
+        File(p.join(dir, "notes.txt")).writeAsStringSync("keep me");
+      },
+    ).run(userMessage("look")).toList();
+    expect(tab.calls, isEmpty);
+    expect(File(p.join(chat, "notes.txt")).readAsStringSync(), "keep me");
+    expect(
+      events.whereType<ToolResultEvent>().first.result.exceptionInfo,
+      contains("has not been read yet"),
+    );
+  });
+
+  test("a denied screenshot path writes nothing and takes no shot", () async {
+    final outside = Directory.systemTemp.createTempSync(
+      "entoli-screenshot-denied",
+    );
+    addTearDown(() => outside.deleteSync(recursive: true));
+    final target = p.join(outside.path, "denied.png");
+    final tab = FakeBrowserTab();
+    final events = await agentOver(
+      FakeLlmClient([
+        [
+          call(browserScreenshotToolName, {"path": target}),
+        ],
+        [finish],
+      ]),
+      tab: tab,
+      permissions: const [
+        PermissionRule(
+          tool: browserScreenshotToolName,
+          pattern: "*",
+          decision: PermissionDecision.deny,
+        ),
+      ],
+    ).run(userMessage("look")).toList();
+    expect(tab.calls, isEmpty);
+    expect(File(target).existsSync(), isFalse);
+    expect(
+      events.whereType<ToolResultEvent>().first.result.exceptionInfo,
+      contains("Denied"),
     );
   });
 

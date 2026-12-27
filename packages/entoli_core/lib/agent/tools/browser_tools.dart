@@ -1,18 +1,24 @@
 import "dart:async";
 import "dart:convert";
 
+import "package:path/path.dart" as p;
+
 import "../../model/agent_backend.dart";
 import "../../model/agent_browser.dart";
+import "../../model/file_tools.dart"
+    show fileStampOf, inAttachments, readOnlyAttachment, unreadFileProblem;
 import "../../model/l10n/translation.dart";
 import "../../model/models.dart" show ToolResult;
 import "../../model/permission.dart";
 import "../../model/shell.dart";
+import "../../model/shell_job.dart" show firstLine;
 import "../../model/tool_arg.dart";
 import "../../model/web_search.dart" show webfetchToolName;
 import "../approval_gate.dart";
 import "../llm/llm_client.dart";
 import "../templates.dart" show notExecuted;
 import "agent_tool.dart";
+import "gated_file_run.dart";
 import "turn.dart";
 
 /// The browser tools, offered where Settings > Agent Browser has picked one, on
@@ -28,6 +34,7 @@ const browserDragToolName = "browser_drag";
 const browserScrollToolName = "browser_scroll";
 const browserBackToolName = "browser_back";
 const browserPageTextToolName = "browser_page_text";
+const browserEvalToolName = "browser_evaluate";
 const browserScreenshotToolName = "browser_screenshot";
 const browserPressToolName = "browser_press";
 const browserCredentialsPromptToolName = "browser_credentials_prompt";
@@ -60,6 +67,7 @@ class BrowserScope extends ToolScope {
     BrowserScrollTool(offer),
     BrowserBackTool(offer),
     BrowserPageTextTool(offer),
+    BrowserEvalTool(offer),
     BrowserScreenshotTool(offer),
     BrowserCredentialsPromptTool(offer),
     BrowserCredentialsHideTool(offer),
@@ -83,9 +91,7 @@ abstract class BrowserTool extends AgentTool {
       turn.browser!.hold.value == null ? null : _refused(call, turn);
 
   static Stream<AgentEvent> _refused(LlmToolCall call, Turn turn) =>
-      toolRejected(call, _hidden).map(
-        (event) => event is ToolResultEvent ? noted(turn, event.result) : event,
-      );
+      noting(turn, toolRejected(call, _hidden));
 
   static const _hidden =
       "The user has hidden the browser from you to do "
@@ -111,6 +117,13 @@ abstract class BrowserTool extends AgentTool {
             ),
     );
   }
+
+  /// [events] with [noted] applied to every tool result, and the rest left as
+  /// they are.
+  static Stream<AgentEvent> noting(Turn turn, Stream<AgentEvent> events) =>
+      events.map(
+        (event) => event is ToolResultEvent ? noted(turn, event.result) : event,
+      );
 
   /// [result], whose output is the page as the call left it: the site's
   /// words, so [ToolResult.untrusted], under what [noted] adds.
@@ -610,10 +623,65 @@ class BrowserPageTextTool extends PageTool {
   }
 }
 
+/// Run JavaScript in the page's own world and return its value. Where the
+/// click and type tools cannot reach — computed state, a page's own data, a
+/// framework's objects — this can; because it acts with the page's logins, it
+/// is gated as acting on the page, with the script in the approval's words.
+class BrowserEvalTool extends PageTool {
+  BrowserEvalTool(super.offer);
+
+  @override
+  String get name => browserEvalToolName;
+
+  @override
+  Phrase get runningLabel => Phrase((tr) => tr.transcript.runningAScript);
+
+  @override
+  String get description =>
+      "Run JavaScript in the page and return its value, as Playwright's "
+      "evaluate does. `script` is an expression (`document.title`, "
+      "`[...document.querySelectorAll('a')].map(a => a.href)`) or a function "
+      "(`async () => { ... return value; }`), called with no arguments; "
+      "promises are awaited. For several statements use an async IIFE: "
+      "`(async () => { ... return value; })()`. It runs in the page's own "
+      "JavaScript world, so it sees the page's variables and can call its "
+      "functions; the value must be JSON-serializable. It acts as the user "
+      "with the page's logins, so it may be put to the user first.";
+
+  @override
+  Map<String, dynamic> get schema => const {
+    "type": "object",
+    "properties": {
+      "script": {
+        "type": "string",
+        "description": "The expression or function to run in the page.",
+      },
+    },
+    "required": ["script"],
+  };
+
+  @override
+  String get usage => 'The $browserEvalToolName tool takes {"script": "..."}.';
+
+  @override
+  PageStep? step(Map<String, dynamic> args, BrowserTab tab) {
+    final script = PageTool.string(args, "script");
+    if (script == null) return null;
+    final label = firstLine(script);
+    if (label.isEmpty) return null;
+    return PageStep(
+      label,
+      () => tab.evaluate(script),
+      acting: "run script",
+      target: () async => '"$script" on ${tab.page.value?.url ?? "the page"}',
+    );
+  }
+}
+
 /// The viewport or one element, shown to the model on the result and to the
 /// user in the chat, as a generated image is. Offered only where the model
 /// reads images: one that cannot would be paying for pictures it is sent as
-/// nothing.
+/// nothing. With `path` it goes to disk instead and the result gives the path.
 class BrowserScreenshotTool extends BrowserTool {
   BrowserScreenshotTool(super.offer);
 
@@ -633,7 +701,8 @@ class BrowserScreenshotTool extends BrowserTool {
       "in it can be clicked by x and y; for an element's screenshot, add the "
       "offset the result gives. Set `last_click` after clicking by x and y to "
       "see where the click landed. Take one to check that typing landed in an "
-      "editor that draws its own text.";
+      "editor that draws its own text. Set `path` to save the screenshot to "
+      "disk instead of attaching it to the result; the result gives its path.";
 
   @override
   Map<String, dynamic> get schema => const {
@@ -644,19 +713,96 @@ class BrowserScreenshotTool extends BrowserTool {
         "type": "boolean",
         "description": "Mark the last click on this page with a red dot.",
       },
+      "path": {
+        "type": "string",
+        "description":
+            "Save the screenshot to this file instead of attaching it to "
+            "the result. Relative paths are in your workspace; prefix with "
+            "`project:` for the project workspace, or use an absolute path.",
+      },
     },
   };
+
+  static String _after(BrowserShot shot, int? ref, bool markClick) {
+    final position = ref == null
+        ? ""
+        : " Its top-left corner is at "
+              "(${shot.left.round()}, ${shot.top.round()}) in the viewport: "
+              "add that to a point in it to click there.";
+    final click = shot.click;
+    final marked = !markClick
+        ? ""
+        : click == null
+        ? " No click to mark: none since the page last loaded or scrolled."
+        : " The red dot is the last click, at "
+              "(${click.x.round()}, ${click.y.round()}) in the viewport.";
+    return "$position$marked";
+  }
+
+  Stream<AgentEvent> _saving(
+    LlmToolCall call,
+    Turn turn,
+    BrowserTab tab, {
+    required String shown,
+    required String savePath,
+    required int? ref,
+    required bool markClick,
+  }) => BrowserTool.noting(
+    turn,
+    gatedFileRun(turn, call, savePath, name, () async {
+      final shot = await tab.screenshot(ref: ref, markClick: markClick);
+      await turn.fs.directory(p.dirname(savePath)).create(recursive: true);
+      await turn.fs.file(savePath).writeAsBytes(shot.png);
+      final stamp = fileStampOf(turn.fs, savePath);
+      if (stamp != null) turn.readFiles[savePath] = stamp;
+      return ShellResult(
+        returnCode: 0,
+        output: "Screenshot saved to $shown.${_after(shot, ref, markClick)}",
+      );
+    }, ruleSubject: savePath),
+  );
 
   @override
   Stream<AgentEvent> run(LlmToolCall call, Turn turn) async* {
     final ref = intArg(call.argumentsJson, "ref");
     final markClick = boolArg(call.argumentsJson, "last_click");
+    final requested = stringArg(call.argumentsJson, "path");
     final tab = turn.browser!;
     if (BrowserTool.refusedWhileHeld(call, turn) case final refused?) {
       yield* refused;
       return;
     }
+    final savePath = requested == null ? null : turn.resolvePath(requested);
+    if (savePath != null) {
+      if (inAttachments(savePath, turn.attachmentsDir)) {
+        yield* toolRejected(call, readOnlyAttachment(savePath));
+        return;
+      }
+      if (await unreadFileProblem(
+            turn.fs,
+            savePath,
+            shownPath: requested ?? savePath,
+            toolName: name,
+            readFiles: turn.readFiles,
+          )
+          case final problem?) {
+        yield* toolRejected(call, problem);
+        return;
+      }
+    }
     yield toolCalled(call, ref == null ? "viewport" : "[$ref]");
+    if (savePath != null) {
+      yield* _saving(
+        call,
+        turn,
+        tab,
+        shown: requested ?? savePath,
+        savePath: savePath,
+        ref: ref,
+        markClick: markClick,
+      );
+      return;
+    }
     final BrowserShot shot;
     final ImageEvent saved;
     try {
@@ -673,20 +819,10 @@ class BrowserScreenshotTool extends BrowserTool {
       return;
     }
     yield saved;
-    final click = shot.click;
-    final marked = !markClick
-        ? ""
-        : click == null
-        ? " No click to mark: none since the page last loaded or scrolled."
-        : " The red dot is the last click, at "
-              "(${click.x.round()}, ${click.y.round()}) in the viewport.";
     final taken = toolOk(
       call,
-      ref == null
-          ? "Screenshot of the viewport attached.$marked"
-          : "Screenshot of [$ref] attached. Its top-left corner is at "
-                "(${shot.left.round()}, ${shot.top.round()}) in the "
-                "viewport: add that to a point in it to click there.$marked",
+      "Screenshot of ${ref == null ? "the viewport" : "[$ref]"} "
+      "attached.${_after(shot, ref, markClick)}",
     );
     yield BrowserTool.noted(turn, taken.result);
   }

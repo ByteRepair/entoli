@@ -1,6 +1,7 @@
 import "dart:async";
 
-import "package:flutter/foundation.dart" show ValueListenable, ValueNotifier;
+import "package:flutter/foundation.dart"
+    show ValueListenable, ValueNotifier, immutable;
 
 import "app_settings.dart" show AppSettings, ImageQuality, ReasoningEffort;
 import "ask.dart";
@@ -114,6 +115,33 @@ class ContextEvent extends AgentEvent {
   /// What the reply cost to write, where the provider said; see
   /// [Message.outputTokens].
   final int? outputTokens;
+}
+
+/// The agent compacted its own conversation inside this turn: everything up to
+/// the cut is replaced for the model by [summary]. The log keeps the messages
+/// and gains a marker at the cut; see `Turn`.
+class CompactionEvent extends AgentEvent {
+  const CompactionEvent({
+    required String this.summary,
+    required this.chatTokens,
+  }) : reason = null;
+
+  /// The summarizer answered nothing, and [reason] says why; the conversation
+  /// was left as it was.
+  const CompactionEvent.failed(String this.reason)
+    : summary = null,
+      chatTokens = 0;
+
+  /// What the model reads instead of everything up to the cut, or null where
+  /// none came back.
+  final String? summary;
+
+  /// The conversation's estimated size with the summary standing in; see
+  /// [ConversationCompaction.chatTokens].
+  final int chatTokens;
+
+  /// Why the summary came back empty, where it did.
+  final String? reason;
 }
 
 /// An HTML artifact was rendered and saved, persisted as a [MessagePart] that
@@ -586,6 +614,33 @@ class StandingPermissions {
   final ModelChoice classifier;
 }
 
+/// What a chat has going on besides its log: a prompt waiting on the user,
+/// and the background work still running. Both are transient and belong to
+/// the turn or the job, not to the conversation.
+@immutable
+class ChatActivity {
+  const ChatActivity({this.waiting = false, this.background = 0});
+
+  /// An approval or a question waits on the user: the chat's own or a
+  /// sub-agent's.
+  final bool waiting;
+
+  /// Background jobs and sub-agents running now, the chat's and those of its
+  /// sub-agents.
+  final int background;
+
+  bool get isIdle => !waiting && background == 0;
+
+  @override
+  bool operator ==(Object other) =>
+      other is ChatActivity &&
+      other.waiting == waiting &&
+      other.background == background;
+
+  @override
+  int get hashCode => Object.hash(waiting, background);
+}
+
 /// What runs a turn, and the app's one route to a provider. `BuiltinBackend`
 /// is the implementation; this exists as a seam so the UI and the repository
 /// can be tested without one.
@@ -602,6 +657,11 @@ abstract class AgentBackend {
   /// each turn rather than on how many there are, and they do not all act the
   /// same way: `TurnKeepAlive` aborts, `interruptLiveTurns` interrupts.
   ValueListenable<Set<String>> get runningTurns;
+
+  /// What each chat has going on besides its log, as it changes: a prompt
+  /// waiting on the user and background work still running. A chat with
+  /// neither is absent.
+  ValueListenable<Map<String, ChatActivity>> get chatActivities;
 
   /// How many sub-agents work at once, of one fan-out or in the background.
   int get subAgentsAtOnce;

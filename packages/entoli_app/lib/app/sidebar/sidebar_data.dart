@@ -1,5 +1,6 @@
 import "dart:async";
 
+import "package:entoli_core/model/agent_backend.dart" show ChatActivity;
 import "package:entoli_core/model/chat_repository.dart";
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/models.dart";
@@ -12,7 +13,8 @@ import "sidebar_project.dart";
 import "sidebar_sources.dart";
 
 /// The sidebar's data: one [SidebarChat] per chat, kept current from the
-/// repository, the paired devices' chats and the backend's running turns.
+/// repository, the paired devices' chats and the backend's running turns and
+/// activity.
 ///
 /// The view holds a reference and reads it; only the sources this class listens
 /// to change it. A change replaces the affected item and notifies.
@@ -21,26 +23,37 @@ class SidebarData extends ChangeNotifier {
     required LocalChatsSource local,
     required PairedChatsSource remotes,
     required BusyChatsSource busy,
+    required ActivityChatsSource activity,
   }) : _local = local,
        _remotesSource = remotes,
-       _busy = busy {
+       _busy = busy,
+       _activity = activity,
+       _activitiesHere = activity.value {
     _busyHere = busy.value;
     _mergeRemotes();
     _subscription = local.changes.listen(_onRepoEvent);
     remotes.addListener(_onRemotes);
-    busy.addListener(_onBusy);
+    busy.addListener(_syncInputs);
+    activity.addListener(_syncInputs);
     unawaited(_load());
   }
 
   final LocalChatsSource _local;
   final PairedChatsSource _remotesSource;
   final BusyChatsSource _busy;
+  final ActivityChatsSource _activity;
   late final StreamSubscription<RepoEvent> _subscription;
 
   final Map<String, SidebarChat> _chats = {};
   final List<RepoEvent> _pending = [];
 
+  /// Chats that finished work since they were last opened: the view model's
+  /// own mark, since the backend forgets a completed task the moment it is.
+  final Set<String> _done = {};
+
   Set<String> _busyHere = const {};
+  Map<String, ChatActivity> _activitiesHere = const {};
+  String? _opened;
   Object? _error;
   bool _ready = false;
   bool _loading = false;
@@ -76,6 +89,19 @@ class SidebarData extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// The chat on screen: its finished mark is seen, and one that finishes
+  /// while on screen does not earn one.
+  void opened(String? id) {
+    if (_disposed) return;
+    _opened = id;
+    if (id == null || !_done.remove(id)) return;
+    final chat = _chats[id];
+    if (chat != null) {
+      _chats[id] = chat.copyWith(meta: chat.meta.copyWith(done: false));
+    }
+    notifyListeners();
+  }
+
   Future<void> _load() async {
     if (_loading) return;
     _loading = true;
@@ -104,6 +130,7 @@ class SidebarData extends ChangeNotifier {
     }
     _pending.clear();
     _mergeRemotes();
+    _done.removeWhere((id) => !_chats.containsKey(id));
     notifyListeners();
   }
 
@@ -147,6 +174,7 @@ class SidebarData extends ChangeNotifier {
       case Deleted(:final chatId):
         if (!(_chats[chatId]?.isLocal ?? false)) return false;
         _chats.remove(chatId);
+        _done.remove(chatId);
         return true;
       case ProjectsChanged(:final deleted):
         if (deleted.isEmpty) return false;
@@ -154,6 +182,7 @@ class SidebarData extends ChangeNotifier {
         _chats.removeWhere(
           (_, chat) => chat.isLocal && deleted.contains(chat.state.id),
         );
+        _done.removeAll(deleted);
         return _chats.length != before;
       case Appended() || MetaChanged() || CardStatesChanged():
         return false;
@@ -162,32 +191,124 @@ class SidebarData extends ChangeNotifier {
     }
   }
 
-  void _onBusy() {
+  /// Apply the latest busy set and activity: refresh the rows they changed,
+  /// and record completion even for a chat the first load has not listed yet.
+  void _syncInputs() {
     if (_disposed) return;
-    final next = _busy.value;
-    final changed = {
-      ...next.difference(_busyHere),
-      ..._busyHere.difference(next),
+    final busy = _busy.value;
+    final activity = _activity.value;
+    final wasBusy = _busyHere;
+    final wasActivity = _activitiesHere;
+    final changed = <String>{
+      ...busy.difference(wasBusy),
+      ...wasBusy.difference(busy),
+      for (final id in {...wasActivity.keys, ...activity.keys})
+        if (wasActivity[id] != activity[id]) id,
     };
-    _busyHere = next;
+    _busyHere = busy;
+    _activitiesHere = activity;
     var touched = false;
     for (final id in changed) {
       final chat = _chats[id];
-      if (chat == null || chat.origin == SidebarOrigin.mirrored) continue;
-      final running = next.contains(id);
-      if (chat.meta.running == running) continue;
-      _chats[id] = chat.copyWith(meta: chat.meta.withRunning(running));
-      touched = true;
+      if (chat != null) {
+        if (_refresh(chat)) touched = true;
+      } else {
+        _settleDone(
+          id,
+          running: _activeIn(busy, activity, id),
+          wasRunning: _activeIn(wasBusy, wasActivity, id),
+        );
+      }
     }
     if (touched) notifyListeners();
+  }
+
+  /// Whether [id] has any work running in [busy] and [activity].
+  bool _activeIn(
+    Set<String> busy,
+    Map<String, ChatActivity> activity,
+    String id,
+  ) {
+    final here = activity[id];
+    return busy.contains(id) || (here != null && !here.isIdle);
+  }
+
+  /// What [id] is doing, from the busy set and the backend's activity.
+  ({bool running, bool waiting, int background}) _runtime(String id) {
+    final activity = _activitiesHere[id];
+    return (
+      running: _activeIn(_busyHere, _activitiesHere, id),
+      waiting: activity?.waiting ?? false,
+      background: activity?.background ?? 0,
+    );
+  }
+
+  /// Rebuild [chat]'s runtime facts from the busy set and the backend's
+  /// activity, marking it done when its last piece of work finishes.
+  bool _refresh(SidebarChat chat) {
+    if (chat.origin == SidebarOrigin.mirrored) return false;
+    final id = chat.state.id;
+    final runtime = _runtime(id);
+    _settleDone(id, running: runtime.running, wasRunning: chat.meta.running);
+    final done = _done.contains(id);
+    final meta = chat.meta;
+    if (meta.running == runtime.running &&
+        meta.waiting == runtime.waiting &&
+        meta.background == runtime.background &&
+        meta.done == done) {
+      return false;
+    }
+    _chats[id] = chat.copyWith(
+      meta: meta.copyWith(
+        running: runtime.running,
+        waiting: runtime.waiting,
+        background: runtime.background,
+        done: done,
+      ),
+    );
+    return true;
+  }
+
+  /// A chat that stopped working while not on screen is marked done; one that
+  /// starts again loses the mark.
+  void _settleDone(
+    String id, {
+    required bool running,
+    required bool wasRunning,
+  }) {
+    if (running) {
+      _done.remove(id);
+    } else if (wasRunning && _opened != id) {
+      _done.add(id);
+    }
   }
 
   void _mergeRemotes() {
     final remotes = _remotesSource.value;
     final ids = {for (final entry in remotes) entry.chatId};
-    _chats.removeWhere((id, chat) => !chat.isLocal && !ids.contains(id));
+    _chats.removeWhere((id, chat) {
+      if (chat.isLocal || ids.contains(id)) return false;
+      _done.remove(id);
+      return true;
+    });
     for (final entry in remotes) {
       final origin = entry.local ? SidebarOrigin.copy : SidebarOrigin.mirrored;
+      final runtime = entry.local ? _runtime(entry.chatId) : null;
+      final running = runtime?.running ?? (entry.running && entry.online);
+      if (runtime != null) {
+        final old = _chats[entry.chatId];
+        _settleDone(
+          entry.chatId,
+          running: running,
+          // A turn running on the home device is not one that finished here.
+          wasRunning:
+              old != null &&
+              old.origin != SidebarOrigin.mirrored &&
+              old.meta.running,
+        );
+      } else {
+        _done.remove(entry.chatId);
+      }
       _chats[entry.chatId] = SidebarChat(
         state: entry.state,
         origin: origin,
@@ -195,30 +316,42 @@ class SidebarData extends ChangeNotifier {
         meta: SidebarChatMeta.of(
           entry.state,
           origin: origin,
-          running: origin == SidebarOrigin.mirrored
-              ? entry.running && entry.online
-              : _busyHere.contains(entry.chatId),
+          running: running,
+          waiting: runtime?.waiting ?? false,
+          background: runtime?.background ?? 0,
           keptOffline: entry.kept,
           mutable: entry.usable,
           offline: !entry.usable,
           openable: entry.openable,
+          done: _done.contains(entry.chatId),
         ),
       );
     }
   }
 
-  SidebarChat _localChat(ChatState state) =>
-      SidebarChat.local(state, running: _busyHere.contains(state.id));
+  SidebarChat _localChat(ChatState state) {
+    final runtime = _runtime(state.id);
+    return SidebarChat.local(
+      state,
+      running: runtime.running,
+      waiting: runtime.waiting,
+      background: runtime.background,
+      done: _done.contains(state.id),
+    );
+  }
 
-  SidebarChat _withState(SidebarChat chat, ChatState state) =>
-      SidebarChat.local(state, running: chat.meta.running);
+  SidebarChat _withState(SidebarChat chat, ChatState state) => chat.copyWith(
+    state: state,
+    meta: chat.meta.copyWith(state: state),
+  );
 
   @override
   void dispose() {
     _disposed = true;
     unawaited(_subscription.cancel());
     _remotesSource.removeListener(_onRemotes);
-    _busy.removeListener(_onBusy);
+    _busy.removeListener(_syncInputs);
+    _activity.removeListener(_syncInputs);
     super.dispose();
   }
 }

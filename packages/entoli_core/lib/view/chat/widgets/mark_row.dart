@@ -22,10 +22,7 @@ class MarkRow extends StatelessWidget {
       icon: iconOf(row.glyph),
       text: row.label(context.tr),
       isError: row.isError,
-      onTap: () => showActivityCard<void>(
-        context,
-        (_) => ActivityCard(detail: row.detail(context.tr)),
-      ),
+      onTap: () => showDetailCard(context, row.detail(context.tr)),
     ),
   );
 }

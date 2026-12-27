@@ -41,7 +41,8 @@ fragment it is the home page (`home_page.dart`): a chat exported as a
   - `SharedChatHandOff` — a `PageHandOff`, so a detail, the plan and an
     artifact open as in the app; a text file in `TextFilePage` read-only, any
     other file downloaded. A skill to install and the agent's browser say, in
-    a notice, that they open in Entoli.
+    a notice, that they open in Entoli. Retrying a compaction does nothing: a
+    shared chat has no room to compact in.
   - `WebFileHandoff` and `WebLinkOpener` (`web_hand_offs.dart`) — a file is
     downloaded as a blob; a web link opens in a new tab, and an artifact is
     its entry file in a new tab, so the files beside it that it loads do not

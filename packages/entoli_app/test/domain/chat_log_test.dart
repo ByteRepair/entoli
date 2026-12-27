@@ -666,6 +666,56 @@ void main() {
     expect(chat.compactions.single.summary, "The user said hello.");
   });
 
+  test(
+    "a marker that cut inside a reply rides the round trip with its cut",
+    () {
+      final records = [
+        message("m1"),
+        part("m1", 0, "go"),
+        message("m2", MessageRole.assistant),
+        part("m2", 0, "one"),
+        part("m2", 1, "two"),
+        const ChatRecord.compaction(
+          upToMessageId: "m2",
+          summary: "Halfway.",
+          coveredParts: 1,
+        ),
+        const ChatRecord.compaction(
+          upToMessageId: "m2",
+          summary: "All of it.",
+          coveredParts: 2,
+        ),
+      ];
+      final round = records
+          .map(
+            (r) => ChatRecord.fromJson(
+              jsonDecode(jsonEncode(r.toJson())) as Map<String, dynamic>,
+            ),
+          )
+          .toList();
+      expect((round[5] as CompactionRecord).coveredParts, 1);
+
+      // Keyed by the boundary, so the later cut is the one that stands.
+      final chat = chatFrom(state(), records);
+      expect(chat.compactions.single.coveredParts, 2);
+      expect(chat.compactions.single.summary, "All of it.");
+    },
+  );
+
+  test(
+    "a compaction record from before the cut reads as the whole message",
+    () {
+      final records = [
+        message("m1"),
+        message("m2", MessageRole.assistant),
+        part("m2", 0, "hi"),
+        const ChatRecord.compaction(upToMessageId: "m2", summary: "so far"),
+      ];
+      final chat = chatFrom(state(), records);
+      expect(chat.compactions.single.coveredParts, isNull);
+    },
+  );
+
   test("a rewind past a compaction boundary un-applies it", () {
     final records = [
       message("m1"),

@@ -74,14 +74,13 @@ abstract class ToolActivity extends Activity {
       glyph: TranscriptGlyph.terminal,
       command: arg == null ? null : stringArg(call?.argumentsJson, arg),
       status: status(run, tr),
-      mono: true,
       actions: liveCallActions(reader, run),
       sections: [
         ...runSections(tr, call, result, printing: run.printing, besides: arg),
         if (result != null && result.violations.isNotEmpty)
           DetailSection(
             label: tr.transcript.sandbox,
-            body: result.violations.join("\n"),
+            body: DetailOutput(result.violations.join("\n")),
             isError: true,
           ),
       ],
@@ -151,17 +150,17 @@ List<DetailSection> runSections(
   return [
     DetailSection(
       label: tr.transcript.arguments,
-      body: _argsBesides(call, besides),
+      body: DetailOutput.of(_argsBesides(call, besides)),
     ),
-    DetailSection(label: tr.transcript.output, body: shown),
+    DetailSection(label: tr.transcript.output, body: DetailOutput.of(shown)),
     DetailSection(
       label: tr.transcript.error,
-      body: result?.exceptionInfo,
+      body: DetailOutput.of(result?.exceptionInfo),
       isError: true,
     ),
     DetailSection(
       label: tr.transcript.outcome,
-      body: result?.permissionOutcome(tr),
+      body: DetailOutput.of(result?.permissionOutcome(tr)),
     ),
   ];
 }

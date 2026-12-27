@@ -41,6 +41,9 @@ abstract interface class HostedChat implements TurnDriver {
   /// where the chat runs.
   Future<void> answerIntegration(String requestId, IntegrationAnswer answer);
 
+  /// Tries the chat's compaction again after one failed.
+  Future<void> retryCompaction();
+
   /// Take [written], the chat's state as something else just saved it.
   void applyState(ChatState written);
 

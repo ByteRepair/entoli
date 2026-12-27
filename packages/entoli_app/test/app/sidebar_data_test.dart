@@ -5,6 +5,7 @@ import "package:entoli_app/app/sidebar/sidebar_chat.dart";
 import "package:entoli_app/app/sidebar/sidebar_data.dart";
 import "package:entoli_app/app/sidebar/sidebar_sources.dart";
 import "package:entoli_app/data/sync/paired_chats.dart";
+import "package:entoli_core/model/agent_backend.dart" show ChatActivity;
 import "package:entoli_core/model/chat_meta.dart";
 import "package:entoli_core/model/chat_repository.dart";
 import "package:entoli_core/model/models.dart";
@@ -56,6 +57,18 @@ class _FakeBusy extends ChangeNotifier implements BusyChatsSource {
   }
 }
 
+class _FakeActivity extends ChangeNotifier implements ActivityChatsSource {
+  Map<String, ChatActivity> _value = const {};
+
+  @override
+  Map<String, ChatActivity> get value => _value;
+
+  void set(Map<String, ChatActivity> next) {
+    _value = next;
+    notifyListeners();
+  }
+}
+
 void main() {
   ChatState state(
     String id, {
@@ -89,15 +102,33 @@ void main() {
     local: local,
   );
 
-  ({_FakeLocal local, _FakePaired paired, _FakeBusy busy, SidebarData data})
+  ({
+    _FakeLocal local,
+    _FakePaired paired,
+    _FakeBusy busy,
+    _FakeActivity activity,
+    SidebarData data,
+  })
   build([List<ChatState> chats = const []]) {
     final local = _FakeLocal(List.of(chats));
     final paired = _FakePaired();
     final busy = _FakeBusy();
-    final data = SidebarData(local: local, remotes: paired, busy: busy);
+    final activity = _FakeActivity();
+    final data = SidebarData(
+      local: local,
+      remotes: paired,
+      busy: busy,
+      activity: activity,
+    );
     addTearDown(data.dispose);
     addTearDown(local.events.close);
-    return (local: local, paired: paired, busy: busy, data: data);
+    return (
+      local: local,
+      paired: paired,
+      busy: busy,
+      activity: activity,
+      data: data,
+    );
   }
 
   List<String> visibleIds(SidebarData data, {String? reading}) => [
@@ -120,7 +151,12 @@ void main() {
         final local = _FakeLocal([state("a")])..loading = Completer<void>();
         final paired = _FakePaired();
         final busy = _FakeBusy();
-        final data = SidebarData(local: local, remotes: paired, busy: busy);
+        final data = SidebarData(
+          local: local,
+          remotes: paired,
+          busy: busy,
+          activity: _FakeActivity(),
+        );
         addTearDown(data.dispose);
         addTearDown(local.events.close);
 
@@ -198,7 +234,12 @@ void main() {
       final local = _FakeLocal([state("a")])..error = Exception("disk");
       final paired = _FakePaired();
       final busy = _FakeBusy();
-      final data = SidebarData(local: local, remotes: paired, busy: busy);
+      final data = SidebarData(
+        local: local,
+        remotes: paired,
+        busy: busy,
+        activity: _FakeActivity(),
+      );
       addTearDown(data.dispose);
       addTearDown(local.events.close);
 
@@ -302,6 +343,41 @@ void main() {
       await pumpEventQueue();
       expect(t.data.visible().single.meta.running, isFalse);
     });
+
+    test("activity says what a chat waits on and runs behind it", () async {
+      final t = build([state("a")]);
+      await pumpEventQueue();
+
+      t.activity.set({"a": const ChatActivity(waiting: true, background: 2)});
+      await pumpEventQueue();
+      final chat = t.data.visible().single;
+      expect(chat.meta.running, isTrue);
+      expect(chat.meta.waiting, isTrue);
+      expect(chat.meta.background, 2);
+
+      t.activity.set(const {});
+      await pumpEventQueue();
+      expect(t.data.visible().single.meta.running, isFalse);
+    });
+
+    test(
+      "a chat that finishes off screen is marked done until opened",
+      () async {
+        final t = build([state("a")]);
+        await pumpEventQueue();
+
+        t.busy.set({"a"});
+        await pumpEventQueue();
+        expect(t.data.visible().single.meta.done, isFalse);
+
+        t.busy.set({});
+        await pumpEventQueue();
+        expect(t.data.visible().single.meta.done, isTrue);
+
+        t.data.opened("a");
+        expect(t.data.visible().single.meta.done, isFalse);
+      },
+    );
   });
 
   group("disposal", () {
@@ -309,7 +385,12 @@ void main() {
       final local = _FakeLocal([state("a")]);
       final paired = _FakePaired();
       final busy = _FakeBusy();
-      final data = SidebarData(local: local, remotes: paired, busy: busy);
+      final data = SidebarData(
+        local: local,
+        remotes: paired,
+        busy: busy,
+        activity: _FakeActivity(),
+      );
       addTearDown(local.events.close);
       await pumpEventQueue();
       var notified = 0;

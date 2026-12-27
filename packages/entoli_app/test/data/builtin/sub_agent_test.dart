@@ -605,6 +605,33 @@ void main() {
       expect(opened, [chatId]);
     });
 
+    test("the chat's activity counts a sub-agent while it works", () async {
+      await wire([
+        [saidOnly("all green")],
+      ]);
+      final hold = client.holds[0] = Completer<void>();
+      final asking = client.started.firstWhere((at) => at == 0);
+      final posted = repo.inboxOf(chat).posted.first;
+
+      await delegation().start(
+        id: "s1",
+        agent: "general",
+        prompt: "run the tests",
+        background: true,
+      );
+      await asking;
+
+      expect(backend.chatActivities.value[chatId]?.background, 1);
+      expect(backend.chatActivities.value[chatId]?.waiting ?? false, isFalse);
+
+      hold.complete();
+      await posted;
+      await waitFor(
+        () => backend.chatActivities.value[chatId] == null,
+        what: "the sub-agent's count to clear",
+      );
+    });
+
     test("one stopped is posted with nothing to wake the chat with", () async {
       await wire([
         [saidOnly("never")],

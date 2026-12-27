@@ -187,6 +187,8 @@ void main() {
           log("plan: ${change.name}");
         case ContextEvent(:final usage):
           log("context: ${usage.total} tokens");
+        case CompactionEvent(:final chatTokens):
+          log("compacted: $chatTokens tokens");
         case DoneEvent():
           log("done");
       }

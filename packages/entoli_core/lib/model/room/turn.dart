@@ -5,11 +5,13 @@ import "package:collection/collection.dart";
 import "../agent_backend.dart";
 import "../chat_log.dart";
 import "../delegation.dart" show waitsOn;
+import "../l10n/translation.dart" show Verbatim;
 import "../log.dart";
 import "../models.dart";
 import "../turn_recorder.dart";
 import "agent.dart";
 import "room_log.dart";
+import "room_state.dart" show CompactionFailed;
 import "room_view.dart";
 import "sitting.dart";
 
@@ -274,6 +276,12 @@ final class Turn {
         _room.goalMoved(this, event);
       case PlanEvent():
         _room.planMoved(this, event);
+      case CompactionEvent(:final summary, :final chatTokens, :final reason):
+        if (summary == null) {
+          _view.compactionFailed(CompactionFailed(Verbatim(reason!)));
+        } else {
+          _compacted(summary, chatTokens);
+        }
       case ContextEvent(
         :final usage,
         :final provider,
@@ -319,6 +327,40 @@ final class Turn {
   void _noteFailure(ErrorEvent failure) {
     _retryable = failure.retryable;
     _errorLine = failure.message.split("\n").first;
+  }
+
+  /// A compaction the agent took inside its turn: the marker on the log, and
+  /// the summary the chat draws while the turn goes on. The record goes through
+  /// the recorder's queue — behind the parts it covers — and not through
+  /// `ChatRepository.appendCompaction`, whose re-thread resets the backend's
+  /// session, the one this turn is holding.
+  void _compacted(String summary, int chatTokens) {
+    final chat = _view.chat;
+    if (chat == null) return;
+    // What is still buffered was said by the response that just ended, so it
+    // belongs to the span the summary replaces rather than after it.
+    _recorder.flushDeltas();
+    _recorder.checkpoint();
+    final marker = ConversationCompaction(
+      upToMessageId: replyId,
+      summary: summary,
+      chatTokens: chatTokens,
+      coveredParts: _recorder.parts.length,
+    );
+    unawaited(_recorder.write([ChatRecord.compactionOf(marker)]));
+    _view.compactionFailed(null);
+    // One marker per boundary, as a replay keys them: a second cut inside the
+    // same reply replaces the first.
+    _view.updateChat(
+      (c) => c.copyWith(
+        compactions: [
+          ...c.compactions.where(
+            (m) => m.upToMessageId != marker.upToMessageId,
+          ),
+          marker,
+        ],
+      ),
+    );
   }
 
   Future<void> _close() async {

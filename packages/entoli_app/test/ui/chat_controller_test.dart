@@ -3445,6 +3445,22 @@ void main() {
       return (chat.state.id, controller);
     }
 
+    /// A chat whose settled turn asked for an automatic compaction the
+    /// summarizer failed: scriptedSummary null, nothing answered.
+    Future<(String, HostedChat)> failedAutoCompact() async {
+      final (id, controller) = await chatWithCompactSkill();
+      // Past 80% of the 400k default ceiling.
+      app.backend.usageHolder[id] = 330000;
+      await controller.send("grow");
+      await waitFor(
+        () =>
+            app.container.read(chatModelViewProvider(id)).compactFailure !=
+            null,
+        what: "the failure",
+      );
+      return (id, controller);
+    }
+
     test("dispatches to the callback, not to a model", () async {
       final (id, controller) = await chatWithCompactSkill();
       app.backend.scriptedSummary = "The user said hello.";
@@ -3514,7 +3530,11 @@ void main() {
       expect(app.backend.compactionCalls, isEmpty);
       // The refusal is what the chat shows as a compaction that did not land.
       expect(
-        app.container.read(chatModelViewProvider(id)).compactFailure?.english,
+        app.container
+            .read(chatModelViewProvider(id))
+            .compactFailure
+            ?.reason
+            .english,
         englishWords.transcript.waitBeforeCompacting,
       );
       // Not queued either: nothing arrives once the room settles.
@@ -3675,18 +3695,13 @@ void main() {
     test(
       "an automatic compaction that lands nothing says why, in the chat",
       () async {
-        final (id, controller) = await chatWithCompactSkill();
-        app.backend.usageHolder[id] = 210000;
-        // scriptedSummary null: the summarizer said nothing.
-        await controller.send("grow");
-        await waitFor(
-          () =>
-              app.container.read(chatModelViewProvider(id)).compactFailure !=
-              null,
-          what: "the failure",
-        );
+        final (id, controller) = await failedAutoCompact();
         expect(
-          app.container.read(chatModelViewProvider(id)).compactFailure?.english,
+          app.container
+              .read(chatModelViewProvider(id))
+              .compactFailure
+              ?.reason
+              .english,
           FakeBackend.compactFailure,
         );
         expect((await app.repo.openChat(id)).compactions, isEmpty);
@@ -3701,6 +3716,26 @@ void main() {
         );
       },
     );
+
+    test("a failed automatic compaction is tried again, from Retry", () async {
+      final (id, controller) = await failedAutoCompact();
+      expect(app.backend.compactionCalls, hasLength(1));
+
+      // Retry asks for compaction wherever the threshold stands now: it was
+      // the failure that asked, not a fresh reading of the context.
+      app.backend.usageHolder[id] = 1000;
+      app.backend.scriptedSummary = "The user said hello.";
+      await controller.retryCompaction();
+      await waitFor(
+        () async => (await app.repo.openChat(id)).compactions.isNotEmpty,
+        what: "the compaction",
+      );
+      expect(app.backend.compactionCalls, hasLength(2));
+      expect(
+        app.container.read(chatModelViewProvider(id)).compactFailure,
+        isNull,
+      );
+    });
   });
 }
 

@@ -25,6 +25,7 @@ enum TranscriptGlyph {
   permissionGranted,
   permissionDenied,
   plan,
+  compact,
   artifact,
   skill,
   folderAdd,
@@ -218,6 +219,9 @@ abstract interface class TranscriptHandOff {
   /// left it.
   Future<String?> editMessage(String text);
 
+  /// Compacts the conversation [chatId] again, after a compaction failed.
+  Future<void> retryCompaction(String chatId);
+
   /// Runs [action], telling the user what it threw.
   Future<void> attempt(Future<void> Function() action);
 }
@@ -396,16 +400,54 @@ class DetailStatus {
   final bool isError;
 }
 
+/// What a section's body is, so the view draws each kind its own way: a plain
+/// line the app words, verbatim output a program wrote, or prose a model
+/// wrote, which the app sets as markdown. One class per kind, as [Said] is
+/// for what a message says.
+sealed class DetailBody {
+  const DetailBody(this.text);
+
+  final String text;
+
+  bool get filled => text.trim().isNotEmpty;
+}
+
+/// A plain line: an outcome, a reason, a value the app words.
+final class DetailText extends DetailBody {
+  const DetailText(super.text);
+
+  /// [text], or null where there is nothing to show.
+  static DetailText? of(String? text) => text == null ? null : DetailText(text);
+}
+
+/// Verbatim text a program wrote — a tool's output, arguments, a log — set
+/// apart in the monospace block.
+final class DetailOutput extends DetailBody {
+  const DetailOutput(super.text);
+
+  /// [text], or null where there is nothing to show.
+  static DetailOutput? of(String? text) =>
+      text == null ? null : DetailOutput(text);
+}
+
+/// Model-written prose, set as markdown the way a reply is.
+final class DetailProse extends DetailBody {
+  const DetailProse(super.text);
+}
+
 /// One labelled block of a detail page. A section with nothing in it is
 /// left out, so a tool that returned nothing shows no empty heading.
 class DetailSection {
   const DetailSection({this.label, this.body, this.isError = false});
 
   final String? label;
-  final String? body;
+  final DetailBody? body;
+
+  /// Draws the body in the error colour. A status of the section rather than
+  /// a kind of body: an error can be plain or output.
   final bool isError;
 
-  bool get filled => body != null && body!.trim().isNotEmpty;
+  bool get filled => body?.filled ?? false;
 }
 
 /// One thing a detail offers to do — Stop, Open log. [run] null is offered
@@ -429,7 +471,6 @@ class ActivityDetail {
     this.status,
     this.sections = const [],
     this.actions = const [],
-    this.mono = false,
     this.live = false,
     this.transcript,
   });
@@ -440,7 +481,6 @@ class ActivityDetail {
   final DetailStatus? status;
   final List<DetailSection> sections;
   final List<DetailAction> actions;
-  final bool mono;
 
   /// Still arriving: it keeps to the end of what is arriving, and its last
   /// section ends in a caret.
@@ -460,7 +500,6 @@ class ActivityDetail {
           status: status,
           sections: sections,
           actions: actions,
-          mono: mono,
           live: true,
           transcript: transcript,
         );

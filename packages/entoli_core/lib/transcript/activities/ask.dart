@@ -45,7 +45,9 @@ final class AskActivity extends ToolActivity {
         for (var i = 0; i < questions.length; i++)
           DetailSection(
             label: questions[i].question,
-            body: answers.elementAtOrNull(i) ?? tr.transcript.notAnswered,
+            body: DetailText(
+              answers.elementAtOrNull(i) ?? tr.transcript.notAnswered,
+            ),
           ),
       ],
     );

@@ -191,3 +191,18 @@ const pageScript = r"""
   };
 })();
 """;
+
+/// The JavaScript that runs [script] in the page's own world: called where it
+/// is a function, awaited where it is a promise, and returning the value. An
+/// expression or a function, as Playwright's `evaluate` takes one.
+String pageEvaluation(String script) {
+  final body = script.trim().replaceFirst(_trailingSemicolons, "");
+  return "(async () => {\n"
+      "  const value = (\n"
+      "    $body\n"
+      "  );\n"
+      "  return typeof value === \"function\" ? await value() : await value;\n"
+      "})()";
+}
+
+final _trailingSemicolons = RegExp(r"[\s;]+$");

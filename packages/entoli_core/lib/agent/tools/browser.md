@@ -32,7 +32,10 @@ The tools are `BrowserScope`'s (see "Tools" in `packages/entoli_core/lib/agent/t
 
 `browser_screenshot` is offered only where the model reads images
 (`ModelInfo.readsImages`, unknown counting as yes, as the client does); its
-image rides the result the way a generated one does.
+image rides the result the way a generated one does. Given `path`, it is
+written there instead and the result names the path, with no image on it; the
+write goes behind the same workspace gate and read-before-overwrite check as
+any other file.
 
 **Typing is two things.** `browser_type` with a `ref` replaces a field's text
 — click it, select its contents, insert. Without one it types at whatever has
@@ -53,11 +56,26 @@ acts" (`agentBrowserApproval`) is `never`, `classifier` or `always`, mapped
 onto the gate's modes and used *in place of* the turn's `approveMode` for the
 browser's tools alone. What it gates: opening a page, a
 `webfetch` of its URL so a host rule covers both, and a click, a typed field,
-a key or a drag, with the element and page it acts on as the banner's text
-and the classifier's `action` argument — `{"ref": 12}` says nothing to
-either. The standing rules decide before any mode, so a host the user denied
-stays denied under `never`. Scrolling, reading and going back are never
-gated.
+a key, a drag or a script (`browser_evaluate`), with the element and page it
+acts on as the banner's text and the classifier's `action` argument —
+`{"ref": 12}` says nothing to either. The standing rules decide before any
+mode, so a host the user denied stays denied under `never`. Scrolling, reading
+and going back are never gated.
+
+**`browser_evaluate` runs in the page's own world.** It takes an expression or
+a function (called with no arguments) and awaits a promise; the value comes
+back JSON-serializable, and the call answers with the page as it left it. It is
+not the page script's isolated world: the page's own scripts share it, which is
+what lets it read the page's variables and frameworks, and what lets them see
+it. It is gated as acting on the page, with the script and page in the banner
+and the classifier's `action`. It does not run while a sign-in is being filled
+in, nor on an origin the user signed in on through the panel, since a script
+could read what they typed in a form a scrub would not know. On the desktops
+and Android the protocol stops a script that runs past 30 seconds and the page
+stays usable; WebKit on iOS cannot interrupt one, so there the 30 seconds only
+ends the wait: a page left unable to answer after a script timed out is closed
+and the next browser call opens it again at its address, and the process
+running a script that never yields goes on until the app exits.
 
 ### Uploads (the `browser_upload` tool)
 

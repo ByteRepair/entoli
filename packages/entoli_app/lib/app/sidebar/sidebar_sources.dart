@@ -1,5 +1,6 @@
 import "dart:async";
 
+import "package:entoli_core/model/agent_backend.dart" show ChatActivity;
 import "package:entoli_core/model/chat_repository.dart";
 import "package:entoli_core/model/models.dart";
 import "package:flutter/foundation.dart";
@@ -22,6 +23,10 @@ abstract interface class PairedChatsSource
 /// The chats busy here: a turn running, or its browser tab open.
 abstract interface class BusyChatsSource
     implements ValueListenable<Set<String>> {}
+
+/// What each chat is doing here: the backend's activity.
+abstract interface class ActivityChatsSource
+    implements ValueListenable<Map<String, ChatActivity>> {}
 
 class RepositoryLocalChatsSource implements LocalChatsSource {
   RepositoryLocalChatsSource(this._repository);
@@ -57,6 +62,21 @@ class ValueBusyChatsSource implements BusyChatsSource {
 
   @override
   Set<String> get value => _value.value;
+
+  @override
+  void addListener(VoidCallback listener) => _value.addListener(listener);
+
+  @override
+  void removeListener(VoidCallback listener) => _value.removeListener(listener);
+}
+
+class ValueActivityChatsSource implements ActivityChatsSource {
+  ValueActivityChatsSource(this._value);
+
+  final ValueListenable<Map<String, ChatActivity>> _value;
+
+  @override
+  Map<String, ChatActivity> get value => _value.value;
 
   @override
   void addListener(VoidCallback listener) => _value.addListener(listener);

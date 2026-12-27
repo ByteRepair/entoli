@@ -42,12 +42,28 @@ import "templates.dart";
 
 /// The viewer's task list where the summary swallowed it: the newest one its
 /// own replies wrote before [from], with nothing written since and tasks
-/// still open.
-TodoList? _carriedTodos(List<Message> messages, int from, String? viewer) {
+/// still open. [boundaryParts] trims the boundary reply to the parts the
+/// summary covered, where the marker cut inside it: a list written after the
+/// cut is not one the summary swallowed.
+TodoList? _carriedTodos(
+  List<Message> messages,
+  int from,
+  String? viewer, {
+  int? boundaryParts,
+}) {
   if (TodoList.latestIn(messages.skip(from), viewer: viewer) != null) {
     return null;
   }
-  final list = TodoList.latestIn(messages.take(from), viewer: viewer);
+  final covered = messages.take(from).toList();
+  if (covered.isNotEmpty && boundaryParts != null) {
+    final boundary = covered.removeLast();
+    if (boundaryParts > 0) {
+      covered.add(
+        boundary.copyWith(parts: boundary.parts.take(boundaryParts).toList()),
+      );
+    }
+  }
+  final list = TodoList.latestIn(covered, viewer: viewer);
   return list == null || list.unfinished.isEmpty ? null : list;
 }
 
@@ -89,7 +105,9 @@ TodoList? _carriedTodos(List<Message> messages, int from, String? viewer) {
 /// reads instead of everything before its boundary, and a marker whose
 /// boundary is not among [messages] is ignored, which lets a fragment project
 /// the span it was handed whole. The boundary message itself is summarized
-/// too.
+/// too, except where the marker cuts inside it: [ConversationCompaction
+/// .coveredParts] says how many of that reply's parts it covered, and the rest
+/// of the reply — written after the summary was taken — is read verbatim.
 Future<List<LlmMessage>> projectionOf(
   List<Message> messages, {
   bool first = true,
@@ -103,13 +121,25 @@ Future<List<LlmMessage>> projectionOf(
   // the summarized span are the expensive half of what the summary replaces,
   // and the compacted tail is loaded whole.
   final (:marker, :from) = verbatimFrom(messages, compactions);
+  // How many of [index]'s parts the summary covers: all of a message before the
+  // boundary, [ConversationCompaction.coveredParts] of the boundary reply where
+  // a marker cut inside one, and none of what follows [from].
+  int coveredIn(int index) {
+    final parts = messages[index].parts.length;
+    if (index >= from) return 0;
+    if (index != from - 1) return parts;
+    return marker!.coveredParts ?? parts;
+  }
+
   // Every resource at once rather than a message at a time, so a long
   // conversation's reads overlap rather than queue. Only the verbatim half's bytes
   // are read — the summarized span's are what the summary replaced.
   // A reply's are the images its tools made, which ride their results.
   final files = await Future.wait(
     messages.asMap().entries.map(
-      (e) => e.key >= from && _filesOf(e.value).isNotEmpty
+      (e) =>
+          coveredIn(e.key) < e.value.parts.length &&
+              _filesOf(e.value).isNotEmpty
           ? attachmentsOf(e.value, load)
           : _noFiles,
     ),
@@ -119,19 +149,27 @@ Future<List<LlmMessage>> projectionOf(
   var myMailSeen = false;
   if (marker != null) {
     projected.add(
-      LlmMessage(
-        role: LlmRole.user,
-        text: summarizedTurnText(
-          marker.summary,
-          carried: _carriedTodos(messages, from, viewer)?.carried,
-        ),
+      summaryTurn(
+        marker.summary,
+        carried: _carriedTodos(
+          messages,
+          from,
+          viewer,
+          boundaryParts: marker.coveredParts,
+        )?.carried,
       ),
     );
   }
   for (final (index, message) in messages.indexed) {
     // Before the marker: summarized, and the attachments with it — the bytes
-    // are the expensive half of what the summary replaces.
-    if (index < from) continue;
+    // are the expensive half of what the summary replaces. A marker that cut
+    // inside the boundary reply keeps the parts after the ones it covered.
+    var fromPart = 0;
+    if (index < from) {
+      final covered = coveredIn(index);
+      if (covered >= message.parts.length) continue;
+      fromPart = covered;
+    }
     // Taken back before its turn ran: nobody was ever told it.
     if (message.retraction == Retraction.beforeItsTurn) continue;
     // Before the roles, the app logging its notices under two of them.
@@ -212,7 +250,13 @@ Future<List<LlmMessage>> projectionOf(
           continue;
         }
         projected.addAll(
-          _assistant(message, files[index], resourcesDir, library),
+          _assistant(
+            message,
+            files[index],
+            resourcesDir,
+            library,
+            fromPart: fromPart,
+          ),
         );
       case MessageRole.system:
       case MessageRole.tool:
@@ -356,12 +400,15 @@ Iterable<LlmMessage> _assistant(
   Message message,
   Map<String, LlmAttachment> files,
   String? resourcesDir,
-  PromptLibrary? library,
-) sync* {
+  PromptLibrary? library, {
+  int fromPart = 0,
+}) sync* {
   // Over the whole message rather than per response: a result is paired to its
   // call by id, and one that landed in a later response than the call it
   // answers must not be read as missing.
   final results = message.toolResults;
+  // What a marker left verbatim, where one cut inside this reply.
+  final parts = fromPart == 0 ? message.parts : message.parts.sublist(fromPart);
 
   // The directory the shell is standing in, as the parts of this message
   // report it, walked in the order the commands ran. It starts nowhere, which
@@ -384,7 +431,7 @@ Iterable<LlmMessage> _assistant(
     return fileWork++ % fileToolReminderEvery == 0;
   }
 
-  for (final response in _responses(message.parts)) {
+  for (final response in _responses(parts)) {
     final reasoning = StringBuffer();
     final text = StringBuffer();
     String? signature;

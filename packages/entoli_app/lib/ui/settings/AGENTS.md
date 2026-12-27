@@ -278,10 +278,9 @@ switch (a `SandboxGrant`; see "Approvals" in
 
 It is drawn only where the paths are this device's and the sandbox is what
 they open. It is not drawn for a paired device's project, whose folders a
-picker here cannot name. Nor is it drawn where the picked
-driver's `Confinement` does not enforce the sandbox: Windows, which confines
-nothing, so the list would change nothing (see "What is absent, and honestly
-so" in `windows/AGENTS.md`); phones; and a Linux guest.
+picker here cannot name. Nor is it drawn where the picked driver's
+`Confinement` does not enforce the sandbox: a Windows build whose host has no
+MXC support (`Confinement.none`), phones, and a Linux guest.
 
 ## Project folder
 

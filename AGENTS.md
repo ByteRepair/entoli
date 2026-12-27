@@ -210,8 +210,9 @@ instead of every session. A section named in a cross-reference is listed below.
 - `macos/shortcuts.md` — Shortcuts
 - `macos/dmg.md` — The DMG
 - `macos/Runner/entoli.icon/AGENTS.md` — the app icon's Icon Composer package
-- `windows/AGENTS.md` — The exe and its icon, The MSI, What is absent and
-  honestly so, Self-update, and nothing Windows runs on this host
+- `windows/AGENTS.md` — The exe and its icon, The MSI, The sandbox helper,
+  What is absent and honestly so, Self-update, and nothing Windows runs on
+  this host
 - `.github/workflows/AGENTS.md` — Releasing
 - `tool/linux/AGENTS.md` — The Linux AppImage
 - `tool/media/AGENTS.md` — Where the binaries come from, The shim, Building

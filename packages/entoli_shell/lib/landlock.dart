@@ -44,6 +44,7 @@ class LandlockSandboxHelper implements SandboxHelper {
   Future<List<String>?> prefixFor(
     CommandSandbox sandbox, {
     Map<String, String> environment = const {},
+    String? cwd,
   }) async {
     final binary = await _ensureBinary();
     if (binary == null) return null;

@@ -11,7 +11,8 @@ import "../model/prompt_library.dart" show nameOf;
 import "../model/integration_request.dart" show integrationAnswers;
 import "../model/reaction.dart";
 import "../model/reply_suggestions.dart";
-import "../model/room/room_state.dart" show ChatViewState;
+import "../model/room/room_state.dart"
+    show ChatViewState, CompactionFailed, CompactionFailure, CompactionRefused;
 import "reader.dart" show SettingReader;
 import "turn_driver.dart";
 import "activity.dart";
@@ -29,7 +30,12 @@ class Transcript {
   /// work after the message its record names. A reply that ended with `end_turn` is not a row: it is
   /// on the log, not the page. Nor is a reaction: it shows on the message it
   /// answers.
-  factory Transcript.of(String chatId, Chat chat, {Phrase? compactFailure}) {
+  factory Transcript.of(
+    String chatId,
+    Chat chat, {
+    CompactionFailure? compactFailure,
+    bool running = false,
+  }) {
     final rows = <TranscriptRow>[];
     var on = false;
     final byBoundary = {for (final c in chat.compactions) c.upToMessageId: c};
@@ -70,7 +76,20 @@ class Transcript {
         rows.add(PlanRow(mark, key: "plan:${m.id}:$i"));
       }
     }
-    if (compactFailure != null) rows.add(CompactionFailedRow(compactFailure));
+    if (compactFailure case final failure?) {
+      rows.add(
+        CompactionFailedRow(
+          failure.reason,
+          onRetry: switch (failure) {
+            // A running turn is not asked to compact: Retry comes back with
+            // the turn's end, as a reply's does.
+            CompactionFailed() =>
+              running ? null : (handOff) => handOff.retryCompaction(chatId),
+            CompactionRefused() => null,
+          },
+        ),
+      );
+    }
     return Transcript(chatId, rows);
   }
 
@@ -206,7 +225,8 @@ final class ModeRow extends TranscriptRow {
 }
 
 /// Where a compaction's summary took over, [summary] being what the model
-/// reads in place of the messages above.
+/// reads in place of the messages above. The divider names the boundary; the
+/// summary itself is behind it, in the activity drawer.
 final class CompactionRow extends TranscriptRow {
   const CompactionRow(this.summary, {required this.after});
 
@@ -215,6 +235,14 @@ final class CompactionRow extends TranscriptRow {
 
   static final text = Phrase((tr) => tr.transcript.compactConversation);
 
+  /// What pressing the divider opens: the summary the model reads in place of
+  /// the messages above.
+  ActivityDetail detail(Translations tr) => ActivityDetail(
+    title: text.said(tr),
+    glyph: TranscriptGlyph.compact,
+    sections: [DetailSection(body: DetailProse(summary))],
+  );
+
   @override
   String get key => "compaction:$after";
 }
@@ -222,9 +250,13 @@ final class CompactionRow extends TranscriptRow {
 /// The divider a compaction would have left, saying why it did not — at the
 /// end of the thread.
 final class CompactionFailedRow extends TranscriptRow {
-  const CompactionFailedRow(this.reason);
+  const CompactionFailedRow(this.reason, {this.onRetry});
 
   final Phrase reason;
+
+  /// Runs the compaction again; null where it cannot be retried now — a
+  /// `/compact` refused while a turn runs, or a failure while one does.
+  final Future<void> Function(TranscriptHandOff handOff)? onRetry;
 
   static final text = Phrase(
     (tr) => tr.transcript.couldNotCompactTheConversation,
@@ -280,19 +312,22 @@ final class GoalRow extends WorkMarkRow<GoalChange> {
 
   @override
   List<DetailSection> sections(Translations tr) => [
-    DetailSection(label: tr.transcript.objective, body: mark.objective),
+    DetailSection(
+      label: tr.transcript.objective,
+      body: DetailText(mark.objective),
+    ),
     DetailSection(
       label: switch (mark.change) {
         GoalChange.met || GoalChange.blocked => tr.transcript.reviewer,
         _ => tr.transcript.why,
       },
-      body: mark.reason,
+      body: DetailText.of(mark.reason),
     ),
     // A command that changed nothing sent the model no kickoff.
     if (mark.change.changesWork)
       DetailSection(
         label: tr.transcript.goalPrompt,
-        body: goalKickoff(mark.objective),
+        body: DetailText(goalKickoff(mark.objective)),
       ),
   ];
 }
@@ -358,8 +393,8 @@ final class PlanRow extends WorkMarkRow<PlanChange> {
 
   @override
   List<DetailSection> sections(Translations tr) => [
-    DetailSection(label: tr.transcript.plan, body: _name),
-    DetailSection(label: tr.transcript.why, body: mark.reason),
+    DetailSection(label: tr.transcript.plan, body: DetailText(_name)),
+    DetailSection(label: tr.transcript.why, body: DetailText.of(mark.reason)),
   ];
 }
 

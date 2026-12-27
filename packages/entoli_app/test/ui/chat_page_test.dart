@@ -1834,51 +1834,58 @@ void main() {
   });
 
   group("a compaction in the conversation", () {
-    testWidgets("the summary is rendered beneath the divider, without a tap", (
-      tester,
-    ) async {
-      // A finished chat holding one exchange and a compaction marker of its
-      // own — written the way the real turn writes one: a record on the log,
-      // not a part of anything.
-      final at = DateTime(2026, 1, 1, 12);
-      final prompt = Message(
-        id: "m1",
-        role: MessageRole.user,
-        createdAt: at,
-        parts: const [MessagePart.text(text: "hello")],
-      );
-      final reply = Message(
-        id: "m2",
-        role: MessageRole.assistant,
-        createdAt: at,
-        parts: const [MessagePart.text(text: "hi")],
-      );
-      final chat = await io(tester, () async {
-        final state = makeState("compacted");
-        await app.repo.saveState(state);
-        await app.repo.append(state.id, [
-          ...recordsOf([prompt, reply]),
-          ChatRecord.turnEnd(messageId: "m2", reason: TurnEnd.done),
-          const ChatRecord.compaction(
-            upToMessageId: "m2",
-            summary: "The user said hello.",
-          ),
-        ]);
-        return app.repo.openChat(state.id);
-      });
-      await open(tester, chat.state.id);
+    testWidgets(
+      "the divider names the boundary, and the summary is behind it",
+      (tester) async {
+        // A finished chat holding one exchange and a compaction marker of its
+        // own — written the way the real turn writes one: a record on the log,
+        // not a part of anything.
+        final at = DateTime(2026, 1, 1, 12);
+        final prompt = Message(
+          id: "m1",
+          role: MessageRole.user,
+          createdAt: at,
+          parts: const [MessagePart.text(text: "hello")],
+        );
+        final reply = Message(
+          id: "m2",
+          role: MessageRole.assistant,
+          createdAt: at,
+          parts: const [MessagePart.text(text: "hi")],
+        );
+        final chat = await io(tester, () async {
+          final state = makeState("compacted");
+          await app.repo.saveState(state);
+          await app.repo.append(state.id, [
+            ...recordsOf([prompt, reply]),
+            ChatRecord.turnEnd(messageId: "m2", reason: TurnEnd.done),
+            const ChatRecord.compaction(
+              upToMessageId: "m2",
+              summary: "The user said hello.",
+            ),
+          ]);
+          return app.repo.openChat(state.id);
+        });
+        await open(tester, chat.state.id);
 
-      expect(find.byType(ConversationSeparator), findsOneWidget);
-      expect(find.text("Compact Conversation"), findsOneWidget);
-      expect(find.textContaining("The user said hello."), findsOneWidget);
-      // Rendered as a reply is: the AI text widget, not a sheet's content.
-      expect(
-        find.byWidgetPredicate(
-          (w) => w is MessageText && w.text.contains("The user said hello."),
-        ),
-        findsOneWidget,
-      );
-    });
+        expect(find.byType(ConversationSeparator), findsOneWidget);
+        expect(find.text("Compact Conversation"), findsOneWidget);
+        // The page says where the boundary is; the summary it stands for is
+        // not on it.
+        expect(find.textContaining("The user said hello."), findsNothing);
+
+        await tester.tap(find.text("Compact Conversation"));
+        await tester.pumpAndSettle();
+
+        // Rendered as a reply is: the AI text widget, in the drawer.
+        expect(
+          find.byWidgetPredicate(
+            (w) => w is MessageText && w.text.contains("The user said hello."),
+          ),
+          findsOneWidget,
+        );
+      },
+    );
   });
 
   group("an addressed member's picture", () {

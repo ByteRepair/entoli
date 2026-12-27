@@ -52,7 +52,7 @@ class ChatViewState {
   /// one with no marker, or a `/compact` refused while a turn runs; not
   /// persisted, and cleared as the refusal stops being true or the next turn
   /// opens or a marker lands.
-  final Phrase? compactFailure;
+  final CompactionFailure? compactFailure;
 
   /// The tail of what a running command has printed, keyed by the reply it
   /// belongs to, since a message landing after that reply must not take it
@@ -132,7 +132,7 @@ class ChatViewState {
     bool clearStatus = false,
     Phrase? unfinishedNotice,
     bool clearUnfinishedNotice = false,
-    Phrase? compactFailure,
+    CompactionFailure? compactFailure,
     bool clearCompactFailure = false,
     Map<String, String>? shellOutput,
     List<Message>? steering,
@@ -160,6 +160,35 @@ class ChatViewState {
     actions: actions ?? this.actions,
     mirrored: mirrored,
   );
+}
+
+/// Why a compaction the chat asked for did not land. One class per kind: a
+/// refusal is true only while the turn it waited on runs, while a failed one
+/// stands until it is tried again or the next turn opens.
+sealed class CompactionFailure {
+  const CompactionFailure(this.reason);
+
+  /// What the chat says, and what the row under the conversation carries.
+  final Phrase reason;
+
+  /// Whether it stops being true once the room goes quiet.
+  bool get clearsAtSettle;
+}
+
+/// Refused because a turn was running: nothing to retry while it does.
+final class CompactionRefused extends CompactionFailure {
+  const CompactionRefused(super.reason);
+
+  @override
+  bool get clearsAtSettle => true;
+}
+
+/// The summarizer failed. The chat can try the compaction again.
+final class CompactionFailed extends CompactionFailure {
+  const CompactionFailed(super.reason);
+
+  @override
+  bool get clearsAtSettle => false;
 }
 
 /// Who may speak in the room — see [ChatViewState.roomPhase].

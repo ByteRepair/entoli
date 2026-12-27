@@ -1,3 +1,4 @@
+import "dart:async";
 import "dart:convert";
 
 import "package:flutter/services.dart";
@@ -35,7 +36,11 @@ void main() {
         _ => null,
       };
     });
-    cdp = WebKitConnection(channel);
+    // Short, so a page that never answers the probe is not a slow test.
+    cdp = WebKitConnection(
+      channel,
+      probeTimeout: const Duration(milliseconds: 50),
+    );
   });
 
   tearDown(() async {
@@ -82,6 +87,80 @@ void main() {
     },
   );
 
+  test("an awaited page-world evaluate is an async function body", () async {
+    await cdp.send(
+      "Runtime.evaluate",
+      params: {
+        "expression": "(async () => 42)()",
+        "returnByValue": true,
+        "awaitPromise": true,
+      },
+      sessionId: "c",
+    );
+    final args = asked.single.arguments as Map;
+    expect(args["js"], "return await ((async () => 42)());");
+    expect(args["isolated"], false);
+    expect(args["async"], true);
+  });
+
+  test("a script gets no reply grace on iOS", () {
+    expect(cdp.scriptReplyGrace, Duration.zero);
+  });
+
+  test(
+    "a script waits the transport's timeout, not its protocol one",
+    () async {
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        asked.add(call);
+        return Completer<Object?>().future;
+      });
+      await expectLater(
+        cdp.send(
+          "Runtime.evaluate",
+          params: {
+            "expression": "while (true) {}",
+            "awaitPromise": true,
+            "timeout": 30000,
+          },
+          sessionId: "c",
+          timeout: const Duration(milliseconds: 20),
+        ),
+        throwsA(
+          isA<CdpTimeout>().having(
+            (e) => e.message,
+            "message",
+            "Runtime.evaluate took longer than 20ms.",
+          ),
+        ),
+      );
+      expect(asked.single.method, "eval");
+    },
+  );
+
+  test("the page script and probes are not awaited", () async {
+    final world = (await cdp.send(
+      "Page.createIsolatedWorld",
+      sessionId: "c",
+    ))["executionContextId"];
+    await cdp.send(
+      "Runtime.evaluate",
+      params: {"expression": "1", "contextId": world, "awaitPromise": true},
+      sessionId: "c",
+    );
+    await cdp.send(
+      "Runtime.evaluate",
+      params: {"expression": "document.readyState", "awaitPromise": false},
+      sessionId: "c",
+    );
+    final [page, probe] = [for (final call in asked) call.arguments as Map];
+    expect(page["js"], "1");
+    expect(page["isolated"], isTrue);
+    expect(page.containsKey("async"), isFalse);
+    expect(probe["js"], "document.readyState");
+    expect(probe["isolated"], isFalse);
+    expect(probe.containsKey("async"), isFalse);
+  });
+
   test(
     "a screenshot's clip is moved from the document into the viewport",
     () async {
@@ -127,6 +206,64 @@ void main() {
     expect((navigated.params["frame"] as Map)["url"], "https://example.com/");
     expect(closed.method, "Target.targetDestroyed");
     expect(closed.sessionId, isNull);
+  });
+
+  test(
+    "a page still answering after a script timed out is left alone",
+    () async {
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        asked.add(call);
+        final args = call.arguments as Map;
+        if (call.method == "eval" && args["async"] == true) {
+          return Completer<Object?>().future;
+        }
+        return "value";
+      });
+      await expectLater(
+        cdp.send(
+          "Runtime.evaluate",
+          params: {"expression": "await never", "awaitPromise": true},
+          sessionId: "c",
+          timeout: const Duration(milliseconds: 20),
+        ),
+        throwsA(
+          isA<CdpException>().having(
+            (e) => e.message,
+            "message",
+            contains("took longer"),
+          ),
+        ),
+      );
+      expect(await cdp.answers("c"), isTrue);
+      expect(
+        [for (final call in asked) (call.arguments as Map)["js"]],
+        ["return await (await never);", "1"],
+      );
+      expect((asked.last.arguments as Map)["isolated"], isTrue);
+      expect(asked.any((call) => call.method == "discard"), isFalse);
+    },
+  );
+
+  test("a page off in a script that never yields is dropped", () async {
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      asked.add(call);
+      if (call.method == "discard") return null;
+      return Completer<Object?>().future;
+    });
+    expect(await cdp.answers("c"), isFalse);
+    expect([for (final call in asked) call.method], ["eval", "discard"]);
+  });
+
+  test("a drop that did not happen is not reported as one", () async {
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      asked.add(call);
+      if (call.method == "discard") {
+        throw PlatformException(code: "background", message: "Nope");
+      }
+      return Completer<Object?>().future;
+    });
+    expect(await cdp.answers("c"), isTrue);
+    expect([for (final call in asked) call.method], ["eval", "discard"]);
   });
 
   test("what iOS has no answer to says so", () {

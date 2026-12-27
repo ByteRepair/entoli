@@ -61,9 +61,7 @@ void main() {
   );
 
   ShellDriver? driverOf({String? tools = toolsDir, String? loginPath}) =>
-      const HostTerminal().driverFor(
-        setupOf(hostTools: tools, loginPath: loginPath),
-      );
+      HostTerminal().driverFor(setupOf(hostTools: tools, loginPath: loginPath));
 
   test("commands find the app's tools, ahead of the "
       "machine's own", () {
@@ -85,7 +83,7 @@ void main() {
   );
 
   test("a CLI provider's program finds the tools the commands do", () {
-    String? pathOf({String? loginPath}) => const HostTerminal()
+    String? pathOf({String? loginPath}) => HostTerminal()
         .open(setupOf(hostTools: toolsDir, loginPath: loginPath))
         .cliGuest!
         .environment(
@@ -222,7 +220,7 @@ void main() {
   });
 
   test("a desktop runs commands and CLIs in the machine's own shell", () {
-    final terminal = const HostTerminal().open(setupOf());
+    final terminal = HostTerminal().open(setupOf());
     expect(terminal.linux, isA<NoLinux>());
     expect(terminal.cliGuest, isA<HostCliGuest>());
   });

@@ -59,10 +59,22 @@ class CdpConnection {
       timeout,
       onTimeout: () {
         _pending.remove(id);
-        throw CdpException("$method took longer than ${timeout.inSeconds}s.");
+        throw CdpException.timedOut(method, timeout);
       },
     );
   }
+
+  /// Whether the page behind [sessionId] still answers, asked after a script
+  /// timed out. Chrome stops the script itself; a transport that cannot
+  /// (`WebKitConnection`) drops a page that does not answer.
+  Future<bool> answers(String sessionId) async => true;
+
+  /// How long past a script's timeout the transport waits for its reply, so
+  /// the browser's own stop is reported as the script's timeout rather than
+  /// the transport's. Chrome stops a script at the timeout it is given;
+  /// WebKit cannot stop one, so `WebKitConnection` waits for the script and
+  /// no longer.
+  Duration get scriptReplyGrace => const Duration(seconds: 5);
 
   void _receive(dynamic data) {
     // A closing socket still delivers what was in flight.
@@ -126,8 +138,22 @@ class CdpEvent {
 class CdpException implements Exception {
   const CdpException(this.message);
 
+  /// A call the transport gave up waiting on.
+  factory CdpException.timedOut(String method, Duration waited) {
+    final took = waited.inMilliseconds < 1000
+        ? "${waited.inMilliseconds}ms"
+        : "${waited.inSeconds}s";
+    return CdpTimeout("$method took longer than $took.");
+  }
+
   final String message;
 
   @override
   String toString() => message;
+}
+
+/// A call the transport gave up waiting on, told apart from any other
+/// [CdpException] so a script's timeout is what `_evaluateInPage` reads.
+class CdpTimeout extends CdpException {
+  const CdpTimeout(super.message);
 }

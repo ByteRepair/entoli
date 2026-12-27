@@ -187,13 +187,25 @@ String? cdTarget(
     : null;
 
 /// Whether [path] is [root] or under it, compared by components so `/w/x`
-/// does not match `/wextra`.
+/// does not match `/wextra`. A Windows path compares case-insensitively over
+/// either separator, as NTFS does.
 bool pathInside(String path, String root) {
   if (root == "/" || root.isEmpty) return true;
-  final p = _trimSlash(path);
-  final r = _trimSlash(root);
-  return p == r || p.startsWith("$r/");
+  if (isWindowsPath(path) || isWindowsPath(root)) {
+    return p.windows.equals(path, root) || p.windows.isWithin(root, path);
+  }
+  final trimmed = _trimSlash(path);
+  final cut = _trimSlash(root);
+  return trimmed == cut || trimmed.startsWith("$cut/");
 }
+
+final _driveLetter = RegExp(r"^[A-Za-z]:");
+
+/// Whether [path] is spelled as a Windows path: a drive letter or a leading
+/// backslash (UNC and root-relative paths). A POSIX name that happens to hold
+/// a backslash is not one.
+bool isWindowsPath(String path) =>
+    _driveLetter.hasMatch(path) || path.startsWith(r"\");
 
 /// Where a command works: [standing], each `cd` it makes, and each
 /// `git -C` it names, read off [segments]' plain words and resolved against
@@ -240,18 +252,22 @@ bool pathsOverlap(FileSystem fs, String a, String b) {
 /// landing at `/private/tmp/x`. A path not there yet resolves its nearest
 /// existing ancestor and keeps the rest as written.
 String realPath(FileSystem fs, String path) {
-  var head = p.normalize(p.absolute(path));
+  final paths = isWindowsPath(path) ? p.windows : p.context;
+  final start = paths.isAbsolute(path)
+      ? paths.normalize(path)
+      : p.normalize(p.absolute(path));
+  var head = start;
   final tail = <String>[];
   while (true) {
     try {
-      return p.joinAll([
+      return paths.joinAll([
         fs.directory(head).resolveSymbolicLinksSync(),
         ...tail,
       ]);
     } on FileSystemException {
-      final parent = p.dirname(head);
-      if (parent == head) return p.normalize(p.absolute(path));
-      tail.insert(0, p.basename(head));
+      final parent = paths.dirname(head);
+      if (parent == head) return start;
+      tail.insert(0, paths.basename(head));
       head = parent;
     }
   }
@@ -285,11 +301,20 @@ abstract class SandboxHelper {
   ///
   /// A prefix rather than a whole command: the driver's shell argv goes after
   /// it, ending in `-c` and the command's script — so what the command does
-  /// runs *inside* the confined shell.
+  /// runs *inside* the confined shell. [cwd] is where the command starts,
+  /// which is not [CommandSandbox.workspace] when the chat has moved.
   Future<List<String>?> prefixFor(
     CommandSandbox sandbox, {
     Map<String, String> environment = const {},
+    String? cwd,
   });
+}
+
+/// A [SandboxHelper] whose prefix owns something on disk — Windows's
+/// per-command policy file — released once the run ends. A prefix that is argv
+/// alone has nothing to let go and does not implement this.
+abstract interface class ReleasingSandboxHelper implements SandboxHelper {
+  Future<void> release(List<String> prefix);
 }
 
 /// The machine's folders a `SandboxGrant` opens beside the workspace, which

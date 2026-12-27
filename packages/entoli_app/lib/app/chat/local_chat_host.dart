@@ -65,7 +65,7 @@ class LocalChatHost implements HostedChat, RoomHost {
         view.runningSubAgents.isNotEmpty;
   }
 
-  void windowShrunk() => unawaited(_gate.compact(_maybeAutoCompact));
+  void windowShrunk() => unawaited(_compactWith(_maybeAutoCompact));
 
   void reset() => _room.reset();
 
@@ -95,7 +95,7 @@ class LocalChatHost implements HostedChat, RoomHost {
 
   @override
   void settledDone() {
-    unawaited(_gate.compact(_maybeAutoCompact));
+    unawaited(_compactWith(_maybeAutoCompact));
     unawaited(_maybeSuggestReplies());
   }
 
@@ -272,13 +272,25 @@ class LocalChatHost implements HostedChat, RoomHost {
     // session, which a model switch is measured against too.
     final used = _ref.read(agentBackendProvider).usageFor(chatId);
     if (used == null) return;
-    // Never throws: a turn waits on this, and must not fail for it.
-    try {
-      await _room.compactIfFull(used: used);
-    } catch (e) {
-      logFailure("compact", "auto-compact failed", e);
-    }
+    await _room.compactIfFull(used: used);
   }
+
+  /// Tries a compaction that failed again: the conversation is as it stood
+  /// when it failed, so this is the same ask.
+  @override
+  Future<void> retryCompaction() => _compactWith(_room.retryCompact);
+
+  /// Runs [compact] through the [_TurnGate], logging what it throws: a turn
+  /// waits on an automatic compaction, and a tap must not fail for one.
+  Future<void> _compactWith(Future<void> Function() compact) =>
+      _gate.compact(() async {
+        if (!_ref.mounted) return;
+        try {
+          await compact();
+        } catch (e) {
+          logFailure("compact", "compaction failed", e);
+        }
+      });
 
   /// A failure the user cannot see is one the app has to say: the turn is
   /// over, the chat is on disk, and the tap opens it. [line] is what the

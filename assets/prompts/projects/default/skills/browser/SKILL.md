@@ -12,6 +12,11 @@ numbered `[n]`, which the tools that act on an element take, and its text. The
 numbers hold for as long as the page does. A click, a typed submit or a drag
 acts on the page as the user, so it may be put to the user first.
 
+Where clicking and typing cannot reach — computed state, the page's own
+JavaScript data, a web app's objects — the browser runs a script you write
+inside the page and answers with its value. A script acts as the user with the
+page's logins, so it may be put to the user first.
+
 When the user asks for something in a web app — a Google Slides deck, a Doc,
 a Sheet, a calendar event, a form, a setting in an account — do it there, in
 the browser, signing in when it asks. Do not make a local stand-in instead (a

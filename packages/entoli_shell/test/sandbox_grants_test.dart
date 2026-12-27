@@ -1,6 +1,7 @@
 import "dart:io";
 
 import "package:file/local.dart";
+import "package:file/memory.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:path/path.dart" as p;
 import "package:entoli_shell/sandbox_grants.dart";
@@ -137,6 +138,89 @@ void main() {
 
     test("a segment that is not plain text names nothing", () {
       expect(commandDirs([r"cd $DIR"], "/ws", resolve), ["/ws"]);
+    });
+  });
+
+  group("Windows paths", () {
+    final windows = p.windows;
+
+    test("caches under the profile and AppData", () {
+      final fs = MemoryFileSystem(style: FileSystemStyle.windows);
+      fs.directory(r"C:\Users\me\.cargo\registry").createSync(recursive: true);
+      fs.directory(r"C:\Users\me\.nuget\packages").createSync(recursive: true);
+      fs
+          .directory(r"C:\Users\me\AppData\Local\Pub\Cache")
+          .createSync(recursive: true);
+      fs
+          .directory(r"C:\Users\me\AppData\Local\npm-cache")
+          .createSync(recursive: true);
+      fs
+          .directory(r"C:\Users\me\AppData\Roaming\npm-cache")
+          .createSync(recursive: true);
+
+      final dirs = findToolchainCaches(
+        home: r"C:\Users\me",
+        path: "",
+        environment: const {
+          "LOCALAPPDATA": r"C:\Users\me\AppData\Local",
+          "APPDATA": r"C:\Users\me\AppData\Roaming",
+        },
+        fs: fs,
+        paths: windows,
+      );
+
+      expect(dirs, [
+        r"C:\Users\me\.cargo\registry",
+        r"C:\Users\me\.nuget\packages",
+        r"C:\Users\me\AppData\Local\Pub\Cache",
+        r"C:\Users\me\AppData\Local\npm-cache",
+        r"C:\Users\me\AppData\Roaming\npm-cache",
+      ]);
+    });
+
+    test("uv's folders under AppData", () {
+      final fs = MemoryFileSystem(style: FileSystemStyle.windows);
+      fs.directory(r"C:\Users\me\AppData\Local\uv").createSync(recursive: true);
+      fs
+          .directory(r"C:\Users\me\AppData\Roaming\uv\data")
+          .createSync(recursive: true);
+
+      expect(
+        findToolchainHomes(
+          home: r"C:\Users\me",
+          environment: const {
+            "LOCALAPPDATA": r"C:\Users\me\AppData\Local",
+            "APPDATA": r"C:\Users\me\AppData\Roaming",
+          },
+          fs: fs,
+          paths: windows,
+        ),
+        [
+          r"C:\Users\me\AppData\Local\uv",
+          r"C:\Users\me\AppData\Roaming\uv\data",
+        ],
+      );
+    });
+
+    test("system temp folders from TEMP, TMP and SystemRoot", () {
+      final fs = MemoryFileSystem(style: FileSystemStyle.windows);
+      fs
+          .directory(r"C:\Users\me\AppData\Local\Temp")
+          .createSync(recursive: true);
+      fs.directory(r"C:\Windows\Temp").createSync(recursive: true);
+
+      expect(
+        windowsSystemTemps(
+          environment: const {
+            "TEMP": r"C:\Users\me\AppData\Local\Temp",
+            "TMP": r"C:\Users\me\AppData\Local\Temp",
+            "SystemRoot": r"C:\Windows",
+          },
+          fs: fs,
+          paths: windows,
+        ),
+        [r"C:\Users\me\AppData\Local\Temp", r"C:\Windows\Temp"],
+      );
     });
   });
 }

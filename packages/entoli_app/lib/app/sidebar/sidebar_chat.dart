@@ -23,37 +23,57 @@ class SidebarChatMeta {
     required this.temporary,
     required this.pullRequests,
     required this.running,
+    required this.waiting,
+    required this.background,
     required this.keptOffline,
     required this.remote,
     required this.mutable,
     required this.offline,
     required this.openable,
+    required this.done,
   });
 
   factory SidebarChatMeta.of(
     ChatState state, {
     required SidebarOrigin origin,
     bool running = false,
+    bool waiting = false,
+    int background = 0,
     bool keptOffline = false,
     bool mutable = true,
     bool offline = false,
     bool openable = true,
+    bool done = false,
   }) => SidebarChatMeta(
     pinned: state.pinned,
     temporary: state.tempTtlExpiresAt != null,
     pullRequests: state.pullRequests,
     running: running,
+    waiting: waiting,
+    background: background,
     keptOffline: keptOffline,
     remote: origin != SidebarOrigin.local,
     mutable: mutable,
     offline: offline,
     openable: openable,
+    done: done,
   );
 
   final bool pinned;
   final bool temporary;
   final List<PullRequest> pullRequests;
+
+  /// The chat is busy: a turn runs, a browser tab is open, or it waits or
+  /// works in the background.
   final bool running;
+
+  /// An approval or a question waits on the user: the chat's own or a
+  /// sub-agent's.
+  final bool waiting;
+
+  /// Background jobs and sub-agents running now.
+  final int background;
+
   final bool keptOffline;
 
   /// A paired device's chat: its commands are its home device's.
@@ -68,18 +88,36 @@ class SidebarChatMeta {
   /// Listed without being opened: online, or kept here while away.
   final bool openable;
 
+  /// The chat finished its work since it was last opened: the view model's
+  /// mark, not the chat's.
+  final bool done;
+
   bool get hasPullRequests => pullRequests.isNotEmpty;
 
-  SidebarChatMeta withRunning(bool running) => SidebarChatMeta(
-    pinned: pinned,
-    temporary: temporary,
-    pullRequests: pullRequests,
-    running: running,
+  /// Its own turn (or browser tab) is what keeps the chat busy: nothing waits
+  /// on the user and nothing runs in the background.
+  bool get turnRunning => running && !waiting && background == 0;
+
+  /// [state] replaces the state-derived flags; the running facts are kept.
+  SidebarChatMeta copyWith({
+    ChatState? state,
+    bool? running,
+    bool? waiting,
+    int? background,
+    bool? done,
+  }) => SidebarChatMeta(
+    pinned: state?.pinned ?? pinned,
+    temporary: state == null ? temporary : state.tempTtlExpiresAt != null,
+    pullRequests: state?.pullRequests ?? pullRequests,
+    running: running ?? this.running,
+    waiting: waiting ?? this.waiting,
+    background: background ?? this.background,
     keptOffline: keptOffline,
     remote: remote,
     mutable: mutable,
     offline: offline,
     openable: openable,
+    done: done ?? this.done,
   );
 }
 
@@ -94,16 +132,24 @@ class SidebarChat {
     this.sessions = const [],
   });
 
-  factory SidebarChat.local(ChatState state, {bool running = false}) =>
-      SidebarChat(
-        state: state,
-        origin: SidebarOrigin.local,
-        meta: SidebarChatMeta.of(
-          state,
-          origin: SidebarOrigin.local,
-          running: running,
-        ),
-      );
+  factory SidebarChat.local(
+    ChatState state, {
+    bool running = false,
+    bool waiting = false,
+    int background = 0,
+    bool done = false,
+  }) => SidebarChat(
+    state: state,
+    origin: SidebarOrigin.local,
+    meta: SidebarChatMeta.of(
+      state,
+      origin: SidebarOrigin.local,
+      running: running,
+      waiting: waiting,
+      background: background,
+      done: done,
+    ),
+  );
 
   final ChatState state;
   final SidebarOrigin origin;
@@ -137,14 +183,17 @@ class SidebarChat {
         session.updatedAt.isAfter(newest) ? session.updatedAt : newest,
   );
 
-  SidebarChat copyWith({SidebarChatMeta? meta, List<SidebarChat>? sessions}) =>
-      SidebarChat(
-        state: state,
-        origin: origin,
-        deviceId: deviceId,
-        meta: meta ?? this.meta,
-        sessions: sessions ?? this.sessions,
-      );
+  SidebarChat copyWith({
+    ChatState? state,
+    SidebarChatMeta? meta,
+    List<SidebarChat>? sessions,
+  }) => SidebarChat(
+    state: state ?? this.state,
+    origin: origin,
+    deviceId: deviceId,
+    meta: meta ?? this.meta,
+    sessions: sessions ?? this.sessions,
+  );
 
   SidebarChat withSessions(List<SidebarChat> sessions) =>
       copyWith(sessions: sessions);

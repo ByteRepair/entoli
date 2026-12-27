@@ -31,11 +31,11 @@ drives a chat on the device running it with no page in front of it — serving a
 mirror, a trigger's send, voice, the app going away — reads
 `heldChatProvider(id)`: a `HeldChat`, whose `hosted` is a `HostedChat`
 (`app/hosted_chat.dart`: `TurnDriver`, and what only the device running it does
-— `ask`, `interrupt`, `turnDone`, `applyState`, answering an integration) and
-whose `view` is its state's conversation. Reading either builds the host and
-loads the conversation, so `isOpen`, `openHosted`, `isRunning` and `reload`
-answer for one without building it. `test/core/import_graph_test.dart` holds
-both rules.
+— `ask`, `interrupt`, `turnDone`, `applyState`, answering an integration,
+trying a failed compaction again) and whose `view` is its state's
+conversation. Reading either builds the host and loads the conversation, so
+`isOpen`, `openHosted`, `isRunning` and `reload` answer for one without
+building it. `test/core/import_graph_test.dart` holds both rules.
 
 A mirrored chat is the same two halves behind its own source and driver
 (`MirrorChatSource` reading the hub, `MirrorChatDriver` sending to the home

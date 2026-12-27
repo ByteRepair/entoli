@@ -29,6 +29,7 @@ import "../model/permission.dart";
 import "../model/project.dart" show defaultProjectDir, homeProject;
 import "../model/prompt_library.dart";
 import "../model/shell.dart";
+import "../model/todo.dart";
 import "../model/web_search.dart";
 import "../model/media_tools.dart";
 import "../store/linked_instructions_store.dart";
@@ -39,7 +40,8 @@ import "../model/background_report.dart";
 import "../model/delegation.dart";
 import "builtin_agent.dart";
 import "compact_prompt.dart";
-import "templates.dart" show summarizedTurnText;
+import "context_budget.dart";
+import "summarizer.dart";
 import "memory/instructions.dart";
 import "memory/store.dart";
 import "llm/gated_client.dart";
@@ -81,7 +83,10 @@ class BuiltinBackend implements AgentBackend {
     this.editSettings,
     this.editMcp,
     this.options = const BuiltinOptions(),
-  });
+  }) {
+    _running.addListener(_publishActivity);
+    _jobs.background.addListener(_publishActivity);
+  }
 
   final AppConfig config;
   final LlmRegistry registry;
@@ -185,6 +190,39 @@ class BuiltinBackend implements AgentBackend {
 
   @override
   ValueListenable<Set<String>> get runningTurns => _running;
+
+  @override
+  ValueListenable<Map<String, ChatActivity>> get chatActivities => _activities;
+
+  final ValueNotifier<Map<String, ChatActivity>> _activities = ValueNotifier(
+    const {},
+  );
+
+  /// What each chat waits on or has running, read off the approvals,
+  /// questions, background jobs and turns the backend holds.
+  void _publishActivity() {
+    final waiting = <String>{
+      for (final MapEntry(:key, :value) in _approvals.entries)
+        if (value.isNotEmpty) key.chatId,
+      for (final MapEntry(:key, :value) in _questions.entries)
+        if (value.isNotEmpty) key,
+    };
+    final background = <String, int>{..._jobs.background.value};
+    for (final ref in _running.conversations) {
+      if (!ref.isChat) {
+        background[ref.chatId] = (background[ref.chatId] ?? 0) + 1;
+      }
+    }
+    final next = <String, ChatActivity>{
+      for (final id in {...waiting, ...background.keys})
+        id: ChatActivity(
+          waiting: waiting.contains(id),
+          background: background[id] ?? 0,
+        ),
+    };
+    if (mapEquals(next, _activities.value)) return;
+    _activities.value = next;
+  }
 
   /// Each conversation's sessions, one per participant who has spoken there.
   final Map<ConversationRef, Map<String, BuiltinSession>> _sessions = {};
@@ -540,14 +578,21 @@ class BuiltinBackend implements AgentBackend {
       final loaded = await instructionsF;
       // What the conversation has already recorded reading, derived per turn
       // rather than held so a rewind or a re-run keeps the log true; only since
-      // the last compaction, whose summary no longer shows the rules.
-      final cut = compactions.isEmpty
+      // the last compaction, whose summary no longer shows the rules — and
+      // where the marker cut inside a reply, the parts it left after the cut
+      // are still read, so their reads still count.
+      final marker = compactions.lastOrNull;
+      final cut = marker == null
           ? -1
-          : history.indexWhere((m) => m.id == compactions.last.upToMessageId);
+          : history.indexWhere((m) => m.id == marker.upToMessageId);
       final recorded = [
-        for (final m in history.skip(cut + 1))
-          for (final part in m.parts)
-            if (part is InstructionsPart) ...part.files,
+        for (final (i, m) in history.indexed)
+          if (i >= cut)
+            for (final part
+                in i == cut
+                    ? m.parts.skip(marker?.coveredParts ?? m.parts.length)
+                    : m.parts)
+              if (part is InstructionsPart) ...part.files,
       ];
       final reached = {for (final ref in recorded) ref.path};
       // A nested file stays in the result that pulled it in; the rest are
@@ -693,7 +738,10 @@ class BuiltinBackend implements AgentBackend {
             : const MemorySettings(nested: false),
         instructions: instructions,
         largeInstructions: largeInstructions,
-        contextLimit: app.compactsAt(window) ?? window,
+        context: ContextBudget(
+          window: window,
+          compactAt: app.compactsAt(window),
+        ),
         // Claims what a mid-turn read pulls in against the same set the
         // up-front load spent, so a file reached either way is recorded once.
         claimInstruction: reached.add,
@@ -765,6 +813,11 @@ class BuiltinBackend implements AgentBackend {
           () =>
               (LlmUsage usage) => _usage[chatId] = usage.contextTokens,
         ),
+        summarize: (conversation, {required folds}) => _summarizerFor(
+          target,
+          chatId,
+        ).summarize(conversation, folds: folds),
+        todosBefore: TodoList.latestIn(history, viewer: participant),
       );
       unawaited(stop.future.then((_) => agent.cancel()));
 
@@ -792,10 +845,12 @@ class BuiltinBackend implements AgentBackend {
           // screen the moment this is forwarded, so the answer can beat the
           // agent to asking.
           _pending.putIfAbsent(event.approval.id, Completer.new);
+          _publishActivity();
         }
         if (event is QuestionRequestEvent) {
           _questions.putIfAbsent(chatId, () => []).add(event.request);
           _answers.putIfAbsent(event.request.id, Completer.new);
+          _publishActivity();
         }
         controller.add(event);
       }
@@ -986,12 +1041,15 @@ class BuiltinBackend implements AgentBackend {
         ),
       );
       session.coveredBy(history);
+      session.opensWithSummary =
+          verbatimFrom(history, compactions).marker != null;
       return session;
     }
     await _syncSession(
       session,
       chatId,
       history,
+      compactions: compactions,
       viewer: viewer,
       library: library,
     );
@@ -1008,6 +1066,7 @@ class BuiltinBackend implements AgentBackend {
     BuiltinSession session,
     String chatId,
     List<Message> history, {
+    required List<ConversationCompaction> compactions,
     required String viewer,
     required PromptLibrary? library,
   }) async {
@@ -1015,6 +1074,13 @@ class BuiltinBackend implements AgentBackend {
     // stand.
     if (history.isEmpty) return;
     final covered = session.covered;
+    // A marker whose boundary the covered ids do not hold was taken after this
+    // conversation was worded — a compaction inside a running turn, whose
+    // reply the warm session only partly holds — so the log is asked again.
+    if (compactions.isNotEmpty &&
+        !covered.contains(compactions.last.upToMessageId)) {
+      return _refillFromLog(session, chatId, viewer: viewer, library: library);
+    }
     // The covered ids are the history's head, or the session is beyond what
     // the caller words a room with and the log says it again.
     for (var i = 0; i < covered.length; i++) {
@@ -1108,6 +1174,8 @@ class BuiltinBackend implements AgentBackend {
       ),
     );
     session.coveredBy(replayed.messages);
+    session.opensWithSummary =
+        verbatimFrom(replayed.messages, replayed.compactions).marker != null;
   }
 
   /// Byte-for-byte the same conversation entry: two independently built
@@ -1312,12 +1380,6 @@ class BuiltinBackend implements AgentBackend {
     if (target == null) {
       return fail("No model is set up to summarize this chat with.");
     }
-    // Each ask has to fit the window with room for the summary it produces; the
-    // window is the model's own where the registry knows it, the settings'
-    // global guess otherwise.
-    final window =
-        target.info?.context ?? AppSettings.load(config).totalContext;
-    final budget = window ~/ 2;
     final library = _turnLibrary(settings);
     // Summarized as Athena reads the room: the default route's view, in
     // which the room's says to nobody else are her own.
@@ -1328,83 +1390,41 @@ class BuiltinBackend implements AgentBackend {
       compactions: compactions,
       library: library,
     );
-    if (projected.isEmpty) return fail("There is nothing to summarize yet.");
-    // What does not fit one ask is read in pieces, in order, each folded into
-    // the summary so far — so the marker covers everything it names.
-    final pieces = SummaryPieces(projected);
-    // The first piece opens with the marker's summary turn where one
-    // applies, as the projection words it; each later one with the summary
-    // so far, worded the same.
-    String? summary;
-    var folds = verbatimFrom(history, compactions).marker != null;
-    for (var part = 1; !pieces.isDone; part++) {
-      final room =
-          budget -
-          estimateTokens(
-            CompactPrompt.build(
-              conversation: const [],
-              instructions: instructions,
-              folds: folds,
-            ),
-          );
-      final piece = pieces.next(
-        room,
-        lead: summary == null
-            ? null
-            : LlmMessage(role: LlmRole.user, text: summarizedTurnText(summary)),
-      );
-      final which = part == 1 && pieces.isDone ? "" : "Part $part: ";
-      if (piece == null) {
-        return fail(
-          "${which}a step of this conversation could not be cut to fit the "
-          "${_tokens(budget)} tokens the summarizer can read at once.",
+    final summary = await _summarizerFor(target, chatId).summarize(
+      projected,
+      instructions: instructions,
+      folds: verbatimFrom(history, compactions).marker != null,
+    );
+    switch (summary) {
+      case SummaryFailed(:final reason):
+        return fail(reason);
+      case Summarized(:final text):
+        final marker = ConversationCompaction(
+          upToMessageId: history.last.id,
+          summary: text,
         );
-      }
-      final cut = CompactPrompt.build(
-        conversation: piece,
-        instructions: instructions,
-        folds: folds,
-      );
-      String? folded;
-      var failure = "";
-      // One retry of the same piece: an error or an empty reply is the
-      // summarizer's, not the piece's.
-      for (var attempt = 0; attempt < 2 && folded == null; attempt++) {
-        try {
-          final reply = await _oneCompletion(
-            target,
-            cut,
-            timeout: const Duration(minutes: 3),
-          );
-          folded = reply == null ? null : CompactPrompt.summaryFrom(reply);
-          if (folded == null) {
-            failure = "The summarizer gave back an empty summary.";
-          }
-        } catch (e) {
-          logFailure("compact", "summarizer failed for $chatId", e);
-          failure = "The summarizer failed: ${"$e".split("\n").first}";
-        }
-      }
-      if (folded == null) return fail("$which$failure");
-      summary = folded;
-      folds = true;
+        final after = await _projected(
+          chatId,
+          history,
+          viewer: viewer,
+          compactions: [...compactions, marker],
+          library: library,
+        );
+        return Compacted(marker.copyWith(chatTokens: estimateTokens(after)));
     }
-    final marker = ConversationCompaction(
-      upToMessageId: history.last.id,
-      summary: summary!,
-    );
-    final after = await _projected(
-      chatId,
-      history,
-      viewer: viewer,
-      compactions: [...compactions, marker],
-      library: library,
-    );
-    return Compacted(marker.copyWith(chatTokens: estimateTokens(after)));
   }
 
-  /// A token count as the failure says it: "750k", not "749148".
-  static String _tokens(int n) => n >= 1000 ? "${(n / 1000).round()}k" : "$n";
+  /// Who summarizes [chatId]'s conversations: one ask or more on [target]'s
+  /// model, whose own window is the budget where the registry knows it and the
+  /// settings' global guess otherwise. The same one `/compact` and a running
+  /// turn ask.
+  ConversationSummarizer _summarizerFor(_Target target, String chatId) =>
+      ConversationSummarizer(
+        complete: (messages, {required timeout}) =>
+            _oneCompletion(target, messages, timeout: timeout),
+        window: target.info?.context ?? AppSettings.load(config).totalContext,
+        chatId: chatId,
+      );
 
   /// What a turn that ended cleanly leaves behind: a background model reads
   /// the exchange and keeps the facts that outlive it. Runs unwatched, so it
@@ -1745,24 +1765,29 @@ class BuiltinBackend implements AgentBackend {
   /// A turn that ended with a question still on screen would leave the banner
   /// there and the next answer with nothing to answer.
   void _clearApprovals(ConversationRef conversation) {
-    for (final approval
-        in _approvals.remove(conversation) ?? const <ToolApproval>[]) {
+    final cleared = _approvals.remove(conversation);
+    if (cleared == null) return;
+    for (final approval in cleared) {
       final completer = _pending.remove(approval.id);
       if (completer != null && !completer.isCompleted) {
         completer.complete(ApprovalResponse.deny);
       }
     }
+    _publishActivity();
   }
 
   /// Likewise for the panel: an abandoned turn answers its own questions with
   /// nothing rather than leaving the agent waiting on a screen that has gone.
   void _clearQuestions(String chatId) {
-    for (final request in _questions.remove(chatId) ?? const <AskRequest>[]) {
+    final cleared = _questions.remove(chatId);
+    if (cleared == null) return;
+    for (final request in cleared) {
       final completer = _answers.remove(request.id);
       if (completer != null && !completer.isCompleted) {
         completer.complete(request.unanswered);
       }
     }
+    _publishActivity();
   }
 
   /// What is on screen for [chatId], for tests of this class: a copy, since
@@ -1794,6 +1819,7 @@ class BuiltinBackend implements AgentBackend {
     if (completer != null && !completer.isCompleted) {
       completer.complete(response);
     }
+    _publishActivity();
   }
 
   @override
@@ -1807,6 +1833,7 @@ class BuiltinBackend implements AgentBackend {
     if (completer != null && !completer.isCompleted) {
       completer.complete(answers);
     }
+    _publishActivity();
   }
 
   @override

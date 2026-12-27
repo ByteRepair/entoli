@@ -188,6 +188,12 @@ sealed class ConversationCompaction with _$ConversationCompaction {
     /// context page can say what compacting left; null on markers written
     /// before it existed.
     int? chatTokens,
+
+    /// How many of the boundary message's parts the summary covers, for a
+    /// compaction that landed inside a reply that was still being written: the
+    /// rest of that reply is read verbatim. Null is the whole message, which is
+    /// every marker written between turns.
+    int? coveredParts,
   }) = _ConversationCompaction;
 
   factory ConversationCompaction.fromJson(Map<String, dynamic> json) =>

@@ -190,6 +190,28 @@ const _viewText = 6000;
 const _pageElements = 400;
 const pageTextChunk = 15000;
 
+/// How long a script the agent runs in the page may take: Chrome stops it at
+/// this; WebKit cannot stop one, so `WebKitConnection` waits this long. The
+/// reply waits the connection's `scriptReplyGrace` longer, so Chrome's stop
+/// arrives as this timeout, not the transport's.
+const _scriptTimeout = Duration(seconds: 30);
+
+final _scriptTimedOut =
+    "The script did not finish within ${_scriptTimeout.inSeconds} seconds.";
+
+/// What the agent hears where the script could not be stopped and left its
+/// page unable to answer: iOS's WebKit drops the page rather than wedge it.
+final _scriptDroppedPage =
+    "$_scriptTimedOut The page stopped answering, so it was closed; the next "
+    "browser call opens it again.";
+
+const _scriptNavigated =
+    "The page navigated while the script ran; its result was lost.";
+
+/// A tab's page, attached: the connection it runs over, its target and its
+/// session.
+typedef _Attached = ({CdpConnection cdp, String target, String session});
+
 class _CdpTab implements BrowserTab {
   _CdpTab(this._browser, this.chatId) {
     _shown.addListener(_browser._tabsChanged);
@@ -310,9 +332,7 @@ class _CdpTab implements BrowserTab {
     return notes;
   }
 
-  Future<({CdpConnection cdp, String target, String session})> _attach({
-    bool restore = true,
-  }) async {
+  Future<_Attached> _attach({bool restore = true}) async {
     final running = await _browser._ensure(chatId);
     final cdp = running.cdp;
     var page = _page;
@@ -546,11 +566,9 @@ class _CdpTab implements BrowserTab {
         );
         final thrown = result["exceptionDetails"] as Map?;
         if (thrown != null) {
-          throw _ScriptError(
-            "${(thrown["exception"] as Map?)?["description"] ?? thrown["text"]}",
-          );
+          throw _ScriptError(_thrownMessage(thrown));
         }
-        return (result["result"] as Map?)?["value"];
+        return _valueOf(result);
       } on CdpException {
         // A navigation took the frame or its world mid-call; the next
         // document answers once it is there. A kept world that is gone is
@@ -564,15 +582,95 @@ class _CdpTab implements BrowserTab {
     }
   }
 
+  /// The error a `Runtime.evaluate` replied with.
+  static String _thrownMessage(Map thrown) =>
+      "${(thrown["exception"] as Map?)?["description"] ?? thrown["text"]}";
+
+  /// The value a `Runtime.evaluate` replied with, the unserializable numbers
+  /// it names instead of a value included.
+  static Object? _valueOf(Map<String, dynamic> result) {
+    final value = result["result"] as Map?;
+    return value?["unserializableValue"] ?? value?["value"];
+  }
+
   Future<_Snapshot> _snapshot({required bool all}) async => _Snapshot(
     jsonDecode(await _eval("window.__entoli.snapshot($all)") as String)
         as Map<String, dynamic>,
   );
 
+  /// Runs the agent's [script] in the page's own world, where its frameworks
+  /// and globals live, rather than the page script's isolated one. Unlike
+  /// [_eval] it is not retried: a script can have side effects, and a
+  /// navigation that takes its result away must not run it twice.
+  Future<Object?> _evaluateInPage(_Attached page, String script) async {
+    final watch = Stopwatch()..start();
+    final Map<String, dynamic> result;
+    try {
+      result = await page.cdp.send(
+        "Runtime.evaluate",
+        params: {
+          "expression": pageEvaluation(script),
+          "returnByValue": true,
+          "awaitPromise": true,
+          "timeout": _scriptTimeout.inMilliseconds,
+        },
+        sessionId: page.session,
+        timeout: _scriptTimeout + page.cdp.scriptReplyGrace,
+      );
+    } on CdpException catch (e) {
+      // A script Chrome terminated comes back as the protocol's own "Internal
+      // error"; the time it took is what tells it from any other failure. A
+      // transport that gave up waiting throws CdpTimeout.
+      final timedOut =
+          e is CdpTimeout ||
+          (e.message == "Internal error" &&
+              watch.elapsed >= _scriptTimeout - const Duration(seconds: 1));
+      if (timedOut) {
+        // WebKit cannot stop a script that never yields: where the page no
+        // longer answers, it is dropped and its tab reopens on the next call.
+        if (!await page.cdp.answers(page.session)) {
+          throw CdpException(_scriptDroppedPage);
+        }
+        throw CdpException(_scriptTimedOut);
+      }
+      if (e.message.contains("context") ||
+          e.message.contains("navigat") ||
+          e.message.contains("detached")) {
+        throw const _Navigated();
+      }
+      rethrow;
+    }
+    final thrown = result["exceptionDetails"] as Map?;
+    if (thrown != null) {
+      final message = _thrownMessage(thrown);
+      if (message.contains("Execution was terminated") ||
+          message.contains("Execution timed out")) {
+        throw CdpException(_scriptTimedOut);
+      }
+      throw CdpException("The script failed: $message");
+    }
+    return _valueOf(result);
+  }
+
+  /// [value] as the agent reads a script's result: a string as it is, another
+  /// JSON-serializable value pretty-printed.
+  static String _showValue(Object? value) {
+    if (value == null) return "(no value)";
+    if (value is String) return value.isEmpty ? "(empty string)" : value;
+    try {
+      return const JsonEncoder.withIndent("  ").convert(value);
+    } catch (_) {
+      return "$value";
+    }
+  }
+
   /// Run [action], then wait for whatever it started: a navigation to load,
   /// or just the page to settle.
-  Future<void> _act(Future<void> Function() action) async {
-    final page = await _attach();
+  Future<void> _act(
+    Future<void> Function() action, {
+    _Attached? attached,
+  }) async {
+    final page = attached ?? await _attach();
     final started = Completer<void>();
     final loaded = Completer<void>();
     final sub = page.cdp.events
@@ -938,6 +1036,27 @@ class _CdpTab implements BrowserTab {
     return text;
   }
 
+  /// While a sign-in is being typed in, nothing else reads the page: a
+  /// screenshot would show it and a script could return it.
+  void _refuseWhileFilling(String what) {
+    if (_filling) {
+      throw CdpException(
+        "A sign-in is being typed in; $what until it is through.",
+      );
+    }
+  }
+
+  /// Refuses to take a [what] — a screenshot or a script — on an origin the
+  /// user signed in on through the panel: it could show what they typed in a
+  /// form [_scrub] cannot know.
+  void _refuseSignedIn(String origin, String what) {
+    if (!_signedIn.contains(origin)) return;
+    throw CdpException(
+      "No $what on $origin: the user signed in there, and the page may "
+      "show what they typed. Read it with browser_page_text instead.",
+    );
+  }
+
   @override
   ValueListenable<BrowserHold?> get hold => _hold;
 
@@ -1279,6 +1398,43 @@ class _CdpTab implements BrowserTab {
   });
 
   @override
+  Future<String> evaluate(String script) => _using(() async {
+    _refuseWhileFilling("no script runs");
+    final page = await _attach();
+    // Only an origin signed in on can refuse the script, and reading one
+    // costs a round trip in a page that has never signed in.
+    if (_signedIn.isNotEmpty) {
+      final origin = _valueOf(
+        await page.cdp.send(
+          "Runtime.evaluate",
+          params: {"expression": "location.origin", "returnByValue": true},
+          sessionId: page.session,
+        ),
+      );
+      if (origin is! String) {
+        throw const CdpException(
+          "The page's origin could not be read; no script ran.",
+        );
+      }
+      _refuseSignedIn(origin, "script");
+    }
+    // A sign-in can be started while the origin was being read.
+    _refuseWhileFilling("no script runs");
+    _lastClick = null;
+    Object? value;
+    var navigated = false;
+    await _act(() async {
+      try {
+        value = await _evaluateInPage(page, script);
+      } on _Navigated {
+        navigated = true;
+      }
+    }, attached: page);
+    final result = navigated ? _scriptNavigated : _showValue(value);
+    return "Script result:\n${_scrub(result)}\n\n${await _describeView()}";
+  });
+
+  @override
   Future<void> show() => _using(() => _browser._show(this));
 
   @override
@@ -1286,23 +1442,13 @@ class _CdpTab implements BrowserTab {
     int? ref,
     bool markClick = false,
   }) => _using(() async {
-    if (_filling) {
-      throw const CdpException(
-        "A sign-in is being typed in; no screenshot until it is through.",
-      );
-    }
+    _refuseWhileFilling("no screenshot");
     final Map<String, dynamic> clip;
     double left = 0, top = 0;
     final page = await _attach();
     final [ratio as num, origin as String] =
         await _eval("[devicePixelRatio, location.origin]") as List;
-    if (_signedIn.contains(origin)) {
-      throw CdpException(
-        "No screenshot on $origin: the user signed in "
-        "there, and the page may show what they typed. Read it with "
-        "browser_page_text instead.",
-      );
-    }
+    _refuseSignedIn(origin, "screenshot");
     // The clip's scale multiplies device pixels. Undone, a pixel in the image
     // is a CSS pixel in the viewport, which is what a click takes — on a
     // HiDPI screen it would otherwise be off by the ratio.
@@ -1652,6 +1798,11 @@ class _ScriptError implements Exception {
 
   @override
   String toString() => message;
+}
+
+/// A navigation took the page while the script ran, so its result is lost.
+class _Navigated implements Exception {
+  const _Navigated();
 }
 
 /// [url] with a scheme put in front where it names none: `http://` for this

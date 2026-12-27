@@ -432,6 +432,9 @@ class ChatRoom {
   /// See [Compactions.ifFull].
   Future<void> compactIfFull({int? used}) => _compactions.ifFull(used: used);
 
+  /// See [Compactions.retry].
+  Future<void> retryCompact() => _compactions.retry();
+
   // Stopping.
 
   /// Stops the room as the user does: every running turn ends `aborted`.

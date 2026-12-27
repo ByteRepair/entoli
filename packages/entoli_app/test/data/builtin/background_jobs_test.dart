@@ -16,6 +16,7 @@ import "package:entoli_core/model/shell.dart";
 import "package:entoli_core/model/shell_job.dart";
 
 import "../../fakes.dart";
+import "../../harness.dart" show waitFor;
 import "builtin_fakes.dart";
 
 void main() {
@@ -209,6 +210,55 @@ void main() {
       "ends.",
     );
   });
+
+  test("the background count follows the jobs nobody waits on", () async {
+    final client = FakeLlmClient([
+      [
+        bashCall("serve", extra: {"background": true}),
+      ],
+      [finish],
+    ]);
+    final agent = agentOver(client);
+    shell.hang.add(backgroundScript("call-1", "serve"));
+    await agent.run(userMessage("go")).toList();
+
+    expect(jobs.background.value["chat-1"], 1);
+
+    shell.finishHung(ok(""));
+    await waitFor(
+      () => jobs.forChat("chat-1").jobs.value.isEmpty,
+      what: "the job's end",
+    );
+    expect(jobs.background.value, isEmpty);
+  });
+
+  test(
+    "a job a call waits on is counted once moved to the background",
+    () async {
+      jobs = jobsOver();
+      shell = FakeShell((_) => ok(""), canRunInBackground: true);
+      final chat = jobs.forChat("chat-1");
+      shell.hang.add("sleep 100");
+      ShellRun spawn(String script) =>
+          shell.start(script, cwd: "/w", home: "/w", timeout: Duration.zero);
+      final action = await chat.start(
+        "sleep 100",
+        callId: "c1",
+        workspace: "/w",
+        spawn: spawn,
+        blocking: true,
+      );
+      await pumpEventQueue();
+      expect(jobs.background.value, isEmpty);
+
+      expect(await action.background(), isTrue);
+      expect(jobs.background.value["chat-1"], 1);
+
+      shell.finishHung(ok(""));
+      await waitFor(() => chat.jobs.value.isEmpty, what: "the job's end");
+      expect(jobs.background.value, isEmpty);
+    },
+  );
 
   test("a job's id is not reused after it ends", () async {
     jobs = jobsOver();

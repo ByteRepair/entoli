@@ -3,13 +3,15 @@
 The pieces, the prompt, usage and the Total Context ceiling. Read it when
 changing compaction.
 
-`AgentBackend.compact` is the summarizer: the conversation projected the way
-any turn would read it — attachments as bytes, thinking as thinking — one user
-message over it (`compact_prompt.dart`'s template, the merge rules riding in
-it), one reply cut by `summaryFrom`. It runs on the chat's own model rather
-than the light default — the summary is only as good as the context it had —
-and guards on `_running.any`: a session being rewritten underneath it is not
-one to summarize. Null with a `logFailure` line, like every background call.
+`ConversationSummarizer` (`summarizer.dart`) is the summarizer: the
+conversation as any turn would read it — attachments as bytes, thinking as
+thinking — one user message over it (`compact_prompt.dart`'s template, the
+merge rules riding in it), one reply cut by `summaryFrom`. It runs on the
+chat's own model rather than the light default — the summary is only as good
+as the context it had. `AgentBackend.compact` is its between-turns caller and
+guards on `_running.any`: a session being rewritten underneath it is not one to
+summarize. A failed summary is a `logFailure` line, like every background
+call; the two callers differ in what they do with the failure.
 
 **Too big for one ask is read in pieces, in order.** Each ask has to fit
 the window with room for the summary (the model's window, half). Where the
@@ -41,10 +43,10 @@ nothing to read, a step that could not be cut to fit (with the budget), a
 summarizer that said nothing or failed, prefixed with the part where it did. The
 manual turn ends as `error` with "The conversation could not be compacted." and
 the reason on its reply, since a `done` with nothing after it is the compact
-that seemed never to run. An automatic one has
-no turn, so the reason is `ChatViewState.compactFailure`, which the chat draws
-as a divider with the reason in red where the marker would have been; see "A
-compact turn, and its divider" in
+that seemed never to run. An automatic one has no turn, so the reason is
+`ChatViewState.compactFailure` — a `CompactionFailed`, which the chat draws in
+red where the marker would have been, with a Retry that tries the compaction
+again; see "A compact turn, and its divider" in
 `packages/entoli_core/lib/view/chat/AGENTS.md`.
 
 **Usage is parsed, not estimated, where the provider says anything.**
@@ -74,9 +76,58 @@ draws the same capped window, so its 80% mark is where compaction fires. The
 summarizer is not held to it: its budget is half the model's real window where
 that is known, since a bigger ask is fewer pieces.
 
-The marker lands through `ChatRepository.appendCompaction` — `_rethread` with a
-`CompactionRecord`, the same append/reload/rebuild walk a thread change takes,
-for a chat or a sub-agent alike, reached from the room through
-`Rewrites.make`, which marks it in flight. The summarizer's
+**The turn compacts itself when the next request would cross the line.** A
+chat's auto-compaction runs when a turn settles (`Compactions.ifFull`), which
+left a turn that ran many steps to reach the provider over its window, the
+request refused and the turn ended on the error. `BuiltinAgent` now measures
+the request each step is about to send, at the top of the step once
+`_sayWhatWasSaid` has put the step's results into the conversation: the
+provider's `reported` count for the last reply, plus the estimate of what the
+conversation has gained since it. The provider's count is exact and only the
+delta is guessed. It fires at `ContextBudget.compactAt` — the share of the
+window the settings name — or when the conversation plus the reply ceiling
+(`LlmOutputLimit.tokens`) would reach the whole window, since a request under
+the threshold can still be refused for `input + max_tokens > window`: on a 32k
+window the default 8,192 ceiling does so at 80%. A ceiling past half the window
+fits beside no conversation at all, so it is counted as half — otherwise every
+step would compact. A provider that reported nothing is not compacted on a
+guess, the rule `ifFull` keeps, and neither is a chat with auto-compact off.
+`_noRoom` (instruction files that fill the model) stays ahead of it, a summary
+being no help against what is sent whole every time.
+
+On that, `_compactSession` asks the summarizer bound on the agent for a summary
+of `session.conversation` and replaces the session with the system messages and
+the summary turn `summarizedTurnText` words — carrying the open task list, from
+the turn's own `todos` or the chat's list from before it, as the projection
+words one its summary swallowed, and only the list written before the cut. What
+the turn had said leaves the conversation and stays on the log; the turn's own
+part buffer is restarted, so the rest of the turn is a tail worded the way a
+reload words the parts after the cut. A summarizer that fails leaves the
+conversation as it was and says why on the chat — the same red divider an
+automatic compaction's failure gets, from `CompactionEvent.failed` — and the
+turn does not ask it again below that step, the request going out as it would
+have.
+
+**The marker lands inside the turn, and may cut inside the reply.** The agent
+does not write the log: it yields a `CompactionEvent` with the summary and its
+size, and `Turn._compacted` builds the marker — `upToMessageId` is the reply
+being written, `coveredParts` counting the reply's parts the summary covered —
+and writes it through the turn's own recorder, behind the parts it names, and
+updates the chat it shows. Not through `ChatRepository.appendCompaction`, whose
+re-thread resets the backend's session — the one the running turn is holding.
+The divider is the one every marker gets, drawn after the message it names, so
+a cut inside a reply shows under the reply rather than between the parts it
+covered. The projection keeps what the cut left: `coveredParts` says how many
+of the boundary reply's parts are summarized, the rest is read verbatim, so
+what the turn continued with is what a reload rebuilds. `coveredEntries` is set
+to where the summary turn now ends and the covered ids are not extended
+mid-turn — the reply is still being written — so the next turn's `_syncSession`
+sees a marker whose boundary its covered ids do not hold and refills the
+session from the log, the marker included.
+
+Between turns the marker lands through `ChatRepository.appendCompaction` —
+`_rethread` with a `CompactionRecord`, the same append/reload/rebuild walk a
+thread change takes, for a chat or a sub-agent alike, reached from the room
+through `Rewrites.make`, which marks it in flight. The summarizer's
 one-shot read is `_oneCompletion`, shared with `ask` and the memory extraction;
 the one-shot call sites differ only in timeout and what an empty answer means.

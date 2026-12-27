@@ -65,17 +65,17 @@ class ActivityLabel extends StatelessWidget {
               child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis),
             ),
             const SizedBox(width: 4),
-            Icon(
-              Icons.chevron_right,
-              size: 16,
-              color: color.withValues(alpha: 0.6),
-            ),
+            labelChevron(color),
           ],
         ),
       ),
     );
   }
 }
+
+/// The faint chevron that says a label opens something.
+Widget labelChevron(Color color) =>
+    Icon(Icons.chevron_right, size: 16, color: color.withValues(alpha: 0.6));
 
 /// The labels' type: the body size rather than Material's 12pt label tier,
 /// which read as squeezed against a reply in Source Serif, but no weight and

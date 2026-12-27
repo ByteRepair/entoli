@@ -1060,6 +1060,67 @@ void main() {
       expect(projected.first.text, isNot(contains("Your task list")));
     });
 
+    test(
+      "a task list written after a cut is not one the summary carries",
+      () async {
+        // One reply wrote two lists; the marker cut after the first, so only
+        // the first is in the span the summary stands for.
+        MessagePart wrote(String id, String task, String response) =>
+            MessagePart.toolCall(
+              toolCall: ToolCall(
+                id: id,
+                name: todoToolName,
+                argumentsJson: jsonEncode({
+                  "todos": [
+                    {"content": task, "status": "pending"},
+                  ],
+                }),
+              ),
+              responseId: response,
+            );
+        final reply = Message(
+          id: "m1",
+          role: MessageRole.assistant,
+          createdAt: at,
+          parts: [
+            wrote("t1", "first", "r1"),
+            ran("t1", ""),
+            wrote("t2", "second", "r2"),
+            ran("t2", ""),
+          ],
+        );
+
+        Future<List<LlmMessage>> cutAfter(int parts) => projectionOf(
+          [
+            Message(
+              id: "m0",
+              role: MessageRole.user,
+              createdAt: at,
+              parts: const [MessagePart.text(text: "start")],
+            ),
+            reply,
+          ],
+          load: noResources,
+          compactions: [
+            ConversationCompaction(
+              upToMessageId: "m1",
+              summary: "Halfway.",
+              coveredParts: parts,
+            ),
+          ],
+        );
+
+        final first = await cutAfter(2);
+        expect(first.first.text, contains("Your task list"));
+        expect(first.first.text, contains("first"));
+        expect(first.first.text, isNot(contains("second")));
+
+        final all = await cutAfter(4);
+        expect(all.first.text, contains("second"));
+        expect(all.first.text, isNot(contains("first")));
+      },
+    );
+
     test("the newest marker wins, an earlier one is a shadow", () async {
       final projected = await projectionOf(
         [
@@ -1107,6 +1168,82 @@ void main() {
         projected.last.text,
         userTurnText("resumed work", at: at, first: true),
       );
+    });
+
+    /// A reply of three responses: an answer, a call with its result, an
+    /// answer. Only a turn that compacted mid-reply writes such a marker.
+    Message replyOfThree() => Message(
+      id: "m2",
+      role: MessageRole.assistant,
+      createdAt: at,
+      parts: [
+        const MessagePart.text(text: "first answer", responseId: "r1"),
+        MessagePart.toolCall(
+          toolCall: const ToolCall(
+            id: "t1",
+            name: "bash",
+            argumentsJson: "{\"command\": \"true\"}",
+          ),
+          responseId: "r2",
+        ),
+        ran("t1", "ran it"),
+        const MessagePart.text(text: "third answer", responseId: "r3"),
+      ],
+    );
+
+    test(
+      "a marker that cut inside a reply keeps the parts after the cut",
+      () async {
+        final projected = await projectionOf(
+          [asked("go"), replyOfThree()],
+          load: noResources,
+          compactions: [
+            const ConversationCompaction(
+              upToMessageId: "m2",
+              summary: "The work so far.",
+              coveredParts: 3,
+            ),
+          ],
+        );
+
+        expect(projected, hasLength(2));
+        expect(projected.first.text, contains("The work so far."));
+        expect(projected.last.role, LlmRole.assistant);
+        expect(projected.last.text, "third answer");
+        expect(projected.last.toolCalls, isEmpty);
+        final all = projected.map((m) => m.text).join("\n");
+        expect(all, isNot(contains("first answer")));
+        expect(all, isNot(contains("ran it")));
+      },
+    );
+
+    test("a cut at the end of the reply leaves nothing of it", () async {
+      final projected = await projectionOf(
+        [asked("go"), replyOfThree()],
+        load: noResources,
+        compactions: [
+          const ConversationCompaction(
+            upToMessageId: "m2",
+            summary: "All of it.",
+            coveredParts: 4,
+          ),
+        ],
+      );
+
+      expect(projected, hasLength(1));
+      expect(projected.single.text, contains("All of it."));
+    });
+
+    test("a marker with no cut still summarizes its boundary whole", () async {
+      final projected = await projectionOf(
+        [asked("go"), replyOfThree()],
+        load: noResources,
+        compactions: [
+          const ConversationCompaction(upToMessageId: "m2", summary: "All."),
+        ],
+      );
+
+      expect(projected, hasLength(1));
     });
   });
 
