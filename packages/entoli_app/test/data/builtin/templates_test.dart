@@ -3,15 +3,44 @@ import "package:entoli_core/model/project_folder.dart";
 import "package:flutter_test/flutter_test.dart";
 
 void main() {
+  String workspacePrompt({bool commands = true, String? homePath}) =>
+      turnPrompt(
+        workspace: "/w/chats/c",
+        projectWorkspace: "/w",
+        canRunCommands: commands,
+        projectHome: false,
+        homePath: homePath,
+      );
+
   test("points temporary files at the chat's .entoli-tmp, not /tmp", () {
-    final prompt = turnPrompt(
-      workspace: "/w/chats/c",
-      projectWorkspace: "/w",
-      canRunCommands: true,
-      projectHome: false,
+    final prompt = workspacePrompt();
+    expect(
+      prompt,
+      contains(
+        "Your shell starts in this conversation's own workspace: /w/chats/c",
+      ),
     );
     expect(prompt, contains("/w/chats/c/.entoli-tmp"));
     expect(prompt, contains("never in `/tmp`"));
+  });
+
+  test("names the workspace with no shell, without the shell's own paths", () {
+    final prompt = workspacePrompt(commands: false, homePath: "/home/u");
+    expect(
+      prompt,
+      contains(
+        "Your files are in this conversation's own workspace: /w/chats/c",
+      ),
+    );
+    expect(
+      prompt,
+      contains("Everything you make in this conversation goes here."),
+    );
+    expect(prompt, contains("It is a folder inside the project workspace"));
+    expect(prompt, isNot(contains("Your shell starts")));
+    expect(prompt, isNot(contains(".entoli-tmp")));
+    expect(prompt, isNot(contains("ENTOLI_CHAT_WORKSPACE")));
+    expect(prompt, isNot(contains("A command's home directory")));
   });
 
   test("the work folders are named as writable, and only where there are "

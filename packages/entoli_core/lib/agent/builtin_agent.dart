@@ -1328,7 +1328,7 @@ class BuiltinAgent implements Turn {
         citations: citations,
         offer: offer,
       ),
-      if (turn.isNotEmpty) LlmMessage(role: LlmRole.system, text: turn),
+      LlmMessage(role: LlmRole.system, text: turn),
     ];
     final replacing = session.messages
         .takeWhile((m) => m.role == LlmRole.system)

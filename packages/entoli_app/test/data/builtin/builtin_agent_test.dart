@@ -1275,6 +1275,10 @@ void main() {
       ).run(userMessage("hi")).toList();
 
       expect(client.sent.first.first.text, contains("no shell"));
+      // The second system message names the workspace with no shell too.
+      final turn = client.sent.first[1].text;
+      expect(turn, contains("Your files are in this conversation's own"));
+      expect(turn, contains(p.join("chats", "chat-1")));
     });
   });
 
