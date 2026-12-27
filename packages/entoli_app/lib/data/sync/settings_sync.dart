@@ -25,6 +25,11 @@ abstract interface class SyncedSettings {
     SyncedItems items, {
     Map<String, String> replaced = const {},
   });
+
+  /// [kinds] the pair had agreed, one device left out and both share again:
+  /// each device holds what a kind keeps anew, though nothing differed. What
+  /// is new on a first sync with a peer is its item, which [write] sees.
+  Future<void> renewed(Set<SyncedKind> kinds);
 }
 
 /// What one pair has settled about its settings, kept per peer: who wins a
@@ -368,6 +373,15 @@ class SettingsSync {
     );
     if (!sameItems(items, local)) {
       await synced.write(items, replaced: replaced);
+    }
+    if (base case final agreed?) {
+      // A first sync with this peer is not this: what arrives there is new by
+      // its item, which [SyncedSettings.write] sees.
+      final anew = {
+        for (final kind in SyncedKind.all)
+          if (!kind.agreedIn(agreed) && kind.sharedBy(local, remote)) kind,
+      };
+      if (anew.isNotEmpty) await synced.renewed(anew);
     }
     return items;
   }

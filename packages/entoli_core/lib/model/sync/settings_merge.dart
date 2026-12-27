@@ -23,6 +23,10 @@ sealed class SyncedKind {
   /// having removed them.
   bool sharedBy(SyncedItems local, SyncedItems remote) => true;
 
+  /// Whether this kind is in what the pair last agreed, [agreed]. Where it is
+  /// not, the pair shares it again after one device left it out.
+  bool agreedIn(MergeBase agreed) => true;
+
   SyncedItems without(SyncedItems items) => items;
 
   /// [items] with this kind's in the fields a merge settles one by one;
@@ -158,6 +162,9 @@ class SyncedMcpServers extends SyncedKind {
   @override
   bool sharedBy(SyncedItems local, SyncedItems remote) =>
       local.containsKey(optedIn) && remote.containsKey(optedIn);
+
+  @override
+  bool agreedIn(MergeBase agreed) => agreed.items.containsKey(optedIn);
 
   @override
   SyncedItems without(SyncedItems items) => {
