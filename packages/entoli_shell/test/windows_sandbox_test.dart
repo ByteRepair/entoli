@@ -1,3 +1,4 @@
+import "dart:async";
 import "dart:convert";
 import "dart:io";
 
@@ -194,15 +195,12 @@ void main() {
       final helper = WindowsSandboxHelper(
         executable: exe,
         environment: const {},
-        run: (executable, arguments) async {
+        start: (executable, arguments) async {
           calls++;
           expect(executable, exe);
           expect(arguments, ["--probe"]);
-          return ProcessResult(
-            0,
-            0,
+          return _probeProcess(
             '{"tier":"base-container","warnings":[],"probes":{}}',
-            "",
           );
         },
       );
@@ -227,9 +225,9 @@ void main() {
         final refusing = WindowsSandboxHelper(
           executable: exe,
           environment: const {},
-          run: (_, _) async {
+          start: (_, _) async {
             refused++;
-            return ProcessResult(0, 1, '{"error":"no psec"}', "");
+            return _probeProcess('{"error":"no psec"}', exitCode: 1);
           },
         );
         expect(await refusing.supported(), isFalse);
@@ -240,7 +238,7 @@ void main() {
         final failing = WindowsSandboxHelper(
           executable: exe,
           environment: const {},
-          run: (_, _) async {
+          start: (_, _) async {
             failed++;
             throw ProcessException("wxc-exec.exe", const [], "boom");
           },
@@ -254,6 +252,27 @@ void main() {
         );
       },
     );
+
+    test("a probe that does not answer is killed and asked again", () async {
+      final root = tempDir("entoli_wxc_");
+      final exe = p.join(root.path, "wxc-exec.exe");
+      File(exe).writeAsStringSync("");
+      var killed = 0;
+      final helper = WindowsSandboxHelper(
+        executable: exe,
+        environment: const {},
+        probeTimeout: const Duration(milliseconds: 50),
+        start: (_, _) async => _FakeProcess(
+          exitCode: Completer<int>().future,
+          stdout: StreamController<List<int>>().stream,
+          onKill: () => killed++,
+        ),
+      );
+      expect(await helper.supported(), isFalse);
+      expect(killed, 1, reason: "a timed-out probe is ended, not left running");
+      expect(await helper.supported(), isFalse);
+      expect(killed, 2, reason: "a probe that could not answer is not cached");
+    });
   });
 
   test("MXC confinement enforces the sandbox, a missing one does not", () {
@@ -261,4 +280,42 @@ void main() {
     expect(Confinement.mxc.heldByOs, isFalse);
     expect(Confinement.none.enforcesSandbox, isFalse);
   });
+}
+
+/// A probe child that prints [stdout] and exits [exitCode].
+_FakeProcess _probeProcess(String stdout, {int exitCode = 0}) => _FakeProcess(
+  exitCode: Future.value(exitCode),
+  stdout: Stream.value(utf8.encode(stdout)),
+);
+
+/// The child a probe starts, without a process: what it prints, how it exits
+/// and whether it was killed.
+class _FakeProcess implements Process {
+  _FakeProcess({
+    required this._exitCode,
+    this._stdout = const Stream.empty(),
+    this.onKill,
+  });
+
+  final Future<int> _exitCode;
+  final Stream<List<int>> _stdout;
+  final void Function()? onKill;
+
+  @override
+  Future<int> get exitCode => _exitCode;
+
+  @override
+  Stream<List<int>> get stdout => _stdout;
+
+  @override
+  Stream<List<int>> get stderr => const Stream.empty();
+
+  @override
+  bool kill([ProcessSignal signal = ProcessSignal.sigterm]) {
+    onKill?.call();
+    return true;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

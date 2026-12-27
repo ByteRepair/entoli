@@ -1,3 +1,4 @@
+import "dart:async";
 import "dart:convert";
 import "dart:io";
 
@@ -23,11 +24,11 @@ class WindowsSandboxHelper implements ReleasingSandboxHelper {
     String? executable,
     this.fs = const LocalFileSystem(),
     Map<String, String>? environment,
-    Future<ProcessResult> Function(String executable, List<String> arguments)?
-    run,
+    Future<Process> Function(String executable, List<String> arguments)? start,
+    this._probeTimeout = mxcProbeTimeout,
   }) : _named = executable,
        _environment = environment ?? Platform.environment,
-       _run = run ?? Process.run;
+       _start = start ?? Process.start;
 
   /// A `wxc-exec.exe` to use, or null to find it.
   final String? _named;
@@ -36,7 +37,8 @@ class WindowsSandboxHelper implements ReleasingSandboxHelper {
   final FileSystem fs;
 
   final Map<String, String> _environment;
-  final Future<ProcessResult> Function(String, List<String>) _run;
+  final Future<Process> Function(String, List<String>) _start;
+  final Duration _probeTimeout;
 
   /// What the host answered, once it answered.
   bool? _supported;
@@ -69,15 +71,37 @@ class WindowsSandboxHelper implements ReleasingSandboxHelper {
   Future<bool?> _probe() async {
     final exe = executable;
     if (exe == null) return null;
+    Process? process;
     try {
-      final result = await _run(exe, const ["--probe"]).timeout(probeTimeout);
-      final out = result.stdout;
-      if (result.exitCode != 0 || out is! String) return false;
-      return mxcSupported(out);
+      process = await _start(exe, const ["--probe"]);
+      // The answer arrives on stdout as it exits; a probe past the bound is
+      // killed rather than left running behind the app.
+      return await _answer(process).timeout(_probeTimeout);
+    } on TimeoutException {
+      process?.kill();
+      logFailure(
+        "sandbox",
+        "the MXC probe did not answer within "
+            "${_probeTimeout.inMilliseconds}ms",
+      );
+      return null;
     } catch (e) {
+      process?.kill();
       logFailure("sandbox", "the MXC probe could not be run", e);
       return null;
     }
+  }
+
+  /// What the probe said: the base-container tier and no error, from the exit
+  /// code and the JSON it prints.
+  Future<bool> _answer(Process process) async {
+    // Drained so a chatty probe cannot block on a full pipe.
+    unawaited(process.stderr.drain<void>());
+    final out = await process.stdout
+        .transform(const Utf8Decoder(allowMalformed: true))
+        .join();
+    final code = await process.exitCode;
+    return code == 0 && mxcSupported(out);
   }
 
   @override
@@ -128,8 +152,9 @@ class WindowsSandboxHelper implements ReleasingSandboxHelper {
   }
 }
 
-/// How long the host probe may run before the sandbox is taken as absent.
-const probeTimeout = Duration(seconds: 5);
+/// How long the host probe may run before it is killed and the sandbox is
+/// taken as absent.
+const mxcProbeTimeout = Duration(seconds: 5);
 
 /// Whether [probeOutput], the JSON `wxc-exec --probe` prints, says this host
 /// can run the request: the base-container tier and no error.
