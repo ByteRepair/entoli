@@ -17,6 +17,7 @@ import "../widgets/palette_drawer.dart";
 import "../widgets/project_folder_field.dart";
 import "../widgets/search_field.dart";
 import "../widgets/nothing.dart";
+import "chat_indicator.dart";
 import "../../app/devices/device.dart";
 import "../../app/palette.dart";
 import "../../app/project_edits.dart";
@@ -238,6 +239,7 @@ class _ProjectPaletteState extends ConsumerState<ProjectPalette> {
                   active: active,
                   current: chat.state.id == selectedChat,
                   running: chat.meta.running,
+                  indicator: SidebarChatIndicator(chat.meta),
                   label: chat.state.title.titled(context.tr),
                   trailing: _ProjectTag(projects.groupOf(at).label(context.tr)),
                 ),
@@ -343,6 +345,7 @@ class _Row extends StatelessWidget {
     required this.current,
     required this.running,
     required this.label,
+    this.indicator,
     this.icon,
     this.omada = false,
     this.trailing,
@@ -353,6 +356,9 @@ class _Row extends StatelessWidget {
   final bool current;
 
   final bool running;
+
+  /// The row's leading slot; a plain spinner when absent.
+  final Widget? indicator;
   final IconData? icon;
   final String label;
   final bool omada;
@@ -378,9 +384,11 @@ class _Row extends StatelessWidget {
           // does not move the row.
           SizedBox.square(
             dimension: 16,
-            child: running
-                ? const CircularProgressIndicator(strokeWidth: 2)
-                : null,
+            child:
+                indicator ??
+                (running
+                    ? const CircularProgressIndicator(strokeWidth: 2)
+                    : null),
           ),
           const SizedBox(width: 12),
           if (icon != null) ...[

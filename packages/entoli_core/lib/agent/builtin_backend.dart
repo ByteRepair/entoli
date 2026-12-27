@@ -81,7 +81,10 @@ class BuiltinBackend implements AgentBackend {
     this.editSettings,
     this.editMcp,
     this.options = const BuiltinOptions(),
-  });
+  }) {
+    _running.addListener(_publishActivity);
+    _jobs.background.addListener(_publishActivity);
+  }
 
   final AppConfig config;
   final LlmRegistry registry;
@@ -185,6 +188,39 @@ class BuiltinBackend implements AgentBackend {
 
   @override
   ValueListenable<Set<String>> get runningTurns => _running;
+
+  @override
+  ValueListenable<Map<String, ChatActivity>> get chatActivities => _activities;
+
+  final ValueNotifier<Map<String, ChatActivity>> _activities = ValueNotifier(
+    const {},
+  );
+
+  /// What each chat waits on or has running, read off the approvals,
+  /// questions, background jobs and turns the backend holds.
+  void _publishActivity() {
+    final waiting = <String>{
+      for (final MapEntry(:key, :value) in _approvals.entries)
+        if (value.isNotEmpty) key.chatId,
+      for (final MapEntry(:key, :value) in _questions.entries)
+        if (value.isNotEmpty) key,
+    };
+    final background = <String, int>{..._jobs.background.value};
+    for (final ref in _running.conversations) {
+      if (!ref.isChat) {
+        background[ref.chatId] = (background[ref.chatId] ?? 0) + 1;
+      }
+    }
+    final next = <String, ChatActivity>{
+      for (final id in {...waiting, ...background.keys})
+        id: ChatActivity(
+          waiting: waiting.contains(id),
+          background: background[id] ?? 0,
+        ),
+    };
+    if (mapEquals(next, _activities.value)) return;
+    _activities.value = next;
+  }
 
   /// Each conversation's sessions, one per participant who has spoken there.
   final Map<ConversationRef, Map<String, BuiltinSession>> _sessions = {};
@@ -792,10 +828,12 @@ class BuiltinBackend implements AgentBackend {
           // screen the moment this is forwarded, so the answer can beat the
           // agent to asking.
           _pending.putIfAbsent(event.approval.id, Completer.new);
+          _publishActivity();
         }
         if (event is QuestionRequestEvent) {
           _questions.putIfAbsent(chatId, () => []).add(event.request);
           _answers.putIfAbsent(event.request.id, Completer.new);
+          _publishActivity();
         }
         controller.add(event);
       }
@@ -1745,24 +1783,29 @@ class BuiltinBackend implements AgentBackend {
   /// A turn that ended with a question still on screen would leave the banner
   /// there and the next answer with nothing to answer.
   void _clearApprovals(ConversationRef conversation) {
-    for (final approval
-        in _approvals.remove(conversation) ?? const <ToolApproval>[]) {
+    final cleared = _approvals.remove(conversation);
+    if (cleared == null) return;
+    for (final approval in cleared) {
       final completer = _pending.remove(approval.id);
       if (completer != null && !completer.isCompleted) {
         completer.complete(ApprovalResponse.deny);
       }
     }
+    _publishActivity();
   }
 
   /// Likewise for the panel: an abandoned turn answers its own questions with
   /// nothing rather than leaving the agent waiting on a screen that has gone.
   void _clearQuestions(String chatId) {
-    for (final request in _questions.remove(chatId) ?? const <AskRequest>[]) {
+    final cleared = _questions.remove(chatId);
+    if (cleared == null) return;
+    for (final request in cleared) {
       final completer = _answers.remove(request.id);
       if (completer != null && !completer.isCompleted) {
         completer.complete(request.unanswered);
       }
     }
+    _publishActivity();
   }
 
   /// What is on screen for [chatId], for tests of this class: a copy, since
@@ -1794,6 +1837,7 @@ class BuiltinBackend implements AgentBackend {
     if (completer != null && !completer.isCompleted) {
       completer.complete(response);
     }
+    _publishActivity();
   }
 
   @override
@@ -1807,6 +1851,7 @@ class BuiltinBackend implements AgentBackend {
     if (completer != null && !completer.isCompleted) {
       completer.complete(answers);
     }
+    _publishActivity();
   }
 
   @override
