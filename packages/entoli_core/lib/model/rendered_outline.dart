@@ -41,13 +41,26 @@ class RenderedOutline {
 
   RenderedBlock? blockOf(String text) => _blocks[_key(text)];
 
-  /// What [node] reads as once drawn, a formula reading as nothing.
-  static String drawn(md.Node node) => switch (node) {
-    md.Element(:final tag) when mathTags.contains(tag) => "",
-    md.Element(:final children) =>
-      (children ?? const <md.Node>[]).map(drawn).join(),
-    _ => node.textContent,
-  };
+  /// What [node] reads as once drawn, a formula reading as nothing: a soft
+  /// line break is the space the markdown renderer puts there, a hard break a
+  /// newline, and code keeps its lines as written.
+  static String drawn(md.Node node) => _drawn(node, code: false);
+
+  static String _drawn(md.Node node, {required bool code}) {
+    if (node is md.Element) {
+      if (mathTags.contains(node.tag)) return "";
+      if (node.tag == "br") return "\n";
+      final lines = code || node.tag == "pre";
+      return (node.children ?? const <md.Node>[])
+          .map((child) => _drawn(child, code: lines))
+          .join();
+    }
+    final text = node.textContent;
+    return code ? text : text.replaceAll(_softBreak, " ");
+  }
+
+  /// What `flutter_markdown_plus` collapses a soft line break to.
+  static final _softBreak = RegExp(r" ?\n *");
 
   /// The target of the link whose words include [text]: a link with bold
   /// inside it renders as more than one span.

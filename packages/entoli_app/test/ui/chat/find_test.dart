@@ -54,9 +54,12 @@ void main() {
     expect(state.open, isFalse);
   });
 
-  testWidgets("a chat with nothing said has no find button", (tester) async {
+  testWidgets("a chat with nothing said still has the button, as the command", (
+    tester,
+  ) async {
+    // The command is available on any chat shown, so the bar's button is too.
     final chat = await io(tester, () => app.repo.createChat(title: "empty"));
     await openChat(tester, chat.state.id);
-    expect(find.byTooltip("Find in conversation"), findsNothing);
+    expect(find.byTooltip("Find in conversation"), findsOneWidget);
   });
 }

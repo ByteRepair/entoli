@@ -133,6 +133,46 @@ void main() {
     expect(back.bottom, lessThanOrEqualTo(window.bottom));
   });
 
+  testWidgets("stepping within a message scrolled away brings it back", (
+    tester,
+  ) async {
+    useWindow(tester, const Size(1400, 900));
+    final id = await seed(tester, [
+      said("m0", MessageRole.user, "go"),
+      said("m1", MessageRole.assistant, lines(200, {20, 170})),
+      for (var i = 0; i < 20; i++) said("f$i", MessageRole.user, "filler $i"),
+    ]);
+    await openChat(tester, id);
+    await openFindAndType(tester, "needle");
+    // Both matches are in the one tall reply, so the first is picked and the
+    // view is put on it.
+    expect(find.text("1/2"), findsOneWidget);
+    expect(bubble("m1"), findsOneWidget);
+
+    // Back to the newest messages, far enough that the reply's row is gone.
+    await tester.tap(find.byTooltip("Jump to latest"));
+    await tester.pump();
+    await tester.pumpAndSettle();
+    expect(bubble("m1"), findsNothing);
+
+    // Stepping to the next occurrence is in the same message, whose row has
+    // to come back before the occurrence can.
+    await tester.tap(
+      find.widgetWithIcon(IconButton, Icons.keyboard_arrow_down),
+    );
+    await tester.pump();
+    await tester.pumpAndSettle();
+
+    expect(find.text("2/2"), findsOneWidget);
+    final window = viewport(tester);
+    final render = tester.renderObject<RenderFindHighlight>(
+      find.descendant(of: bubble("m1"), matching: find.byType(FindHighlight)),
+    );
+    final rect = render.activeRect!;
+    expect(rect.top, inInclusiveRange(window.top, window.bottom));
+    expect(rect.bottom, lessThanOrEqualTo(window.bottom));
+  });
+
   testWidgets("stepping to another message brings its row into view", (
     tester,
   ) async {

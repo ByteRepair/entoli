@@ -1,7 +1,10 @@
+import "dart:ui" show PointerDeviceKind;
+
 import "package:flutter/material.dart";
 import "package:flutter/services.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/model/models.dart";
+import "package:entoli_app/app/chat_session.dart";
 import "package:entoli_app/ui/chat/chat_page.dart";
 import "package:entoli_app/ui/chat/widgets/composer.dart";
 import "package:entoli_app/ui/chat/widgets/find_bar.dart";
@@ -59,6 +62,10 @@ void main() {
 
   IconButton button(WidgetTester tester, IconData icon) =>
       tester.widget<IconButton>(find.widgetWithIcon(IconButton, icon));
+
+  EditableText editable(WidgetTester tester) => tester.widget<EditableText>(
+    find.descendant(of: findField(), matching: find.byType(EditableText)),
+  );
 
   testWidgets("find takes the composer's place and gives its draft back", (
     tester,
@@ -158,6 +165,54 @@ void main() {
     await tester.pump();
     expect(find.byType(FindBar), findsNothing);
     expect(find.byType(Composer), findsOneWidget);
+  });
+
+  testWidgets("a second find command takes the field and picks it clean", (
+    tester,
+  ) async {
+    final id = await seed(tester, ["a widget"]);
+    await openChat(tester, id);
+    final session = app.container.read(chatSessionProvider(id));
+    session.find.setQuery("widget");
+    await openFind(tester);
+    // The field gives the focus up — a click into the conversation does —
+    // and the very first command after that takes it back.
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pump();
+    expect(editable(tester).focusNode.hasFocus, isFalse);
+
+    session.find.openFind();
+    await tester.pump();
+    expect(editable(tester).focusNode.hasFocus, isTrue);
+    expect(
+      editable(tester).controller.selection,
+      const TextSelection(baseOffset: 0, extentOffset: 6),
+    );
+  });
+
+  testWidgets("a press on a step button leaves the field focused", (
+    tester,
+  ) async {
+    final id = await seed(tester, ["a widget", "b widget"]);
+    await openChat(tester, id);
+    await openFind(tester);
+    await tester.enterText(findField(), "widget");
+    await tester.pump();
+    expect(editable(tester).focusNode.hasFocus, isTrue);
+
+    // A desktop mouse press: anywhere outside the field's own tap region
+    // would drop its focus, taking Enter and Escape with it.
+    await tester.tap(
+      find.widgetWithIcon(IconButton, Icons.keyboard_arrow_down),
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pump();
+    expect(editable(tester).focusNode.hasFocus, isTrue);
+    expect(find.text("2/2"), findsOneWidget);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+    expect(find.byType(FindBar), findsNothing);
   });
 
   testWidgets("a phone's width at double text size fits the bar", (

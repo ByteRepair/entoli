@@ -182,6 +182,10 @@ class ConversationViewState extends ConsumerState<ConversationView>
   /// keeps the view pinned, outside it the jump button appears.
   static const _slack = 200.0;
 
+  /// How far down a row may start and still count as being read: a row just
+  /// under the top edge is the one at the top of the view.
+  static const _topSlack = 24.0;
+
   late final ScrollController _scroll = ScrollController();
   late final ScrollFollow _follow = ScrollFollow(_scroll);
 
@@ -309,7 +313,7 @@ class ConversationViewState extends ConsumerState<ConversationView>
       _chapter.value = _chapters.length - 1;
       return;
     }
-    final top = _scroll.offset + 24;
+    final top = _scroll.offset + _topSlack;
     int? at;
     for (final (i, chapter) in _chapters.indexed) {
       final offset = _revealOffset(chapter.id);
@@ -337,56 +341,29 @@ class ConversationViewState extends ConsumerState<ConversationView>
   /// A scrub along the rail jumps rather than glides: it is one move of many,
   /// and a glide per tick would trail behind the pointer.
   void _goToChapter(int i, {bool scrubbing = false}) {
-    if (!_scroll.hasClients || !_list.isAttached || i >= _chapters.length) {
-      return;
-    }
+    if (i >= _chapters.length) return;
     final chapter = _chapters[i];
-    final row = _outline.value.rows.indexOf(chapter.row);
-    if (row < 0 || row >= _list.numberOfItems) return;
-    _follow.detach();
-    // A steer is inside its reply's row: the row gets it built, and then its
-    // own bubble is where to stop.
-    final steer = chapter.id != chapter.row;
-    double? steerAt() => steer ? _revealOffset(chapter.id) : null;
-    bool reveal(ScrollPosition position) {
-      final offset = steerAt();
-      if (offset == null) return false;
-      position.jumpTo(
-        offset.clamp(position.minScrollExtent, position.maxScrollExtent),
-      );
-      return true;
-    }
-
-    void land(ScrollPosition position) {
-      // A built steer, which a glide's arrival always has, is gone to
-      // straight: by way of its row, the reply's top showed for a frame.
-      if (reveal(position)) return;
-      _list.jumpToItem(index: row, scrollController: _scroll, alignment: 0);
-      if (steer) _afterLayout(reveal);
-    }
-
-    if (scrubbing) {
-      _stopGlide();
-      land(_scroll.position);
-    } else {
-      _glideTo(
-        () => steerAt() ?? _offsetOf(row),
-        landed: () => _afterLayout(land),
-      );
-    }
+    // A steer is inside its reply's row, not a row of its own.
+    revealMessage(
+      chapter.row,
+      within: chapter.id == chapter.row ? null : chapter.id,
+      immediate: scrubbing,
+    );
   }
 
   /// The message id of the row at the top of the view: the last row whose
   /// start is above the top of the viewport. Null while the list has no
   /// clients.
   String? get topMessageId {
-    if (!_scroll.hasClients) return null;
+    if (!_scroll.hasClients || !_list.isAttached) return null;
     final rows = _outline.value.rows;
-    final top = _scroll.offset + 24;
+    final top = _scroll.offset + _topSlack;
+    var offset = MediaQuery.paddingOf(context).top;
     String? at;
     for (var i = 0; i < rows.length; i++) {
-      if (_offsetOf(i) > top) break;
+      if (offset > top) break;
       if (rows[i] case final id?) at = id;
+      offset += _list.extentForIndex(i).$1;
     }
     return at;
   }
@@ -395,8 +372,7 @@ class ConversationViewState extends ConsumerState<ConversationView>
   /// inside it where one is named, then [highlight]'s picked occurrence into
   /// view where the row is taller than the viewport. The view stops following
   /// the end, so a turn streaming behind the reader does not pull it back.
-  /// [immediate] jumps rather than glides, for a step to something already on
-  /// screen.
+  /// [immediate] jumps rather than glides, for a move already in flight.
   void revealMessage(
     String messageId, {
     String? within,
@@ -407,6 +383,8 @@ class ConversationViewState extends ConsumerState<ConversationView>
     final row = _outline.value.rows.indexOf(messageId);
     if (row < 0 || row >= _list.numberOfItems) return;
     _follow.detach();
+    // A steer is inside its reply's row: the row gets it built, and then its
+    // own bubble is where to stop.
     final steer = within != null;
     double? withinAt() => steer ? _revealOffset(within) : null;
     bool show(ScrollPosition position) {
@@ -419,13 +397,19 @@ class ConversationViewState extends ConsumerState<ConversationView>
     }
 
     void land(ScrollPosition position) {
+      // A built steer, which a glide's arrival always has, is gone to
+      // straight: by way of its row, the reply's top showed for a frame.
       if (show(position)) {
         _afterLayout((_) => _bringOccurrenceIntoView(highlight));
         return;
       }
       _list.jumpToItem(index: row, scrollController: _scroll, alignment: 0);
-      if (steer) _afterLayout(show);
-      _afterLayout((_) => _bringOccurrenceIntoView(highlight));
+      // The steer and the occurrence are read off a layout that has not
+      // happened yet, so the occurrence waits a frame beyond the jump.
+      _afterLayout((position) {
+        if (steer) show(position);
+        _afterLayout((_) => _bringOccurrenceIntoView(highlight));
+      });
     }
 
     if (immediate) {
@@ -440,9 +424,12 @@ class ConversationViewState extends ConsumerState<ConversationView>
   }
 
   /// Scrolls [highlight]'s picked occurrence into view without moving the row
-  /// it is in — a step within a message already on screen.
-  void revealHighlight(GlobalKey highlight) =>
-      _afterLayout((_) => _bringOccurrenceIntoView(highlight));
+  /// it is in — a step within a message already on screen. The reader asked
+  /// for the occurrence, so the turn stops pulling the view to its end.
+  void revealHighlight(GlobalKey highlight) {
+    _follow.detach();
+    _afterLayout((_) => _bringOccurrenceIntoView(highlight));
+  }
 
   /// Puts the occurrence [highlight] picked out about a third of the way down
   /// the view, where it is off screen or too low to read. A row still
@@ -538,13 +525,15 @@ class ConversationViewState extends ConsumerState<ConversationView>
   }
 
   /// Once the list has been laid out, which is the first moment its extent is
-  /// worth reading.
+  /// worth reading. A frame is asked for, since one callback may wait on the
+  /// next and the post-frame phase schedules nothing itself.
   void _afterLayout(void Function(ScrollPosition) act) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_scroll.hasClients) return;
       act(_scroll.position);
       _readPosition();
     });
+    WidgetsBinding.instance.ensureVisualUpdate();
   }
 
   /// Land at the end, and keep landing until the end stops moving: a builder

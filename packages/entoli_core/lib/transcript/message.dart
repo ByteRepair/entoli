@@ -283,6 +283,29 @@ class CompactionCut {
   int get hashCode => Object.hash(summary, covered);
 }
 
+/// Where [marker] cut a message of [parts] parts: null where it took none of
+/// them, which is a marker that names the message without dividing it. A cut
+/// the reply has not yet written past — the turn compacted and the next part
+/// is still to come — is held at the end of what it has said so far, so the
+/// divider keeps its place as the reply grows under it.
+CompactionCut? compactionCutOf(ConversationCompaction marker, int parts) {
+  final covered = marker.coveredParts;
+  if (covered == null || covered <= 0) return null;
+  return CompactionCut(
+    summary: marker.summary,
+    covered: covered < parts ? covered : parts,
+  );
+}
+
+/// Where [chat]'s compaction cut [message], read off its markers the way
+/// `Transcript` reads them.
+CompactionCut? cutOfMessage(Chat chat, Message message) {
+  final marker = chat.compactions
+      .where((c) => c.upToMessageId == message.id)
+      .lastOrNull;
+  return marker == null ? null : compactionCutOf(marker, message.parts.length);
+}
+
 /// A message split the way it reads: everything the model did as activities of
 /// their own, everything it said in bubbles, in the order it happened. The
 /// rules of the layout — what breaks a run of activities, where the caret goes,

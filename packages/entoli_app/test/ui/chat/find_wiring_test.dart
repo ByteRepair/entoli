@@ -2,6 +2,7 @@ import "package:flutter/material.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:super_sliver_list/super_sliver_list.dart";
 import "package:entoli_core/model/agent_backend.dart";
+import "package:entoli_core/model/l10n/translation.dart" show Translations;
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/transcript/find.dart";
 import "package:entoli_core/view/chat/widgets/conversation_view.dart";
@@ -9,6 +10,7 @@ import "package:entoli_core/view/chat/widgets/message_bubble.dart";
 import "package:entoli_app/app/chat/chat_providers.dart";
 import "package:entoli_app/app/chat_session.dart";
 import "package:entoli_app/ui/chat/chat_page.dart";
+import "package:entoli_app/ui/chat/widgets/approval_banner.dart";
 import "package:entoli_app/ui/chat/widgets/composer.dart";
 import "package:entoli_app/ui/chat/widgets/find_bar.dart";
 import "package:entoli_app/ui/selection.dart";
@@ -90,7 +92,7 @@ void main() {
       await tester.pump();
 
       final chat = await io(tester, () => app.repo.openChat(id));
-      final matches = findInChat(chat, "needle");
+      final matches = findInChat(chat, "needle", tr: Translations());
       final expected = matches.indexWhere(
         (m) => int.parse(m.messageId.substring(1)) >= topIndex,
       );
@@ -182,5 +184,43 @@ void main() {
     await settleIo(tester);
 
     expect(find.text("1/2"), findsOneWidget);
+  });
+
+  testWidgets("a failed turn is searched once it ends", (tester) async {
+    final id = await seed(tester, ["filler"]);
+    await openChat(tester, id);
+    await openFind(tester);
+    await tester.enterText(findField(), "refused");
+    await tester.pump();
+    expect(find.text("No matches"), findsOneWidget);
+
+    // A reply that only carries an error says nothing in its text, so only
+    // the turn ending tells find to look again.
+    app.backend.scriptedEvents = const [
+      ErrorEvent("the provider refused"),
+      DoneEvent(),
+    ];
+    await io(tester, () => app.container.read(hostedChatOf(id)).send("more"));
+    await settleIo(tester);
+
+    expect(find.text("1/1"), findsOneWidget);
+  });
+
+  testWidgets("an approval stays on screen while find is open", (tester) async {
+    await heldTurn(
+      tester,
+      app,
+      event: const ApprovalRequestEvent(
+        ToolApproval(id: "call-1", toolName: "bash", argumentsJson: "{}"),
+      ),
+      until: find.byType(ApprovalBanner),
+    );
+
+    await tester.tap(find.byTooltip("Find in conversation"));
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.byType(FindBar), findsOneWidget);
+    expect(find.byType(ApprovalBanner), findsOneWidget);
   });
 }

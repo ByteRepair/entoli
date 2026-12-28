@@ -17,7 +17,7 @@ import "reader.dart" show SettingReader;
 import "turn_driver.dart";
 import "activity.dart";
 import "host.dart";
-import "message.dart" show CompactionCut, MessageMoment;
+import "message.dart" show CompactionCut, MessageMoment, compactionCutOf;
 
 /// The conversation as rows, the core's account of what is on the page:
 /// the chat page draws these, and nothing it draws decides what a row is.
@@ -58,7 +58,7 @@ class Transcript {
       final marker = byBoundary[m.id];
       final drawn = drawnAsRow(m);
       final cut = drawn && marker != null
-          ? _cutOf(marker, m.parts.length)
+          ? compactionCutOf(marker, m.parts.length)
           : null;
       if (drawn) {
         rows.add(
@@ -105,20 +105,6 @@ class Transcript {
 
   final String chatId;
   final List<TranscriptRow> rows;
-}
-
-/// Where [marker] cut a message of [parts] parts: null where it took none of
-/// them, which is a marker that names the message without dividing it. A cut
-/// the reply has not yet written past — the turn compacted and the next part
-/// is still to come — is held at the end of what it has said so far, so the
-/// divider keeps its place as the reply grows under it.
-CompactionCut? _cutOf(ConversationCompaction marker, int parts) {
-  final covered = marker.coveredParts;
-  if (covered == null || covered <= 0) return null;
-  return CompactionCut(
-    summary: marker.summary,
-    covered: covered < parts ? covered : parts,
-  );
 }
 
 /// One row of the conversation. [key] is stable across a streamed delta,

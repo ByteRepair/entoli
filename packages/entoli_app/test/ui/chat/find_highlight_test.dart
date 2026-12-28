@@ -142,6 +142,61 @@ void main() {
     expect(find.text("No matches"), findsOneWidget);
   });
 
+  Future<String> seedOne(WidgetTester tester, MessagePart part) =>
+      io(tester, () async {
+        final chat = await app.repo.createChat(title: "at home");
+        final full = chat.copyWith(
+          messages: [
+            Message(
+              id: "m0",
+              role: MessageRole.assistant,
+              createdAt: DateTime(2026, 1, 1),
+              parts: [part],
+            ),
+          ],
+        );
+        await app.writeChat(full, finished: true);
+        return full.state.id;
+      });
+
+  testWidgets("an error is counted as it is drawn, prefix and all", (
+    tester,
+  ) async {
+    useWindow(tester, const Size(1400, 900));
+    final id = await seedOne(
+      tester,
+      const MessagePart.error(message: "the provider refused"),
+    );
+    await openChat(tester, id);
+    await openFind(tester);
+    await tester.enterText(findField(), "Error");
+    await tester.pump();
+    await tester.pumpAndSettle();
+
+    expect(find.text("1/1"), findsOneWidget);
+    final replyHighlight = await replyHighlights(tester, "m0");
+    expect(replyHighlight.highlightRects, hasLength(1));
+  });
+
+  testWidgets("a query across a soft line break is counted and drawn", (
+    tester,
+  ) async {
+    useWindow(tester, const Size(1400, 900));
+    final id = await seedOne(
+      tester,
+      const MessagePart.text(text: "the widget\nis in lib"),
+    );
+    await openChat(tester, id);
+    await openFind(tester);
+    await tester.enterText(findField(), "widget is");
+    await tester.pump();
+    await tester.pumpAndSettle();
+
+    expect(find.text("1/1"), findsOneWidget);
+    final replyHighlight = await replyHighlights(tester, "m0");
+    expect(replyHighlight.highlightRects, hasLength(1));
+  });
+
   testWidgets("closing find takes the highlights away", (tester) async {
     useWindow(tester, const Size(1400, 900));
     final id = await seed(tester);

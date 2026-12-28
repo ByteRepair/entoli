@@ -2,6 +2,7 @@ import "package:collection/collection.dart" show IterableExtension;
 import "package:flutter/material.dart";
 import "package:flutter/rendering.dart";
 
+import "../../../transcript/find.dart" show findNeedle, findOccurrences;
 import "../../selection/selectable_formula.dart" show RenderSelectableFormula;
 
 /// What a message draws for the open find: the query, and, for the message
@@ -51,13 +52,19 @@ class FindHighlight extends SingleChildRenderObjectWidget {
     BuildContext context,
     RenderFindHighlight renderObject,
   ) {
+    final color = Theme.of(context).colorScheme.primary;
+    // An unchanged query keeps its rects: a streamed reply's paragraphs
+    // repaint through their own layout, not through this rebuild.
+    if (renderObject.query == query &&
+        renderObject.active == active &&
+        renderObject.color == color) {
+      return;
+    }
     renderObject
       ..query = query
       ..active = active
-      ..color = Theme.of(context).colorScheme.primary;
-    // Even an unchanged query repaints: a reply still arriving has new words
-    // in the paragraphs the rects were measured from.
-    renderObject.markNeedsPaint();
+      ..color = color
+      ..markNeedsPaint();
   }
 }
 
@@ -122,8 +129,8 @@ class RenderFindHighlight extends RenderProxyBox {
   }
 
   void _paintRects(Canvas canvas, Offset offset) {
-    final needle = query.toLowerCase();
-    if (needle.trim().isEmpty) {
+    final needle = findNeedle(query);
+    if (needle == null) {
       _rects = const [];
       _activeRect = null;
       return;
@@ -145,21 +152,19 @@ class RenderFindHighlight extends RenderProxyBox {
     final pickedBoxes = <Rect>[];
     var ordinal = 0;
     for (final paragraph in paragraphs) {
-      final text = paragraph.text.toPlainText().toLowerCase();
+      final text = paragraph.text.toPlainText();
       final transform = paragraph.getTransformTo(this);
-      for (var from = 0; ;) {
-        final at = text.indexOf(needle, from);
-        if (at < 0) break;
+      for (final (start, end) in findOccurrences(text, needle)) {
         final boxes = paragraph.getBoxesForSelection(
-          TextSelection(baseOffset: at, extentOffset: at + needle.length),
+          TextSelection(baseOffset: start, extentOffset: end),
         );
+        final isPicked = ordinal == active;
         for (final box in boxes) {
           final rect = MatrixUtils.transformRect(transform, box.toRect());
           rects.add(rect);
-          if (ordinal == active) pickedBoxes.add(rect);
+          if (isPicked) pickedBoxes.add(rect);
         }
         ordinal++;
-        from = at + needle.length;
       }
     }
     _rects = rects;
@@ -170,9 +175,9 @@ class RenderFindHighlight extends RenderProxyBox {
       RRect.fromRectAndRadius(rect.shift(offset), const Radius.circular(3)),
       brush,
     );
+    final pickedSet = pickedBoxes.toSet();
     for (final rect in rects) {
-      if (pickedBoxes.contains(rect)) continue;
-      draw(rect, paint);
+      if (!pickedSet.contains(rect)) draw(rect, paint);
     }
     for (final rect in pickedBoxes) {
       draw(rect, picked);

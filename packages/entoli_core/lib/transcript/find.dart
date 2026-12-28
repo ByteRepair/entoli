@@ -1,10 +1,12 @@
 import "../model/end_turn.dart" show drawnAsRow;
+import "../model/l10n/translation.dart";
 import "../model/models.dart";
 import "../model/reply_markdown.dart";
 import "../model/rendered_outline.dart";
 import "../model/shell.dart" show shellBypassCommand;
 import "../model/system_notification.dart"
     show isNotice, systemNotificationBody;
+import "message.dart" show CompactionCut, ErrorSaid, cutOfMessage;
 
 /// One place the query matched in what the conversation draws.
 ///
@@ -54,18 +56,22 @@ class FindMatch {
 /// attachments and a shell run's output are not: the first two are chrome, and
 /// the output is a block of its own rather than something said. The query is
 /// literal and case-insensitive; a blank one matches nothing.
-List<FindMatch> findInChat(Chat chat, String query) {
-  final needle = query.toLowerCase();
-  if (needle.trim().isEmpty) return const [];
+List<FindMatch> findInChat(
+  Chat chat,
+  String query, {
+  required Translations tr,
+}) {
+  final needle = findNeedle(query);
+  if (needle == null) return const [];
   final matches = <FindMatch>[];
   for (final message in chat.messages) {
     if (!drawnAsRow(message)) continue;
-    final bubbles = _bubblesOf(message);
+    final bubbles = _bubblesOf(message, cutOfMessage(chat, message), tr);
     var base = 0;
     for (final (bubble, said) in bubbles.indexed) {
       var ordinal = 0;
       for (final (:text, :within) in said) {
-        for (final (start, end) in _occurrences(text, needle)) {
+        for (final (start, end) in findOccurrences(text, needle)) {
           matches.add(
             FindMatch(
               messageId: message.id,
@@ -92,8 +98,13 @@ typedef _Said = ({String text, String? within});
 /// The text of [message] the way its bubbles are drawn, in order: the rules
 /// are `MessageLayout`'s, which is what puts them on screen. Each entry is
 /// one bubble — a reply's own, or a steer's — so a bubble's matches can be
-/// counted on their own.
-List<List<_Said>> _bubblesOf(Message message) {
+/// counted on their own. [cut] splits the reply where a compaction took over
+/// it, and [tr] words what an error is drawn as.
+List<List<_Said>> _bubblesOf(
+  Message message,
+  CompactionCut? cut,
+  Translations tr,
+) {
   final command = message.role == MessageRole.user
       ? shellBypassCommand(message.plainText)
       : null;
@@ -106,7 +117,10 @@ List<List<_Said>> _bubblesOf(Message message) {
     said = <_Said>[];
   }
 
-  for (final part in message.parts) {
+  for (final (i, part) in message.parts.indexed) {
+    // The summary covered the parts before the cut; what the reply says after
+    // it is the next bubble, the way `MessageLayout` lays it out.
+    if (cut != null && i == cut.covered) close();
     switch (part) {
       case TextPart(:final text):
         if (command != null) {
@@ -117,13 +131,15 @@ List<List<_Said>> _bubblesOf(Message message) {
           said.add((text: _rendered(text), within: null));
         }
       case ErrorPart(message: final error):
-        said.add((text: error, within: null));
+        said.add((text: ErrorSaid(error).text(tr), within: null));
       case SteerPart(message: final steer):
         close();
         final text = isNotice(steer)
             ? systemNotificationBody(steer.plainText)
             : _rendered(steer.plainText);
-        if (text.isNotEmpty) bubbles.add([(text: text, within: steer.id)]);
+        // Counted whether or not it said anything: a steer bubble is drawn
+        // either way, and every bubble after it is numbered from there.
+        bubbles.add([if (text.isNotEmpty) (text: text, within: steer.id)]);
       // What a turn did breaks the bubble it did it between — the activities
       // are drawn as rows of their own.
       case ReasoningPart() ||
@@ -152,9 +168,18 @@ List<List<_Said>> _bubblesOf(Message message) {
 String _rendered(String markdown) =>
     const ReplyMarkdown().parse(markdown).map(RenderedOutline.drawn).join("\n");
 
-/// Where [needle] falls in [text], non-overlapping, left to right. Both are
-/// already lower case.
-Iterable<(int, int)> _occurrences(String text, String needle) sync* {
+/// [query] as it is matched: lower case, and null where it is blank and so
+/// matches nothing.
+String? findNeedle(String query) {
+  final needle = query.toLowerCase();
+  return needle.trim().isEmpty ? null : needle;
+}
+
+/// Where [needle] falls in [text], non-overlapping, left to right. [needle]
+/// is what [findNeedle] answered; [text] is searched case-insensitively.
+/// The painter counts its occurrences with this too, so the match the model
+/// picked and the one it paints cannot disagree.
+Iterable<(int, int)> findOccurrences(String text, String needle) sync* {
   final haystack = text.toLowerCase();
   for (var from = 0; ;) {
     final at = haystack.indexOf(needle, from);

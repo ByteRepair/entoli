@@ -460,39 +460,63 @@ press.
 **Find is the titlebar's magnifier and Cmd/Ctrl+F.** It is `AppAction.findInChat`,
 which is why it is in Settings > Shortcuts and in the Chat menu too, and it is
 the last action in the bar, after `PlanButton`, so its slot stays put whether or
-not a plan has a button. It is drawn once the chat has a row to search, and it
-only reads, so a mirrored, imported or view-only chat has it as well. On a chat
-that already has the bar open the command re-focuses the field and selects what
-is in it rather than closing it, the way a browser's Find does.
+not a plan has a button. It is drawn on any chat on screen, as the command is
+available on any chat shown (`AppFacts.chatShown`) — an empty chat included,
+since the two answers should not disagree — and it only reads, so a mirrored,
+imported or view-only chat has it as well. On a chat that already has the bar
+open the command re-focuses the field and selects what is in it rather than
+closing it, the way a browser's Find does; the field's first tick is read when
+the bar mounts, so the first command after it is not taken for one already
+served.
 
 The bar (`FindBar`, `ui/chat/widgets/find_bar.dart`) takes the composer's slot —
 same width, `Paper` and corner, in place of the composer, a question, the
-imported and view-only standings and the voice dock alike. The draft survives
-because it is the `ComposerModel`'s, not the field's; the composer being
-unmounted stops its dictation. Enter and Shift+Enter step, Escape closes, and
-the field soft-wraps a long query instead of taking a newline, since Enter means
-Next. The counter says nothing on an empty query, "No matches" with the steps
-disabled where nothing matches, and `x/y` otherwise. A query starts on the first
-match at or after the top of the view (`ConversationView.topMessageId`),
-wrapping to the first where none follows.
+imported and view-only standings and the voice dock alike. The turn's own
+surface (`TurnSurface`: an approval, the waiting tray, what is running, the
+browser's prompts, the task list and the work strips) stays above it, where the
+composer would have had one, so a turn blocked on the user is not hidden by a
+search. The bar's field and buttons are one `TextFieldTapRegion`: on a desktop
+any other press in the bar would drop the field's focus and Enter and Escape
+with it. The draft survives because it is the `ComposerModel`'s, not the
+field's; the composer being unmounted stops its dictation. Enter and Shift+Enter
+step, Escape closes, and the field soft-wraps a long query instead of taking a
+newline, since Enter means Next. The counter says nothing on an empty query,
+"No matches" with the steps disabled where nothing matches, and `x/y` otherwise.
+A query starts on the first match at or after the top of the view
+(`ConversationView.topMessageId`), wrapping to the first where none follows.
 
 **What is searched is what a row draws**, in `findInChat`
 (`packages/entoli_core/lib/transcript/find.dart`): a reply's markdown as it
-reads once drawn, the notices, a `!` command as typed, an error's message, and a
-steer as the bubble of its own it is. Matching is literal, case-insensitive and
-left to right, and never the markdown source — a query of `**` matches nothing.
-Tool and activity labels, thinking and shell output are not searched: those are
-chrome over what was said, or not in a bubble at all.
+reads once drawn — a soft line break as the space the renderer puts there, a
+hard one as a newline, code keeping its lines (`RenderedOutline.drawn`) — the
+notices, a `!` command as typed, an error worded as it is drawn (with the
+`Error:` the app puts in front of it, from the `Translations` the page hands
+in), and a steer as the bubble of its own it is. The bubbles are numbered the
+way `MessageLayout` lays them out: every steer counts, empty or not, and a
+compaction cut inside a reply opens the next one (`compactionCutOf`,
+`cutOfMessage`). Matching is literal, case-insensitive and left to right, and
+never the markdown source — a query of `**` matches nothing. `findNeedle` and
+`findOccurrences` are the whole rule, and the painter counts its boxes with
+them too, so what the model picked and what is drawn cannot drift apart. Tool
+and activity labels, thinking and shell output are not searched: those are
+chrome over what was said, or not in a bubble at all. A reply still arriving is
+drawn as raw text while its count is from before the turn, so a query that
+matches only the raw markdown can be painted there before its turn ends.
 
 **State is one `ChatFind` per chat, on `ChatSession`** (`app/chat_find.dart`),
 so switching chats closes find and a chat reopened has its last query. The page
-memoizes the matches against a signature of the chat, the query, the message
-count and the last message's length, so a reply still arriving is searched once
-when it ends rather than on every token; a match the reader was on is kept by
-`sameAs` across that change and clamped where it is gone.
+memoizes the matches against the chat object and the query, and while a turn is
+writing, only against the message count and the last message's id: a reply
+still arriving is searched again when it ends rather than on every token, and a
+change while nothing is running — an edit, a reaction, an error landing — is
+searched as soon as the chat changes. A match the reader was on is kept by
+`sameAs` across that change and clamped where it is gone. The `GlobalKey`s that
+lead to a message's highlight are held while find is open and dropped when it
+closes, not one per message for the page's life.
 
 A step to an occurrence in the message already on screen does not move its row:
 `revealHighlight` scrolls the occurrence itself into view, off the rect its
-emphasis was painted from. A step to another message goes through
-`revealMessage`. Both stop the turn's follow, and Jump to Latest is the way back
-to the end.
+emphasis was painted from. Where the reader has scrolled that row out of the
+list so it is no longer built, the step goes through `revealMessage` instead.
+A step to another message goes through `revealMessage` always. Both stop the
+turn's follow, and Jump to Latest is the way back to the end.

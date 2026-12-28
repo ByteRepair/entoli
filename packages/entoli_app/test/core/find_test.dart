@@ -1,6 +1,9 @@
 import "package:flutter_test/flutter_test.dart";
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/transcript/find.dart";
+
+final _tr = Translations();
 
 Message _said(String id, MessageRole role, List<MessagePart> parts) =>
     Message(id: id, role: role, createdAt: DateTime(2026), parts: parts);
@@ -8,7 +11,7 @@ Message _said(String id, MessageRole role, List<MessagePart> parts) =>
 Message _text(String id, MessageRole role, String text) =>
     _said(id, role, [MessagePart.text(text: text)]);
 
-Chat _chat(List<Message> messages) => Chat(
+Chat _chat(List<Message> messages, {List<ConversationCompaction>? cut}) => Chat(
   state: ChatState(
     id: "c1",
     title: "t",
@@ -16,6 +19,7 @@ Chat _chat(List<Message> messages) => Chat(
     updatedAt: DateTime(2026),
   ),
   messages: messages,
+  compactions: cut ?? const [],
 );
 
 void main() {
@@ -25,7 +29,7 @@ void main() {
       _text("m2", MessageRole.assistant, "The widget is in lib/."),
       _text("m3", MessageRole.user, "Thanks, no widget left."),
     ]);
-    final matches = findInChat(chat, "widget");
+    final matches = findInChat(chat, "widget", tr: _tr);
     expect(matches.map((m) => (m.messageId, m.ordinal)), [
       ("m1", 0),
       ("m2", 0),
@@ -40,14 +44,14 @@ void main() {
       _text("m1", MessageRole.user, "Widget WIDGET widget"),
       _text("m2", MessageRole.assistant, "wid.get"),
     ]);
-    expect(findInChat(chat, "widget").length, 3);
-    expect(findInChat(chat, "wid.get").length, 1);
-    expect(findInChat(chat, "wid?get"), isEmpty);
+    expect(findInChat(chat, "widget", tr: _tr).length, 3);
+    expect(findInChat(chat, "wid.get", tr: _tr).length, 1);
+    expect(findInChat(chat, "wid?get", tr: _tr), isEmpty);
   });
 
   test("occurrences in one message are numbered in order", () {
     final chat = _chat([_text("m1", MessageRole.assistant, "a b a b a")]);
-    final matches = findInChat(chat, "a");
+    final matches = findInChat(chat, "a", tr: _tr);
     expect(matches.map((m) => m.ordinal), [0, 1, 2]);
     expect(matches.map((m) => m.start), [0, 4, 8]);
   });
@@ -62,24 +66,45 @@ void main() {
             "```dart\nfinal thing = 1;\n```\n",
       ),
     ]);
-    expect(findInChat(chat, "bold heading").length, 1);
-    expect(findInChat(chat, "strong").length, 1);
-    expect(findInChat(chat, "inline").length, 1);
-    expect(findInChat(chat, "the words").length, 1);
-    expect(findInChat(chat, "final thing").length, 1);
+    expect(findInChat(chat, "bold heading", tr: _tr).length, 1);
+    expect(findInChat(chat, "strong", tr: _tr).length, 1);
+    expect(findInChat(chat, "inline", tr: _tr).length, 1);
+    expect(findInChat(chat, "the words", tr: _tr).length, 1);
+    expect(findInChat(chat, "final thing", tr: _tr).length, 1);
     // The marks themselves, a link's target and a fence are not drawn.
-    expect(findInChat(chat, "**"), isEmpty);
-    expect(findInChat(chat, "secret"), isEmpty);
-    expect(findInChat(chat, "```"), isEmpty);
+    expect(findInChat(chat, "**", tr: _tr), isEmpty);
+    expect(findInChat(chat, "secret", tr: _tr), isEmpty);
+    expect(findInChat(chat, "```", tr: _tr), isEmpty);
+  });
+
+  test("a soft line break is the space it draws as, a hard one a newline", () {
+    final soft = _chat([
+      _text("m1", MessageRole.assistant, "the widget\nis in lib"),
+    ]);
+    expect(findInChat(soft, "widget is", tr: _tr).length, 1);
+
+    final hard = _chat([
+      _text("m1", MessageRole.assistant, "the widget  \nis in lib"),
+    ]);
+    expect(findInChat(hard, "widget is", tr: _tr), isEmpty);
+    expect(findInChat(hard, "is in lib", tr: _tr).length, 1);
+  });
+
+  test("code keeps its lines as written", () {
+    final chat = _chat([
+      _text("m1", MessageRole.assistant, "```\nfirst second\nthird\n```"),
+    ]);
+    expect(findInChat(chat, "first second", tr: _tr).length, 1);
+    expect(findInChat(chat, "second third", tr: _tr), isEmpty);
   });
 
   test("a formula is not matched", () {
     final chat = _chat([
       _text("m1", MessageRole.assistant, r"Energy is $E = mc^2$ here."),
     ]);
-    expect(findInChat(chat, "mc^2"), isEmpty);
-    expect(findInChat(chat, "energy").length, 1);
-    expect(findInChat(chat, "here").length, 1);
+    expect(findInChat(chat, "mc^2", tr: _tr), isEmpty);
+    expect(findInChat(chat, "energy", tr: _tr).length, 1);
+    expect(findInChat(chat, "here", tr: _tr).length, 1);
   });
 
   test("a steer is found under its reply, in a bubble of its own", () {
@@ -93,12 +118,44 @@ void main() {
         const MessagePart.text(text: "done widget"),
       ]),
     ]);
-    final matches = findInChat(chat, "widget");
+    final matches = findInChat(chat, "widget", tr: _tr);
     expect(matches.map((m) => (m.messageId, m.within, m.bubble, m.ordinal)), [
       ("m2", null, 0, 0),
       ("m2", "s1", 1, 0),
       ("m2", null, 2, 0),
     ]);
+  });
+
+  test("a steer bubble counts even when it says nothing", () {
+    final chat = _chat([
+      _said("m1", MessageRole.assistant, [
+        const MessagePart.text(text: "working on the widget"),
+        MessagePart.steer(message: _text("s1", MessageRole.user, "")),
+        const MessagePart.text(text: "done the widget"),
+      ]),
+    ]);
+    final matches = findInChat(chat, "widget", tr: _tr);
+    expect(matches.map((m) => (m.bubble, m.within)), [(0, null), (2, null)]);
+  });
+
+  test("a compaction cut opens a new bubble where the layout draws it", () {
+    final chat = _chat(
+      [
+        _said("m1", MessageRole.assistant, [
+          const MessagePart.text(text: "before the widget"),
+          const MessagePart.text(text: "after the widget"),
+        ]),
+      ],
+      cut: const [
+        ConversationCompaction(
+          upToMessageId: "m1",
+          summary: "short",
+          coveredParts: 1,
+        ),
+      ],
+    );
+    final matches = findInChat(chat, "widget", tr: _tr);
+    expect(matches.map((m) => (m.bubble, m.ordinal)), [(0, 0), (1, 0)]);
   });
 
   test("a tool call between two things said starts a new bubble", () {
@@ -111,7 +168,7 @@ void main() {
         const MessagePart.text(text: "second widget"),
       ]),
     ]);
-    final matches = findInChat(chat, "widget");
+    final matches = findInChat(chat, "widget", tr: _tr);
     expect(matches.map((m) => (m.bubble, m.ordinal)), [(0, 0), (0, 1), (1, 0)]);
   });
 
@@ -139,7 +196,7 @@ void main() {
       ]),
       _text("m4", MessageRole.assistant, "the widget is done"),
     ]);
-    final matches = findInChat(chat, "widget");
+    final matches = findInChat(chat, "widget", tr: _tr);
     expect(matches.map((m) => m.messageId), ["m4"]);
   });
 
@@ -154,25 +211,26 @@ void main() {
         ),
       ]),
     ]);
-    final matches = findInChat(chat, "ls -la");
+    final matches = findInChat(chat, "ls -la", tr: _tr);
     expect(matches.length, 1);
     expect(matches.single.start, 0);
     expect(matches.single.end, 6);
-    expect(findInChat(chat, "total 0"), isEmpty);
+    expect(findInChat(chat, "total 0", tr: _tr), isEmpty);
   });
 
-  test("an error's message is searched, not its translation", () {
+  test("an error is searched as it is drawn, with the app's prefix", () {
     final chat = _chat([
       _said("m1", MessageRole.assistant, [
         const MessagePart.error(message: "the provider refused"),
       ]),
     ]);
-    expect(findInChat(chat, "provider refused").length, 1);
+    expect(findInChat(chat, "provider refused", tr: _tr).length, 1);
+    expect(findInChat(chat, "Error: the provider", tr: _tr).length, 1);
   });
 
   test("a blank or empty query matches nothing", () {
     final chat = _chat([_text("m1", MessageRole.user, "anything")]);
-    expect(findInChat(chat, ""), isEmpty);
-    expect(findInChat(chat, "   "), isEmpty);
+    expect(findInChat(chat, "", tr: _tr), isEmpty);
+    expect(findInChat(chat, "   ", tr: _tr), isEmpty);
   });
 }
