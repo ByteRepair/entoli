@@ -2,7 +2,8 @@ import "dart:convert";
 
 import "package:collection/collection.dart";
 import "package:entoli_core/agent/integrations/integration.dart";
-import "package:entoli_core/model/settings/setting.dart" show StringCodec;
+import "package:entoli_core/model/settings/setting.dart"
+    show SettingReach, StringCodec;
 import "package:http/http.dart" as http;
 import "package:xml/xml.dart";
 
@@ -20,9 +21,24 @@ class CalDav implements IcalBooks {
   CalDav(this._settings, [http.Client? client])
     : _client = client ?? http.Client();
 
-  static const url = Setting("url", StringCodec());
-  static const user = Setting("user", StringCodec());
-  static const password = Setting("password", StringCodec());
+  static const url = Setting(
+    "url",
+    StringCodec(),
+    reach: SettingReach.thisDevice,
+    sync: false,
+  );
+  static const user = Setting(
+    "user",
+    StringCodec(),
+    reach: SettingReach.thisDevice,
+    sync: false,
+  );
+  static const password = Setting(
+    "password",
+    StringCodec(),
+    reach: SettingReach.thisDevice,
+    sync: false,
+  );
 
   final SettingsDocument Function() _settings;
   final http.Client _client;

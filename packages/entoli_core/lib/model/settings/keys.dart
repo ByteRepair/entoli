@@ -66,6 +66,39 @@ const _rulesCodec = JsonCodec<List<PermissionRule>>(
   empty: _noRules,
 );
 
+/// [LlmProviderConfig]s as another device reads them: a provider each, under
+/// its id, without what of it names this machine — the id, a CLI's program and
+/// its environment — which [here] keeps where this machine has that provider.
+class SynchronizedProviders extends SettingPortable<List<LlmProviderConfig>> {
+  const SynchronizedProviders();
+
+  @override
+  Object? encode(List<LlmProviderConfig> value) => {
+    for (final provider in value) provider.id: provider.toPortableJson(),
+  };
+
+  @override
+  List<LlmProviderConfig>? decode(
+    Object? raw, {
+    List<LlmProviderConfig>? here,
+  }) {
+    if (raw is! Map) return null;
+    final held = {
+      for (final provider in here ?? const <LlmProviderConfig>[])
+        provider.id: provider,
+    };
+    return [
+      for (final MapEntry(key: id, value: json) in raw.entries)
+        if (id is String && json is Map)
+          ?LlmProviderConfig.fromPortable(
+            id,
+            Map<String, dynamic>.from(json),
+            here: held[id],
+          ),
+    ];
+  }
+}
+
 EditorPreferences? _decodeEditor(Object? raw) =>
     raw is Map<String, Object?> ? EditorPreferences.fromJson(raw) : null;
 
@@ -212,11 +245,13 @@ abstract final class SettingKeys {
   static const defaultModelId = Setting<String>(
     "defaultModelId",
     StringCodec(),
+    reach: SettingReach.everyDevice,
   );
 
   static const defaultProviderId = Setting<String>(
     "defaultProviderId",
     StringCodec(),
+    reach: SettingReach.everyDevice,
   );
 
   /// What names a chat after its first message. Off, a chat keeps the name it
@@ -225,28 +260,33 @@ abstract final class SettingKeys {
   static const titleModelId = Setting<String>(
     "titleModelId",
     StringCodec(),
+    reach: SettingReach.everyDevice,
     advancedAt: _advancedInApp,
   );
 
   static const titleProviderId = Setting<String>(
     "titleProviderId",
     StringCodec(),
+    reach: SettingReach.everyDevice,
   );
 
   /// What suggests the replies a user might send next, under an answer.
   static const suggestModelId = Setting<String>(
     "suggestModelId",
     StringCodec(),
+    reach: SettingReach.everyDevice,
   );
 
   static const suggestProviderId = Setting<String>(
     "suggestProviderId",
     StringCodec(),
+    reach: SettingReach.everyDevice,
   );
 
   static const suggestCount = DefaultedSetting<int>(
     "suggestCount",
     IntCodec(min: 1, max: 5),
+    reach: SettingReach.everyDevice,
     fallback: 3,
     advancedAt: _advancedInApp,
   );
@@ -259,26 +299,34 @@ abstract final class SettingKeys {
   static const classifierModelId = Setting<String>(
     "classifierModelId",
     StringCodec(),
+    reach: SettingReach.everyDevice,
     advancedAt: _advancedInApp,
   );
 
   static const classifierProviderId = Setting<String>(
     "classifierProviderId",
     StringCodec(),
+    reach: SettingReach.everyDevice,
   );
 
   /// What answers `image_generation`, and whether the agent is offered it at
   /// all.
-  static const imageModelId = Setting<String>("imageModelId", StringCodec());
+  static const imageModelId = Setting<String>(
+    "imageModelId",
+    StringCodec(),
+    reach: SettingReach.everyDevice,
+  );
 
   static const imageProviderId = Setting<String>(
     "imageProviderId",
     StringCodec(),
+    reach: SettingReach.everyDevice,
   );
 
   static const imageQuality = DefaultedSetting<ImageQuality>(
     "imageQuality",
     EnumCodec(ImageQuality.values),
+    reach: SettingReach.everyDevice,
     fallback: ImageQuality.auto,
     advancedAt: _advancedInApp,
   );
@@ -299,6 +347,7 @@ abstract final class SettingKeys {
   static const favouriteModels = DefaultedSetting<List<ModelRef>>(
     "favouriteModels",
     ModelRefListCodec(),
+    reach: SettingReach.everyDevice,
     fallback: <ModelRef>[],
   );
 
@@ -308,6 +357,7 @@ abstract final class SettingKeys {
   static const instructionImports = DefaultedSetting<bool>(
     "instructionImports",
     BoolCodec(),
+    reach: SettingReach.everyDevice,
     fallback: true,
     advancedAt: _advancedInApp,
   );
@@ -317,6 +367,7 @@ abstract final class SettingKeys {
   static const nestedInstructions = DefaultedSetting<bool>(
     "nestedInstructions",
     BoolCodec(),
+    reach: SettingReach.everyDevice,
     fallback: true,
     advancedAt: _advancedInApp,
   );
@@ -327,6 +378,7 @@ abstract final class SettingKeys {
   static const instructionExcludes = DefaultedSetting<List<String>>(
     "instructionExcludes",
     StringListCodec(),
+    reach: SettingReach.everyDevice,
     fallback: <String>[],
     advancedAt: _advancedInApp,
   );
@@ -337,6 +389,7 @@ abstract final class SettingKeys {
   static const backupProviderKeys = DefaultedSetting<bool>(
     "backupProviderKeys",
     BoolCodec(),
+    reach: SettingReach.everyDevice,
     fallback: false,
     advancedAt: _advancedInApp,
   );
@@ -346,6 +399,7 @@ abstract final class SettingKeys {
   static const backupMcpSecrets = DefaultedSetting<bool>(
     "backupMcpSecrets",
     BoolCodec(),
+    reach: SettingReach.everyDevice,
     fallback: false,
     advancedAt: _advancedInApp,
   );
@@ -358,6 +412,9 @@ abstract final class SettingKeys {
     JsonCodec(_mcpServersFrom, _mcpServersJson, empty: _noMcpServers),
     scopes: {SettingScope.app, SettingScope.project},
     reach: SettingReach.thisDevice,
+    away: SettingAway.defaulted,
+    publish: When(SettingKeys.syncMcpServers),
+    merge: SettingMerge.mcpServers,
     fallback: <McpServerConfig>[],
   );
 
@@ -367,6 +424,8 @@ abstract final class SettingKeys {
     StringListCodec(),
     scopes: {SettingScope.project},
     reach: SettingReach.thisDevice,
+    away: SettingAway.defaulted,
+    publish: When(SettingKeys.syncMcpServers),
   );
 
   /// Whether paired devices exchange the remote MCP servers, their headers
@@ -374,6 +433,8 @@ abstract final class SettingKeys {
   static const syncMcpServers = DefaultedSetting<bool>(
     "syncMcpServers",
     BoolCodec(),
+    reach: SettingReach.thisDevice,
+    sync: false,
     fallback: false,
   );
 
@@ -384,6 +445,7 @@ abstract final class SettingKeys {
   static const autoMemory = DefaultedSetting<bool>(
     "autoMemory",
     BoolCodec(),
+    reach: SettingReach.everyDevice,
     fallback: true,
   );
 
@@ -392,12 +454,14 @@ abstract final class SettingKeys {
   static const memoryModelId = Setting<String>(
     "memoryModelId",
     StringCodec(),
+    reach: SettingReach.everyDevice,
     advancedAt: _advancedInApp,
   );
 
   static const memoryProviderId = Setting<String>(
     "memoryProviderId",
     StringCodec(),
+    reach: SettingReach.everyDevice,
   );
 
   /// Whether relevant memories are recalled into each turn. A sub-gate of
@@ -406,6 +470,7 @@ abstract final class SettingKeys {
   static const memoryRecall = DefaultedSetting<bool>(
     "memoryRecall",
     BoolCodec(),
+    reach: SettingReach.everyDevice,
     fallback: true,
     advancedAt: _advancedInApp,
   );
@@ -416,6 +481,7 @@ abstract final class SettingKeys {
   static const memoryExtraction = DefaultedSetting<bool>(
     "memoryExtraction",
     BoolCodec(),
+    reach: SettingReach.everyDevice,
     fallback: true,
     advancedAt: _advancedInApp,
   );
@@ -426,6 +492,7 @@ abstract final class SettingKeys {
   static const memoryAgentTool = DefaultedSetting<bool>(
     "memoryAgentTool",
     BoolCodec(),
+    reach: SettingReach.everyDevice,
     fallback: true,
     advancedAt: _advancedInApp,
   );
@@ -436,6 +503,8 @@ abstract final class SettingKeys {
   static const providerAliases = DefaultedSetting<Map<String, String>>(
     "providerAliases",
     StringMapCodec(),
+    reach: SettingReach.thisDevice,
+    sync: false,
     fallback: <String, String>{},
   );
 
@@ -447,6 +516,8 @@ abstract final class SettingKeys {
     StringMapCodec(),
     scopes: {SettingScope.app, SettingScope.project},
     reach: SettingReach.thisDevice,
+    sync: false,
+    away: SettingAway.defaulted,
     fallback: <String, String>{},
     advancedAt: _advancedInApp,
   );
@@ -458,6 +529,7 @@ abstract final class SettingKeys {
     _approveModeCodec,
     scopes: {SettingScope.app, SettingScope.chat},
     reach: SettingReach.thisDevice,
+    away: SettingAway.defaulted,
     fallback: ApproveMode.auto,
     advancedAt: _advancedInApp,
   );
@@ -467,12 +539,20 @@ abstract final class SettingKeys {
   static const llmProviders = DefaultedSetting<List<LlmProviderConfig>>(
     "llmProviders",
     _providersCodec,
+    reach: SettingReach.everyDevice,
+    merge: SettingMerge.providers,
+    portable: SynchronizedProviders(),
     fallback: <LlmProviderConfig>[],
   );
 
   /// The user's profile, injected at the end of the system prompt. App-level
-  /// default; a project can override it. Null means nothing is injected.
-  static const profile = Setting<Profile>("profile", _profileCodec);
+  /// only: a profile is the user's, not a project's. Null means nothing is
+  /// injected.
+  static const profile = Setting<Profile>(
+    "profile",
+    _profileCodec,
+    reach: SettingReach.everyDevice,
+  );
 
   /// How the agent words its replies. App-level default; a project can
   /// override it. [Tone.none] adds nothing to the prompt.
@@ -501,6 +581,7 @@ abstract final class SettingKeys {
   static const madeUsingEntoli = DefaultedSetting<bool>(
     "madeUsingEntoli",
     BoolCodec(),
+    reach: SettingReach.everyDevice,
     fallback: defaultMadeUsingEntoli,
   );
 
@@ -511,6 +592,7 @@ abstract final class SettingKeys {
   static const appTheme = DefaultedSetting<AppTheme>(
     "appTheme",
     EnumCodec(AppTheme.values),
+    reach: SettingReach.thisDevice,
     fallback: AppTheme.system,
   );
 
@@ -519,6 +601,7 @@ abstract final class SettingKeys {
   static const language = DefaultedSetting<AppLanguage>(
     "language",
     EnumCodec(AppLanguage.values),
+    reach: SettingReach.thisDevice,
     fallback: AppLanguage.system,
   );
 
@@ -528,6 +611,7 @@ abstract final class SettingKeys {
   static const showCommandChips = DefaultedSetting<bool>(
     "showCommandChips",
     BoolCodec(),
+    reach: SettingReach.thisDevice,
     fallback: false,
   );
 
@@ -536,6 +620,7 @@ abstract final class SettingKeys {
   static const showChapterRailButton = DefaultedSetting<bool>(
     "showChapterRailButton",
     BoolCodec(),
+    reach: SettingReach.thisDevice,
     fallback: true,
   );
 
@@ -544,6 +629,7 @@ abstract final class SettingKeys {
   static const combinedProjectView = DefaultedSetting<bool>(
     "combinedProjectView",
     BoolCodec(),
+    reach: SettingReach.thisDevice,
     fallback: true,
   );
 
@@ -551,6 +637,7 @@ abstract final class SettingKeys {
   static const editor = DefaultedSetting<EditorPreferences>(
     "editor",
     JsonCodec(_decodeEditor, _encodeEditor),
+    reach: SettingReach.thisDevice,
     fallback: EditorPreferences(),
   );
 
@@ -572,27 +659,32 @@ abstract final class SettingKeys {
   static const voiceRecognitionModelId = Setting<String>(
     "voiceRecognitionModelId",
     StringCodec(),
+    reach: SettingReach.everyDevice,
   );
 
   static const voiceSpeechModelId = Setting<String>(
     "voiceSpeechModelId",
     StringCodec(),
+    reach: SettingReach.everyDevice,
   );
 
   static const voiceSpeaker = DefaultedSetting<int>(
     "voiceSpeaker",
     IntCodec(),
+    reach: SettingReach.everyDevice,
     fallback: 0,
   );
 
   static const voiceRecognitionProviderId = Setting<String>(
     "voiceRecognitionProviderId",
     StringCodec(),
+    reach: SettingReach.everyDevice,
   );
 
   static const voiceSpeechProviderId = Setting<String>(
     "voiceSpeechProviderId",
     StringCodec(),
+    reach: SettingReach.everyDevice,
   );
 
   /// The provider's own name for the voice its speech model reads in, sent as
@@ -600,11 +692,13 @@ abstract final class SettingKeys {
   static const voiceSpeechVoice = Setting<String>(
     "voiceSpeechVoice",
     StringCodec(),
+    reach: SettingReach.everyDevice,
   );
 
   static const voiceStyle = DefaultedSetting<VoiceStyle>(
     "voiceStyle",
     EnumCodec(VoiceStyle.values),
+    reach: SettingReach.everyDevice,
     fallback: VoiceStyle.turns,
   );
 
@@ -612,11 +706,13 @@ abstract final class SettingKeys {
   static const voiceTalkerProviderId = Setting<String>(
     "voiceTalkerProviderId",
     StringCodec(),
+    reach: SettingReach.everyDevice,
   );
 
   static const voiceTalkerModelId = Setting<String>(
     "voiceTalkerModelId",
     StringCodec(),
+    reach: SettingReach.everyDevice,
   );
 
   /// The speech-to-speech model a live conversation is held by, and the
@@ -624,21 +720,28 @@ abstract final class SettingKeys {
   static const voiceLiveProviderId = Setting<String>(
     "voiceLiveProviderId",
     StringCodec(),
+    reach: SettingReach.everyDevice,
   );
 
   static const voiceLiveModelId = Setting<String>(
     "voiceLiveModelId",
     StringCodec(),
+    reach: SettingReach.everyDevice,
   );
 
   static const voiceLiveVoice = Setting<String>(
     "voiceLiveVoice",
     StringCodec(),
+    reach: SettingReach.everyDevice,
   );
 
   /// Which language the device's own engines are asked to hear and speak in,
   /// as a BCP-47 tag. Null is the device's own — see `Voice.systemLanguages`.
-  static const voiceLanguage = Setting<String>("voiceLanguage", StringCodec());
+  static const voiceLanguage = Setting<String>(
+    "voiceLanguage",
+    StringCodec(),
+    reach: SettingReach.thisDevice,
+  );
 
   /// Whether voice mode opens muted. Off is voice mode listening for as long as
   /// it is on screen; on is for a room where a recogniser transcribes whatever
@@ -647,6 +750,7 @@ abstract final class SettingKeys {
   static const voiceStartsMuted = DefaultedSetting<bool>(
     "voiceTouchToSpeak",
     BoolCodec(),
+    reach: SettingReach.thisDevice,
     fallback: false,
     advancedAt: _advancedInApp,
   );
@@ -657,19 +761,26 @@ abstract final class SettingKeys {
   static const assistantProject = Setting<String>(
     "assistantProject",
     StringCodec(),
+    reach: SettingReach.thisDevice,
   );
 
   /// Which view the assistant gesture opens. App-level, for the same reason.
   static const assistantView = DefaultedSetting<AssistantView>(
     "assistantView",
     EnumCodec(AssistantView.values),
+    reach: SettingReach.thisDevice,
     fallback: AssistantView.chat,
   );
 
   /// The Linux the agent's commands run inside, by catalog id. Null is Android
   /// itself, which is what an existing `settings.json` already says by saying
   /// nothing. App-level: which machine the agent is on is the app's.
-  static const rootfsId = Setting<String>("rootfsId", StringCodec());
+  static const rootfsId = Setting<String>(
+    "rootfsId",
+    StringCodec(),
+    reach: SettingReach.thisDevice,
+    away: SettingAway.defaulted,
+  );
 
   /// How many on-device models may be loaded at once, capped at
   /// [maxLocalModelsAllowed]. One is the default because each is a process
@@ -678,6 +789,8 @@ abstract final class SettingKeys {
   static const maxLocalModels = DefaultedSetting<int>(
     "maxLocalModels",
     IntCodec(min: 1, max: maxLocalModelsAllowed),
+    reach: SettingReach.thisDevice,
+    away: SettingAway.defaulted,
     fallback: 1,
     advancedAt: _advancedInApp,
   );
@@ -690,6 +803,8 @@ abstract final class SettingKeys {
   static const localModelDevice = Setting<String>(
     "localModelDevice",
     StringCodec(),
+    reach: SettingReach.thisDevice,
+    away: SettingAway.defaulted,
     advancedAt: _advancedInApp,
   );
 
@@ -699,6 +814,8 @@ abstract final class SettingKeys {
   static const localModelContext = Setting<int>(
     "localModelContext",
     IntCodec(),
+    reach: SettingReach.thisDevice,
+    away: SettingAway.defaulted,
     advancedAt: _advancedInApp,
   );
 
@@ -710,6 +827,8 @@ abstract final class SettingKeys {
   static const localModelPrefill = DefaultedSetting<bool>(
     "localModelPrefill",
     BoolCodec(),
+    reach: SettingReach.thisDevice,
+    away: SettingAway.defaulted,
     fallback: false,
     advancedAt: _advancedInApp,
   );
@@ -721,6 +840,8 @@ abstract final class SettingKeys {
   static const localModelThreads = Setting<int>(
     "localModelThreads",
     IntCodec(),
+    reach: SettingReach.thisDevice,
+    away: SettingAway.defaulted,
     advancedAt: _advancedInApp,
   );
 
@@ -735,12 +856,19 @@ abstract final class SettingKeys {
   static const localModelKvCachePrompts = Setting<int>(
     "localModelKvCachePrompts",
     IntCodec(),
+    reach: SettingReach.thisDevice,
+    away: SettingAway.defaulted,
     advancedAt: _advancedInApp,
   );
 
   /// This device's name as paired devices see it. Null falls back to
   /// "Entoli " plus a fingerprint prefix in [SyncHub].
-  static const deviceName = Setting<String>("deviceName", StringCodec());
+  static const deviceName = Setting<String>(
+    "deviceName",
+    StringCodec(),
+    reach: SettingReach.thisDevice,
+    sync: false,
+  );
 
   /// A user-supplied WebSocket relay endpoint for pairing over the internet.
   /// Empty or null means relay is off and only pairing over the local network
@@ -748,6 +876,8 @@ abstract final class SettingKeys {
   static const syncRelayUrl = Setting<String>(
     "syncRelayUrl",
     StringCodec(),
+    reach: SettingReach.thisDevice,
+    sync: false,
     advancedAt: _advancedInApp,
   );
 
@@ -756,6 +886,8 @@ abstract final class SettingKeys {
   static const syncAutoConnect = DefaultedSetting<bool>(
     "syncAutoConnect",
     BoolCodec(),
+    reach: SettingReach.thisDevice,
+    sync: false,
     fallback: true,
     advancedAt: _advancedInApp,
   );
@@ -765,6 +897,8 @@ abstract final class SettingKeys {
   static const icloudSync = DefaultedSetting<bool>(
     "icloudSync",
     BoolCodec(),
+    reach: SettingReach.thisDevice,
+    sync: false,
     fallback: true,
     advancedAt: _advancedInApp,
   );
@@ -777,6 +911,8 @@ abstract final class SettingKeys {
   static const syncKeepAlive = DefaultedSetting<bool>(
     "syncKeepAlive",
     BoolCodec(),
+    reach: SettingReach.thisDevice,
+    sync: false,
     fallback: false,
   );
 
@@ -785,6 +921,8 @@ abstract final class SettingKeys {
   static const keepChatsOffline = DefaultedSetting<bool>(
     "keepChatsOffline",
     BoolCodec(),
+    reach: SettingReach.thisDevice,
+    sync: false,
     fallback: false,
   );
 
@@ -793,6 +931,8 @@ abstract final class SettingKeys {
   static const turnUrl = Setting<String>(
     "turnUrl",
     StringCodec(),
+    reach: SettingReach.thisDevice,
+    sync: false,
     advancedAt: _advancedInApp,
   );
 
@@ -802,6 +942,8 @@ abstract final class SettingKeys {
   static const turnUsername = Setting<String>(
     "turnUsername",
     StringCodec(),
+    reach: SettingReach.thisDevice,
+    sync: false,
     advancedAt: _advancedInApp,
   );
 
@@ -811,6 +953,8 @@ abstract final class SettingKeys {
   static const turnRetries = DefaultedSetting<int>(
     "turnRetries",
     IntCodec(min: 0, max: maxTurnRetries),
+    reach: SettingReach.thisDevice,
+    sync: false,
     fallback: defaultTurnRetries,
     advancedAt: _advancedInApp,
   );
@@ -821,6 +965,7 @@ abstract final class SettingKeys {
   static const omadaByDefault = DefaultedSetting<bool>(
     "omadaByDefault",
     BoolCodec(),
+    reach: SettingReach.everyDevice,
     fallback: false,
   );
 
@@ -868,6 +1013,7 @@ abstract final class SettingKeys {
   static const subAgentMaxDepth = DefaultedSetting<int>(
     "subAgentMaxDepth",
     IntCodec(min: 1, max: 5),
+    reach: SettingReach.everyDevice,
     fallback: defaultSubAgentMaxDepth,
     advancedAt: _advancedInApp,
   );
@@ -879,6 +1025,7 @@ abstract final class SettingKeys {
   static const autoCompact = DefaultedSetting<bool>(
     "autoCompact",
     BoolCodec(),
+    reach: SettingReach.everyDevice,
     fallback: defaultAutoCompact,
     advancedAt: _advancedInApp,
   );
@@ -889,6 +1036,7 @@ abstract final class SettingKeys {
   static const autoCompactPercent = DefaultedSetting<int>(
     "autoCompactPercent",
     IntCodec(min: 10, max: 95),
+    reach: SettingReach.everyDevice,
     fallback: defaultAutoCompactPercent,
     advancedAt: _advancedInApp,
   );
@@ -901,6 +1049,7 @@ abstract final class SettingKeys {
   static const totalContext = DefaultedSetting<int>(
     "totalContext",
     IntCodec(min: minTotalContext, max: maxTotalContext),
+    reach: SettingReach.everyDevice,
     fallback: defaultTotalContext,
     advancedAt: _advancedInApp,
   );
@@ -911,6 +1060,7 @@ abstract final class SettingKeys {
   static const userTailTokens = DefaultedSetting<int>(
     "userTailTokens",
     IntCodec(min: 0, max: maxUserTailTokens),
+    reach: SettingReach.everyDevice,
     fallback: defaultUserTailTokens,
     advancedAt: _advancedInApp,
   );
@@ -922,6 +1072,7 @@ abstract final class SettingKeys {
   static const elideToolResults = DefaultedSetting<bool>(
     "elideToolResults",
     BoolCodec(),
+    reach: SettingReach.everyDevice,
     fallback: false,
     advancedAt: _advancedInApp,
   );
@@ -931,6 +1082,7 @@ abstract final class SettingKeys {
   static const elideToolResultsKeep = DefaultedSetting<int>(
     "elideToolResultsKeep",
     IntCodec(min: 0, max: maxElideToolResultsKeep),
+    reach: SettingReach.everyDevice,
     fallback: defaultElideToolResultsKeep,
     advancedAt: _advancedInApp,
   );
@@ -941,6 +1093,7 @@ abstract final class SettingKeys {
   static const capResponseLength = DefaultedSetting<bool>(
     "capResponseLength",
     BoolCodec(),
+    reach: SettingReach.everyDevice,
     fallback: false,
     advancedAt: _advancedInApp,
   );
@@ -952,6 +1105,7 @@ abstract final class SettingKeys {
   static const responseLength = DefaultedSetting<int>(
     "responseLength",
     IntCodec(min: minResponseLength, max: maxResponseLength),
+    reach: SettingReach.everyDevice,
     fallback: defaultResponseLength,
     advancedAt: _advancedInApp,
   );
@@ -963,6 +1117,7 @@ abstract final class SettingKeys {
   static const licenceAccepted = DefaultedSetting<bool>(
     "licenceAccepted",
     BoolCodec(),
+    reach: SettingReach.thisDevice,
     fallback: false,
   );
 
@@ -972,6 +1127,7 @@ abstract final class SettingKeys {
   static const providerSet = DefaultedSetting<bool>(
     "providerSet",
     BoolCodec(),
+    reach: SettingReach.thisDevice,
     fallback: true,
   );
 
@@ -983,6 +1139,7 @@ abstract final class SettingKeys {
   static const autoUpdate = DefaultedSetting<bool>(
     "autoUpdate",
     BoolCodec(),
+    reach: SettingReach.thisDevice,
     fallback: true,
   );
 
@@ -991,6 +1148,7 @@ abstract final class SettingKeys {
   static const showAdvanced = DefaultedSetting<bool>(
     "showAdvanced",
     BoolCodec(),
+    reach: SettingReach.thisDevice,
     fallback: false,
   );
 
@@ -998,7 +1156,11 @@ abstract final class SettingKeys {
   /// Helium, or a Chromium-family executable's path. On the phones the
   /// WebView is on by default: null and `webview` are on, `off` is off. See
   /// "On Android" in `packages/entoli_browser/lib/AGENTS.md`.
-  static const agentBrowser = Setting<String>("agentBrowser", StringCodec());
+  static const agentBrowser = Setting<String>(
+    "agentBrowser",
+    StringCodec(),
+    reach: SettingReach.thisDevice,
+  );
 
   /// Whether that browser runs with a window. Hidden by default, with its
   /// user agent cleared of "Headless"; the agent can still show it for the
@@ -1006,6 +1168,7 @@ abstract final class SettingKeys {
   static const agentBrowserVisible = DefaultedSetting<bool>(
     "agentBrowserVisible",
     BoolCodec(),
+    reach: SettingReach.thisDevice,
     fallback: false,
     advancedAt: _advancedInApp,
   );
@@ -1014,6 +1177,7 @@ abstract final class SettingKeys {
   static const agentBrowserIdle = DefaultedSetting<BrowserIdle>(
     "agentBrowserIdle",
     EnumCodec(BrowserIdle.values),
+    reach: SettingReach.thisDevice,
     fallback: BrowserIdle.tenMinutes,
   );
 
@@ -1023,6 +1187,7 @@ abstract final class SettingKeys {
   static const agentBrowserApproval = DefaultedSetting<BrowserApproval>(
     "agentBrowserApproval",
     EnumCodec(BrowserApproval.values),
+    reach: SettingReach.everyDevice,
     fallback: BrowserApproval.classifier,
   );
 
@@ -1031,6 +1196,7 @@ abstract final class SettingKeys {
   static const agentBrowserUploads = DefaultedSetting<BrowserUploadPolicy>(
     "agentBrowserUploads",
     EnumCodec(BrowserUploadPolicy.values),
+    reach: SettingReach.everyDevice,
     fallback: BrowserUploadPolicy.classifier,
     advancedAt: _advancedInApp,
   );
@@ -1071,6 +1237,7 @@ abstract final class SettingKeys {
     _rulesCodec,
     scopes: {SettingScope.project, SettingScope.chat},
     reach: SettingReach.thisDevice,
+    away: SettingAway.defaulted,
   );
 
   /// The machine paths every turn may write to. See "Work folders" in
@@ -1080,6 +1247,7 @@ abstract final class SettingKeys {
     StringListCodec(),
     scopes: {SettingScope.project, SettingScope.chat},
     reach: SettingReach.thisDevice,
+    away: SettingAway.defaulted,
   );
 
   /// The machine folder a project's work is in. See "Project folder" in
@@ -1089,6 +1257,7 @@ abstract final class SettingKeys {
     StringCodec(),
     scopes: {SettingScope.project},
     reach: SettingReach.thisDevice,
+    away: SettingAway.defaulted,
   );
 
   /// Whether commands on the machine run under Landlock at all. Unset
@@ -1100,6 +1269,7 @@ abstract final class SettingKeys {
     fallback: true,
     scopes: {SettingScope.project, SettingScope.chat},
     reach: SettingReach.thisDevice,
+    away: SettingAway.defaulted,
   );
 
   /// Whether each `SandboxGrant` is granted. Unset inherits, and the
@@ -1110,6 +1280,7 @@ abstract final class SettingKeys {
     fallback: true,
     scopes: {SettingScope.project},
     reach: SettingReach.thisDevice,
+    away: SettingAway.defaulted,
   );
   static const sandboxCaches = DefaultedSetting<bool>(
     "sandboxCaches",
@@ -1117,6 +1288,7 @@ abstract final class SettingKeys {
     fallback: true,
     scopes: {SettingScope.project},
     reach: SettingReach.thisDevice,
+    away: SettingAway.defaulted,
   );
   static const sandboxToolchains = DefaultedSetting<bool>(
     "sandboxToolchains",
@@ -1124,6 +1296,7 @@ abstract final class SettingKeys {
     fallback: true,
     scopes: {SettingScope.project},
     reach: SettingReach.thisDevice,
+    away: SettingAway.defaulted,
   );
   static const sandboxGit = DefaultedSetting<bool>(
     "sandboxGit",
@@ -1131,6 +1304,7 @@ abstract final class SettingKeys {
     fallback: true,
     scopes: {SettingScope.project},
     reach: SettingReach.thisDevice,
+    away: SettingAway.defaulted,
   );
 
   /// The chat's own model and the provider it is reached through: both or

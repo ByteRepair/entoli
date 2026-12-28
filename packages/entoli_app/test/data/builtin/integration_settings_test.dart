@@ -5,7 +5,8 @@ import "package:entoli_core/agent/integrations/integration.dart";
 import "package:entoli_core/agent/tools/agent_tool.dart";
 import "package:entoli_core/model/app_secrets.dart";
 import "package:entoli_core/model/l10n/translation.dart";
-import "package:entoli_core/model/settings/setting.dart" show StringCodec;
+import "package:entoli_core/model/settings/setting.dart"
+    show SettingReach, StringCodec;
 import "package:flutter_test/flutter_test.dart";
 
 import "../../fakes.dart";
@@ -18,8 +19,18 @@ final _kind = IntegrationKind(
 );
 
 class _Account extends Integration with NeedsSettings {
-  static const server = Setting("server", StringCodec());
-  static const password = Setting("password", StringCodec());
+  static const server = Setting(
+    "server",
+    StringCodec(),
+    reach: SettingReach.thisDevice,
+    sync: false,
+  );
+  static const password = Setting(
+    "password",
+    StringCodec(),
+    reach: SettingReach.thisDevice,
+    sync: false,
+  );
 
   @override
   IntegrationKind get kind => _kind;
