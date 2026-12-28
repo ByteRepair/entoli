@@ -9,21 +9,21 @@ import "package:entoli_core/model/chat_repository.dart"
 import "package:entoli_core/model/l10n/translation.dart" show Translations;
 import "package:entoli_core/model/log.dart" show logFailure;
 import "package:entoli_core/model/models.dart"
-    show CompletionKind, Message, MessagePart, MessageRole;
+    show ChatState, CompletionKind, Message, MessagePart, MessageRole;
 import "package:entoli_core/model/project.dart"
-    show ProjectRef, projectNameFrom;
+    show ProjectRef, localProject, projectNameFrom;
 import "package:entoli_core/transcript/translation.dart"
     show translationProvider;
 import "package:entoli_core/view/widgets/dialogs.dart" show dialogConfirmAnchor;
 import "package:entoli_core/view/widgets/side_panel_frame.dart"
-    show SidePanelFrame, SidePanelMode;
+    show SidePanelFrame;
 import "package:entoli_tutorial/entoli_tutorial.dart";
 import "package:flutter/widgets.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:uuid/uuid.dart";
 
 import "../app/composer.dart" show ComposerAction;
-import "../app/devices/project.dart" show completionsProvider;
+import "../app/devices/project.dart" show projectProvider;
 import "../core/l10n/translation.dart";
 import "../providers.dart";
 import "anchor_ids.dart";
@@ -38,7 +38,7 @@ import "settings/settings_category.dart" show SettingsCategory, openSettings;
 /// an append; the guide's step waits on this.
 const tutorialMessageSent = TutorialSignal("message-sent");
 
-/// The new-project page says what the step asked of its name and description.
+/// The new-project page's name field holds a name a project can be made with.
 const tutorialProjectDetailsTyped = TutorialSignal("project-details-typed");
 
 /// The project the last steps make exists, with the plan chat open in it.
@@ -48,23 +48,23 @@ const tutorialProjectCreated = TutorialSignal("project-created");
 const tutorialProjectDeleted = TutorialSignal("project-deleted");
 
 /// The tutorial's steps.
-final tutorialStepsProvider = Provider<List<TutorialStep>>((ref) {
+final tutorialStepsProvider = Provider.autoDispose<List<TutorialStep>>((ref) {
   final tr = ref.watch(translationProvider);
   final project = ref.watch(selectedProjectProvider);
+  final library = ref.read(ref.read(projectProvider(project)).library);
   // With nothing to offer, clicking the entry opens no menu to point the next
   // step at, so the step waits on nothing.
-  bool offers(CompletionKind kind) =>
-      ref.read(completionsProvider((project: project, kind: kind))).isNotEmpty;
+  bool offers(CompletionKind kind) => library.options(kind).isNotEmpty;
 
   return [
-    TutorialStep(
+    TutorialStep.markdown(
       id: "welcome",
       title: tr.devices.welcomeToEntoli,
       anchors: const [composerAnchor],
       onShown: _chatShown,
-      content: (_) => TutorialMarkdown(tr.tutorial.welcomeBody),
+      markdown: tr.tutorial.welcomeBody,
     ),
-    TutorialStep(
+    TutorialStep.markdown(
       id: "talking",
       title: tr.tutorial.talkingTitle,
       anchors: const [composerFieldAnchor, composerSendAnchor],
@@ -72,25 +72,25 @@ final tutorialStepsProvider = Provider<List<TutorialStep>>((ref) {
       passesOn: tutorialMessageSent,
       advance: true,
       onShown: _chatShown,
-      content: (_) => TutorialMarkdown(tr.tutorial.talkingBody),
+      markdown: tr.tutorial.talkingBody,
     ),
-    TutorialStep(
+    TutorialStep.markdown(
       id: "chat",
       title: tr.tutorial.chatTitle,
       anchors: const [chatAnchor],
       mode: TutorialStepMode.highlighted,
       onShown: _chatShown,
-      content: (_) => TutorialMarkdown(tr.tutorial.chatBody),
+      markdown: tr.tutorial.chatBody,
     ),
-    TutorialStep(
+    TutorialStep.markdown(
       id: "composer-menu",
       title: tr.tutorial.composerMenuTitle,
       anchors: const [composerMenuAnchor],
       mode: TutorialStepMode.highlighted,
       onShown: () => _chatShown(_openComposerMenu),
-      content: (_) => TutorialMarkdown(tr.tutorial.composerMenuBody),
+      markdown: tr.tutorial.composerMenuBody,
     ),
-    TutorialStep(
+    TutorialStep.markdown(
       id: "attachments",
       title: tr.tutorial.attachmentsTitle,
       anchors: [
@@ -103,17 +103,17 @@ final tutorialStepsProvider = Provider<List<TutorialStep>>((ref) {
       ],
       mode: TutorialStepMode.highlighted,
       onShown: _chatShown,
-      content: (_) => TutorialMarkdown(tr.tutorial.attachmentsBody),
+      markdown: tr.tutorial.attachmentsBody,
     ),
-    TutorialStep(
+    TutorialStep.markdown(
       id: "goal",
       title: tr.tutorial.goalTitle,
       anchors: [composerItemAnchor(ComposerAction.newGoal)],
       mode: TutorialStepMode.highlighted,
       onShown: _chatShown,
-      content: (_) => TutorialMarkdown(tr.tutorial.goalBody),
+      markdown: tr.tutorial.goalBody,
     ),
-    TutorialStep(
+    TutorialStep.markdown(
       id: "agents",
       title: tr.tutorial.agentsTitle,
       anchors: [composerItemAnchor(ComposerAction.insertAgent)],
@@ -123,17 +123,17 @@ final tutorialStepsProvider = Provider<List<TutorialStep>>((ref) {
           : null,
       advance: true,
       onShown: _chatShown,
-      content: (_) => TutorialMarkdown(tr.tutorial.agentsBody),
+      markdown: tr.tutorial.agentsBody,
     ),
-    TutorialStep(
+    TutorialStep.markdown(
       id: "agents-menu",
       title: tr.tutorial.agentsMenuTitle,
       anchors: [completionMenuAnchor(CompletionKind.agent)],
       mode: TutorialStepMode.highlighted,
       onShown: _chatShown,
-      content: (_) => TutorialMarkdown(tr.tutorial.agentsMenuBody),
+      markdown: tr.tutorial.agentsMenuBody,
     ),
-    TutorialStep(
+    TutorialStep.markdown(
       id: "skills",
       title: tr.tutorial.skillsTitle,
       anchors: [composerItemAnchor(ComposerAction.insertSkill)],
@@ -143,31 +143,31 @@ final tutorialStepsProvider = Provider<List<TutorialStep>>((ref) {
           : null,
       advance: true,
       onShown: () => _chatShown(_reopenComposerMenu),
-      content: (_) => TutorialMarkdown(tr.tutorial.skillsBody),
+      markdown: tr.tutorial.skillsBody,
     ),
-    TutorialStep(
+    TutorialStep.markdown(
       id: "skills-menu",
       title: tr.tutorial.skillsMenuTitle,
       anchors: [completionMenuAnchor(CompletionKind.skill)],
       mode: TutorialStepMode.highlighted,
       onShown: _chatShown,
-      content: (_) => TutorialMarkdown(tr.tutorial.skillsMenuBody),
+      markdown: tr.tutorial.skillsMenuBody,
     ),
-    TutorialStep(
+    TutorialStep.markdown(
       id: "settings",
       title: tr.tutorial.settingsTitle,
       onShown: _openSettings,
-      content: (_) => TutorialMarkdown(tr.tutorial.settingsBody),
+      markdown: tr.tutorial.settingsBody,
     ),
-    TutorialStep(
+    TutorialStep.markdown(
       id: "profile",
       title: tr.tutorial.profileTitle,
       anchors: [settingsCategoryAnchor(SettingsCategory.profile)],
       mode: TutorialStepMode.highlighted,
       onShown: _openSettings,
-      content: (_) => TutorialMarkdown(tr.tutorial.profileBody),
+      markdown: tr.tutorial.profileBody,
     ),
-    TutorialStep(
+    TutorialStep.markdown(
       id: "agents-skills",
       title: tr.tutorial.agentsSkillsTitle,
       anchors: [
@@ -176,17 +176,17 @@ final tutorialStepsProvider = Provider<List<TutorialStep>>((ref) {
       ],
       mode: TutorialStepMode.highlighted,
       onShown: _openSettings,
-      content: (_) => TutorialMarkdown(tr.tutorial.agentsSkillsBody),
+      markdown: tr.tutorial.agentsSkillsBody,
     ),
-    TutorialStep(
+    TutorialStep.markdown(
       id: "sync-menu",
       title: tr.tutorial.syncMenuTitle,
       anchors: [settingsCategoryAnchor(SettingsCategory.sync)],
       mode: TutorialStepMode.highlighted,
       onShown: _openSettings,
-      content: (_) => TutorialMarkdown(tr.tutorial.syncMenuBody),
+      markdown: tr.tutorial.syncMenuBody,
     ),
-    TutorialStep(
+    TutorialStep.markdown(
       id: "integrations",
       title: tr.tutorial.integrationsTitle,
       anchors: [
@@ -195,9 +195,9 @@ final tutorialStepsProvider = Provider<List<TutorialStep>>((ref) {
       ],
       mode: TutorialStepMode.highlighted,
       onShown: _openSettings,
-      content: (_) => TutorialMarkdown(tr.tutorial.integrationsBody),
+      markdown: tr.tutorial.integrationsBody,
     ),
-    TutorialStep(
+    TutorialStep.markdown(
       id: "image-voice",
       title: tr.tutorial.imageVoiceTitle,
       anchors: [
@@ -206,9 +206,9 @@ final tutorialStepsProvider = Provider<List<TutorialStep>>((ref) {
       ],
       mode: TutorialStepMode.highlighted,
       onShown: _openSettings,
-      content: (_) => TutorialMarkdown(tr.tutorial.imageVoiceBody),
+      markdown: tr.tutorial.imageVoiceBody,
     ),
-    TutorialStep(
+    TutorialStep.markdown(
       id: "project-switcher",
       title: tr.tutorial.projectSwitcherTitle,
       anchors: const [projectSwitcherAnchor],
@@ -216,30 +216,30 @@ final tutorialStepsProvider = Provider<List<TutorialStep>>((ref) {
       awaits: projectsAreaAnchor,
       advance: true,
       onShown: _projectSwitcherShown,
-      content: (_) => TutorialMarkdown(tr.tutorial.projectSwitcherBody),
+      markdown: tr.tutorial.projectSwitcherBody,
     ),
-    TutorialStep(
+    TutorialStep.markdown(
       id: "projects",
       title: tr.tutorial.projectsTitle,
       anchors: const [projectsAreaAnchor],
       mode: TutorialStepMode.highlighted,
-      content: (_) => TutorialMarkdown(tr.tutorial.projectsBody),
+      markdown: tr.tutorial.projectsBody,
     ),
-    TutorialStep(
+    TutorialStep.markdown(
       id: "anon",
       title: tr.tutorial.anonTitle,
       anchors: [projectRowAnchor(AnonymousProject().dir)],
       mode: TutorialStepMode.highlighted,
-      content: (_) => TutorialMarkdown(tr.tutorial.anonBody),
+      markdown: tr.tutorial.anonBody,
     ),
-    TutorialStep(
+    TutorialStep.markdown(
       id: "my-team",
       title: tr.tutorial.myTeamTitle,
       anchors: [projectRowAnchor(omadaBaseProject)],
       mode: TutorialStepMode.highlighted,
-      content: (_) => TutorialMarkdown(tr.tutorial.myTeamBody),
+      markdown: tr.tutorial.myTeamBody,
     ),
-    TutorialStep(
+    TutorialStep.markdown(
       id: "new-project",
       title: tr.tutorial.newProjectTitle,
       anchors: const [newProjectAnchor],
@@ -247,17 +247,17 @@ final tutorialStepsProvider = Provider<List<TutorialStep>>((ref) {
       awaits: newProjectNameAnchor,
       advance: true,
       onShown: _newProjectShown,
-      content: (_) => TutorialMarkdown(tr.tutorial.newProjectBody),
+      markdown: tr.tutorial.newProjectBody,
     ),
-    TutorialStep(
+    TutorialStep.markdown(
       id: "project-details",
       title: tr.tutorial.projectDetailsTitle,
       anchors: const [newProjectNameAnchor, newProjectDescriptionAnchor],
       mode: TutorialStepMode.interactive,
       passesOn: tutorialProjectDetailsTyped,
-      content: (_) => TutorialMarkdown(tr.tutorial.projectDetailsBody),
+      markdown: tr.tutorial.projectDetailsBody,
     ),
-    TutorialStep(
+    TutorialStep.markdown(
       id: "omada-toggle",
       title: tr.tutorial.omadaToggleTitle,
       anchors: const [newProjectOmadaAnchor, newProjectCreateAnchor],
@@ -265,42 +265,42 @@ final tutorialStepsProvider = Provider<List<TutorialStep>>((ref) {
       live: const [newProjectCreateAnchor],
       passesOn: tutorialProjectCreated,
       advance: true,
-      content: (_) => TutorialMarkdown(tr.tutorial.omadaToggleBody),
+      markdown: tr.tutorial.omadaToggleBody,
     ),
-    TutorialStep(
+    TutorialStep.markdown(
       id: "chat-title",
       title: tr.tutorial.chatSettingsTitle,
       anchors: const [chatTitleAnchor],
       mode: TutorialStepMode.interactive,
       awaits: chatWorkspaceAnchor,
       advance: true,
-      onShown: _chatTitleShown,
-      content: (_) => TutorialMarkdown(tr.tutorial.chatSettingsOpenBody),
+      onShown: _closeDrawerOverChat,
+      markdown: tr.tutorial.chatSettingsOpenBody,
     ),
-    TutorialStep(
+    TutorialStep.markdown(
       id: "chat-settings",
       title: tr.tutorial.chatSettingsTitle,
       anchors: const [chatWorkspaceAnchor],
       mode: TutorialStepMode.highlighted,
       onShown: _chatSettingsShown,
-      content: (_) => TutorialMarkdown(tr.tutorial.chatSettingsBody),
+      markdown: tr.tutorial.chatSettingsBody,
     ),
-    TutorialStep(
+    TutorialStep.markdown(
       id: "project-workspace",
       title: tr.tutorial.projectWorkspaceTitle,
       anchors: const [projectWorkspaceAnchor],
       mode: TutorialStepMode.highlighted,
       onShown: _projectPageShown,
-      content: (_) => TutorialMarkdown(tr.tutorial.projectWorkspaceBody),
+      markdown: tr.tutorial.projectWorkspaceBody,
     ),
-    TutorialStep(
+    TutorialStep.markdown(
       id: "project-memories",
       title: tr.tutorial.memoriesTitle,
       anchors: const [projectMemoriesAnchor],
       mode: TutorialStepMode.highlighted,
-      content: (_) => TutorialMarkdown(tr.tutorial.memoriesBody),
+      markdown: tr.tutorial.memoriesBody,
     ),
-    TutorialStep(
+    TutorialStep.markdown(
       id: "project-settings-button",
       title: tr.tutorial.projectSettingsTitle,
       anchors: const [projectSettingsButtonAnchor],
@@ -308,29 +308,29 @@ final tutorialStepsProvider = Provider<List<TutorialStep>>((ref) {
       awaits: projectSettingsPanelAnchor,
       advance: true,
       onShown: _closeProjectSettings,
-      content: (_) => TutorialMarkdown(tr.tutorial.projectSettingsOpenBody),
+      markdown: tr.tutorial.projectSettingsOpenBody,
     ),
-    TutorialStep(
+    TutorialStep.markdown(
       id: "project-settings-panel",
       title: tr.tutorial.projectSettingsTitle,
       anchors: const [projectSettingsPanelAnchor],
       mode: TutorialStepMode.highlighted,
       onShown: _projectSettingsShown,
-      content: (_) => TutorialMarkdown(tr.tutorial.projectSettingsBody),
+      markdown: tr.tutorial.projectSettingsBody,
     ),
-    TutorialStep(
+    TutorialStep.markdown(
       id: "delete-project",
       title: tr.tutorial.deleteProjectTitle,
       anchors: const [deleteProjectAnchor, dialogConfirmAnchor],
       mode: TutorialStepMode.interactive,
       passesOn: tutorialProjectDeleted,
       advance: true,
-      content: (_) => TutorialMarkdown(tr.tutorial.deleteProjectBody),
+      markdown: tr.tutorial.deleteProjectBody,
     ),
-    TutorialStep(
+    TutorialStep.markdown(
       id: "done",
       title: tr.tutorial.doneTitle,
-      content: (_) => TutorialMarkdown(tr.tutorial.doneBody),
+      markdown: tr.tutorial.doneBody,
     ),
   ];
 });
@@ -338,6 +338,7 @@ final tutorialStepsProvider = Provider<List<TutorialStep>>((ref) {
 TutorialCopy tutorialCopyOf(Translations tr) => TutorialCopy(
   previous: tr.tutorial.previous,
   next: tr.common.next,
+  finish: tr.tutorial.finish,
   skip: tr.tutorial.skip,
   skipTitle: tr.tutorial.skipTitle,
   skipBody: tr.tutorial.skipBody,
@@ -347,7 +348,8 @@ TutorialCopy tutorialCopyOf(Translations tr) => TutorialCopy(
 );
 
 /// Runs the tutorial when it has not been finished, and records that it was
-/// once the user leaves it by finishing or skipping it.
+/// once the user leaves it by finishing or skipping it. Finishing it opens the
+/// welcome chat the tour left behind, so the hand-off ends where it began.
 Future<void> openTutorialIfNeeded(BuildContext context) async {
   if (!context.mounted) return;
   final container = ProviderScope.containerOf(context, listen: false);
@@ -356,22 +358,42 @@ Future<void> openTutorialIfNeeded(BuildContext context) async {
   if (steps.isEmpty) return;
   final copy = tutorialCopyOf(container.read(translationProvider));
   final sent = _watchSent(container);
-  final details = _ProjectDetailsWatch()..start();
+  final details = _ProjectDetailsWatch();
   final project = _ProjectWatch(container);
   final TutorialOutcome? outcome;
   try {
     outcome = await showTutorial(context, steps: steps, copy: copy);
   } finally {
     project.close();
-    details.stop();
+    details.close();
     await sent.cancel();
   }
   if (outcome == null) return;
-  // The last steps pick a trigger into the composer; leave it as it was.
-  if (outcome == TutorialOutcome.finished) _composerOnScreen()?.clearDraft();
-  // And the settings and project steps left pages open over the chat.
-  await _conversationShown();
-  await container.read(appSettingsProvider.notifier).setTutorialFinished(true);
+  try {
+    // And the settings and project steps left pages open over the chat.
+    await _conversationShown();
+    if (outcome == TutorialOutcome.finished) await _openWelcomeChat(container);
+    await container
+        .read(appSettingsProvider.notifier)
+        .setTutorialFinished(true);
+  } catch (e) {
+    logFailure("tutorial", "could not finish the tutorial", e);
+  }
+}
+
+/// The chat the welcome tour made in the default project, with its greeting in
+/// it: the newest of that name, since a replay of the tour makes a new one.
+Future<void> _openWelcomeChat(ProviderContainer container) async {
+  final repo = container.read(chatRepositoryProvider);
+  final title = container.read(translationProvider).devices.welcomeToEntoli;
+  ChatState? found;
+  for (final chat in await repo.listChats()) {
+    if (chat.project != null || chat.title != title) continue;
+    if (found == null || chat.updatedAt.isAfter(found.updatedAt)) found = chat;
+  }
+  if (found == null) return;
+  container.read(selectedProjectProvider.notifier).select(localProject(null));
+  container.read(selectedChatIdProvider.notifier).select(found.id);
 }
 
 /// The composer on screen, through the field it anchors.
@@ -401,28 +423,37 @@ void _chatShown([VoidCallback? then]) {
 }
 
 /// Closes the page in front if it is one the tutorial opened over the chat.
-void _closePageOverChat() {
-  for (final id in const [newProjectNameAnchor, newProjectAnchor]) {
+void _closePageOverChat() => _popCurrent([
+  newProjectNameAnchor,
+  newProjectAnchor,
+  settingsCategoryAnchor(SettingsCategory.profile),
+  ...const [chatWorkspaceAnchor, projectSettingsPanelAnchor],
+]);
+
+/// The chat's own pages — its settings and a project's — open as drawers over
+/// the chat, so a step on the chat closes the one in front first.
+void _closeDrawerOverChat() =>
+    _popCurrent(const [chatWorkspaceAnchor, projectSettingsPanelAnchor]);
+
+/// The project settings step points at the sidebar's button, so a walk back to
+/// it closes the project settings panel the step after it opened.
+void _closeProjectSettings() => _popCurrent(const [projectSettingsPanelAnchor]);
+
+/// Pops the page in front if it carries one of [ids], and says whether it did.
+bool _popCurrent(List<String> ids) {
+  for (final id in ids) {
     final page = TutorialAnchors.contextOf(id);
     if (page == null || !(ModalRoute.of(page)?.isCurrent ?? false)) continue;
     Navigator.of(page).pop();
-    return;
+    return true;
   }
-  final card = _settingsCard;
-  if (card != null && _settingsShown) {
-    Navigator.of(card).pop();
-    return;
-  }
-  _closeDrawerOverChat();
+  return false;
 }
 
 /// Closes every page the tutorial left open over the chat, one at a time, as
 /// back would, so a page that asks is asked.
 Future<void> _conversationShown() async {
-  final page =
-      TutorialAnchors.contextOf(chatAnchor) ??
-      TutorialAnchors.contextOf(composerAnchor) ??
-      TutorialAnchors.contextOf(projectSwitcherAnchor);
+  final page = _chatPage;
   if (page == null) return;
   final routes = ProviderScope.containerOf(
     page,
@@ -443,32 +474,9 @@ void _projectSwitcherShown() {
 /// The sidebar back on screen where the user put it away: docked again, or the
 /// drawer opened where the window is too narrow to keep it beside the chat.
 void _revealSidebar() {
-  final page =
-      TutorialAnchors.contextOf(chatAnchor) ??
-      TutorialAnchors.contextOf(composerAnchor);
-  if (page == null) return;
-  final panel = SidePanelFrame.of(page);
-  if (panel == null) return;
-  if (panel.mode == SidePanelMode.drawer ||
-      panel.mode == SidePanelMode.hidden) {
-    panel.reveal();
-  }
+  final page = _chatPage;
+  if (page != null) SidePanelFrame.of(page)?.reveal();
 }
-
-/// The chat's own pages — its settings and a project's — open as drawers over
-/// the chat, so a step on the chat closes the one in front first.
-void _closeDrawerOverChat() {
-  for (final id in const [chatWorkspaceAnchor, projectSettingsPanelAnchor]) {
-    final page = TutorialAnchors.contextOf(id);
-    if (page == null || !(ModalRoute.of(page)?.isCurrent ?? false)) continue;
-    Navigator.of(page).pop();
-    return;
-  }
-}
-
-/// The chat title step comes after the chat settings it opened, so a walk back
-/// to it closes them and the title bar is in reach again.
-void _chatTitleShown() => _closeDrawerOverChat();
 
 /// The chat settings step points into the chat settings drawer, so a walk back
 /// to it from the sidebar opens them again.
@@ -491,14 +499,6 @@ void _projectPageShown() {
   _revealSidebar();
 }
 
-/// The project settings step points at the sidebar's button, so a walk back to
-/// it closes the project settings panel the step after it opened.
-void _closeProjectSettings() {
-  final panel = TutorialAnchors.contextOf(projectSettingsPanelAnchor);
-  if (panel == null || !(ModalRoute.of(panel)?.isCurrent ?? false)) return;
-  Navigator.of(panel).pop();
-}
-
 /// The project settings panel step points into the panel, so a walk back to it
 /// opens the panel again.
 void _projectSettingsShown() {
@@ -518,24 +518,17 @@ void _projectSettingsShown() {
 BuildContext? get _chatPage =>
     TutorialAnchors.contextOf(chatTitleAnchor) ??
     TutorialAnchors.contextOf(chatAnchor) ??
-    TutorialAnchors.contextOf(composerAnchor);
+    TutorialAnchors.contextOf(composerAnchor) ??
+    TutorialAnchors.contextOf(projectSwitcherAnchor);
 
 /// The new-project step points at the palette's own button, so the page the
 /// next step fills in is closed when a walk back to this one finds it open.
-void _newProjectShown() {
-  final field = TutorialAnchors.contextOf(newProjectNameAnchor);
-  if (field == null) return;
-  final route = ModalRoute.of(field);
-  if (route == null || !route.isCurrent) return;
-  Navigator.of(field).pop();
-}
+void _newProjectShown() => _popCurrent(const [newProjectNameAnchor]);
 
 /// The settings steps come next, so Settings is opened over the chat.
 void _openSettings() {
   if (_settingsShown) return;
-  final page =
-      TutorialAnchors.contextOf(chatAnchor) ??
-      TutorialAnchors.contextOf(composerAnchor);
+  final page = _chatPage;
   if (page == null) return;
   openSettings(page);
 }
@@ -552,76 +545,73 @@ void _openComposerMenu() {
 }
 
 /// The skills step comes after the agents menu: the composer is emptied, which
-/// closes that menu, and the `+` menu opened again with the skills entry.
+/// closes that menu, and the `+` menu opened again with the skills entry. The
+/// menu Agents was picked from may still be closing, so open one rather than
+/// take its entries for a menu that is up.
 void _reopenComposerMenu() {
   final composer = _composerOnScreen();
   if (composer == null) return;
   composer.clearDraft();
-  if (_composerMenuOpen) return;
   composer.openMenu();
 }
 
-/// The chat log's own appends, told to the guide as [tutorialMessageSent] while
-/// one is a message the user wrote in the chat on screen.
-StreamSubscription<RepoEvent> _watchSent(ProviderContainer container) =>
-    container.read(chatRepositoryProvider).changes.listen((event) {
-      if (event is! Appended) return;
-      if (event.chatId != container.read(selectedChatIdProvider)) return;
-      final wrote = event.records.any(
-        (record) =>
-            record is MessageRecord &&
-            record.role == MessageRole.user &&
-            record.sender == null,
-      );
-      if (wrote) TutorialSignals.fire(tutorialMessageSent);
-    });
+/// The chat log's own appends, told to the guide as [tutorialMessageSent] once
+/// while one is a message the user wrote in the chat on screen.
+StreamSubscription<RepoEvent> _watchSent(ProviderContainer container) {
+  late final StreamSubscription<RepoEvent> subscription;
+  subscription = container.read(chatRepositoryProvider).changes.listen((event) {
+    if (event is! Appended) return;
+    if (event.chatId != container.read(selectedChatIdProvider)) return;
+    final wrote = event.records.any(
+      (record) =>
+          record is MessageRecord &&
+          record.role == MessageRole.user &&
+          record.sender == null,
+    );
+    if (!wrote) return;
+    TutorialSignals.fire(tutorialMessageSent);
+    subscription.cancel();
+  });
+  return subscription;
+}
 
 /// The new-project page's name field: fires [tutorialProjectDetailsTyped] once
 /// it holds a name a project can be made with — the field's own rule, so the
 /// step can suggest one without asking for it.
 class _ProjectDetailsWatch {
-  TextEditingController? _name;
-  bool _watching = false;
-
-  void start() {
-    if (_watching) return;
-    _watching = true;
+  _ProjectDetailsWatch() {
     TutorialAnchors.addListener(_refresh);
     _refresh();
   }
 
-  void stop() {
-    if (!_watching) return;
-    _watching = false;
-    TutorialAnchors.removeListener(_refresh);
-    _name?.removeListener(_check);
-    _name = null;
-  }
+  TextEditingController? _name;
+  BuildContext? _anchor;
+  bool _closed = false;
 
   /// An anchor announces itself as it is mounted, before the frame that gives
   /// it a context, so look for the field once that frame has been laid out.
   void _refresh() {
-    if (!_watching) return;
+    if (_closed) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!_watching) return;
-      final found = _fieldUnder(newProjectNameAnchor);
-      if (identical(found, _name)) return;
+      if (_closed) return;
+      final anchor = TutorialAnchors.contextOf(newProjectNameAnchor);
+      if (anchor == null || identical(anchor, _anchor)) return;
+      _anchor = anchor;
       _name?.removeListener(_check);
-      _name = found?..addListener(_check);
+      _name = _fieldUnder(anchor)?..addListener(_check);
       _check();
     });
   }
 
   void _check() {
-    if (!_watching) return;
+    if (_closed) return;
     final name = _name;
     if (name == null || projectNameFrom(name.text) == null) return;
     TutorialSignals.fire(tutorialProjectDetailsTyped);
   }
 
-  /// The controller of the field under the anchor [id].
-  static TextEditingController? _fieldUnder(String id) {
-    final anchor = TutorialAnchors.contextOf(id);
+  /// The controller of the field under the anchor [anchor].
+  static TextEditingController? _fieldUnder(BuildContext anchor) {
     if (anchor is! Element) return null;
     TextEditingController? controller;
     void visit(Element element) {
@@ -635,6 +625,13 @@ class _ProjectDetailsWatch {
 
     anchor.visitChildElements(visit);
     return controller;
+  }
+
+  void close() {
+    _closed = true;
+    TutorialAnchors.removeListener(_refresh);
+    _name?.removeListener(_check);
+    _name = null;
   }
 }
 
@@ -660,10 +657,20 @@ class _ProjectWatch {
   /// Whether [_made] has been deleted.
   bool _deleted = false;
 
+  /// Whether the new-project page has been on screen. Only a project chosen
+  /// after it opens is the one made in it: a project selected from anywhere
+  /// else — a link, an intent — is not the tutorial's to write a chat into.
+  bool _seenPage = false;
+
   bool _closed = false;
 
+  /// Whether the new-project page is up.
+  bool get _pageOpen =>
+      TutorialAnchors.contextOf(newProjectNameAnchor) != null ||
+      TutorialAnchors.contextOf(newProjectCreateAnchor) != null;
+
   void _onSelected(ProjectRef? _, ProjectRef next) {
-    if (next.device != null) return;
+    if (next.device != null || !_seenPage) return;
     if (next.project case final project?) {
       if (_made == project) return;
       _made = project;
@@ -677,7 +684,9 @@ class _ProjectWatch {
     if (_closed) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_closed) return;
-      if (_made case final project? when !_opened) {
+      if (_pageOpen) {
+        _seenPage = true;
+      } else if (_made case final project? when !_opened) {
         _openPlanChat(project);
       } else if (_deleted) {
         _fireDeleted();
@@ -688,17 +697,17 @@ class _ProjectWatch {
   /// Once the new-project page has gone, the chat is written into the project
   /// and opened, so the step after this one points at a real conversation.
   Future<void> _openPlanChat(String project) async {
-    if (TutorialAnchors.boxOf(newProjectNameAnchor) != null ||
-        TutorialAnchors.boxOf(newProjectCreateAnchor) != null) {
-      return;
-    }
+    if (_pageOpen) return;
     _opened = true;
+    final String chatId;
     try {
-      await _PlanChat.open(_container, project);
+      chatId = await _seedPlanChat(_container, project);
     } catch (e) {
       logFailure("tutorial", "could not start the plan chat", e);
+      return;
     }
     if (_closed) return;
+    _container.read(selectedChatIdProvider.notifier).select(chatId);
     TutorialSignals.fire(tutorialProjectCreated);
   }
 
@@ -715,30 +724,31 @@ class _ProjectWatch {
   }
 }
 
-/// The chat the project steps leave open: a new chat in [project], titled for
-/// the plan, with the prompt that asks for a document and Athena's reply
-/// already in its log. No turn runs for either.
-abstract final class _PlanChat {
-  static Future<void> open(ProviderContainer container, String project) async {
-    final repo = container.read(chatRepositoryProvider);
-    final tr = container.read(translationProvider);
-    final chat = await repo.createChat(
-      project: project,
-      title: tr.tutorial.planTitle,
-    );
-    final reply = Message(
-      id: const Uuid().v4(),
-      role: MessageRole.assistant,
-      createdAt: DateTime.now(),
-      parts: [MessagePart.text(text: tr.tutorial.planReply)],
-    );
-    await repo.append(chat.state.id, [
-      ...recordsOf([
-        repo.composeUserPrompt(tr.tutorial.planPrompt, project: project),
-        reply,
-      ]),
-      ChatRecord.turnEnd(messageId: reply.id, reason: TurnEnd.done),
-    ]);
-    container.read(selectedChatIdProvider.notifier).select(chat.state.id);
-  }
+/// Writes the plan chat into [project]: a new chat titled for the plan, with
+/// the prompt that asks for a document and Athena's reply already in its log.
+/// No turn runs for either. Returns its id.
+Future<String> _seedPlanChat(
+  ProviderContainer container,
+  String project,
+) async {
+  final repo = container.read(chatRepositoryProvider);
+  final tr = container.read(translationProvider);
+  final chat = await repo.createChat(
+    project: project,
+    title: tr.tutorial.planTitle,
+  );
+  final reply = Message(
+    id: const Uuid().v4(),
+    role: MessageRole.assistant,
+    createdAt: DateTime.now(),
+    parts: [MessagePart.text(text: tr.tutorial.planReply)],
+  );
+  await repo.append(chat.state.id, [
+    ...recordsOf([
+      repo.composeUserPrompt(tr.tutorial.planPrompt, project: project),
+      reply,
+    ]),
+    ChatRecord.turnEnd(messageId: reply.id, reason: TurnEnd.done),
+  ]);
+  return chat.state.id;
 }

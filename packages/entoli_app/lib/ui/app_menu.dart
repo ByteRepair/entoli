@@ -67,17 +67,15 @@ class _AppMenuSyncState extends ConsumerState<AppMenuSync> {
   }
 }
 
-/// Runs the item [event]'s keys make; true where it ran, so the key goes no
-/// further.
+/// Runs the item [event]'s keys make; true where the key goes no further —
+/// it ran, or a tutorial swallowed it.
 bool runKey(KeyEvent event, WidgetRef ref, Commands Function() commands) {
-  // A tutorial's step can hand the keyboard to a widget under it, so only the
-  // app's own shortcuts are swallowed while one runs.
-  if (TutorialSession.active) {
-    return event is KeyDownEvent && appItemOf(event) != null;
-  }
   if (event is! KeyDownEvent) return false;
   final item = appItemOf(event);
   if (item == null) return false;
+  // A tutorial's step can hand the keyboard to a widget under it, so only the
+  // app's own shortcuts are swallowed while one runs.
+  if (TutorialSession.active) return true;
   if (ref.read(appMenusProvider).available && inAppMenus(item)) return false;
   return commands().run(item).isAvailable;
 }

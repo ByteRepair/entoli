@@ -55,10 +55,7 @@ void main() {
   AppSettings settings() => app.container.read(appSettingsProvider);
 
   bool nextEnabled(WidgetTester tester) =>
-      tester
-          .widget<FilledButton>(find.widgetWithText(FilledButton, "Next"))
-          .onPressed !=
-      null;
+      enabled(tester, find.widgetWithText(FilledButton, "Next"));
 
   Future<void> pumpAt(WidgetTester tester, {required bool finished}) async {
     await io(
@@ -111,9 +108,35 @@ void main() {
     },
   );
 
+  testWidgets("the send hole follows the composer as it grows", (tester) async {
+    useWindow(tester, const Size(1200, 800));
+    await pumpAt(tester, finished: false);
+    await io(tester, () => app.openSomeChat());
+    await settleIo(tester);
+    await next(tester);
+    expect(find.text("Talking to the Model"), findsOneWidget);
+
+    // Enough lines to grow the composer, which rises from the bottom and takes
+    // the Send button with it.
+    await tester.enterText(
+      find.byType(TextField).last,
+      "Hello,\nI am testing\nthis tutorial\nwith a few lines",
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tapAt(tester.getCenter(find.byIcon(Icons.send)));
+    await settleIo(tester);
+    expect(find.text("The Chat"), findsOneWidget);
+  });
+
   testWidgets("the tutorial walks every step to finished", (tester) async {
     useWindow(tester, const Size(1200, 800));
     await pumpAt(tester, finished: false);
+    // The welcome chat the tour leaves behind, which Finish returns to.
+    final welcome = await io(
+      tester,
+      () => app.seedChat(title: "Welcome to Entoli"),
+    );
     await io(tester, () => app.openSomeChat());
     await settleIo(tester);
 
@@ -562,11 +585,18 @@ void main() {
       find.textContaining("Thank you for taking the time"),
       findsOneWidget,
     );
-    expect(nextEnabled(tester), isTrue);
-    await next(tester);
+    expect(
+      enabled(tester, find.widgetWithText(FilledButton, "Finish")),
+      isTrue,
+    );
+    await tester.tap(find.widgetWithText(FilledButton, "Finish"));
+    await settleIo(tester);
     expect(find.byType(TutorialGuide), findsNothing);
     expect(find.byType(SettingsPage), findsNothing);
     expect(settings().tutorialFinished, isTrue);
+    // Finish leaves the user on the welcome chat the tour made.
+    expect(app.container.read(selectedProjectProvider).project, isNull);
+    expect(app.container.read(selectedChatIdProvider), welcome.state.id);
     // The trigger the last step picked is not left in the composer.
     expect(
       tester.widget<TextField>(find.byType(TextField).last).controller?.text,
@@ -628,15 +658,6 @@ void main() {
 
     Finder composer() => find.byType(TextField).last;
 
-    bool composerFocused(WidgetTester tester) => tester
-        .widget<EditableText>(
-          find
-              .descendant(of: composer(), matching: find.byType(EditableText))
-              .first,
-        )
-        .focusNode
-        .hasFocus;
-
     Future<void> chord(WidgetTester tester, LogicalKeyboardKey key) async {
       await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
       await tester.sendKeyEvent(key);
@@ -654,11 +675,11 @@ void main() {
       await tester.tapAt(tester.getCenter(find.byTooltip("New chat")));
       await settleIo(tester);
       expect(app.container.read(selectedChatIdProvider), chat);
-      expect(composerFocused(tester), isFalse);
+      expect(holdsCaret(tester, composer()), isFalse);
 
       await tester.tapAt(tester.getCenter(composer()));
       await settleIo(tester);
-      expect(composerFocused(tester), isTrue);
+      expect(holdsCaret(tester, composer()), isTrue);
 
       tester.testTextInput.enterText("half a thought");
       await tester.pump();
@@ -677,7 +698,8 @@ void main() {
     testWidgets("finishing the step hands the page back", (tester) async {
       await pumpInteractive(tester);
 
-      await tester.tap(find.widgetWithText(FilledButton, "Next"));
+      // The step is the only one, so its forward button ends the tutorial.
+      await tester.tap(find.widgetWithText(FilledButton, "Finish"));
       await settleIo(tester);
       expect(find.byType(TutorialGuide), findsNothing);
 

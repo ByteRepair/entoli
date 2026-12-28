@@ -112,7 +112,9 @@ turn under it.
 (`packages/entoli_app/lib/ui/tutorial.dart`) after the tour (or the model page
 where a migration reopened it) and on any launch where `tutorialFinished` in
 `settings.json` is false, so leaving it unfinished asks again on the next
-launch. Finished or skipped, the flag is written true. Replaying the tour from
-Settings resets it when Done is pressed, so the tutorial follows a replay too.
+launch. Finished or skipped, the flag is written true; finishing also opens the
+welcome party chat the tour made, so the hand-off ends where it began. Replaying
+the tour from Settings resets it when Done is pressed, so the tutorial follows a
+replay too.
 Its steps are `tutorialStepsProvider`'s, and the widgets they point at carry
 the `TutorialAnchor` ids of `packages/entoli_app/lib/ui/anchor_ids.dart`.

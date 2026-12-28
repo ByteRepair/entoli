@@ -174,7 +174,7 @@ class _ProjectPageButton extends ConsumerWidget {
     required this.open,
   });
 
-  /// The id the button is marked with, for a tutorial to point at it.
+  /// The id the button's anchor carries.
   final String anchor;
   final IconData icon;
   final String tooltip;
@@ -529,7 +529,7 @@ class _ProjectMenu extends ConsumerWidget {
         id: projectSwitcherAnchor,
         radius: Corners.control,
         child: InkWell(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(Corners.control),
           onTap: () => showProjectPalette(context, ref),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),

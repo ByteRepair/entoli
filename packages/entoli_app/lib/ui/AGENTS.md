@@ -342,7 +342,12 @@ workspace row is blocked, then the sidebar's project workspace and memories
 buttons, then the project settings button, live and opening the panel whose
 body is blocked, then Delete Project live with the confirmation dialog's own
 button (`dialogConfirmAnchor`, the core's) along with it, and finally the new
-chat the deletion leaves, blocked but for Next. A command is not `anywhere`
+chat the deletion leaves, blocked but for Finish, which ends the tour, opens
+the Entoli welcome party chat (the newest chat with no project and the welcome
+chat's title), and records the tutorial as finished. Skipping records it too.
+The tour runs once, when it has not been finished; replaying it from Settings
+clears the setting first, so it runs and records itself again. Finishing clears
+no draft. A command is not `anywhere`
 unless
 it opens one of the app's own pages, and the rest only run with the chat pane
 in front: they act on what it shows, and a page pushed over it is hiding that.
