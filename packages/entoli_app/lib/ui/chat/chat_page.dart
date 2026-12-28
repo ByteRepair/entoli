@@ -520,17 +520,13 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
   String? _expiryChecked;
 
   /// Where the open find query matched, and what they were computed from: the
-  /// chat and query, and the message list the chat had then. While a turn
-  /// writes, the list is only searched again for a message that lands, not
-  /// for each token of the one arriving.
+  /// chat it was and the query. While a turn writes, the list is only searched
+  /// again for a message that lands, not for each token of the one arriving.
   List<FindMatch> _findMatches = const [];
   Chat? _findChat;
-  String _findChatId = "";
   String _findQuery = "";
-  int _findCount = 0;
-  String _findLastId = "";
 
-  /// Where each message's highlight can be found, for scrolling the picked
+  /// Where the picked match's highlight can be found, for scrolling the
   /// occurrence into view. Held while find is open.
   final Map<String, GlobalKey> _findKeys = {};
 
@@ -582,7 +578,7 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
           _checkExpiry(context, chat.state);
         }
         // The keys go with the bar: a closed find holds none.
-        if (!_session.find.open && _findKeys.isNotEmpty) _findKeys.clear();
+        if (!_session.find.open) _findKeys.clear();
         return _page(
           context,
           chat: chat,
@@ -731,22 +727,22 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
   /// was on is kept where it survives the change.
   List<FindMatch> _matches(Chat chat, {required bool running}) {
     final query = _session.find.query;
-    final lastId = chat.messages.isEmpty ? "" : chat.messages.last.id;
-    final same =
+    final cached = _findChat;
+    final sameQuery =
+        cached != null &&
         query == _findQuery &&
-        chat.state.id == _findChatId &&
-        chat.messages.length == _findCount &&
-        lastId == _findLastId &&
-        (running || identical(chat, _findChat));
+        chat.state.id == cached.state.id;
+    String lastId(Chat c) => c.messages.isEmpty ? "" : c.messages.last.id;
+    final same =
+        sameQuery &&
+        chat.messages.length == cached.messages.length &&
+        lastId(chat) == lastId(cached) &&
+        (running || identical(chat, cached));
     if (same) return _findMatches;
     final previous = _currentMatch;
-    final sameQuery = query == _findQuery && chat.state.id == _findChatId;
-    if (chat.state.id != _findChatId) _findKeys.clear();
+    if (cached == null || chat.state.id != cached.state.id) _findKeys.clear();
     _findChat = chat;
-    _findChatId = chat.state.id;
     _findQuery = query;
-    _findCount = chat.messages.length;
-    _findLastId = lastId;
     _findMatches = findInChat(chat, query, tr: context.tr);
     if (_session.find.open && sameQuery && previous != null) {
       final at = _findMatches.indexWhere(previous.sameAs);
@@ -802,13 +798,15 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
   /// typed or a bar reopened has none yet.
   void _settleFind(Chat chat) {
     final find = _session.find;
-    if (!find.open || find.current >= 0 || _findMatches.isEmpty) return;
+    bool waiting() =>
+        mounted &&
+        identical(_session.find, find) &&
+        find.open &&
+        find.current < 0 &&
+        _findMatches.isNotEmpty;
+    if (!waiting()) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !identical(_session.find, find)) return;
-      if (!find.open || find.current >= 0) return;
-      final matches = _findMatches;
-      if (matches.isEmpty) return;
-      _pickFromTop(chat, matches);
+      if (waiting()) _pickFromTop(chat, _findMatches);
     });
   }
 
@@ -857,19 +855,21 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
     );
   }
 
+  /// What the turn is doing, above whatever stands in the composer's slot: an
+  /// approval, a waiting question or what is running stays in reach there.
+  Widget _over(ChatViewState view, TurnDriver driver, Widget below) => Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      TurnSurface(view: view, notifier: driver, onWithdrawn: _model.restore),
+      below,
+    ],
+  );
+
   /// The find bar in the composer's slot, with the turn's surface over it
-  /// where the composer would have had one: an approval, a waiting question
-  /// or what is running stays in reach while the reader is looking for
-  /// something.
+  /// where the composer would have had one.
   Widget _findSlot(ChatViewState view, TurnDriver? driver, Widget bar) {
     if (driver == null || view.chat?.state.imported == true) return bar;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        TurnSurface(view: view, notifier: driver, onWithdrawn: _model.restore),
-        bar,
-      ],
-    );
+    return _over(view, driver, bar);
   }
 
   /// What a running turn puts on screen; a question takes the composer's
@@ -885,13 +885,7 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
       },
       sent: () => _conversation.currentState?.follow(),
     );
-    Widget over(Widget below) => Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        TurnSurface(view: view, notifier: driver!, onWithdrawn: _model.restore),
-        below,
-      ],
-    );
+    Widget over(Widget below) => _over(view, driver!, below);
     // Voice mode stands where the composer does, and under a question, which
     // is answered on screen either way. Whatever else stands there, a session
     // that is on can be ended.
@@ -950,7 +944,11 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
       steerKey: steerKey,
       cut: row.cut,
       find: _findQueryFor(message),
-      findKey: _session.find.open ? _findKey(message.id) : null,
+      // One key, on the bubble holding the picked occurrence: the only one
+      // anything looks up.
+      findKey: _currentMatch?.messageId == message.id
+          ? _findKey(message.id)
+          : null,
     );
   }
 

@@ -298,17 +298,19 @@ empty space does the same (`KeyboardDismissOnTouch`).
 
 **A find's matches are painted behind the words that were said.**
 `FindHighlight` (`find_highlight.dart`) is a `RenderProxyBox` over a bubble's
-said text: in `paint` it walks the descendant `RenderParagraph`s and matches
-what they draw rather than the markdown source, painting rounded rects before
-`super.paint` so the text stays on top. Every occurrence is `primary` at 0.16,
+said text: it walks the descendant `RenderParagraph`s and matches what they draw
+rather than the markdown source, painting rounded rects before `super.paint` so
+the text stays on top. The boxes are measured again only when the query, the
+picked ordinal or a layout moves; a repaint alone draws the ones measured last.
+Every occurrence is `primary` at 0.16,
 the picked one at 0.38. The count and the step are `findInChat`'s, off the chat
 (`ChatFind` on the page), while the emphasis is found again here, where the
 words actually landed: a bubble is told its picked ordinal and counts its own
 occurrences in paint order. `FindExcluded` marks the chrome inside a bubble that
 must not be searched — the bullets and a code block's bar, the two things
 already `SelectionContainer.disabled` — and a formula is skipped, its paragraph
-being TeX's placeholder rather than what it reads as. The rects the last paint
-found are kept: `highlightRects`, and `activeRect` in global coordinates, which
+being TeX's placeholder rather than what it reads as. The rects last measured
+are kept: `highlightRects`, and `activeRect` in global coordinates, which
 is how the view lands on an occurrence taller than the viewport. A step within
 the message already on screen goes through `revealHighlight`, which scrolls the
 occurrence about a third of the way down where it is off screen or too low to

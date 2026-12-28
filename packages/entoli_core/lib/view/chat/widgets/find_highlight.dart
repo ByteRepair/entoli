@@ -1,4 +1,3 @@
-import "package:collection/collection.dart" show IterableExtension;
 import "package:flutter/material.dart";
 import "package:flutter/rendering.dart";
 
@@ -64,6 +63,7 @@ class FindHighlight extends SingleChildRenderObjectWidget {
       ..query = query
       ..active = active
       ..color = color
+      .._measured = false
       ..markNeedsPaint();
   }
 }
@@ -95,43 +95,64 @@ class RenderFindHighlight extends RenderProxyBox {
 
   Color color;
 
-  /// The rects painted last, in this render object's coordinates; the active
-  /// one apart, so a page can bring it into view.
-  List<Rect> _rects = const [];
+  /// Every box painted for the last measurement, in this render object's
+  /// coordinates, and whether it is the picked occurrence's.
+  List<(Rect, bool)> _marks = const [];
   Rect? _activeRect;
 
+  /// Whether [_marks] are for the current query, pick and layout: a repaint
+  /// that changes none of them draws the same boxes again.
+  bool _measured = false;
+
   /// Every highlighted occurrence, in global coordinates.
-  List<Rect> get highlightRects => [for (final rect in _rects) _global(rect)];
+  List<Rect> get highlightRects {
+    if (_marks.isEmpty) return const [];
+    final transform = getTransformTo(null);
+    return [
+      for (final (rect, _) in _marks)
+        MatrixUtils.transformRect(transform, rect),
+    ];
+  }
 
   /// The picked-out occurrence, in global coordinates; null where none is
   /// being drawn.
   Rect? get activeRect => switch (_activeRect) {
-    final rect? => _global(rect),
+    final rect? => MatrixUtils.transformRect(getTransformTo(null), rect),
     null => null,
   };
-
-  Rect _global(Rect rect) =>
-      MatrixUtils.transformRect(getTransformTo(null), rect);
 
   @override
   void performLayout() {
     final before = hasSize ? size : null;
     super.performLayout();
-    // A streamed reply growing is a new size; the rects measured under the
-    // old one no longer sit where the words are.
+    // A streamed reply growing or rewrapping moves the words the boxes were
+    // measured around.
+    _measured = false;
     if (before != size) markNeedsPaint();
   }
 
   @override
   void paint(PaintingContext context, Offset offset) {
-    _paintRects(context.canvas, offset);
+    if (!_measured) _measure();
+    if (_marks.isNotEmpty) {
+      final canvas = context.canvas;
+      final brush = Paint()..color = color.withValues(alpha: 0.16);
+      final picked = Paint()..color = color.withValues(alpha: 0.38);
+      for (final (rect, isPicked) in _marks) {
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(rect.shift(offset), const Radius.circular(3)),
+          isPicked ? picked : brush,
+        );
+      }
+    }
     super.paint(context, offset);
   }
 
-  void _paintRects(Canvas canvas, Offset offset) {
+  void _measure() {
+    _measured = true;
     final needle = findNeedle(query);
     if (needle == null) {
-      _rects = const [];
+      _marks = const [];
       _activeRect = null;
       return;
     }
@@ -148,8 +169,8 @@ class RenderFindHighlight extends RenderProxyBox {
     }
 
     if (child != null) child!.visitChildren(visit);
-    final rects = <Rect>[];
-    final pickedBoxes = <Rect>[];
+    final marks = <(Rect, bool)>[];
+    Rect? picked;
     var ordinal = 0;
     for (final paragraph in paragraphs) {
       final text = paragraph.text.toPlainText();
@@ -161,26 +182,13 @@ class RenderFindHighlight extends RenderProxyBox {
         final isPicked = ordinal == active;
         for (final box in boxes) {
           final rect = MatrixUtils.transformRect(transform, box.toRect());
-          rects.add(rect);
-          if (isPicked) pickedBoxes.add(rect);
+          marks.add((rect, isPicked));
+          if (isPicked) picked ??= rect;
         }
         ordinal++;
       }
     }
-    _rects = rects;
-    _activeRect = pickedBoxes.firstOrNull;
-    final paint = Paint()..color = color.withValues(alpha: 0.16);
-    final picked = Paint()..color = color.withValues(alpha: 0.38);
-    void draw(Rect rect, Paint brush) => canvas.drawRRect(
-      RRect.fromRectAndRadius(rect.shift(offset), const Radius.circular(3)),
-      brush,
-    );
-    final pickedSet = pickedBoxes.toSet();
-    for (final rect in rects) {
-      if (!pickedSet.contains(rect)) draw(rect, paint);
-    }
-    for (final rect in pickedBoxes) {
-      draw(rect, picked);
-    }
+    _marks = marks;
+    _activeRect = picked;
   }
 }

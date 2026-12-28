@@ -95,13 +95,14 @@ class _FindBarState extends State<FindBar> {
     final theme = Theme.of(context);
     final query = _text.text;
     final has = widget.matches > 0;
-    final current = widget.find.current;
-    final at = current < 0 ? 0 : current.clamp(0, widget.matches - 1);
-    final count = query.isEmpty
-        ? null
-        : has
-        ? "${at + 1}/${widget.matches}"
-        : context.tr.chat.noMatches;
+    String? count;
+    if (query.isNotEmpty) {
+      final current = widget.find.current;
+      count = has
+          ? "${(current < 0 ? 0 : current.clamp(0, widget.matches - 1)) + 1}"
+                "/${widget.matches}"
+          : context.tr.chat.noMatches;
+    }
     final muted = theme.textTheme.labelSmall?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
     );

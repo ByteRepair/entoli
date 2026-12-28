@@ -510,9 +510,9 @@ writing, only against the message count and the last message's id: a reply
 still arriving is searched again when it ends rather than on every token, and a
 change while nothing is running — an edit, a reaction, an error landing — is
 searched as soon as the chat changes. A match the reader was on is kept by
-`sameAs` across that change and clamped where it is gone. The `GlobalKey`s that
-lead to a message's highlight are held while find is open and dropped when it
-closes, not one per message for the page's life.
+`sameAs` across that change and clamped where it is gone. The `GlobalKey` that
+leads to the picked bubble's highlight is on that bubble alone, held while find
+is open and dropped when it closes.
 
 A step to an occurrence in the message already on screen does not move its row:
 `revealHighlight` scrolls the occurrence itself into view, off the rect its

@@ -565,10 +565,13 @@ class _MessageBubbleState extends ConsumerState<MessageBubble> {
     BubbleBlock block, {
     required int bubble,
   }) {
-    final said = Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [for (final s in block.said) _said(s)],
+    final said = _found(
+      bubble,
+      Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [for (final s in block.said) _said(s)],
+      ),
     );
     final content = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -581,12 +584,9 @@ class _MessageBubbleState extends ConsumerState<MessageBubble> {
             ],
           ),
         if (bg == null)
-          _found(bubble, said)
+          said
         else
-          Theme(
-            data: onFillTheme(Theme.of(context), bg),
-            child: _found(bubble, said),
-          ),
+          Theme(data: onFillTheme(Theme.of(context), bg), child: said),
         for (final t in block.trailing) _trailing(context, t),
       ],
     );
