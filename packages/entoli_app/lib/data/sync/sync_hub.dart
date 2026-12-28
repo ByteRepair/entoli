@@ -4,6 +4,7 @@ import "package:flutter/foundation.dart";
 import "package:http/http.dart" as http;
 
 import "package:entoli_core/agent/memory/store.dart" show Memories;
+import "package:entoli_core/model/app_data.dart";
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/chat_meta.dart";
 import "package:entoli_core/model/chat_log.dart" show ChatRecord;
@@ -12,6 +13,8 @@ import "package:entoli_core/model/models.dart"
     show Attachment, Chat, ChatState, ToolApproval;
 import "package:entoli_core/model/project.dart" show ProjectRef;
 import "package:entoli_core/model/project_settings.dart";
+import "package:entoli_core/model/settings/address.dart";
+import "package:entoli_core/model/settings/setting.dart" show SettingScope;
 import "package:entoli_core/model/sub_agent_log.dart" show SubAgentAppend;
 import "package:entoli_core/model/sub_agents.dart" show RunningSubAgent;
 import "package:entoli_core/model/sync/channel.dart";
@@ -63,7 +66,7 @@ export "signaling/pairing_payload.dart"
 /// What two Entolis do with a channel once [SyncPairing] has opened one:
 /// serve this device's chats to whoever is watching, and mirror the ones it
 /// watches elsewhere.
-class SyncHub implements ArtifactBytes {
+class SyncHub implements ArtifactBytes, RemoteWriter {
   SyncHub({
     required this.identity,
     required this.crypto,
@@ -246,8 +249,10 @@ class SyncHub implements ArtifactBytes {
         break; // an answer, for [PeerRequests.heard] below
       case final SyncResourceChunk chunk:
         _transfers.received(peer, chunk);
-      case final SyncSettingsOffer offer:
+      case final SyncDataOffer offer:
         await settingsSync.received(peer.deviceId, offer);
+      case final SyncDataWrite write:
+        await settingsSync.receivedWrite(peer.deviceId, write);
       case SyncWelcome(:final chats, :final omadaProjects, :final projects) ||
           SyncChatsChanged(:final chats, :final omadaProjects, :final projects):
         final reconnect = message is SyncWelcome;
@@ -321,12 +326,47 @@ class SyncHub implements ArtifactBytes {
     SyncDisconnect() ||
     SyncReply() ||
     SyncResourceChunk() ||
-    SyncSettingsOffer() ||
+    SyncDataOffer() ||
+    SyncDataWrite() ||
     SyncWelcome() ||
     SyncChatsChanged() => throw StateError(
       "${message.runtimeType} is the connection's",
     ),
   };
+
+  /// Sends [key]'s [value] to the device [at] names, waiting for the owner to
+  /// apply it or say why it will not.
+  @override
+  Future<String?> writeRemote(
+    SettingAddress at,
+    String key,
+    Object? value,
+  ) async {
+    final device = at.origin.deviceId;
+    if (device == null) return "not a paired device";
+    final peer = _peers[device];
+    if (peer == null) return "the device is not connected";
+    final reply = await _host.requests.reply(
+      peer,
+      "writing $key to $device",
+      (id) => SyncMessage.dataWrite(
+        requestId: id,
+        namespace: switch (at.scope) {
+          SettingScope.app => "settings",
+          SettingScope.project => "projectSettings",
+          SettingScope.chat => "chatMeta",
+        },
+        project: at.project,
+        chat: at.chat,
+        origin: device,
+        key: key,
+        value: value,
+        at: DateTime.now().millisecondsSinceEpoch,
+      ),
+    );
+    if (reply == null) return "no answer from $device";
+    return reply.ok ? null : (reply.reason ?? "refused");
+  }
 
   void _onRepoEvent(RepoEvent event) {
     if (_offline.heard(event)) return;
@@ -336,6 +376,7 @@ class SyncHub implements ArtifactBytes {
 
   /// A peer finished the handshake: what this device serves goes out first.
   Future<void> _greet(LivePeer peer) async {
+    settingsSync.data?.connect(peer.deviceId);
     unawaited(settingsSync.greet(peer.deviceId));
     await _welcome(peer);
   }
@@ -351,6 +392,7 @@ class SyncHub implements ArtifactBytes {
   /// reconnect replaces with fresh data.
   void _peerGone(String deviceId) {
     settingsSync.gone(deviceId);
+    settingsSync.data?.disconnect(deviceId);
     _offline.disconnected(deviceId);
     _mirroring.peerGone(deviceId, _peers.remove(deviceId));
     _peers.setStatus(deviceId, PeerStatus.offline);

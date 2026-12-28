@@ -6,6 +6,12 @@ import "dart:typed_data";
 
 import "package:file/file.dart" show File;
 import "package:file/local.dart";
+import "package:clock/clock.dart";
+import "package:entoli_core/model/app_data.dart";
+import "package:entoli_core/model/settings/address.dart";
+import "package:entoli_core/model/settings/keys.dart";
+import "package:entoli_core/model/settings/origin.dart";
+import "package:entoli_core/model/settings/settings_repo.dart";
 import "package:entoli_core/model/sub_agents.dart";
 import "package:entoli_core/model/config.dart";
 import "package:entoli_core/agent/memory/store.dart";
@@ -2084,6 +2090,75 @@ void main() {
       expect(container.read(provider).view.chat!.messages, hasLength(2));
     },
   );
+
+  group("settings", () {
+    AppData storeOf(_Device device) {
+      final data = AppData(device.config, deviceId: device.identity.id);
+      device.hub.settingsSync.data = data;
+      return data;
+    }
+
+    Future<void> setTotalContext(AppData data, int value, DateTime at) =>
+        withClock(
+          Clock.fixed(at),
+          () => data.write(
+            SettingsOrigin.here,
+            DataNamespaces.settings,
+            SettingKeys.totalContext,
+            value,
+          ),
+        );
+
+    int? contextOf(AppData data, SettingsOrigin origin) => SettingsRepo(
+      data,
+    ).resolve(SettingKeys.totalContext, SettingAddress.app(origin));
+
+    test("two devices converge on the later total context", () async {
+      final homeData = storeOf(home);
+      final awayData = storeOf(away);
+      await setTotalContext(homeData, 1000000, DateTime.utc(2026, 1, 1));
+      // Anything but the default, which a root document does not hold.
+      await setTotalContext(awayData, 500000, DateTime.utc(2026, 1, 2));
+
+      final links = loopbackPair();
+      await pair(links.$1, links.$2);
+      await waitForSync(
+        () => home.hub.settingsSync.undecided.value.contains(away.identity.id),
+      );
+      await home.hub.settingsSync.choose(away.identity.id, home.identity.id);
+      await waitForSync(
+        () =>
+            contextOf(homeData, SettingsOrigin.here) == 500000 &&
+            contextOf(awayData, SettingsOrigin.here) == 500000,
+      );
+      // The copy away keeps of the home device's settings says what home
+      // holds, not what away does.
+      expect(
+        contextOf(awayData, SettingsOrigin.device(home.identity.id)),
+        500000,
+      );
+    });
+
+    test("on the same instant the chosen device's value wins", () async {
+      final homeData = storeOf(home);
+      final awayData = storeOf(away);
+      final at = DateTime.utc(2026, 1, 3);
+      await setTotalContext(homeData, 1000000, at);
+      await setTotalContext(awayData, 500000, at);
+
+      final links = loopbackPair();
+      await pair(links.$1, links.$2);
+      await waitForSync(
+        () => home.hub.settingsSync.undecided.value.contains(away.identity.id),
+      );
+      await home.hub.settingsSync.choose(away.identity.id, home.identity.id);
+      await waitForSync(
+        () =>
+            contextOf(homeData, SettingsOrigin.here) == 1000000 &&
+            contextOf(awayData, SettingsOrigin.here) == 1000000,
+      );
+    });
+  });
 }
 
 // ------------------------------------------------------------------ harness

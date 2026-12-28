@@ -304,12 +304,14 @@ sealed class SyncMessage with _$SyncMessage {
 
   /// The answer to a request or a chat write by its [requestId]: [ok] where it
   /// went through, [chatId] the chat a [SyncChatStart] made, and [entries] the
-  /// [MemoryEntry] JSON a [SyncMemoryCall] read.
+  /// [MemoryEntry] JSON a [SyncMemoryCall] read. [reason] is why the owner
+  /// refused, where it says.
   const factory SyncMessage.reply({
     required String requestId,
     @Default(true) bool ok,
     String? chatId,
     @Default(<Map<String, dynamic>>[]) List<Map<String, dynamic>> entries,
+    String? reason,
   }) = SyncReply;
 
   /// Read or change [chatId]'s files on its home device.
@@ -451,18 +453,42 @@ sealed class SyncMessage with _$SyncMessage {
     required String name,
   }) = SyncProjectDelete;
 
-  /// The profile and the providers as this device has them, for the peer to
-  /// merge with its own ([mergeSettings]): sent on connecting and on every
-  /// change, and answered by a [reply] carrying what the merge made, which
-  /// both then hold as agreed. [items] are by item key, a provider's stored
-  /// key among its fields. [precedence] is this device's choice of who wins a
-  /// conflict, null where none has been made; the later of the two devices' is
-  /// both's.
-  const factory SyncMessage.settingsOffer({
-    required Map<String, Map<String, dynamic>?> items,
+  // ---- Settings documents, every namespace the same way. ----------------
+
+  /// One document as this device has it, sent on connecting and on every
+  /// change, for the peer to merge with its own and answer with what the two
+  /// now hold. [origin] is the device the document belongs to; [namespace] is
+  /// what kind of document it is (`settings`, `projectSettings`, `chatMeta`),
+  /// within [project] and [chat] where it has them. [fields] are by key, each
+  /// its value and the stamp it last changed at; a key the sender does not
+  /// hold is absent, and a null value is one cleared at its stamp. [reply] is
+  /// true on the answer, which holds the merged fields. [precedence] is this
+  /// device's choice of who wins a conflict (the two devices' later choice is
+  /// both's), null where none has been made.
+  const factory SyncMessage.dataOffer({
+    required String namespace,
+    String? project,
+    String? chat,
+    required String origin,
+    @Default(<String, Map<String, dynamic>>{})
+    Map<String, Map<String, dynamic>> fields,
     Map<String, dynamic>? precedence,
     @Default(false) bool reply,
-  }) = SyncSettingsOffer;
+  }) = SyncDataOffer;
+
+  /// A peer's write to the device [origin]'s document: [key] set to [value]
+  /// (the setting's wire value), changed at [at], milliseconds since the
+  /// epoch. Answered by a [SyncReply] carrying [requestId].
+  const factory SyncMessage.dataWrite({
+    required String requestId,
+    required String namespace,
+    String? project,
+    String? chat,
+    required String origin,
+    required String key,
+    dynamic value,
+    required int at,
+  }) = SyncDataWrite;
 
   factory SyncMessage.fromJson(Map<String, dynamic> json) =>
       _$SyncMessageFromJson(json);

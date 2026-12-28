@@ -559,9 +559,11 @@ class AppSession {
         ),
         syncHubProvider.overrideWithValue(syncHub),
         settingsSyncProvider.overrideWithValue(syncHub.settingsSync),
+        syncIdentityIdProvider.overrideWithValue(identity.id),
       ]),
     );
     settingsHome = container;
+    container.read(appDataProvider).remoteWriter = syncHub;
     triggerRegistry = (chatId, project) =>
         ProviderTriggerOwner(container).registryFor(chatId, project);
     delegation =

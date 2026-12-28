@@ -1,0 +1,162 @@
+import "package:collection/collection.dart";
+
+import "../settings/keys.dart";
+import "../settings/setting.dart";
+
+/// What one document offers another: each key it may publish, as a field
+/// holding its value under `v` (null where cleared) and the stamp it last
+/// changed at, `at` with `by` naming the device.
+typedef WireFields = Map<String, Map<String, Object?>>;
+
+const _deep = DeepCollectionEquality();
+
+Map<String, Object?> wireField(
+  SettingsDocument doc,
+  String key,
+  Object? wireValue,
+) {
+  final stamp = doc.stampOf(key);
+  return {"v": wireValue, "at": ?stamp?.at, "by": ?stamp?.by};
+}
+
+/// The stamp [field] carries, null where it carries none.
+Stamp? wireStamp(Map<String, Object?> field) {
+  final at = field["at"];
+  final by = field["by"];
+  return at is int ? Stamp(at: at, by: by is String ? by : null) : null;
+}
+
+/// [doc]'s published values, key by key with the stamp each last changed at.
+///
+/// [app] is the document the conditional publication gates read. [handled]
+/// are keys the caller encodes itself — the node replicators, a provider with
+/// its stored key among its fields — and are left out here.
+WireFields offeredFields(
+  SettingsDocument doc, {
+  required SettingsDocument app,
+  Set<String> handled = const {},
+}) {
+  final out = <String, Map<String, Object?>>{};
+  final keys = {...doc.raw.keys, ...doc.stampedKeys};
+  for (final key in keys) {
+    if (handled.contains(key)) continue;
+    final setting = SettingKeys.byKey[key];
+    if (setting != null && !setting.publishedBy(app)) continue;
+    final value = doc.raw[key];
+    out[key] = wireField(
+      doc,
+      key,
+      value == null ? null : _wireOf(setting, value),
+    );
+  }
+  return out;
+}
+
+Object? _wireOf(Setting? setting, Object value) {
+  final portable = setting?.portable;
+  if (portable == null) return value;
+  final typed = setting!.codec.decode(value);
+  return typed == null ? value : portable.encode(typed);
+}
+
+/// Whether [a] and [b] hold the same fields: the same value at each key, with
+/// the same stamp.
+bool sameFields(WireFields a, WireFields b) => _deep.equals(a, b);
+
+/// Merges [offered] into [target] key by key, for a replica of the document
+/// they came from: the later stamp wins, and on the same instant [localWins]
+/// decides. Keys in [handled] are the node replicators', a key this build
+/// knows is unsynced stays out, and a key this build does not know is kept as
+/// it came. Whether [target] changed.
+bool mergeIntoReplica(
+  SettingsDocument target,
+  WireFields offered, {
+  required bool localWins,
+  Set<String> handled = const {},
+}) {
+  var changed = false;
+  for (final MapEntry(key: key, value: field) in offered.entries) {
+    if (handled.contains(key)) continue;
+    final setting = SettingKeys.byKey[key];
+    if (setting != null && !setting.sync) continue;
+    if (_mergeOne(target, key, field, localWins: localWins)) changed = true;
+  }
+  return changed;
+}
+
+/// Merges the `everyDevice` keys of [offered] into [target], this device's own
+/// document: one shared value, the later change's. [app] is the app document
+/// this device's gates read. Whether [target] changed.
+bool mergeEveryDevice(
+  SettingsDocument target,
+  WireFields offered, {
+  required SettingsDocument app,
+  required bool localWins,
+  Set<String> handled = const {},
+}) {
+  var changed = false;
+  for (final MapEntry(key: key, value: field) in offered.entries) {
+    if (handled.contains(key)) continue;
+    final setting = SettingKeys.byKey[key];
+    if (setting == null || setting.reach != SettingReach.everyDevice) continue;
+    if (!setting.publishedBy(app)) continue;
+    if (_mergeOne(target, key, field, localWins: localWins)) changed = true;
+  }
+  return changed;
+}
+
+bool _mergeOne(
+  SettingsDocument target,
+  String key,
+  Map<String, Object?> field, {
+  required bool localWins,
+}) {
+  final value = field["v"];
+  final theirs = wireStamp(field);
+  final mine = target.stampOf(key);
+  final held = target.raw[key];
+  if (_deep.equals(held, value) && mine == theirs) return false;
+  final bool take;
+  if (mine == null && theirs == null) {
+    take = !localWins;
+  } else {
+    final here = mine?.at ?? 0, there = theirs?.at ?? 0;
+    take = there > here || (there == here && !localWins);
+  }
+  if (!take) return false;
+  target.putRaw(key, value, stamp: theirs);
+  return true;
+}
+
+/// Applies a peer's write of [key] to [target], this device's own document,
+/// stamped [at] by the device [by]. [app] is the document this device's gates
+/// read. Null where it landed, or the reason it was refused.
+String? applyWrite(
+  SettingsDocument target, {
+  required SettingsDocument app,
+  required String key,
+  required Object? value,
+  required int at,
+  required String by,
+}) {
+  final setting = SettingKeys.byKey[key];
+  if (setting != null) {
+    if (setting.reach == SettingReach.thisDevice) {
+      return "$key is this device's own; it can only be changed here";
+    }
+    if (!setting.sync) return "$key stays on this device";
+    if (!setting.publishedBy(app)) return "$key is not shared from here";
+  }
+  final mine = target.stampOf(key);
+  final held = target.raw[key];
+  if (mine != null &&
+      (mine.at > at || (mine.at == at && !_deep.equals(held, value)))) {
+    return "a later change is already held";
+  }
+  target.putRaw(
+    key,
+    value,
+    stamp: Stamp(at: at, by: by),
+  );
+  return null;
+}

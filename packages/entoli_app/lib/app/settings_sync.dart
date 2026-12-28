@@ -3,67 +3,36 @@ import "dart:async";
 import "package:collection/collection.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/app_settings.dart";
-import "package:entoli_core/model/llm_provider.dart";
 import "package:entoli_core/model/app_secrets.dart";
+import "package:entoli_core/model/llm_provider.dart";
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/mcp_server_config.dart";
-import "package:entoli_core/model/profile.dart";
 import "package:entoli_core/model/settings/keys.dart";
+import "package:entoli_core/model/settings/setting.dart" show SettingMerge;
 import "package:entoli_core/model/sync/settings_merge.dart";
-import "package:entoli_core/transcript/reader.dart" show ActingReader;
 
+import "../data/sync/settings_sync.dart";
 import "../data/sync/sync_hub.dart";
 import "../providers.dart";
 import "prompts/agent_grants.dart";
-import "settings/scope.dart";
 
-/// Where one [SyncedKind] is kept on this device.
-abstract class _Kept {
-  const _Kept(this._ref);
+/// A setting that is merged a node at a time rather than wholesale: where its
+/// items are kept and how they are written back.
+abstract class _Node {
+  const _Node(this._ref);
 
   final Ref _ref;
 
   AppSettings get _settings => _ref.read(appSettingsProvider);
 
-  bool changed(AppSettings? before, AppSettings now);
-
   SyncedItems read();
 
-  /// Makes [items], every kind's, what this one holds: see
-  /// [SyncedSettings.write].
   Future<void> write(SyncedItems items, Map<String, String> replaced);
 }
 
-class _KeptProfile extends _Kept {
-  const _KeptProfile(super.ref);
-
-  @override
-  bool changed(AppSettings? before, AppSettings now) =>
-      before?.profile != now.profile;
-
-  @override
-  SyncedItems read() => {
-    if (_settings.profile case final profile? when !profile.isEmpty)
-      SyncedProfile.item: profile.toJson(),
-  };
-
-  @override
-  Future<void> write(SyncedItems items, Map<String, String> replaced) async {
-    final profile = Profile.fromJson(items[SyncedProfile.item]);
-    if (profile == _settings.profile) return;
-    await _ref
-        .read(appSettingsProvider.notifier)
-        .put(SettingKeys.profile, profile);
-  }
-}
-
-/// The providers, each one's key in the secret store and its field here.
-class _KeptProviders extends _Kept {
-  const _KeptProviders(super.ref);
-
-  @override
-  bool changed(AppSettings? before, AppSettings now) =>
-      !identical(before?.llmProviders, now.llmProviders);
+/// The providers, each one's key in the secret store and its fields here.
+class _ProviderNode extends _Node {
+  const _ProviderNode(super.ref);
 
   @override
   SyncedItems read() {
@@ -117,21 +86,13 @@ class _KeptProviders extends _Kept {
 /// The remote MCP servers of the app's level, where the user has them synced
 /// (Settings > Sync): a local server is a program on this machine, and a
 /// sign-in this device's, so neither travels.
-class _KeptMcpServers extends _Kept {
-  const _KeptMcpServers(super.ref);
+class _McpNode extends _Node {
+  const _McpNode(super.ref);
 
   static const _secrets = "secrets";
   static const _clientSecret = "clientSecret";
 
   AppSecrets get _store => _ref.read(appSecretsProvider);
-
-  @override
-  bool changed(AppSettings? before, AppSettings now) =>
-      before?.syncMcpServers != now.syncMcpServers ||
-      !const ListEquality<McpServerConfig>().equals(
-        before?.doc.read(SettingKeys.mcpServers),
-        now.doc.read(SettingKeys.mcpServers),
-      );
 
   @override
   SyncedItems read() {
@@ -200,10 +161,9 @@ class _KeptMcpServers extends _Kept {
       for (final (:server, item: _) in incoming) server,
     ];
     if (const ListEquality<McpServerConfig>().equals(servers, held)) return;
-    await scopeAt(
-      ActingReader(_ref),
-      const AppAddress(),
-    ).write(SettingKeys.mcpServers, servers);
+    await _ref
+        .read(appSettingsProvider.notifier)
+        .put(SettingKeys.mcpServers, servers);
     await _grant([
       for (final (:server, item: _) in incoming)
         (server: server, was: before[server.id]),
@@ -236,63 +196,64 @@ class _KeptMcpServers extends _Kept {
 }
 
 /// Read once for its effect, like `RemoteTurnDriver`: it binds itself to the
-/// hub and tells it of every change but its own.
-class SettingsSyncDriver implements SyncedSettings {
+/// hub's settings exchange and tells it of every change but its own.
+class SettingsSyncDriver implements SyncedNodes {
   SettingsSyncDriver(this._ref, this._sync) {
-    _sync.settings = this;
+    _sync.nodes = this;
+    _sync.data = _ref.read(appDataProvider);
     _watch = _ref.listen<AppSettings>(appSettingsProvider, (before, now) {
       if (_writing) return;
       if (before?.syncMcpServers == false && now.syncMcpServers) {
-        unawaited(_mcpServers.grantHeld());
+        unawaited(_mcp.grantHeld());
       }
-      if (_kept.any((kept) => kept.changed(before, now))) _sync.changed();
+      _sync.changed();
     });
   }
 
   final Ref _ref;
   final SettingsSync _sync;
   late final ProviderSubscription<AppSettings> _watch;
-  late final _mcpServers = _KeptMcpServers(_ref);
-  late final _kept = [
-    for (final kind in SyncedKind.all)
-      switch (kind) {
-        SyncedProfile() => _KeptProfile(_ref),
-        SyncedProviders() => _KeptProviders(_ref),
-        SyncedMcpServers() => _mcpServers,
-      },
-  ];
+  late final _providers = _ProviderNode(_ref);
+  late final _mcp = _McpNode(_ref);
 
   /// A merge landing, which the peer it came from already holds.
   var _writing = false;
 
   @override
-  SyncedItems read() => {for (final kept in _kept) ...kept.read()};
+  SyncedItems read(SettingMerge merge) => switch (merge) {
+    SettingMerge.providers => _providers.read(),
+    SettingMerge.mcpServers => _mcp.read(),
+    SettingMerge.later => const {},
+  };
 
   @override
   Future<void> write(
+    SettingMerge merge,
     SyncedItems items, {
     Map<String, String> replaced = const {},
   }) async {
+    final node = switch (merge) {
+      SettingMerge.providers => _providers,
+      SettingMerge.mcpServers => _mcp,
+      SettingMerge.later => null,
+    };
+    if (node == null) return;
     _writing = true;
     try {
-      for (final kept in _kept) {
-        await kept.write(items, replaced);
-      }
+      await node.write(items, replaced);
     } finally {
       _writing = false;
     }
   }
 
   @override
-  Future<void> renewed(Set<SyncedKind> kinds) async {
-    if (kinds.any((kind) => kind is SyncedMcpServers)) {
-      await _mcpServers.grantHeld();
-    }
+  Future<void> renewed(SettingMerge merge) async {
+    if (merge == SettingMerge.mcpServers) await _mcp.grantHeld();
   }
 
   void dispose() {
     _watch.close();
-    if (identical(_sync.settings, this)) _sync.settings = null;
+    if (identical(_sync.nodes, this)) _sync.nodes = null;
   }
 }
 

@@ -62,14 +62,10 @@ abstract final class DataNamespaces {
 }
 
 /// Writes a value to the device whose document [at] names; the sync hub
-/// binds it. Answers null when the owner applied it, or the reason it did
-/// not.
+/// binds it. [value] is the wire value the setting encoded. Answers null when
+/// the owner applied it, or the reason it did not.
 abstract interface class RemoteWriter {
-  Future<String?> writeRemote(
-    SettingAddress at,
-    Setting setting,
-    Object? value,
-  );
+  Future<String?> writeRemote(SettingAddress at, String key, Object? value);
 }
 
 /// The store every settings document is read and written through: this

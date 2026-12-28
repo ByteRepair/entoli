@@ -16,17 +16,17 @@ import "package:path/path.dart" as p;
 import "../harness.dart" show memoryConfig;
 
 class _Writer implements RemoteWriter {
-  final calls = <(SettingAddress, Setting, Object?)>[];
+  final calls = <(SettingAddress, String, Object?)>[];
 
   String? answer;
 
   @override
   Future<String?> writeRemote(
     SettingAddress at,
-    Setting setting,
+    String key,
     Object? value,
   ) async {
-    calls.add((at, setting, value));
+    calls.add((at, key, value));
     return answer;
   }
 }
@@ -250,9 +250,9 @@ void main() {
     );
     expect(result.ok, isTrue);
     expect(writer.calls, hasLength(1));
-    final (at, setting, value) = writer.calls.single;
+    final (at, key, value) = writer.calls.single;
     expect(at, const SettingAddress.app(_home));
-    expect(setting, SettingKeys.totalContext);
+    expect(key, SettingKeys.totalContext.key);
     expect(value, 1000000);
 
     writer.answer = "no room";

@@ -283,6 +283,18 @@ class Setting<T extends Object> {
   bool publishedBy(SettingsDocument app) =>
       sync && (publish?.allows(app) ?? true);
 
+  /// [value] as another device reads it: the portable codec's writing where
+  /// the setting declares one, else the setting's own; null for unset.
+  Object? wireValue(T? value) {
+    if (value == null) return null;
+    final encoded = codec.encode(value);
+    if (portable case final portable?) {
+      final typed = codec.decode(encoded);
+      if (typed != null) return portable.encode(typed);
+    }
+    return encoded;
+  }
+
   /// [SettingsDocument.set] with [value] typed by this setting, for a
   /// caller holding values of several types at once.
   void _setIn(SettingsDocument document, Object? value) =>
@@ -396,6 +408,33 @@ class SettingsDocument {
 
   T of<T extends Object>(DefaultedSetting<T> setting) =>
       read(setting) ?? setting.fallback;
+
+  /// Every key held, unknown ones included, without the stamps.
+  Map<String, Object?> get raw => Map.unmodifiable(_json);
+
+  /// Every key that has a stamp, including one cleared to nothing.
+  Iterable<String> get stampedKeys => _modified.keys;
+
+  /// When [key] last changed here, null where it never did.
+  Stamp? stampOf(String key) => _modified[key];
+
+  /// Sets [key] to [json] as it arrived from another device, with the [stamp]
+  /// it carries there: null [json] clears the key, null [stamp] leaves it
+  /// untimed. What [json] is is the caller's, so a key this build does not
+  /// know is kept as it came.
+  void putRaw(String key, Object? json, {Stamp? stamp}) {
+    if (json == null) {
+      _json.remove(key);
+    } else {
+      _json[key] = json;
+    }
+    if (stamp == null) {
+      _modified.remove(key);
+    } else {
+      _modified[key] = stamp;
+    }
+    _cache.clear();
+  }
 
   void set<T extends Object>(Setting<T> setting, T? value) {
     final unset =

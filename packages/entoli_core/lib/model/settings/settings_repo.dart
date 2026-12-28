@@ -137,7 +137,11 @@ class SettingsRepo {
     if (writer == null) {
       return SettingWrite.refused("$device cannot be written to");
     }
-    final refused = await writer.writeRemote(at, setting, value);
+    final refused = await writer.writeRemote(
+      at,
+      setting.key,
+      setting.wireValue(value),
+    );
     return refused == null
         ? const SettingWrite.ok()
         : SettingWrite.refused(refused);

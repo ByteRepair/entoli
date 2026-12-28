@@ -9,9 +9,11 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_riverpod/misc.dart" show ProviderListenable;
 import "package:http/http.dart" as http;
 import "package:uuid/uuid.dart";
+import "package:entoli_core/model/app_data.dart";
 import "package:entoli_core/model/config.dart";
 import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/settings/setting.dart";
+import "package:entoli_core/model/settings/settings_repo.dart";
 import "package:entoli_core/model/chat_intents.dart";
 import "package:entoli_core/model/file_tools.dart" show resolveWorkspacePath;
 import "package:entoli_core/model/agent_face.dart";
@@ -917,6 +919,22 @@ final automaticModelProvider = Provider.family<ModelChoice, ModelRoleKeys>(
 
 final appSettingsProvider = NotifierProvider<AppSettingsNotifier, AppSettings>(
   AppSettingsNotifier.new,
+);
+
+/// This device's sync identity id, null where sync never runs.
+final syncIdentityIdProvider = Provider<String?>((ref) => null);
+
+/// The store every settings document is read and written through.
+final appDataProvider = Provider<AppData>((ref) {
+  return AppData(
+    ref.watch(appConfigProvider),
+    deviceId: ref.watch(syncIdentityIdProvider),
+  );
+});
+
+/// The typed face of [appDataProvider].
+final settingsRepoProvider = Provider<SettingsRepo>(
+  (ref) => SettingsRepo(ref.watch(appDataProvider)),
 );
 
 /// Whether Settings draws the advanced settings at their defaults too.

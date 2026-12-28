@@ -12,7 +12,7 @@ import "package:entoli_core/model/mcp_server_config.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/prompt_library.dart";
 import "package:entoli_core/model/settings/keys.dart";
-import "package:entoli_core/model/sync/settings_merge.dart";
+import "package:entoli_core/model/settings/setting.dart" show SettingMerge;
 import "package:entoli_core/store/prompts/skill_import.dart" show agentFilePath;
 import "package:entoli_core/transcript/reader.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
@@ -74,13 +74,19 @@ void main() {
   ).write(SettingKeys.syncMcpServers, true);
 
   test("nothing of the servers goes while the user has not asked", () {
-    expect(driver.read().keys.where((k) => k.startsWith("mcp")), isEmpty);
+    expect(
+      driver
+          .read(SettingMerge.mcpServers)
+          .keys
+          .where((k) => k.startsWith("mcp")),
+      isEmpty,
+    );
   });
 
   test("a remote server goes with its headers; a local one and a sign-in "
       "stay", () async {
     await syncOn();
-    final items = driver.read();
+    final items = driver.read(SettingMerge.mcpServers);
     expect(items.keys.where((k) => k.startsWith("mcp")), {"mcp", "mcp:r1"});
     expect(items["mcp:r1"]!["secrets"], {"X-Api-Key": "sk-1"});
     expect("${items["mcp:r1"]}", isNot(contains("token")));
@@ -94,7 +100,7 @@ void main() {
       url: Uri.parse("https://gitlab.example/mcp"),
       headers: const ["Token"],
     );
-    await driver.write({
+    await driver.write(SettingMerge.mcpServers, {
       "mcp": const {"on": true},
       "mcp:r2": {
         ...gitlab.toJson(),
@@ -113,14 +119,14 @@ void main() {
     "a merge with a device that does not sync them changes nothing",
     () async {
       await syncOn();
-      await driver.write(const {});
+      await driver.write(SettingMerge.mcpServers, const {});
       expect(lists.own(const AppAddress()), hasLength(2));
     },
   );
 
   test("a server synced under a name a local one holds stays out", () async {
     await syncOn();
-    await driver.write({
+    await driver.write(SettingMerge.mcpServers, {
       "mcp": const {"on": true},
       "mcp:r3": RemoteMcpServer(
         id: "r3",
@@ -136,7 +142,7 @@ void main() {
     await syncOn();
     final hub = app.container.read(mcpServersProvider);
     final before = hub.connectionTo(_remote);
-    await driver.write({
+    await driver.write(SettingMerge.mcpServers, {
       "mcp": const {"on": true},
       "mcp:r1": {
         ..._remote.toJson(),
@@ -160,7 +166,7 @@ void main() {
     await AgentFiles(
       app.config,
     ).write("listed", "---\ntools: read\n---\n\nWork.");
-    await driver.write({
+    await driver.write(SettingMerge.mcpServers, {
       "mcp": const {"on": true},
       "mcp:r1": _remote.toJson(),
       "mcp:r2": RemoteMcpServer(
@@ -181,7 +187,7 @@ void main() {
     await AgentFiles(
       app.config,
     ).write("other", "---\ntools: read\n---\n\nWork.");
-    await driver.write({
+    await driver.write(SettingMerge.mcpServers, {
       "mcp": const {"on": true},
       "mcp:r1": {..._remote.toJson(), "name": "git"},
     });
@@ -206,9 +212,9 @@ void main() {
       app.config,
     ).write("listed", "---\ntools: read\n---\n\nWork.");
     // Another kind renewed takes no grant with it.
-    await driver.renewed({const SyncedProfile()});
+    await driver.renewed(SettingMerge.providers);
     expect(toolsOf("listed"), {"read"});
-    await driver.renewed({const SyncedMcpServers()});
+    await driver.renewed(SettingMerge.mcpServers);
     expect(toolsOf("listed"), {"read", "mcp:github"});
   });
 
@@ -219,8 +225,8 @@ void main() {
     ).write("listed", "---\ntools: read\n---\n\nWork.");
     await syncOn();
     await pumpEventQueue();
-    expect(driver.read()["mcp:r1"]?["enabled"], isFalse);
-    await driver.renewed({const SyncedMcpServers()});
+    expect(driver.read(SettingMerge.mcpServers)["mcp:r1"]?["enabled"], isFalse);
+    await driver.renewed(SettingMerge.mcpServers);
     expect(toolsOf("listed"), {"read"});
   });
 
