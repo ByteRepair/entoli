@@ -306,3 +306,7 @@ would be a project that asks nothing. Create is the one pick run in the
 palette: it waits there, spinning, until the project is made — on a paired
 device, until that device lists it — and the palette closes after, or says it
 could not be made.
+
+The rows, the list they make, the New Project button and the new-project
+page's controls carry the tutorial's anchors (`ui/anchor_ids.dart`), so a step
+can point at any of them without the palette knowing the steps.

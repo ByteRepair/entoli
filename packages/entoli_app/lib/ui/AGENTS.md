@@ -324,11 +324,18 @@ and the app events they wait on are `ui/tutorial.dart`'s, and the anchor ids
 they point at are `ui/anchor_ids.dart`'s, named for the widget they mark, so a
 widget carrying one needs nothing of the steps. Each composer menu entry
 carries two: its own and the whole menu's, whose box is the one covering them
-all. The last steps are Settings': the step that opens it pushes the route, the
-ones after point at a category in its list (the profile card for Profile) and
-are blocked, and a step on the chat closes Settings again when the guide is
-walked back to it. The guide scrolls a row below the fold into view, which is
-why the categories list lays every row out. A command is not `anywhere` unless
+all. The Settings steps come after the composer's: the step that opens it
+pushes the route, the ones after point at a category in its list (the profile
+card for Profile) and are blocked, and a step on the chat closes Settings
+again when the guide is walked back to it. The guide scrolls a row below the
+fold into view, which is why the categories list lays every row out. The
+project steps end it: the sidebar's project switcher is lit and live, the
+palette it opens is pointed at (its whole list of project rows, then the Anon
+row, then My Team) and blocked, the New Project button is live and opens the
+new-project page, whose two fields are live until they say what the step asks
+for, and the last step lights the Omada switch and the Create button but keeps
+only the button live (`TutorialStep.live`), so making the project ends the
+tutorial. A command is not `anywhere` unless
 it opens one of the app's own pages, and the rest only run with the chat pane
 in front: they act on what it shows, and a page pushed over it is hiding that.
 Settings over Settings replaces it rather than stacking a second.

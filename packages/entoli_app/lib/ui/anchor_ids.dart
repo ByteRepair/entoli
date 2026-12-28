@@ -33,3 +33,22 @@ String completionMenuAnchor(CompletionKind kind) =>
 /// [SettingsCategory.profile].
 String settingsCategoryAnchor(SettingsCategory category) =>
     "settings-category-${category.name}";
+
+/// The project switcher at the top of the sidebar.
+const projectSwitcherAnchor = "project-switcher";
+
+/// The listed projects in the project switcher, built-in and the user's own.
+const projectsAreaAnchor = "projects-area";
+
+/// One project's row in the switcher; null names the default project.
+String projectRowAnchor(String? project) =>
+    "project-row-${project ?? "default"}";
+
+/// The button in the switcher that opens the new-project page.
+const newProjectAnchor = "new-project";
+
+/// The new-project page's fields, Omada switch and Create button.
+const newProjectNameAnchor = "new-project-name";
+const newProjectDescriptionAnchor = "new-project-description";
+const newProjectOmadaAnchor = "new-project-omada";
+const newProjectCreateAnchor = "new-project-create";

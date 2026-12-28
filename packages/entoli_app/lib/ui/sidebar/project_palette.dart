@@ -7,12 +7,15 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/project.dart";
+import "package:entoli_core/view/edition.dart" show Corners;
 import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/dialogs.dart" show notify;
+import "package:entoli_tutorial/entoli_tutorial.dart" show TutorialAnchor;
 
 import "../../core/l10n/translation.dart";
 import "../../providers.dart";
 import "package:entoli_core/view/widgets/nav_drawer.dart";
+import "../anchor_ids.dart";
 import "../widgets/palette_drawer.dart";
 import "../widgets/project_folder_field.dart";
 import "../widgets/search_field.dart";
@@ -94,11 +97,22 @@ class _Rule extends _Item {
 }
 
 class _Choice extends _Item {
-  const _Choice({required this.build, required this.action});
+  const _Choice({
+    required this.build,
+    required this.action,
+    this.anchor,
+    this.area,
+  });
 
   /// The row, told whether it is the one the arrow keys are on.
   final Widget Function(bool active) build;
   final PaletteAction action;
+
+  /// The id the row is marked with, where it is a project.
+  final String? anchor;
+
+  /// The id every project row carries, so their whole list is one box.
+  final String? area;
 }
 
 class ProjectPalette extends ConsumerStatefulWidget {
@@ -172,6 +186,8 @@ class _ProjectPaletteState extends ConsumerState<ProjectPalette> {
         _Choice grouped(ProjectGroup g) {
           final project = data.project(g);
           return _Choice(
+            anchor: projectRowAnchor(g.name),
+            area: projectsAreaAnchor,
             build: (active) => _Row(
               active: active,
               current: g.holds(selected),
@@ -289,11 +305,20 @@ class _ProjectPaletteState extends ConsumerState<ProjectPalette> {
           _Rule() => const Divider(indent: 16, endIndent: 16),
           _Choice() => () {
             final i = index++;
-            return InkWell(
+            Widget row = InkWell(
               key: i == active ? _activeKey : null,
               onTap: () => _pick(item.action),
               child: item.build(i == active),
             );
+            // The row's own corner radius, so a hole over either reads as
+            // the row it marks.
+            if (item.anchor case final id?) {
+              row = TutorialAnchor(id: id, radius: Corners.sheet, child: row);
+            }
+            if (item.area case final id?) {
+              row = TutorialAnchor(id: id, radius: Corners.sheet, child: row);
+            }
+            return row;
           }(),
         },
     ];
@@ -326,10 +351,14 @@ class _ProjectPaletteState extends ConsumerState<ProjectPalette> {
             ),
           ),
           const SizedBox(width: 12),
-          FilledButton.icon(
-            icon: const Icon(Icons.add),
-            label: Text(context.tr.shell.newProject),
-            onPressed: _newProject,
+          TutorialAnchor(
+            id: newProjectAnchor,
+            radius: Corners.control,
+            child: FilledButton.icon(
+              icon: const Icon(Icons.add),
+              label: Text(context.tr.shell.newProject),
+              onPressed: _newProject,
+            ),
           ),
         ],
       ),
@@ -548,39 +577,51 @@ class _NewProjectState extends ConsumerState<_NewProject> {
           child: ListView(
             padding: const EdgeInsets.all(20),
             children: [
-              TextField(
-                controller: _name,
-                autofocus: true,
-                textInputAction: TextInputAction.next,
-                decoration: InputDecoration(
-                  labelText: tr.common.nameLabel,
-                  border: const OutlineInputBorder(),
-                  helperText: renamed ? tr.shell.savedAsDir(dir: dir) : null,
-                  errorText: _name.text.trim().isNotEmpty && dir == null
-                      ? tr.shell.notANameAProject
-                      : null,
+              TutorialAnchor(
+                id: newProjectNameAnchor,
+                radius: 4,
+                child: TextField(
+                  controller: _name,
+                  autofocus: true,
+                  textInputAction: TextInputAction.next,
+                  decoration: InputDecoration(
+                    labelText: tr.common.nameLabel,
+                    border: const OutlineInputBorder(),
+                    helperText: renamed ? tr.shell.savedAsDir(dir: dir) : null,
+                    errorText: _name.text.trim().isNotEmpty && dir == null
+                        ? tr.shell.notANameAProject
+                        : null,
+                  ),
                 ),
               ),
               const SizedBox(height: 16),
-              TextField(
-                controller: _description,
-                minLines: 2,
-                maxLines: 5,
-                decoration: InputDecoration(
-                  labelText: tr.common.description,
-                  hintText: defaultEmptyChatQuestion.said(tr),
-                  helperText: projectDescriptionHelp.said(tr),
-                  border: const OutlineInputBorder(),
-                  alignLabelWithHint: true,
+              TutorialAnchor(
+                id: newProjectDescriptionAnchor,
+                radius: 4,
+                child: TextField(
+                  controller: _description,
+                  minLines: 2,
+                  maxLines: 5,
+                  decoration: InputDecoration(
+                    labelText: tr.common.description,
+                    hintText: defaultEmptyChatQuestion.said(tr),
+                    helperText: projectDescriptionHelp.said(tr),
+                    border: const OutlineInputBorder(),
+                    alignLabelWithHint: true,
+                  ),
                 ),
               ),
               const SizedBox(height: 8),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(tr.shell.teamChatsOmada),
-                subtitle: Text(tr.shell.severalNamedAgentsTakePartInThis),
-                value: _omada,
-                onChanged: (value) => setState(() => _omada = value),
+              TutorialAnchor(
+                id: newProjectOmadaAnchor,
+                radius: Corners.row,
+                child: SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(tr.shell.teamChatsOmada),
+                  subtitle: Text(tr.shell.severalNamedAgentsTakePartInThis),
+                  value: _omada,
+                  onChanged: (value) => setState(() => _omada = value),
+                ),
               ),
               if (offersFolder) ...[
                 const SizedBox(height: 8),
@@ -603,14 +644,18 @@ class _NewProjectState extends ConsumerState<_NewProject> {
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
           child: Align(
             alignment: Alignment.centerRight,
-            child: FilledButton(
-              onPressed: dir == null || _making ? null : _submit,
-              child: _making
-                  ? const SizedBox.square(
-                      dimension: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : Text(tr.view.create),
+            child: TutorialAnchor(
+              id: newProjectCreateAnchor,
+              radius: Corners.control,
+              child: FilledButton(
+                onPressed: dir == null || _making ? null : _submit,
+                child: _making
+                    ? const SizedBox.square(
+                        dimension: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : Text(tr.view.create),
+              ),
             ),
           ),
         ),

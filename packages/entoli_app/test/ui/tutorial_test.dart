@@ -1,4 +1,6 @@
 import "package:entoli_core/model/app_settings.dart";
+import "package:entoli_core/model/builtin_project.dart"
+    show AnonymousProject, omadaBaseProject;
 import "package:entoli_tutorial/entoli_tutorial.dart"
     show TutorialAnchors, TutorialGuide, TutorialStep, TutorialStepMode;
 import "package:flutter/material.dart";
@@ -13,12 +15,21 @@ import "package:entoli_app/ui/anchor_ids.dart"
         composerItemAnchor,
         composerMenuAnchor,
         composerSendAnchor,
+        newProjectAnchor,
+        newProjectCreateAnchor,
+        newProjectDescriptionAnchor,
+        newProjectNameAnchor,
+        newProjectOmadaAnchor,
+        projectRowAnchor,
+        projectSwitcherAnchor,
+        projectsAreaAnchor,
         settingsCategoryAnchor;
 import "package:entoli_app/ui/app_shell.dart";
 import "package:entoli_app/ui/selection.dart";
 import "package:entoli_app/ui/settings/profile_card.dart";
 import "package:entoli_app/ui/settings/settings_category.dart";
 import "package:entoli_app/ui/settings/settings_page.dart";
+import "package:entoli_app/ui/sidebar/project_palette.dart";
 import "package:entoli_app/ui/tutorial.dart" show tutorialStepsProvider;
 
 import "../harness.dart";
@@ -278,10 +289,153 @@ void main() {
       expect(box!.rect.bottom, lessThanOrEqualTo(window));
     }
 
-    // 16 → done, back on the chat.
+    // 16 → 17: Settings is backed out of, and the project switcher in the
+    // sidebar is live: clicking it opens the project palette, which the guide
+    // turns to on its own.
     await next(tester);
+    expect(find.byType(SettingsPage), findsNothing);
+    expect(find.text("The Project Switcher"), findsOneWidget);
+    expect(nextEnabled(tester), isFalse);
+    final switcher = TutorialAnchors.boxOf(projectSwitcherAnchor);
+    expect(switcher, isNotNull);
+    await tester.tapAt(switcher!.rect.center);
+    await settleIo(tester);
+
+    // 17 → 18: the projects area is highlighted, blocked.
+    expect(find.byType(ProjectPalette), findsOneWidget);
+    expect(find.text("Your Projects"), findsOneWidget);
+    expect(
+      find.textContaining("local and synced from other devices"),
+      findsOneWidget,
+    );
+    expect(TutorialAnchors.boxOf(projectsAreaAnchor), isNotNull);
+    expect(nextEnabled(tester), isTrue);
+
+    Finder row(String label) => find.descendant(
+      of: find.byType(ProjectPalette),
+      matching: find.text(label),
+    );
+    final selected = app.container.read(selectedProjectProvider);
+
+    // Walking back to the switcher closes the palette it opened, so the
+    // switcher is in reach again; back once more reopens Settings.
+    await tester.tap(find.widgetWithText(TextButton, "Previous"));
+    await settleIo(tester);
+    expect(find.text("The Project Switcher"), findsOneWidget);
+    expect(find.byType(ProjectPalette), findsNothing);
+    expect(nextEnabled(tester), isFalse);
+    await tester.tap(find.widgetWithText(TextButton, "Previous"));
+    await settleIo(tester);
+    expect(find.text("Image Generation and Voice"), findsOneWidget);
+    expect(find.byType(SettingsPage), findsOneWidget);
+    await next(tester);
+    expect(find.byType(SettingsPage), findsNothing);
+    await tester.tapAt(
+      TutorialAnchors.boxOf(projectSwitcherAnchor)!.rect.center,
+    );
+    await settleIo(tester);
+    expect(find.text("Your Projects"), findsOneWidget);
+
+    // 18 → 19: the Anon row, highlighted and blocked.
+    await next(tester);
+    expect(
+      find.textContaining("temporary chats that get deleted"),
+      findsOneWidget,
+    );
+    expect(
+      TutorialAnchors.boxOf(projectRowAnchor(AnonymousProject().dir)),
+      isNotNull,
+    );
+    await tester.tapAt(tester.getCenter(row("Anon")));
+    await settleIo(tester);
+    expect(find.byType(ProjectPalette), findsOneWidget);
+    expect(app.container.read(selectedProjectProvider), selected);
+
+    // 19 → 20: the My Team row, highlighted and blocked.
+    await next(tester);
+    expect(
+      find.textContaining("group chat of all your agents"),
+      findsOneWidget,
+    );
+    expect(
+      TutorialAnchors.boxOf(projectRowAnchor(omadaBaseProject)),
+      isNotNull,
+    );
+    await tester.tapAt(tester.getCenter(row("My Team")));
+    await settleIo(tester);
+    expect(find.byType(ProjectPalette), findsOneWidget);
+    expect(app.container.read(selectedProjectProvider), selected);
+
+    // 20 → 21: the New Project button is live, and the new project page it
+    // opens is where the guide turns to on its own.
+    await next(tester);
+    expect(find.text("A New Project"), findsOneWidget);
+    expect(find.text("Let's create a new project."), findsOneWidget);
+    expect(TutorialAnchors.boxOf(newProjectAnchor), isNotNull);
+    expect(nextEnabled(tester), isFalse);
+    await tester.tapAt(
+      tester.getCenter(
+        find.descendant(
+          of: find.byType(ProjectPalette),
+          matching: find.text("New Project"),
+        ),
+      ),
+    );
+    await settleIo(tester);
+
+    // 21 → 22: the two fields are live, and Next waits on what they say.
+    expect(find.text("Project Details"), findsOneWidget);
+    expect(find.text("New project"), findsOneWidget);
+    expect(TutorialAnchors.boxOf(newProjectNameAnchor), isNotNull);
+    expect(TutorialAnchors.boxOf(newProjectDescriptionAnchor), isNotNull);
+    expect(nextEnabled(tester), isFalse);
+    // Back to the button: its page closes, and clicking it opens a fresh one.
+    await tester.tap(find.widgetWithText(TextButton, "Previous"));
+    await settleIo(tester);
+    expect(find.text("A New Project"), findsOneWidget);
+    expect(find.text("New project"), findsNothing);
+    expect(nextEnabled(tester), isFalse);
+    await tester.tapAt(
+      tester.getCenter(
+        find.descendant(
+          of: find.byType(ProjectPalette),
+          matching: find.text("New Project"),
+        ),
+      ),
+    );
+    await settleIo(tester);
+    expect(find.text("Project Details"), findsOneWidget);
+    expect(nextEnabled(tester), isFalse);
+    await tester.enterText(find.widgetWithText(TextField, "Name"), "Vacation");
+    await tester.pump();
+    expect(nextEnabled(tester), isFalse);
+    await tester.enterText(
+      find.widgetWithText(TextField, "Description"),
+      "Talk about planning my holiday",
+    );
+    await tester.pump();
+    expect(nextEnabled(tester), isTrue);
+
+    // 22 → done: the Omada switch is highlighted and blocked, the Create
+    // button is live, and making the project ends the tutorial on it.
+    await next(tester);
+    expect(find.text("Omada Toggle"), findsOneWidget);
+    expect(nextEnabled(tester), isFalse);
+    expect(TutorialAnchors.boxOf(newProjectOmadaAnchor), isNotNull);
+    expect(TutorialAnchors.boxOf(newProjectCreateAnchor), isNotNull);
+    final omada = find.widgetWithText(SwitchListTile, "Team chats (Omada)");
+    expect(tester.widget<SwitchListTile>(omada).value, isFalse);
+    await tester.tapAt(tester.getCenter(omada));
+    await settleIo(tester);
+    expect(tester.widget<SwitchListTile>(omada).value, isFalse);
+    expect(find.text("Omada Toggle"), findsOneWidget);
+
+    await tester.tapAt(tester.getCenter(find.text("Create")));
+    await settleIo(tester, least: 20);
+    expect(app.container.read(selectedProjectProvider).project, "Vacation");
     expect(find.byType(TutorialGuide), findsNothing);
     expect(find.byType(SettingsPage), findsNothing);
+    expect(find.byType(ProjectPalette), findsNothing);
     expect(settings().tutorialFinished, isTrue);
     // The trigger the last step picked is not left in the composer.
     expect(

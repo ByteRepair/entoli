@@ -12,6 +12,7 @@ import "../../app/sidebar/sidebar_data.dart";
 import "../../app/sidebar/sidebar_project.dart";
 import "../../core/l10n/translation.dart";
 import "../../providers.dart";
+import "../anchor_ids.dart";
 import "../app_command.dart";
 import "../chat_actions.dart";
 import "../marketplace/marketplace_page.dart";
@@ -22,6 +23,7 @@ import "../widgets/nothing.dart";
 import "../widgets/search_field.dart";
 import "package:entoli_core/view/widgets/context_menu_region.dart";
 import "package:entoli_core/view/edition.dart" show Corners;
+import "package:entoli_tutorial/entoli_tutorial.dart" show TutorialAnchor;
 import "package:entoli_core/view/widgets/paper.dart";
 import "package:entoli_core/view/widgets/paper_slip.dart";
 import "chat_indicator.dart";
@@ -511,35 +513,39 @@ class _ProjectMenu extends ConsumerWidget {
     final group = ref.watch(shownProjectProvider);
     return Tooltip(
       message: context.tr.shell.switchProject,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(12),
-        onTap: () => showProjectPalette(context, ref),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-          child: Row(
-            children: [
-              Icon(
-                group.deviceName == null
-                    ? projectGlyph(group.name)
-                    : remoteGlyph,
-                size: 22,
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  group.label(context.tr),
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.titleMedium
-                      ?.copyWith(fontWeight: FontWeight.bold)
-                      .merge(projectLabelStyle(group.omada)),
+      child: TutorialAnchor(
+        id: projectSwitcherAnchor,
+        radius: Corners.control,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: () => showProjectPalette(context, ref),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+            child: Row(
+              children: [
+                Icon(
+                  group.deviceName == null
+                      ? projectGlyph(group.name)
+                      : remoteGlyph,
+                  size: 22,
                 ),
-              ),
-              Icon(
-                Icons.unfold_more,
-                size: 20,
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ],
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    group.label(context.tr),
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleMedium
+                        ?.copyWith(fontWeight: FontWeight.bold)
+                        .merge(projectLabelStyle(group.omada)),
+                  ),
+                ),
+                Icon(
+                  Icons.unfold_more,
+                  size: 20,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ],
+            ),
           ),
         ),
       ),
