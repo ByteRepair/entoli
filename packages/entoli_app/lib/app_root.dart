@@ -80,6 +80,7 @@ import "app/remote_turns.dart";
 import "app/settings/mcp_servers.dart"
     show AgentMcpEditor, McpServerLists, mcpServerListsProvider;
 import "app/settings_sync.dart";
+import "app/update_indicator.dart" show updateStatusProvider;
 import "core/app_transcript_bindings.dart";
 import "app/chat_edits.dart" show chatEditsProvider;
 import "ui/command_intents.dart";
@@ -642,6 +643,7 @@ class AppSession {
             .check(
               version: container.read(appVersionProvider),
               enabled: container.read(appSettingsProvider).autoUpdate,
+              onStatus: container.read(updateStatusProvider.notifier).report,
             ),
       );
       // Beside it, and once per process for the same reason.

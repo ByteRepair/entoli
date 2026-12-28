@@ -64,6 +64,44 @@ void main() {
       skip: Platform.isWindows ? "POSIX only" : null,
     );
 
+    test("reports the download and its completion", () async {
+      final image = File("${tmp.path}/entoli-x86_64.AppImage")
+        ..writeAsStringSync("old");
+      final network = release("v1.3.0", appImageAsset, "new".codeUnits);
+      final seen = <UpdateStatus>[];
+
+      await linuxUpdater(
+        image.path,
+        network,
+      ).check(version: "1.2.3", enabled: true, onStatus: seen.add);
+
+      expect(
+        seen.first,
+        const UpdateStatus(UpdateStage.downloading, progress: 0),
+      );
+      expect(seen.last, const UpdateStatus(UpdateStage.done, progress: 1));
+    });
+
+    test("reports a failed update", () async {
+      final image = File("${tmp.path}/entoli-x86_64.AppImage")
+        ..writeAsStringSync("old");
+      final network = FakeNetwork(
+        {},
+        missingAs404: true,
+        headers: {
+          "location": "https://github.com/$updateRepo/releases/tag/v1.3.0",
+        },
+      );
+      final seen = <UpdateStatus>[];
+
+      await linuxUpdater(
+        image.path,
+        network,
+      ).check(version: "1.2.3", enabled: true, onStatus: seen.add);
+
+      expect(seen, contains(const UpdateStatus(UpdateStage.failed)));
+    });
+
     test("stops at the redirect when the tag is not newer", () async {
       final image = File("${tmp.path}/entoli-x86_64.AppImage")
         ..writeAsStringSync("old");

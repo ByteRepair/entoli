@@ -18,6 +18,7 @@ void main() {
     await scrollTo(tester, find.text("Automatically update"));
 
     expect(find.text("Automatically update"), findsOneWidget);
+    expect(find.text("Update Indicators"), findsOneWidget);
     expect(find.text("Update"), findsOneWidget);
   });
 
@@ -30,6 +31,7 @@ void main() {
     await scrollTo(tester, find.text("Delete all chats"));
 
     expect(find.text("Automatically update"), findsNothing);
+    expect(find.text("Update Indicators"), findsNothing);
     expect(find.text("Update"), findsNothing);
   });
 
@@ -59,6 +61,29 @@ void main() {
     expect(
       app.config.documents.read(app.config.settingsFile),
       isNot(contains("autoUpdate")),
+    );
+  });
+
+  testWidgets("update indicators is on by default and written only when off", (
+    tester,
+  ) async {
+    app = TestApp.create(updateHost: FakeAppUpdateHost(available: true));
+    await pumpSettings(tester, app, SettingsCategory.general);
+    await scrollTo(tester, find.text("Update Indicators"));
+    expect(AppSettings.load(app.config).updateIndicators, isTrue);
+
+    await tester.tap(find.text("Update Indicators"));
+    await settleIo(tester);
+
+    expect(AppSettings.load(app.config).updateIndicators, isFalse);
+
+    await tester.tap(find.text("Update Indicators"));
+    await settleIo(tester);
+
+    expect(AppSettings.load(app.config).updateIndicators, isTrue);
+    expect(
+      app.config.documents.read(app.config.settingsFile),
+      isNot(contains("updateIndicators")),
     );
   });
 }

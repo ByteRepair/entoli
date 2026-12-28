@@ -11,6 +11,7 @@ import "command_intents.dart";
 import "commands.dart";
 import "sidebar/sidebar.dart";
 import "selection.dart";
+import "update_indicator.dart";
 import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/notice.dart" show say;
 import "package:entoli_core/view/widgets/side_panel_frame.dart";
@@ -58,14 +59,16 @@ class _AppShellState extends ConsumerState<AppShell> {
   bool _key(KeyEvent event) => runKey(event, ref, _commands);
 
   @override
-  Widget build(BuildContext context) => AppMenuSync(
-    child: SettingsSyncPrompt(
-      child: SidePanelFrame(
-        panel: Sidebar(data: ref.watch(sidebarDataProvider)),
-        panelWidth: sidebarWidth,
-        shown: ref.watch(sidebarShownProvider),
-        onShow: () => ref.read(sidebarShownProvider.notifier).set(true),
-        child: const ChatPage(),
+  Widget build(BuildContext context) => UpdateIndicator(
+    child: AppMenuSync(
+      child: SettingsSyncPrompt(
+        child: SidePanelFrame(
+          panel: Sidebar(data: ref.watch(sidebarDataProvider)),
+          panelWidth: sidebarWidth,
+          shown: ref.watch(sidebarShownProvider),
+          onShow: () => ref.read(sidebarShownProvider.notifier).set(true),
+          child: const ChatPage(),
+        ),
       ),
     ),
   );

@@ -91,7 +91,11 @@ class DesktopUpdater implements AppUpdateHost {
   bool get available => true;
 
   @override
-  Future<void> check({required String? version, required bool enabled}) async {
+  Future<void> check({
+    required String? version,
+    required bool enabled,
+    void Function(UpdateStatus status)? onStatus,
+  }) async {
     if (!enabled) return logDetail(_tag, () => "off");
     // A debug or profile build has no release behind it to be newer than, and
     // a developer has better things than the build tree under them being
@@ -132,17 +136,32 @@ class DesktopUpdater implements AppUpdateHost {
         UpdateFlavour.macos => _cacheStage(assetFor(flavour)),
         UpdateFlavour.windows => _cacheStage(assetFor(flavour)),
       };
-      await _download(client, tag, staged);
+      onStatus?.call(const UpdateStatus(UpdateStage.downloading, progress: 0));
+      await _download(
+        client,
+        tag,
+        staged,
+        onProgress: (received, total) => onStatus?.call(
+          UpdateStatus(
+            UpdateStage.downloading,
+            progress: total == null || total <= 0
+                ? null
+                : (received / total).clamp(0.0, 1.0),
+          ),
+        ),
+      );
       await switch (flavour) {
         UpdateFlavour.linux => _replaceAppImage(staged),
         UpdateFlavour.macos => _swapBundle(staged),
         UpdateFlavour.windows => _armInstaller(staged),
       };
+      onStatus?.call(const UpdateStatus(UpdateStage.done, progress: 1));
       logDetail(_tag, () => "put $tag in place; the next start runs it");
     } catch (error) {
       // Nothing half-staged stays: a download that stopped short or a replace
       // that did not happen takes its own staging back.
       if (staged != null) await _discard(staged);
+      onStatus?.call(const UpdateStatus(UpdateStage.failed));
       logFailure(_tag, "updating to the latest release failed", error);
     } finally {
       client.close();
@@ -182,7 +201,12 @@ class DesktopUpdater implements AppUpdateHost {
   /// The release asset, streamed onto [staged] — beside the AppImage it will
   /// rename over on Linux, one filesystem so the rename is atomic, and in the
   /// cache's updates directory on the other two.
-  Future<void> _download(http.Client client, String tag, String staged) async {
+  Future<void> _download(
+    http.Client client,
+    String tag,
+    String staged, {
+    void Function(int received, int? total)? onProgress,
+  }) async {
     // The cache stage's directory, on the desktops that use it. Beside the
     // AppImage there is nothing to make: it exists because the app runs there.
     await Directory(p.dirname(staged)).create(recursive: true);
@@ -192,22 +216,23 @@ class DesktopUpdater implements AppUpdateHost {
     if (response.statusCode != 200) {
       throw HttpException("${response.statusCode} for $asset");
     }
+    // A stream ending cleanly short of what it said it brings is the one
+    // truncation that looks like success, so the declared length is the only
+    // check a download has; a body with no length declared is not compared.
+    final expected = response.contentLength;
     final sink = File(staged).openWrite();
     var received = 0;
     try {
       await sink.addStream(
         response.stream.map((chunk) {
           received += chunk.length;
+          onProgress?.call(received, expected);
           return chunk;
         }),
       );
     } finally {
       await sink.close();
     }
-    // A stream ending cleanly short of what it said it brings is the one
-    // truncation that looks like success, so the declared length is the only
-    // check a download has; a body with no length declared is not compared.
-    final expected = response.contentLength;
     if (expected != null && received != expected) {
       throw HttpException("$asset arrived at $received of $expected bytes");
     }

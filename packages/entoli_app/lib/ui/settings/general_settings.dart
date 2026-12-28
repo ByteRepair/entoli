@@ -282,6 +282,12 @@ class _UpdatesSection extends StatelessWidget {
         title: context.tr.settings.automaticallyUpdate,
         subtitle: context.tr.settings.lookForANewerRelease,
       ),
+      ScopedSwitch(
+        setting: SettingKeys.updateIndicators,
+        at: _app,
+        title: context.tr.settings.updateIndicators,
+        subtitle: context.tr.settings.showUpdateProgress,
+      ),
     ],
   );
 }

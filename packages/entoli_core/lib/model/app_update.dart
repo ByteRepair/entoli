@@ -106,6 +106,27 @@ Future<String> latestReleaseTag(
   }
 }
 
+/// Where a check is, for the indicator that follows it.
+enum UpdateStage { downloading, done, failed }
+
+/// What a check is doing. [progress] is the download's fraction where the
+/// release declared a length, null while it is unknown.
+class UpdateStatus {
+  const UpdateStatus(this.stage, {this.progress});
+
+  final UpdateStage stage;
+  final double? progress;
+
+  @override
+  bool operator ==(Object other) =>
+      other is UpdateStatus &&
+      other.stage == stage &&
+      other.progress == progress;
+
+  @override
+  int get hashCode => Object.hash(stage, progress);
+}
+
 /// The platform half of the automatic update — see "Putting the update in
 /// place" in `packages/entoli_app/lib/core/platform/AGENTS.md`. One side per
 /// desktop; the phones answer [UnavailableAppUpdateHost].
@@ -115,10 +136,14 @@ abstract class AppUpdateHost {
   bool get available;
 
   /// The whole startup check: the setting's answer and the running build's
-  /// version in, nothing out but the log. Never throws — a network that is
-  /// not there is the ordinary shape of a laptop waking up, and startup
-  /// carried on while this ran.
-  Future<void> check({required String? version, required bool enabled});
+  /// version in, nothing out but the log and [onStatus]. Never throws — a
+  /// network that is not there is the ordinary shape of a laptop waking up,
+  /// and startup carried on while this ran.
+  Future<void> check({
+    required String? version,
+    required bool enabled,
+    void Function(UpdateStatus status)? onStatus,
+  });
 }
 
 /// The answer on the platforms that do not update themselves: Android and
@@ -131,5 +156,9 @@ class UnavailableAppUpdateHost implements AppUpdateHost {
   bool get available => false;
 
   @override
-  Future<void> check({required String? version, required bool enabled}) async {}
+  Future<void> check({
+    required String? version,
+    required bool enabled,
+    void Function(UpdateStatus status)? onStatus,
+  }) async {}
 }
