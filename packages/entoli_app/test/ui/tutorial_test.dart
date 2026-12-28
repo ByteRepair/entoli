@@ -8,8 +8,9 @@ import "package:flutter_test/flutter_test.dart";
 import "package:entoli_app/providers.dart" show appSettingsProvider;
 import "package:entoli_app/ui/app_shell.dart";
 import "package:entoli_app/ui/selection.dart";
-import "package:entoli_app/ui/tutorial.dart"
-    show tutorialComposerAnchor, tutorialStepsProvider;
+import "package:entoli_app/ui/tutorial.dart" show tutorialStepsProvider;
+import "package:entoli_app/ui/tutorial_anchors.dart"
+    show tutorialComposerFieldAnchor, tutorialComposerSendAnchor;
 
 import "../harness.dart";
 
@@ -20,6 +21,12 @@ void main() {
   tearDown(() => app.dispose());
 
   AppSettings settings() => app.container.read(appSettingsProvider);
+
+  bool nextEnabled(WidgetTester tester) =>
+      tester
+          .widget<FilledButton>(find.widgetWithText(FilledButton, "Next"))
+          .onPressed !=
+      null;
 
   Future<void> pumpAt(WidgetTester tester, {required bool finished}) async {
     await io(
@@ -36,19 +43,31 @@ void main() {
     expect(AppSettings().tutorialFinished, isFalse);
   });
 
-  testWidgets("an unfinished tutorial opens on launch and Next finishes it", (
-    tester,
-  ) async {
-    await pumpAt(tester, finished: false);
-    expect(find.byType(TutorialGuide), findsOneWidget);
-    expect(find.text("Welcome to Entoli"), findsWidgets);
-    expect(find.textContaining("The great connector."), findsOneWidget);
+  testWidgets(
+    "an unfinished tutorial opens on launch and a message opens Next",
+    (tester) async {
+      await pumpAt(tester, finished: false);
+      expect(find.byType(TutorialGuide), findsOneWidget);
+      expect(find.text("Welcome to Entoli"), findsWidgets);
+      expect(find.textContaining("The great connector."), findsOneWidget);
 
-    await tester.tap(find.widgetWithText(FilledButton, "Next"));
-    await settleIo(tester);
-    expect(find.byType(TutorialGuide), findsNothing);
-    expect(settings().tutorialFinished, isTrue);
-  });
+      await io(tester, () => app.openSomeChat());
+      await settleIo(tester);
+
+      await tester.tap(find.widgetWithText(FilledButton, "Next"));
+      await settleIo(tester);
+      expect(find.text("Talking to the Model"), findsOneWidget);
+      expect(nextEnabled(tester), isFalse);
+
+      await sendMessage(tester, "Hello, I'm testing this");
+      expect(nextEnabled(tester), isTrue);
+
+      await tester.tap(find.widgetWithText(FilledButton, "Next"));
+      await settleIo(tester);
+      expect(find.byType(TutorialGuide), findsNothing);
+      expect(settings().tutorialFinished, isTrue);
+    },
+  );
 
   testWidgets("a finished tutorial stays away on launch", (tester) async {
     await pumpAt(tester, finished: true);
@@ -72,8 +91,8 @@ void main() {
   });
 
   group("an interactive step", () {
-    // The composer's own step: the field stays live under the scrim, the rest
-    // of the page does not.
+    // The composer's own step: the field and Send stay live under the scrim,
+    // the rest of the page does not.
     Future<void> pumpInteractive(WidgetTester tester) async {
       app.dispose();
       app = TestApp.create(
@@ -82,7 +101,10 @@ void main() {
             TutorialStep(
               id: "composer",
               title: "Say something",
-              anchor: tutorialComposerAnchor,
+              anchors: const [
+                tutorialComposerFieldAnchor,
+                tutorialComposerSendAnchor,
+              ],
               interactive: true,
               content: (_) => const Text("Type into the composer."),
             ),

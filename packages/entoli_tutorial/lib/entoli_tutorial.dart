@@ -7,4 +7,5 @@ export "src/guide.dart";
 export "src/markdown.dart";
 export "src/route.dart";
 export "src/session.dart";
+export "src/signal.dart";
 export "src/step.dart";

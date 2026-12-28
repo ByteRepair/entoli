@@ -61,13 +61,15 @@ class _HostState extends State<_Host> {
 TutorialStep _textStep(
   String id,
   String title, {
-  String? anchor,
+  List<String> anchors = const [],
   bool interactive = false,
+  TutorialSignal? passesOn,
 }) => TutorialStep(
   id: id,
   title: title,
-  anchor: anchor,
+  anchors: anchors,
   interactive: interactive,
+  passesOn: passesOn,
   content: (_) => Text("$title body"),
 );
 
@@ -144,6 +146,68 @@ class _FieldHostState extends State<_FieldHost> {
             onPressed: () => setState(() => taps++),
             child: const Text("Under"),
           ),
+        ),
+      ],
+    ),
+  );
+}
+
+/// A page with two anchored buttons and a third between them.
+class _PairHost extends StatefulWidget {
+  const _PairHost({required this.steps});
+
+  final List<TutorialStep> steps;
+
+  @override
+  State<_PairHost> createState() => _PairHostState();
+}
+
+class _PairHostState extends State<_PairHost> {
+  int left = 0;
+  int middle = 0;
+  int right = 0;
+
+  Future<void> _start() => showTutorial(context, steps: widget.steps);
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: Stack(
+      children: [
+        Positioned(
+          left: 20,
+          top: 40,
+          child: TutorialAnchor(
+            id: "left",
+            child: TextButton(
+              key: const ValueKey("left"),
+              onPressed: () => setState(() => left++),
+              child: const Text("Left"),
+            ),
+          ),
+        ),
+        Positioned(
+          left: 160,
+          top: 40,
+          child: TextButton(
+            key: const ValueKey("middle"),
+            onPressed: () => setState(() => middle++),
+            child: const Text("Middle"),
+          ),
+        ),
+        Positioned(
+          right: 20,
+          top: 40,
+          child: TutorialAnchor(
+            id: "right",
+            child: TextButton(
+              key: const ValueKey("right"),
+              onPressed: () => setState(() => right++),
+              child: const Text("Right"),
+            ),
+          ),
+        ),
+        Center(
+          child: TextButton(onPressed: _start, child: const Text("Start")),
         ),
       ],
     ),
@@ -268,7 +332,7 @@ void main() {
       TutorialStep.markdown(
         id: "markdown",
         title: "Markdown",
-        anchor: "target",
+        anchors: const ["target"],
         markdown: "Some **markdown** content.",
       ),
     ]);
@@ -312,7 +376,12 @@ void main() {
     );
     final context = tester.element(find.byKey(const ValueKey("anchor-low")));
     unawaited(
-      showTutorial(context, steps: [_textStep("low", "Low", anchor: "low")]),
+      showTutorial(
+        context,
+        steps: [
+          _textStep("low", "Low", anchors: const ["low"]),
+        ],
+      ),
     );
     await tester.pumpAndSettle();
 
@@ -370,7 +439,12 @@ void main() {
     Finder field() => find.byKey(const ValueKey("anchor-field"));
 
     List<TutorialStep> one({required bool interactive}) => [
-      _textStep("field", "Field", anchor: "field", interactive: interactive),
+      _textStep(
+        "field",
+        "Field",
+        anchors: const ["field"],
+        interactive: interactive,
+      ),
     ];
 
     testWidgets("leaves its anchor live and still blocks the rest", (
@@ -425,7 +499,12 @@ void main() {
 
     testWidgets("hands the focus on when the step turns", (tester) async {
       final host = await start(tester, [
-        _textStep("field", "Field", anchor: "field", interactive: true),
+        _textStep(
+          "field",
+          "Field",
+          anchors: const ["field"],
+          interactive: true,
+        ),
         _textStep("done", "Done"),
       ]);
 
@@ -441,7 +520,12 @@ void main() {
 
     testWidgets("keeps the focus off the page", (tester) async {
       final host = await start(tester, [
-        _textStep("field", "Field", anchor: "field", interactive: true),
+        _textStep(
+          "field",
+          "Field",
+          anchors: const ["field"],
+          interactive: true,
+        ),
       ]);
 
       // The anchor may take the focus, the page's own field may not.
@@ -466,6 +550,121 @@ void main() {
       host.focus.requestFocus();
       await tester.pump();
       expect(host.focus.hasFocus, isFalse);
+    });
+
+    testWidgets("keeps every anchor live and the gap between them shut", (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: entoliTheme(Brightness.light),
+          home: _PairHost(
+            steps: [
+              _textStep(
+                "pair",
+                "Pair",
+                anchors: const ["left", "right"],
+                interactive: true,
+              ),
+            ],
+          ),
+        ),
+      );
+      await tester.tap(find.text("Start"));
+      await tester.pumpAndSettle();
+      final host = tester.state<_PairHostState>(find.byType(_PairHost));
+
+      await tester.tapAt(tester.getCenter(find.byKey(const ValueKey("left"))));
+      await tester.pump();
+      expect(host.left, 1);
+
+      await tester.tapAt(tester.getCenter(find.byKey(const ValueKey("right"))));
+      await tester.pump();
+      expect(host.right, 1);
+
+      // Between the two anchors, so inside the box they make, but not in an
+      // anchor of its own.
+      await tester.tapAt(
+        tester.getCenter(find.byKey(const ValueKey("middle"))),
+      );
+      await tester.pump();
+      expect(host.middle, 0);
+    });
+  });
+
+  group("a step that waits on a signal", () {
+    const sent = TutorialSignal("sent");
+
+    FilledButton next(WidgetTester tester) =>
+        tester.widget<FilledButton>(find.widgetWithText(FilledButton, "Next"));
+
+    testWidgets("Next stays shut until the signal fires, then finishes", (
+      tester,
+    ) async {
+      final host = await start(tester, [
+        _textStep("gate", "Gate", passesOn: sent),
+      ]);
+
+      expect(next(tester).onPressed, isNull);
+      await tester.tap(find.widgetWithText(FilledButton, "Next"));
+      await tester.pumpAndSettle();
+      expect(find.byType(TutorialGuide), findsOneWidget);
+      expect(host.outcome, isNull);
+
+      TutorialSignals.fire(sent);
+      await tester.pump();
+      expect(next(tester).onPressed, isNotNull);
+
+      await tester.tap(find.widgetWithText(FilledButton, "Next"));
+      await tester.pumpAndSettle();
+      expect(find.byType(TutorialGuide), findsNothing);
+      expect(host.outcome, TutorialOutcome.finished);
+    });
+
+    testWidgets("another signal leaves it shut", (tester) async {
+      await start(tester, [_textStep("gate", "Gate", passesOn: sent)]);
+
+      TutorialSignals.fire(const TutorialSignal("something-else"));
+      await tester.pump();
+
+      expect(next(tester).onPressed, isNull);
+    });
+
+    testWidgets("a signal fired on another step is not this one", (
+      tester,
+    ) async {
+      await start(tester, [
+        _textStep("plain", "Plain"),
+        _textStep("gate", "Gate", passesOn: sent),
+      ]);
+
+      TutorialSignals.fire(sent);
+      await tester.pump();
+      await tester.tap(find.widgetWithText(FilledButton, "Next"));
+      await tester.pumpAndSettle();
+
+      expect(find.text("Gate"), findsOneWidget);
+      expect(next(tester).onPressed, isNull);
+    });
+
+    testWidgets("walking back to a passed step leaves Next open", (
+      tester,
+    ) async {
+      await start(tester, [
+        _textStep("gate", "Gate", passesOn: sent),
+        _textStep("after", "After"),
+      ]);
+
+      TutorialSignals.fire(sent);
+      await tester.pump();
+      await tester.tap(find.widgetWithText(FilledButton, "Next"));
+      await tester.pumpAndSettle();
+      expect(find.text("After"), findsOneWidget);
+
+      await tester.tap(find.widgetWithText(TextButton, "Previous"));
+      await tester.pumpAndSettle();
+      expect(find.text("Gate"), findsOneWidget);
+      expect(next(tester).onPressed, isNotNull);
     });
   });
 }

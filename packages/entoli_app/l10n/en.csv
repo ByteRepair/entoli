@@ -1399,3 +1399,7 @@ tutorial.skip,"Skip tutorial"
 tutorial.skipTitle,"Are you sure you want to skip the tutorial?"
 tutorial.skipBody,"It's brief and shows how to use Entoli."
 tutorial.skipReplay,"If you want to replay this go to Settings > Welcome > Take the Welcome Tour"
+tutorial.talkingTitle,"Talking to the Model"
+tutorial.talkingBody,"The chat message box allows you to talk to the model. Greet the model by introducing yourself, then ask what its name is.
+
+Type it, then press send."

@@ -14,7 +14,7 @@ import "../../app/voice/voice_models.dart" show speechReadyProvider;
 import "package:entoli_core/view/fonts.dart";
 import "package:entoli_core/view/theme.dart";
 import "../selection.dart";
-import "../tutorial.dart" show tutorialComposerAnchor;
+import "../tutorial_anchors.dart" show tutorialComposerAnchor;
 import "../voice/read_aloud.dart";
 import "../widgets/app_mark.dart";
 import "../widgets/chip_row.dart";

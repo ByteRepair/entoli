@@ -13,9 +13,12 @@ import "package:entoli_core/view/widgets/paper.dart";
 import "package:entoli_core/view/chat/widgets/code_style.dart";
 import "package:entoli_core/model/mime.dart" show pastedAttachment;
 import "package:entoli_core/view/translation.dart";
+import "package:entoli_tutorial/entoli_tutorial.dart" show TutorialAnchor;
 
 import "../../../core/l10n/translation.dart";
 import "../../../providers.dart";
+import "../../tutorial_anchors.dart"
+    show tutorialComposerFieldAnchor, tutorialComposerSendAnchor;
 import "../../widgets/completion_field.dart";
 import "../../../app/composer.dart";
 import "composer_controller.dart";
@@ -368,7 +371,12 @@ class ComposerState extends ConsumerState<Composer> {
                           itemBuilder: _plusMenu,
                         ),
                       ),
-                      Expanded(child: field),
+                      Expanded(
+                        child: TutorialAnchor(
+                          id: tutorialComposerFieldAnchor,
+                          child: field,
+                        ),
+                      ),
                       if (_model.dictation case final dictation?)
                         Tucked(
                           shown: _model.offersDictation,
@@ -411,34 +419,37 @@ class ComposerState extends ConsumerState<Composer> {
                       // Empty field while the agent speaks is Stop; anything
                       // typed is Send, which the turn reads at its next step.
                       // The rule is the controller's.
-                      ListenableBuilder(
-                        listenable: _sendState,
-                        builder: (context, _) =>
-                            widget.binding.agentSpeaking &&
-                                !_model.canSend.value
-                            ? IconButton.filled(
-                                onPressed: () => _run(ComposerAction.stop),
-                                icon: const Icon(Icons.stop),
-                                tooltip: context.tr.common.stop,
-                              )
-                            : IconButton.filled(
-                                onPressed: _model.canSend.value
-                                    ? () => _run(ComposerAction.send)
-                                    : null,
-                                icon: Icon(
-                                  shell
-                                      ? Icons.play_arrow
-                                      : wired
-                                      ? Icons.auto_awesome
-                                      : Icons.send,
+                      TutorialAnchor(
+                        id: tutorialComposerSendAnchor,
+                        child: ListenableBuilder(
+                          listenable: _sendState,
+                          builder: (context, _) =>
+                              widget.binding.agentSpeaking &&
+                                  !_model.canSend.value
+                              ? IconButton.filled(
+                                  onPressed: () => _run(ComposerAction.stop),
+                                  icon: const Icon(Icons.stop),
+                                  tooltip: context.tr.common.stop,
+                                )
+                              : IconButton.filled(
+                                  onPressed: _model.canSend.value
+                                      ? () => _run(ComposerAction.send)
+                                      : null,
+                                  icon: Icon(
+                                    shell
+                                        ? Icons.play_arrow
+                                        : wired
+                                        ? Icons.auto_awesome
+                                        : Icons.send,
+                                  ),
+                                  tooltip: _model.mode
+                                      .sendLabel(
+                                        queues: _model.queues.value,
+                                        callback: _model.callback,
+                                      )
+                                      .said(context.tr),
                                 ),
-                                tooltip: _model.mode
-                                    .sendLabel(
-                                      queues: _model.queues.value,
-                                      callback: _model.callback,
-                                    )
-                                    .said(context.tr),
-                              ),
+                        ),
                       ),
                     ],
                   ),

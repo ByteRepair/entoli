@@ -1,6 +1,7 @@
 import "package:flutter/widgets.dart";
 
 import "markdown.dart";
+import "signal.dart";
 
 /// One page of the tutorial: a heading, what to read, and what to point at.
 class TutorialStep {
@@ -8,8 +9,9 @@ class TutorialStep {
     required this.id,
     required this.title,
     required this.content,
-    this.anchor,
+    this.anchors = const [],
     this.interactive = false,
+    this.passesOn,
   });
 
   /// A step whose content is markdown, drawn the way a reply is.
@@ -17,13 +19,15 @@ class TutorialStep {
     required String id,
     required String title,
     required String markdown,
-    String? anchor,
+    List<String> anchors = const [],
     bool interactive = false,
+    TutorialSignal? passesOn,
   }) => TutorialStep(
     id: id,
     title: title,
-    anchor: anchor,
+    anchors: anchors,
     interactive: interactive,
+    passesOn: passesOn,
     content: (context) => TutorialMarkdown(markdown),
   );
 
@@ -36,13 +40,19 @@ class TutorialStep {
   /// What the window says, usually a [TutorialMarkdown].
   final WidgetBuilder content;
 
-  /// The [TutorialAnchor] the guide window sits beside. A step with no anchor,
-  /// or one whose anchor is not on screen, centres the window.
-  final String? anchor;
+  /// The [TutorialAnchor]s the guide window sits beside, taken as one box: the
+  /// window is placed off their whole box and an interactive step leaves its
+  /// hole over it. Empty, or none of them on screen, centres the window.
+  final List<String> anchors;
 
-  /// Whether the user works the anchored widget while this step is up: the
-  /// anchor stays lit, takes taps and typing, and everything else on the page
-  /// stays blocked. A step with no anchor on screen blocks the page whatever
-  /// this says.
+  /// Whether the user works the anchored widgets while this step is up: they
+  /// stay lit, take taps and typing, and everything else on the page stays
+  /// blocked. A step with no anchor on screen blocks the page whatever this
+  /// says.
   final bool interactive;
+
+  /// The signal that unlocks Next. Until [TutorialSignals.fire] reaches the
+  /// guide with it while this step is up, Next is disabled; a step already
+  /// passed stays passed when the tutorial is walked back to it.
+  final TutorialSignal? passesOn;
 }
