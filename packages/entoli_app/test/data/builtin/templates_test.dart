@@ -10,6 +10,7 @@ void main() {
         canRunCommands: commands,
         projectHome: false,
         homePath: homePath,
+        madeUsingEntoli: true,
       );
 
   test("points temporary files at the chat's .entoli-tmp, not /tmp", () {
@@ -51,6 +52,7 @@ void main() {
       canRunCommands: true,
       projectHome: false,
       workFolders: folders,
+      madeUsingEntoli: true,
     );
     final named = prompt(["/home/u/repo", "/srv/data"]);
     expect(named, contains("## Work folders"));
@@ -65,6 +67,7 @@ void main() {
       canRunCommands: commands,
       projectHome: false,
       projectFolder: folder,
+      madeUsingEntoli: true,
     );
 
     test("a repository is worked on in the chat's own worktree", () {
@@ -93,6 +96,31 @@ void main() {
         prompt(folder: const PlainFolder("/src/app"), commands: false),
         isNot(contains("## Project folder")),
       );
+    });
+  });
+
+  group("the Entoli credit", () {
+    const trailer =
+        "Co-authored-by: Entoli <371178797+Entoli@users.noreply.github.com>";
+
+    String prompt({required bool madeUsingEntoli}) => turnPrompt(
+      workspace: "/w/chats/c",
+      projectWorkspace: "/w",
+      canRunCommands: true,
+      projectHome: false,
+      madeUsingEntoli: madeUsingEntoli,
+    );
+
+    test("asks for the trailer with Made using Entoli on", () {
+      final on = prompt(madeUsingEntoli: true);
+      expect(on, contains("## Credit"));
+      expect(on, contains(trailer));
+    });
+
+    test("asks for nothing with it off", () {
+      final off = prompt(madeUsingEntoli: false);
+      expect(off, isNot(contains("## Credit")));
+      expect(off, isNot(contains("Co-authored-by")));
     });
   });
 }

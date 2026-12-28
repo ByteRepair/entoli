@@ -495,8 +495,8 @@ abstract final class SettingKeys {
     fallback: false,
   );
 
-  /// Whether the coding skill credits github.com/Entoli as a co-author on
-  /// commits. Off, it adds no attribution at all. App-level only: it is the
+  /// Whether a turn credits github.com/Entoli as a co-author on the commits it
+  /// writes. Off, it adds no attribution at all. App-level only: it is the
   /// user's say, not a project's.
   static const madeUsingEntoli = DefaultedSetting<bool>(
     "madeUsingEntoli",

@@ -252,6 +252,7 @@ class BuiltinAgent implements Turn {
     this.profile,
     this.tone = Tone.none,
     this.citations = false,
+    this.madeUsingEntoli = AppSettings.defaultMadeUsingEntoli,
     this.saveArtifact,
     this.generateImage,
     this.saveResource,
@@ -562,6 +563,10 @@ class BuiltinAgent implements Turn {
   /// Whether the turn numbers the web pages it drew on and lists them at the
   /// end of the reply.
   final bool citations;
+
+  /// What the turn prompt's credit trailer is written from: Settings > Profile's
+  /// "Made using Entoli".
+  final bool madeUsingEntoli;
 
   /// Publishes an artifact from a workspace path to the chat's `artifacts/` dir
   /// and returns the id; null for a sub-agent, which has no viewer surface. The
@@ -1376,6 +1381,7 @@ class BuiltinAgent implements Turn {
       homePath: shell.homeFor(projectWorkspace),
       workFolders: workFolders,
       projectFolder: folder,
+      madeUsingEntoli: madeUsingEntoli,
     );
     final head = [
       agentSystemMessage(

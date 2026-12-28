@@ -52,6 +52,10 @@ String sentenceList(List<String> items, String word) => switch (items) {
 ///
 /// Never empty: the workspace is named whether or not the turn has a shell, so
 /// a caller always sends this second message.
+///
+/// The Entoli credit rides here rather than in a skill: a compaction rewrites
+/// the conversation below these two messages, so the rule the coding skill
+/// carried used to be gone by the time the commit was written.
 String turnPrompt({
   required String workspace,
   required String projectWorkspace,
@@ -68,6 +72,7 @@ String turnPrompt({
   String? homePath,
   List<String> workFolders = const [],
   ProjectFolder? projectFolder,
+  required bool madeUsingEntoli,
 }) {
   // Where the model is told its workspace is: `~` inside a guest, the real
   // path on the machine. The chat workspace is `~/chats/<id>` inside a guest.
@@ -145,6 +150,7 @@ there. $scope$tmp$shared${home()}$names""",
     if (canRunCommands && workFolders.isNotEmpty) _workFolders(workFolders),
     if (instructions != null && instructions.isNotEmpty)
       "## Workspace instructions\n\n$instructions",
+    if (madeUsingEntoli) _credit,
     if (pinned != null && pinned.isNotEmpty)
       "## Pinned memories\n\n"
           "The user pinned these, so they hold for every turn, not just this "
@@ -168,6 +174,17 @@ $recall""",
   ];
   return parts.join("\n\n");
 }
+
+/// What Settings > Profile's "Made using Entoli" turns on: the trailer that
+/// credits github.com/Entoli as a co-author, on every commit message the turn
+/// writes.
+const _credit = """
+## Credit
+
+End every commit message with a blank line and this trailer, which credits
+github.com/Entoli as a co-author:
+
+    Co-authored-by: Entoli <371178797+Entoli@users.noreply.github.com>""";
 
 /// The user's folder for the project. A git repository is worked on in a
 /// worktree of the chat's own inside its workspace, so chats running at once do

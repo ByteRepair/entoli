@@ -1422,6 +1422,58 @@ void main() {
       });
     });
 
+    group("the turn prompt's credit trailer", () {
+      const trailer =
+          "Co-authored-by: Entoli <371178797+Entoli@users.noreply.github.com>";
+
+      test("rides the turn prompt, not a skill", () async {
+        final backend = backendOver([
+          [finish],
+        ]);
+        await send(backend, "hi");
+
+        expect(client.sent.first[1].text, contains(trailer));
+      });
+
+      test("is left out with Made using Entoli off", () async {
+        final backend = backendOver([
+          [finish],
+        ]);
+        await send(backend, "hi", madeUsingEntoli: false);
+
+        expect(client.sent.first[1].text, isNot(contains(trailer)));
+      });
+
+      // The rule the coding skill carried lived below the system block, so a
+      // compaction took it away before the commit was written.
+      test("is still sent after a compaction", () async {
+        final backend = backendOver([
+          [finish],
+          [finish],
+        ]);
+        final reply = Message(
+          id: "reply-1",
+          role: MessageRole.assistant,
+          createdAt: sentAt,
+          parts: const [MessagePart.text(text: "done", responseId: "r1")],
+        );
+        await send(backend, "hi");
+        await send(
+          backend,
+          "again",
+          history: [
+            userMessage("hi", at: sentAt),
+            reply,
+          ],
+          compactions: [
+            ConversationCompaction(upToMessageId: reply.id, summary: "said hi"),
+          ],
+        );
+
+        expect(client.sent[1][1].text, contains(trailer));
+      });
+    });
+
     test("a command with no placeholder gets its arguments appended", () async {
       final asWritten = libraryWith(
         CompletionKind.skill,
