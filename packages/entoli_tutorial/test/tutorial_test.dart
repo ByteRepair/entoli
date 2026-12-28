@@ -65,6 +65,7 @@ TutorialStep _textStep(
   TutorialStepMode mode = TutorialStepMode.blocked,
   TutorialSignal? passesOn,
   String? awaits,
+  bool advance = false,
   VoidCallback? onShown,
 }) => TutorialStep(
   id: id,
@@ -73,6 +74,7 @@ TutorialStep _textStep(
   mode: mode,
   passesOn: passesOn,
   awaits: awaits,
+  advance: advance,
   onShown: onShown,
   content: (_) => Text("$title body"),
 );
@@ -711,6 +713,62 @@ void main() {
       await start(tester, [_textStep("plain", "Plain", awaits: "missing")]);
       expect(next(tester).onPressed, isNull);
     });
+
+    testWidgets("a step that moves on by itself turns when the anchor shows", (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: entoliTheme(Brightness.light),
+          home: _RevealHost(
+            steps: [
+              _textStep("gate", "Gate", awaits: "later", advance: true),
+              _textStep("after", "After"),
+            ],
+          ),
+        ),
+      );
+      await tester.tap(find.text("Start"));
+      await tester.pumpAndSettle();
+      expect(find.text("Gate"), findsOneWidget);
+
+      tester.state<_RevealHostState>(find.byType(_RevealHost)).reveal();
+      await tester.pumpAndSettle();
+      expect(find.text("After"), findsOneWidget);
+      expect(find.text("Gate"), findsNothing);
+    });
+
+    testWidgets("walking back to an open one does not turn it again", (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: entoliTheme(Brightness.light),
+          home: _RevealHost(
+            steps: [
+              _textStep("gate", "Gate", awaits: "later", advance: true),
+              _textStep("after", "After"),
+            ],
+          ),
+        ),
+      );
+      // Already on screen as the step comes up: nothing the user did.
+      tester.state<_RevealHostState>(find.byType(_RevealHost)).reveal();
+      await tester.pump();
+      await tester.tap(find.text("Start"));
+      await tester.pumpAndSettle();
+      expect(find.text("Gate"), findsOneWidget);
+      expect(next(tester).onPressed, isNotNull);
+
+      await tester.tap(find.widgetWithText(FilledButton, "Next"));
+      await tester.pumpAndSettle();
+      expect(find.text("After"), findsOneWidget);
+
+      await tester.tap(find.widgetWithText(TextButton, "Previous"));
+      await tester.pumpAndSettle();
+      expect(find.text("Gate"), findsOneWidget);
+      expect(find.text("After"), findsNothing);
+    });
   });
 
   testWidgets("one id on several anchors covers them all", (tester) async {
@@ -870,6 +928,21 @@ void main() {
 
       expect(find.text("Gate"), findsOneWidget);
       expect(next(tester).onPressed, isNull);
+    });
+
+    testWidgets("a step that moves on turns when the signal fires", (
+      tester,
+    ) async {
+      await start(tester, [
+        _textStep("gate", "Gate", passesOn: sent, advance: true),
+        _textStep("after", "After"),
+      ]);
+      expect(find.text("Gate"), findsOneWidget);
+
+      TutorialSignals.fire(sent);
+      await tester.pumpAndSettle();
+      expect(find.text("After"), findsOneWidget);
+      expect(find.text("Gate"), findsNothing);
     });
 
     testWidgets("walking back to a passed step leaves Next open", (

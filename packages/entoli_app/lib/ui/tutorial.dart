@@ -91,6 +91,7 @@ final tutorialStepsProvider = Provider<List<TutorialStep>>((ref) {
       awaits: offers(CompletionKind.agent)
           ? completionMenuAnchor(CompletionKind.agent)
           : null,
+      advance: true,
       content: (_) => TutorialMarkdown(tr.tutorial.agentsBody),
     ),
     TutorialStep(
@@ -108,6 +109,7 @@ final tutorialStepsProvider = Provider<List<TutorialStep>>((ref) {
       awaits: offers(CompletionKind.skill)
           ? completionMenuAnchor(CompletionKind.skill)
           : null,
+      advance: true,
       onShown: _reopenComposerMenu,
       content: (_) => TutorialMarkdown(tr.tutorial.skillsBody),
     ),

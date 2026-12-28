@@ -27,6 +27,7 @@ class TutorialStep {
     this.mode = TutorialStepMode.blocked,
     this.passesOn,
     this.awaits,
+    this.advance = false,
     this.onShown,
   });
 
@@ -39,6 +40,7 @@ class TutorialStep {
     TutorialStepMode mode = TutorialStepMode.blocked,
     TutorialSignal? passesOn,
     String? awaits,
+    bool advance = false,
     VoidCallback? onShown,
   }) => TutorialStep(
     id: id,
@@ -47,6 +49,7 @@ class TutorialStep {
     mode: mode,
     passesOn: passesOn,
     awaits: awaits,
+    advance: advance,
     onShown: onShown,
     content: (context) => TutorialMarkdown(markdown),
   );
@@ -78,6 +81,13 @@ class TutorialStep {
   /// brings up the thing the next step points at. Next stays disabled until a
   /// [TutorialAnchor] of that id is on screen.
   final String? awaits;
+
+  /// Whether the step moves on by itself the moment [passesOn] fires or
+  /// [awaits] is on screen, rather than waiting for Next: what the user just
+  /// did brings up the thing the next step points at, so the guide turns to
+  /// it. Arriving at such a step — walking back to it — does not turn it on
+  /// its own; only the gate opening does.
+  final bool advance;
 
   /// Called when the step comes up, to put the page in the state the step
   /// describes.

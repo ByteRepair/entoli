@@ -144,16 +144,15 @@ void main() {
     expect(find.text("Goal mode"), findsOneWidget);
     expect(nextEnabled(tester), isTrue);
 
-    // 6 → 7: the agents entry is live, and clicking it opens the agents menu.
+    // 6 → 7: the agents entry is live, and clicking it opens the agents menu,
+    // which the guide turns to on its own.
     await next(tester);
     expect(find.text("Click the agent option."), findsOneWidget);
     expect(nextEnabled(tester), isFalse);
     await tester.tap(menuItem("Agents"));
     await settleIo(tester);
-    expect(nextEnabled(tester), isTrue);
 
     // 7 → 8: the agents menu is highlighted, blocked.
-    await next(tester);
     expect(
       find.textContaining("The agents menu allows you to call"),
       findsOneWidget,
@@ -176,10 +175,8 @@ void main() {
     expect(nextEnabled(tester), isFalse);
     await tester.tap(menuItem("Skills"));
     await settleIo(tester);
-    expect(nextEnabled(tester), isTrue);
 
     // 9 → 10: the skills menu is highlighted, blocked.
-    await next(tester);
     expect(find.textContaining("The agents can use skills"), findsOneWidget);
     // Highlighted and blocked: picking a skill does nothing.
     expect(find.text("/review"), findsOneWidget);

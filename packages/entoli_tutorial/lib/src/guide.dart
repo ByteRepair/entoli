@@ -125,6 +125,7 @@ class _TutorialGuideState extends State<TutorialGuide> {
     final step = _step;
     if (step.passesOn?.id != signal.id || _passed.contains(step.id)) return;
     setState(() => _passed.add(step.id));
+    if (step.advance) _advance();
   }
 
   List<TutorialBox> _anchorsOf(TutorialStep step) {
@@ -154,10 +155,14 @@ class _TutorialGuideState extends State<TutorialGuide> {
     final holes = _anchorsOf(step);
     final awaited = _awaitsMet(step);
     if (listEquals(holes, _holes) && awaited == _awaited) return;
+    // The anchor showing up is the user's action landing, which is the gate
+    // opening; arriving at a step that already has it is not.
+    final opened = !_awaited && awaited;
     setState(() {
       _holes = holes;
       _awaited = awaited;
     });
+    if (opened && step.advance) _advance();
   }
 
   /// Keeps the focus to the tutorial: the page is out of reach, so the only
@@ -194,13 +199,18 @@ class _TutorialGuideState extends State<TutorialGuide> {
     return found;
   }
 
-  void _next() {
-    if (_awaiting) return;
+  /// Moves on to the next step, or ends the tutorial on the last one.
+  void _advance() {
     if (_index >= widget.steps.length - 1) {
       widget.onFinished();
       return;
     }
     _showStep(_index + 1);
+  }
+
+  void _next() {
+    if (_awaiting) return;
+    _advance();
   }
 
   void _previous() {

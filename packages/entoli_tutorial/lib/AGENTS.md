@@ -43,7 +43,10 @@ A step can wait on the user or on the app. `TutorialStep.passesOn` names a
 `TutorialSignals.fire` with it while that step is up; once passed it stays
 passed, so walking back to it leaves Next open. `TutorialStep.awaits` names an
 anchor instead and keeps Next disabled until that anchor is on screen — for a
-step whose click brings up what the next step points at. `TutorialStep.onShown`
+step whose click brings up what the next step points at. `TutorialStep.advance`
+turns the guide to the next step by itself the moment that gate opens, for a
+click whose result is the next step's subject; arriving at the step, or walking
+back to it, with the gate already open does not turn it. `TutorialStep.onShown`
 runs when the step comes up, so the app can put the page in the state the step
 describes. The signals are the front end's to name and fire — the package knows
 none of them. The window's words come from `TutorialCopy`, supplied by the
