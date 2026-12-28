@@ -741,6 +741,7 @@ class BuiltinBackend implements AgentBackend {
         largeInstructions: largeInstructions,
         context: ContextBudget(
           window: window,
+          modelWindow: target.info?.context,
           compactAt: app.compactsAt(window),
         ),
         // Claims what a mid-turn read pulls in against the same set the

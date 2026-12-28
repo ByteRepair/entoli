@@ -72,7 +72,10 @@ let grow to: the window the threshold is a share of is the model's or it,
 whichever is smaller, and it where the catalog does not know the model. A
 share of a million-token window is a context no model reads well — 90% of
 1M is 900k, and a chat that long has gone wrong well before. The context page
-draws the same capped window, so its 90% mark is where compaction fires. The
+draws the same capped window, so its 90% mark is where compaction fires on a
+model whose own window is the larger of the two; one whose window is smaller
+can be compacted below that mark, the provider refusing a request that does not
+fit (see "The turn compacts itself" below). The
 summarizer is not held to it: its budget is half the model's real window where
 that is known, since a bigger ask is fewer pieces. The share is 90% by default
 (`defaultAutoCompactPercent`), which is what a 400k Total Context leaves room
@@ -110,12 +113,17 @@ provider's `reported` count for the last reply, plus the estimate of what the
 conversation has gained since it. The provider's count is exact and only the
 delta is guessed. It fires at `ContextBudget.compactAt` — the share of the
 window the settings name — or when the conversation plus the reply ceiling
-(`LlmOutputLimit.tokens`) would reach the whole window, since a request under
-the threshold can still be refused for `input + max_tokens > window`: on a 32k
-window the default 8,192 ceiling does so at 80%. A ceiling past half the window
-fits beside no conversation at all, so it is counted as half — otherwise every
-step would compact. A provider that reported nothing is not compacted on a
-guess, the rule `ifFull` keeps, and neither is a chat with auto-compact off.
+(`LlmOutputLimit.tokens`) would leave the model's own window no room for the
+reply, since a request under the threshold can still be refused for
+`input + max_tokens > window`: on a 32k model the default 8,192 ceiling does so
+before the mark. That window is the model's own, `ContextBudget.modelWindow`,
+not the one total Context caps: no provider refuses a request over a ceiling
+the app set itself, and measuring against it compacted a 1M model held to 400k
+at half the budget. A model the catalog does not know falls back to Total
+Context, having no other number. A ceiling past half the window fits beside no
+conversation at all, so it is counted as half — otherwise every step would
+compact. A provider that reported nothing is not compacted on a guess, the rule
+`ifFull` keeps, and neither is a chat with auto-compact off.
 `_noRoom` (instruction files that fill the model) stays ahead of it, a summary
 being no help against what is sent whole every time.
 
