@@ -143,16 +143,16 @@ class ChatRepository {
   ChatRepository(
     this._store,
     this._backend,
-    this._settings,
+    this._data,
     this._config, {
-    AppData? appData,
+    required AppSettings Function(SettingsOrigin origin) appSettings,
     PromptLibrary Function(String? project)? libraryFor,
     ProjectFolders Function(String? project)? projectFolders,
     this.serverPrompts = const NoServerPrompts(),
     this._modelHere = _everywhere,
-  }) : _libraryFor = libraryFor ?? ((_) => PromptLibrary.empty),
-       _foldersOf = projectFolders ?? ((_) => const ProjectFolders.none()),
-       _data = appData;
+  }) : _appSettings = appSettings, // ignore: prefer_initializing_formals
+       _libraryFor = libraryFor ?? ((_) => PromptLibrary.empty),
+       _foldersOf = projectFolders ?? ((_) => const ProjectFolders.none());
 
   final ChatStore _store;
 
@@ -160,19 +160,19 @@ class ChatRepository {
   final ProjectFolders Function(String? project) _foldersOf;
   final AgentBackend _backend;
 
-  /// Read on use, not captured: the app default changes while this lives.
-  final AppSettings Function() _settings;
+  /// The app settings at an origin, read on use: a chat of a paired device
+  /// runs on that device's settings, not this one's.
+  final AppSettings Function(SettingsOrigin origin) _appSettings;
 
   /// Whether a chat's own pick names a model that is here; see [chatModelOf].
   final bool Function(ModelChoice pick) _modelHere;
 
-  /// Where project settings live. Read on use, like [_settings].
+  /// Where this device's files live.
   final AppConfig _config;
 
-  /// The store a chat's settings document lives in: this device's own in
-  /// `meta.json` and a paired device's copy under `sync/<device>/`. Null in a
-  /// test that leaves a chat's meta in its [ChatStore].
-  final AppData? _data;
+  /// The store a chat's, project's and the app's settings documents live in:
+  /// this device's own, and the replica of each paired device's.
+  final AppData _data;
 
   /// Resolves the library a message's references are composed against. See
   /// [composeUserPrompt].
@@ -208,16 +208,12 @@ class ChatRepository {
     return home == null ? SettingsOrigin.here : SettingsOrigin.device(home);
   }
 
-  /// [origin]'s app settings: the store's document where there is one, else
-  /// what [_settings] binds, as a test without a store does.
-  AppSettings _appAt(SettingsOrigin origin) =>
-      _data == null ? _settings() : SettingsRepo(_data).appAt(origin);
+  /// [origin]'s app settings.
+  AppSettings _appAt(SettingsOrigin origin) => _appSettings(origin);
 
   /// [project]'s settings at [origin], null [project] being the default.
   ProjectSettings _projectAt(SettingsOrigin origin, String? project) =>
-      _data == null
-      ? ProjectSettings.load(_config, project: project)
-      : SettingsRepo(_data).projectAt(origin, project: project);
+      SettingsRepo(_data).projectAt(origin, project: project);
 
   Stream<RepoEvent> get changes => _changes.stream;
 
@@ -627,7 +623,7 @@ class ChatRepository {
   /// A name for a new chat from the first thing said in it; null when no title
   /// provider is configured, for a `!` message, and for a callback but `/goal`.
   Future<String?> suggestTitle(String text) async {
-    final settings = _settings();
+    final settings = _appAt(SettingsOrigin.here);
     final provider = settings.titleProviderId;
     final model = settings.titleModelId;
     if (provider == null || text.trim().isEmpty) return null;
@@ -654,15 +650,13 @@ class ChatRepository {
   /// What suggests replies under an answer, as the settings stand; null
   /// where that is off.
   ReplySuggester? get replySuggester =>
-      ReplySuggester.from(_settings(), _backend);
+      ReplySuggester.from(_appAt(SettingsOrigin.here), _backend);
 
   Future<ChatMeta> loadMeta(String chatId) async {
     if (remote?.metaOf(chatId) case final mirrored?) return mirrored;
-    final data = _data;
-    if (data == null) return _store.loadMeta(chatId);
-    final project = await projectOf(chatId);
+    final project = await _store.projectOf(chatId);
     return SettingsRepo(
-      data,
+      _data,
     ).chatAt(SettingsOrigin.here, project: project, chat: chatId).copy();
   }
 
@@ -675,10 +669,8 @@ class ChatRepository {
   /// device's, not a change here.
   Future<void> _writeMeta(String chatId, ChatMeta meta) async {
     if (remote?.metaOf(chatId) != null) return remote!.saveMeta(chatId, meta);
-    final data = _data;
-    if (data == null) return _store.saveMeta(chatId, meta);
-    final project = await projectOf(chatId);
-    final refused = await SettingsRepo(data).writeAll(
+    final project = await _store.projectOf(chatId);
+    final refused = await SettingsRepo(_data).writeAll(
       meta.doc,
       SettingAddress.chat(SettingsOrigin.here, chatId, project: project),
     );
@@ -719,22 +711,9 @@ class ChatRepository {
     WireFields fields, {
     required bool localWins,
   }) async {
-    final data = _data;
-    if (data == null) {
-      final meta = await _store.loadMeta(chatId);
-      if (!mergeEveryDevice(
-        meta.doc,
-        fields,
-        scope: SettingScope.chat,
-        app: _appDoc,
-        localWins: localWins,
-      )) {
-        return false;
-      }
-      await _store.saveMeta(chatId, meta);
-      return true;
-    }
-    final project = await projectOf(chatId);
+    // Where the chat's files are, not where it runs: a kept copy's settings
+    // document is at the copy, even while its home device is online.
+    final project = await _store.projectOf(chatId);
     return _mergeStored(
       SettingAddress.chat(SettingsOrigin.here, chatId, project: project),
       fields,
@@ -753,21 +732,6 @@ class ChatRepository {
     WireFields fields, {
     required bool localWins,
   }) async {
-    final data = _data;
-    if (data == null) {
-      final settings = projectSettings(project);
-      if (!mergeEveryDevice(
-        settings.doc,
-        fields,
-        scope: SettingScope.project,
-        app: _appDoc,
-        localWins: localWins,
-      )) {
-        return false;
-      }
-      await settings.save(_config, project: project);
-      return true;
-    }
     return _mergeStored(
       SettingAddress.project(SettingsOrigin.here, project: project),
       fields,
@@ -782,7 +746,7 @@ class ChatRepository {
     WireFields fields, {
     required bool localWins,
   }) async {
-    final data = _data!;
+    final data = _data;
     final namespace = DataNamespaces.of(at.scope);
     final doc = data.document(
       at.origin,
@@ -823,13 +787,10 @@ class ChatRepository {
     await mergeMeta(state.id, meta, localWins: false);
   }
 
-  /// The settings document a chat's page edits here: the store's, or the
-  /// chat's `meta.json` through [ChatStore] where no store is bound.
+  /// The settings document a chat's page edits here.
   Future<SettingsDocument> _localMeta(String chatId) async {
-    final data = _data;
-    if (data == null) return (await _store.loadMeta(chatId)).doc;
-    final project = await projectOf(chatId);
-    return data.document(
+    final project = await _store.projectOf(chatId);
+    return _data.document(
       SettingsOrigin.here,
       DataNamespaces.chatMeta,
       project: project,
@@ -839,8 +800,7 @@ class ChatRepository {
 
   /// The app's settings document, which the gates on publishing read.
   SettingsDocument get _appDoc =>
-      _data?.document(SettingsOrigin.here, DataNamespaces.settings) ??
-      _settings().doc;
+      _data.document(SettingsOrigin.here, DataNamespaces.settings);
 
   Future<void> deleteCopies(String deviceId) async {
     for (final project in await _config.offlineProjects()) {
@@ -852,22 +812,17 @@ class ChatRepository {
     if (rest.existsSync()) await rest.delete(recursive: true);
   }
 
-  ProjectSettings projectSettings(String? project) => _data == null
-      ? ProjectSettings.load(_config, project: project)
-      : _projectAt(SettingsOrigin.here, project).copy();
+  ProjectSettings projectSettings(String? project) =>
+      _projectAt(SettingsOrigin.here, project).copy();
 
   Future<void> saveProjectSettings(
     String? project,
     ProjectSettings settings,
   ) async {
-    if (_data == null) {
-      await settings.save(_config, project: project);
-    } else {
-      await SettingsRepo(_data).writeAll(
-        settings.doc,
-        SettingAddress.project(SettingsOrigin.here, project: project),
-      );
-    }
+    await SettingsRepo(_data).writeAll(
+      settings.doc,
+      SettingAddress.project(SettingsOrigin.here, project: project),
+    );
     _changes.add(ProjectSettingsChanged(project));
   }
 
@@ -997,7 +952,7 @@ class ChatRepository {
   /// has none to publish.
   Future<void> publishContextWindows(String chatId) async {
     final data = _data;
-    if (data == null || !originOf(chatId).isHere) return;
+    if (!originOf(chatId).isHere) return;
     final state = await _store.loadState(chatId);
     if (state == null) return;
     final project = state.project;
@@ -1420,6 +1375,15 @@ class ChatRepository {
     cards.forget(id);
     await _backend.disposeChat(id);
     final project = await _store.projectOf(id);
+    // Its settings document is written outside the store's queue: dropping it
+    // first waits out a write under way, which would otherwise land in the
+    // directory the store is deleting.
+    await _data.remove(
+      SettingsOrigin.here,
+      DataNamespaces.chatMeta,
+      project: project,
+      chat: id,
+    );
     await _foldersOf(
       project,
     ).reap(under: _config.workspaceDir(id, project: project));

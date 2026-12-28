@@ -1598,9 +1598,12 @@ final chatRepositoryProvider = Provider<ChatRepository>((ref) {
   final repo = ChatRepository(
     ref.watch(chatStoreProvider),
     ref.watch(agentBackendProvider),
-    () => ref.read(resolvedSettingsProvider),
+    ref.read(appDataProvider),
     ref.watch(appConfigProvider),
-    appData: ref.read(appDataProvider),
+    // Read at the chat's own origin: a paired device's chat runs on that
+    // device's settings, not this one's.
+    appSettings: (origin) =>
+        SettingsRepo(ref.read(appDataProvider)).appAt(origin),
     // The library is resolved per project at compose time: the message is
     // composed against the project's library, not an app-wide one — see
     // "Skills and agents" in `packages/entoli_core/lib/model/AGENTS.md`. Read fresh each time

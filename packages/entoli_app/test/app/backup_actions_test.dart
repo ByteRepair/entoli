@@ -1,6 +1,7 @@
 import "package:entoli_app/app/backup_actions.dart";
 import "package:entoli_app/data/backup.dart";
 import "package:entoli_app/providers.dart";
+import "package:entoli_core/model/app_data.dart";
 import "package:entoli_core/model/app_secrets.dart";
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/background_work.dart";
@@ -37,8 +38,9 @@ void main() {
           ChatRepository(
             FakeChatStore(),
             FakeBackend(),
-            AppSettings.new,
+            AppData(config),
             config,
+            appSettings: (_) => AppSettings(),
           ),
         ),
         appSecretsProvider.overrideWithValue(secrets),

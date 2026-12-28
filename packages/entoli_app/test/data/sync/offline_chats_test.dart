@@ -7,6 +7,7 @@ import "package:entoli_app/data/sync/offline_home.dart";
 import "package:entoli_app/data/sync/offline_link.dart";
 import "package:entoli_app/data/sync/sync_hub.dart";
 import "package:clock/clock.dart";
+import "package:entoli_core/model/app_data.dart";
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/chat_log.dart";
 import "package:entoli_core/model/chat_meta.dart";
@@ -788,13 +789,16 @@ class _Device {
 
   static Future<_Device> create(String dir) async {
     final config = await AppConfig.load(const LocalFileSystem(), dir);
+    final hub = await testSyncHub(devices: FakeDeviceRegistry());
+    final data = AppData(config, deviceId: hub.identity.id, remoteWriter: hub);
+    hub.data = data;
     final repo = ChatRepository(
       FileChatStore(config),
       FakeBackend(),
-      AppSettings.new,
+      data,
       config,
+      appSettings: (_) => AppSettings(),
     );
-    final hub = await testSyncHub(devices: FakeDeviceRegistry());
     final turns = _Turns(repo);
     hub.remoteTurns = turns;
     final device = _Device._(config, hub, repo, turns);

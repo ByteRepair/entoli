@@ -5,6 +5,7 @@ import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/model/agent_backend.dart";
 import "package:entoli_core/model/config.dart";
 import "package:entoli_core/store/file_chat_store.dart";
+import "package:entoli_core/model/app_data.dart";
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/chat_repository.dart";
 import "package:entoli_core/model/project_settings.dart";
@@ -17,8 +18,13 @@ void main() {
   late AppConfig config;
   late FakeBackend backend;
 
-  ChatRepository repoWith(AppSettings settings) =>
-      ChatRepository(FileChatStore(config), backend, () => settings, config);
+  ChatRepository repoWith(AppSettings settings) => ChatRepository(
+    FileChatStore(config),
+    backend,
+    AppData(config),
+    config,
+    appSettings: (_) => settings,
+  );
 
   setUp(() {
     config = tempConfig("tone_settings_test_");

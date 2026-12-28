@@ -21,6 +21,7 @@ import "package:entoli_core/agent/memory/store.dart";
 import "package:entoli_core/agent/tools/participants_tool.dart";
 import "package:entoli_core/store/file_chat_store.dart";
 import "package:entoli_core/model/agent_backend.dart";
+import "package:entoli_core/model/app_data.dart";
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/background_report.dart";
 import "package:entoli_core/model/chat_repository.dart";
@@ -2992,12 +2993,13 @@ void main() {
       final repo = ChatRepository(
         store,
         backend,
-        () => AppSettings(
+        AppData(config),
+        config,
+        appSettings: (_) => AppSettings(
           defaultProviderId: "fake",
           defaultModelId: "fake-model",
           approveMode: ApproveMode.never,
         ),
-        config,
         libraryFor: (_) => PromptLibrary([
           PromptDocument.parse(CompletionKind.agent, "athena", "You help."),
         ]),

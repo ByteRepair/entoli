@@ -30,6 +30,7 @@ import "package:entoli_core/model/project_settings.dart";
 import "package:entoli_core/model/temp_chat_ttl.dart";
 import "package:path/path.dart" as p;
 import "package:entoli_core/model/app_data.dart";
+import "package:entoli_core/model/settings/address.dart";
 import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/settings/origin.dart";
 import "package:entoli_core/model/settings/settings_repo.dart";
@@ -53,8 +54,9 @@ void main() {
   }) => ChatRepository(
     FileChatStore(config),
     backend,
-    () => settings,
+    AppData(config),
     config,
+    appSettings: (_) => settings,
     libraryFor: library == null ? null : (_) => library,
     projectFolders: (_) => projectFolders,
     modelHere: modelHere ?? (_) => true,
@@ -95,11 +97,16 @@ void main() {
   }
 
   /// What the chat settings page would have written.
-  void pinChatModel(String chatId, {String? provider, String? model}) {
+  Future<void> pinChatModel(
+    String chatId, {
+    String? provider,
+    String? model,
+  }) async {
     Directory(config.chatDir(chatId)).createSync(recursive: true);
-    File(
-      config.metaFile(chatId),
-    ).writeAsStringSync(ChatMeta(provider: provider, model: model).encode());
+    await SettingsRepo(AppData(config)).writeAll(
+      ChatMeta(provider: provider, model: model).doc,
+      SettingAddress.chat(SettingsOrigin.here, chatId),
+    );
   }
 
   setUp(() {
@@ -143,7 +150,11 @@ void main() {
     );
     final chat = await savedChat(repo);
 
-    pinChatModel(chat.state.id, provider: "ollama-cloud", model: "qwen-2.5");
+    await pinChatModel(
+      chat.state.id,
+      provider: "ollama-cloud",
+      model: "qwen-2.5",
+    );
 
     await repo
         .sendPrompt(
@@ -160,7 +171,7 @@ void main() {
   test("an agent's preferred LLM wins over the chat's model", () async {
     final repo = researcherRepo();
     final chat = await savedChat(repo);
-    pinChatModel(
+    await pinChatModel(
       chat.state.id,
       provider: "anthropic",
       model: "claude-sonnet-4",
@@ -254,8 +265,9 @@ void main() {
         .toList();
     expect(backend.prompts.last.settings.reasoningEffort, ReasoningEffort.low);
 
-    File(config.metaFile(chat.state.id)).writeAsStringSync(
-      ChatMeta(reasoningEffort: ReasoningEffort.high).encode(),
+    await SettingsRepo(AppData(config)).writeAll(
+      ChatMeta(reasoningEffort: ReasoningEffort.high).doc,
+      SettingAddress.chat(SettingsOrigin.here, chat.state.id),
     );
     await repo
         .sendPrompt(
@@ -278,7 +290,7 @@ void main() {
       );
       final chat = await savedChat(repo);
 
-      pinChatModel(chat.state.id, model: "qwen-2.5");
+      await pinChatModel(chat.state.id, model: "qwen-2.5");
 
       await repo
           .sendPrompt(
@@ -306,7 +318,11 @@ void main() {
       );
       final chat = await savedChat(repo);
 
-      pinChatModel(chat.state.id, provider: "ollama-cloud", model: "qwen-2.5");
+      await pinChatModel(
+        chat.state.id,
+        provider: "ollama-cloud",
+        model: "qwen-2.5",
+      );
 
       await repo
           .resumeTurn(
@@ -978,7 +994,13 @@ void main() {
   test("a chat's card states are written once its cards sit still", () {
     fakeAsync((async) {
       final store = FakeChatStore();
-      final repo = ChatRepository(store, backend, AppSettings.new, config);
+      final repo = ChatRepository(
+        store,
+        backend,
+        AppData(config),
+        config,
+        appSettings: (_) => AppSettings(),
+      );
       repo.cards.move("c1", "call-1", {"page": 1});
       async.elapse(ChatCardStates.saveDelay - const Duration(seconds: 1));
       repo.cards.move("c1", "call-1", {"page": 2});

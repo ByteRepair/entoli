@@ -2558,9 +2558,9 @@ class _Device {
     final repo = ChatRepository(
       chats,
       backend,
-      AppSettings.new,
+      data,
       config,
-      appData: data,
+      appSettings: (origin) => SettingsRepo(data).appAt(origin),
     );
     if (attached) hub.attach(repo);
     return _Device(

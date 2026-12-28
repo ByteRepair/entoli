@@ -5,6 +5,7 @@ import "package:clock/clock.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/model/config.dart";
 import "package:entoli_core/store/file_chat_store.dart";
+import "package:entoli_core/model/app_data.dart";
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/chat_meta.dart";
 import "package:entoli_core/model/chat_repository.dart";
@@ -35,8 +36,10 @@ void main() {
   ChatRepository repo() => ChatRepository(
     FileChatStore(config),
     FakeBackend(),
-    () => AppSettings(defaultProviderId: "anthropic", defaultModelId: "claude"),
+    AppData(config),
     config,
+    appSettings: (_) =>
+        AppSettings(defaultProviderId: "anthropic", defaultModelId: "claude"),
   );
 
   /// The runner with its callbacks and fake driver captured for assertions.

@@ -8,6 +8,7 @@ import "package:entoli_core/agent/llm/llm_client.dart";
 import "package:entoli_core/agent/llm/llm_registry.dart";
 import "package:entoli_core/model/agent_backend.dart";
 import "package:entoli_core/model/answer.dart";
+import "package:entoli_core/model/app_data.dart";
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/background_report.dart";
 import "package:entoli_core/model/chat_log.dart";
@@ -185,13 +186,14 @@ void main() {
     repo = ChatRepository(
       store,
       backend,
-      () => AppSettings(
+      AppData(config),
+      config,
+      appSettings: (_) => AppSettings(
         defaultProviderId: "fake",
         defaultModelId: "fake-model",
         approveMode: approveMode,
         totalContext: totalContext,
       ),
-      config,
       libraryFor: (_) => library,
     );
     rooms = SubAgentRooms(

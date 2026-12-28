@@ -316,6 +316,26 @@ class AppData {
     jsonEncode(doc.toJson()),
   );
 
+  /// Drops [origin]'s [namespace] document at [project]/[chat] and its file,
+  /// as deleting a chat does. A write already on its way lands first, so it
+  /// cannot put the file back into a directory that is going.
+  Future<void> remove(
+    SettingsOrigin origin,
+    DataNamespace namespace, {
+    String? project,
+    String? chat,
+  }) {
+    final key = _key(origin, namespace, project, chat);
+    return _persisting.run(_queueKey(key), () async {
+      final path = _path(origin, namespace, project, chat);
+      _documents.remove(key);
+      config.documents.forget(path);
+      final file = config.fs.file(path);
+      if (file.existsSync()) await file.delete();
+      _notify(key);
+    });
+  }
+
   /// Holds [doc] as the one at [path] holds [text], writing the file.
   Future<void> _hold(
     _DocumentKey key,
