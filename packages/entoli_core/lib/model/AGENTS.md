@@ -67,6 +67,13 @@ workspaces.
 See `packages/entoli_core/lib/model/update.md` — "The automatic update". Read it when changing the
 self-update.
 
+## Settings
+
+See `packages/entoli_core/lib/model/settings/AGENTS.md` — "The store", "Origins
+and addresses", "The declaration", "Away" and "Merging". Read it when changing
+`AppData`, `SettingsRepo`, a key's declaration in `keys.dart` or how a document
+crosses to another device.
+
 ## Importing from other tools
 
 See `packages/entoli_core/lib/model/import/` — the `ImportSource` base class

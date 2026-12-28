@@ -194,42 +194,11 @@ abstract final class SettingKeys {
   /// number.
   static const defaultKvCachePrompts = 10;
 
-  /// What a project or a chat can say for itself.
   /// Settings that only mean something together: two devices' changes are
   /// merged as one, the later change to any of them taking all of them — a
   /// chat's model and the provider that serves it.
   static const groups = <List<Setting>>[
     [model, provider],
-  ];
-
-  static const overrides = <Setting>[
-    reasoningEffort,
-    environment,
-    approveMode,
-    tone,
-    citations,
-    tempChatTtl,
-    omadaMaxGenerations,
-    omadaOrdering,
-    turnMaxSteps,
-    memory,
-    omada,
-    description,
-    permissions,
-    writableDirs,
-    projectFolder,
-    sandbox,
-    sandboxTemps,
-    sandboxCaches,
-    sandboxToolchains,
-    sandboxGit,
-    model,
-    provider,
-    memoryOff,
-    headless,
-    keepOffline,
-    mcpServers,
-    mcpServersOff,
   ];
 
   /// Every declaration, for what reads the schema by key: the sync layer

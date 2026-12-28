@@ -15,30 +15,38 @@ the project's settings, the same two buttons in its own bar, and Save leaves.
 
 Every settings page is a plain widget. The layers under them:
 
-- **The store** (`packages/entoli_core/lib/model/settings/`). `settings.json`,
-  `project.json` and a chat's `meta.json` are each a `SettingsDocument`: the
-  JSON as the source of truth, read and written through a `Setting` declaration
-  per key in `SettingKeys` — the key, a codec, the levels it may be set at, and
-  for the app's level a fallback. A value equal to its fallback is not written
-  at the app's level, so a file that predates a default gets it; a key this
-  build does not know is kept through a save; a key that once had another name
-  was moved by `migrations.dart`, so the reader knows only today's.
-  Below the app's level, `modified` in it is when each key last changed, for
-  two devices' copies to be joined by.
+- **The store** (`packages/entoli_core/lib/model/settings/`, with the notes in
+  its `AGENTS.md`). `settings.json`, `project.json` and a chat's `meta.json`
+  are each a document of `AppData`, addressed by origin (this device's, or a
+  paired device's replica), namespace (`settings`, `projectSettings`,
+  `chatMeta`), project and chat; `SettingsRepo` is its typed face. Every key is
+  one `Setting` declaration in `SettingKeys` — the key, a codec, the levels it
+  may be set at, and for the app's level a fallback. A value equal to its
+  fallback is not written at the app's level, so a file that predates a default
+  gets it; a key this build does not know is kept through a save; a key that
+  once had another name was moved by `migrations.dart`, so the reader knows
+  only today's. `modified` in a document is when each key last changed and
+  which device wrote it (`Stamp`), for two devices' copies to be joined by; a
+  file written before the device rode along reads as the time with no device.
   `AppSettings`, `ProjectSettings` and `ChatMeta` are typed views over their
   documents, a getter and a setter a key.
 - **Scopes** (`packages/entoli_app/lib/app/settings/scope.dart`). `AppScope`,
-  `ProjectScope` and `ChatScope` are the objects that read and write a level:
-  what this level holds (`own`), what it would take from above (`inherited`),
-  and `write`. A project inherits the app's; what only projects and chats hold —
-  the sandbox, the rules — a project other than the default inherits from the
-  default project's, the tier every other project builds on. A chat's scope is a
-  draft over the page's copy of its `meta.json`, saved whole by Save. **Unset is
-  offered where a level above carries the key (`SettingsScope.above`: the
-  default project's for a project-only key, the app's otherwise) or where the
-  key has no fallback even at the app's** (`SettingsScope.offersUnset`); a
-  control then shows the level's own value (`shown`) and stands where the level
-  above does.
+  `ProjectScope` and `ChatScope` are the objects that read and write a level,
+  over the repo **at the address's origin**: what this level holds (`own`),
+  what it would take from above (`inherited`), and `write`. A project inherits
+  the app's; what only projects and chats hold — the sandbox, the rules — a
+  project other than the default inherits from the default project's, the tier
+  every other project builds on. A chat's scope is a draft over the page's
+  copy of its `meta.json`, saved whole by Save. **Unset is offered where a
+  level above carries the key (`SettingsScope.above`: the default project's
+  for a project-only key, the app's otherwise) or where the key has no fallback
+  even at the app's** (`SettingsScope.offersUnset`); a control then shows the
+  level's own value (`shown`) and stands where the level above does. A write
+  at a paired device's origin is a `dataWrite` to its owner: an `everyDevice`
+  key lands there, a `thisDevice` key of that device does not, and the refusal
+  is the `StateError` the page shows. `atOrigin` swaps an address naming this
+  device for the device the page is about (`pairedSettingsOriginProvider`), so
+  the same sections are drawn at a peer's origin.
 - **A reset wherever it would change something** (`offersReset`). Below the top
   level for a key — a project, a chat — a held value has a reset whatever it is,
   since holding one stops following the level above. At the top — the app's
@@ -65,7 +73,11 @@ Every settings page is a plain widget. The layers under them:
   (`WidgetReader`, `packages/entoli_core/lib/transcript/reader.dart`), so it rebuilds
   as the documents change — and writes back through it. What a change sets off
   beyond the key — a restart to say, a re-anchor of every chat's TTL — is a
-  `write` handed to the widget, through the notifier setter that does it.
+  `write` handed to the widget, through the notifier setter that does it. At
+  a paired device's origin a key the device keeps to itself (`thisDevice`) is
+  drawn greyed (`changeableAt`, in `EnabledRows`), and the model pickers and
+  the model catalog read that device's providers and roles
+  (`appSettingsAtProvider`, `deviceModelsAtProvider`, each taking an origin).
 - **Categories** (`settings_category.dart`, `settings_pages.dart`).
   `SettingsCategory` is the list: its order, label, icon and the group a
   `dividerAbove` starts. `settingsPageOf` gives a category's page, one file
@@ -127,8 +139,19 @@ settings is `Project`'s (`packages/entoli_app/lib/app/devices/project.dart`),
 counting and deleting it on whichever device, and `ProjectEdits`'
 (`packages/entoli_app/lib/app/project_edits.dart`), its work folders. A choice
 shows where it stands unset — the thinking slider at the level above's answer.
-While a paired device is away,
-its project's rows are drawn and do nothing.
+A paired device's project is read and written there: with the device away its
+page keeps the rows the two share and reads the copy kept here
+(`RemoteProjectSettingsNotifier`), or shows it read only.
+
+A paired device's app settings are drawn by `PairedDeviceSettingsPage`
+(`paired_device_settings_page.dart`), opened by `pairedDeviceSettingsRoute`
+from the Settings entry on `PairedDevicePage` — a route rather than an import
+because the settings pages it builds reach back to that page. It lists the
+app-level categories (`pairedCategories`: General, LLMs, Images, Memory) and
+draws each at the device's origin, under `atDevice`'s
+`pairedSettingsOriginProvider` override: what the device shares is changed
+from here and sent to it, what it keeps to itself is greyed, and a key that
+never leaves it is not drawn. A change the device is away to take says so.
 
 ## Disabled or hidden
 

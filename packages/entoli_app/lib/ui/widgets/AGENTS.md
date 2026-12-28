@@ -258,7 +258,10 @@ cannot tell which store filled it in.
 Every model picker is a field that opens `ModelCatalogPage`: a search over every
 model the configured providers offer, with what each costs and can do, under the
 entries that store less than a model — the null entry and each provider's
-Default. Under the search is a row of chips, one per `ModelTrait`
+Default. Both take a `SettingsOrigin` (this device's by default): on a paired
+device's settings page they list that device's providers and roles, and the
+catalog is read-only there — no Add, no star, no Manage. Under the search is a
+row of chips, one per `ModelTrait`
 (`app/model_trait.dart`, the Add provider page's too) that tells the listed
 models apart: one every model has, or none, filters nothing and is not drawn.
 What a picker is offered is its `ModelRole`'s: the chat LLM only models

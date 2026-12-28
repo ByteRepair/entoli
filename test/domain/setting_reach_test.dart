@@ -141,9 +141,17 @@ void main() {
     });
   });
 
-  test("every level a project or a chat may set is one of the overrides", () {
-    expect(SettingKeys.overrides.map((s) => s.key).toSet(), {
-      ...keysWhere((d) => d.scoped),
+  test("every declaration is one the schema knows by key", () {
+    expect(
+      {for (final setting in SettingKeys.all) setting.key},
+      {for (final declaration in declarations) declaration.key},
+    );
+    expect(
+      SettingKeys.all.map((s) => s.key).toSet(),
+      hasLength(SettingKeys.all.length),
+    );
+    expect(SettingKeys.byKey.keys.toSet(), {
+      for (final setting in SettingKeys.all) setting.key,
     });
   });
 }

@@ -56,9 +56,11 @@ is about the app's own document only: a project's and a chat's settings are
 their home device's, and travel from the pairing on whichever way the pair
 chose to settle conflicts.
 `SettingsSyncDriver` (`packages/entoli_app/lib/app/settings_sync.dart`) is the
-app's side of the `SyncedSettings` port, over one `_Kept` for each kind: it
-reads the settings and the secret store into items and writes merged items back
-through `saveProfileSettings`, `setProviderKey` and `setProviders`, and tells the
+app's side of the `SyncedNodes` port: it reads the item kinds the schema
+merges by node — the providers (`_ProviderNode`, each with its key from
+`appSecretsProvider`) and the remote MCP servers (`_McpNode`, each with its
+headers and its grant) — and writes merged items back (the providers'
+setting and the secret store's keys, the MCP servers' list), telling the
 exchange of every change to either. A CLI provider's `command` and `env` are
 this machine's, so they are not synced and a merged provider keeps the local
 ones: `LlmProviderConfig.toPortableJson` and `fromPortable` say which fields
@@ -105,6 +107,12 @@ replies `ok`; a key the owner will not have changed — its own `thisDevice` one
 one it does not sync — comes back refused with the reason. `mergeIntoReplica`,
 `mergeEveryDevice` and `applyWrite` (`model/sync/data_merge.dart`) are the
 whole of the merge; nothing in a namespace's name picks any of it.
+
+`dataOffer` and `dataWrite` are protocol 18's: the settings fields of
+`settingsOffer` and of the project and chat arms are gone, so an older build
+closes the link on an arm it cannot parse. A new setting is one declaration
+in `keys.dart` and never bumps the version; only the envelope or an arm
+changing does (`mirroring.md`).
 
 A provider is synced by its id, so a rename on one device is the same
 provider renamed on the other, the winner's name where both renamed it. Names

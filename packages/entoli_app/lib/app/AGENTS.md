@@ -21,3 +21,6 @@ The sidebar is `SidebarData` over four sources (`sidebar_sources.dart`). A
 chat's read model is `ChatData` over its conversation and paired-device
 sources, with the local host and the mirror driver as the commands; see
 `chat/AGENTS.md`.
+
+Settings has its models in `settings/AGENTS.md` — the scopes over the store
+and the parts Settings is a tree of.

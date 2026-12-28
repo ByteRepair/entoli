@@ -1,0 +1,93 @@
+# Settings, and the store under them
+
+See `../AGENTS.md` for the rest of the model notes.
+
+## The store
+
+`AppData` (`packages/entoli_core/lib/model/app_data.dart`) is what every
+settings document is read and written through — this device's and the copy
+kept of each paired device's. A document is addressed by its `SettingsOrigin`,
+its `DataNamespace`, its project and its chat. The namespaces are
+`DataNamespaces`: `settings` (`settings.json`), `projectSettings`
+(`projects/<p>/project.json`) and `chatMeta` (`<chat>/meta.json`), each a
+`SnapshotReplicator`; `chatLog` is the one that is not a document, an append
+log whose wire is the chat mirror's (`mirroring.md` in
+`packages/entoli_app/lib/data/sync/`).
+
+This device's origin reads and writes the files the app always had. A paired
+device's origin, `SettingsOrigin.device(id)`, is the replica under
+`sync/<deviceId>/` — `settings.json`, `projects/<project>/project.json`,
+`chats/<project>/<chat>/meta.json` — that the sync layer fills; a write aimed
+at that device goes through `RemoteWriter` to its owner.
+
+`AppData` holds each document once, keyed by origin, namespace, project and
+chat, and reloads it when the text under it changes (a notifier's save through
+`AppConfig.documents`, a restore). A change and its write are one turn per
+document (`_persisting`, a `KeyedQueue`), and the text is held against the
+document as the write starts: a reader during a write is answered with the
+same document, never a second one loaded from the text the write has already
+cached, whose separate copy one of the two changes would then be lost from. A
+write that fails puts the document and the held text back, so a page told the
+save failed reads what was there before.
+
+`SettingsRepo` (`settings_repo.dart`) is the typed face: `appAt`, `projectAt`
+and `chatAt` give `AppSettings`, `ProjectSettings` or `ChatMeta` over a
+document at an origin, and `resolve`/`own`/`write`/`putAll`/`writeAll` go
+through the declarations in `keys.dart`.
+
+## Origins and addresses
+
+A `SettingAddress` is `(origin, scope, project, chat)`. The chain a value
+resolves through never leaves its origin: the address's own document, the
+project's (the default project's for a key only projects and chats hold), the
+app's `settings` document at that origin, then the declaration's fallback. A
+paired device's replica answers as that device's own document does, so a chat
+on another device reads that device's chat, project and app documents — never
+this one's. Only a setting's `away` policy crosses over, and only while the
+other device is not connected.
+
+## The declaration
+
+Everything the store, the pages and the sync layer know about a key is on its
+`Setting` in `keys.dart`:
+
+- `scopes` — the levels that may hold it: the app's, a project's, a chat's.
+- `reach` — `everyDevice` is one shared value (the later change wins, a tie
+  the pair's precedence) and a paired device may write it; `thisDevice` is
+  each device's own slot, published and readable at its origin and refused
+  from anywhere else (`SettingsRepo.write`, `applyWrite`).
+- `sync` — whether it leaves the device at all: off for Settings > Sync's own
+  keys, `environment` and `providerAliases`, and held back conditionally by a
+  `publish` gate (`mcpServers` unless `syncMcpServers`).
+- `away` — what a query for an absent device answers from.
+- `merge` — `later`, or an item-by-item merge (`providers`, `mcpServers`) that
+  the app's `SettingsSyncDriver` carries out.
+- `portable` — the wire codec where it differs from `codec`: `llmProviders`
+  without this machine's `id`, `command` and `env`.
+- `advancedAt` — the levels where Settings draws the row only under Advanced
+  Settings.
+
+Settings that only mean something together are `SettingKeys.groups`: a change
+to any of them takes all of them.
+
+## Away
+
+`SettingAway` is what `resolve` and `own` answer for an origin whose device is
+not connected:
+
+- `cached` (the default) — the replica last kept here, else the fallback;
+- `defaulted` — the fallback, never a stale machine-bound value (the sandbox,
+  the rules, the approve mode, local models);
+- `local` — this device's value at the same address.
+
+## Merging
+
+The merge is `packages/entoli_core/lib/model/sync/data_merge.dart`:
+`offeredFields` (what a document offers the other side: each published key's
+wire value under `v` and the stamp it last changed at), `everyDeviceFields`
+(its `everyDevice` keys alone, for a kept copy's meta), `mergeIntoReplica` (a
+peer's offer into the replica kept of its document), `mergeEveryDevice` (one
+shared value, the later change's) and `applyWrite` (a write sent to the owner,
+refused for a `thisDevice` key or one it does not publish). A `Stamp` is
+`(at, by)`; a bare number in `modified` is read as `(at, null)` — the shape
+written before the device rode along.
