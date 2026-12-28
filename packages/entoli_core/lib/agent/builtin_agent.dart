@@ -82,6 +82,12 @@ class BuiltinSession {
 
   bool get isFresh => messages.isEmpty;
 
+  /// The system block that opens [messages]: rewritten every turn, so the
+  /// conversation below it is what a turn compares and what a request carries
+  /// as it stands.
+  List<LlmMessage> get system =>
+      messages.takeWhile((m) => m.role == LlmRole.system).toList();
+
   /// The conversation behind the system block: what [projectionOf] builds and
   /// what parity compares, the system block above being rewritten per turn.
   List<LlmMessage> get conversation =>
@@ -1381,9 +1387,7 @@ class BuiltinAgent implements Turn {
       ),
       LlmMessage(role: LlmRole.system, text: turn),
     ];
-    final replacing = session.messages
-        .takeWhile((m) => m.role == LlmRole.system)
-        .length;
+    final replacing = session.system.length;
     session.messages.replaceRange(0, replacing, head);
   }
 
@@ -1573,27 +1577,16 @@ class BuiltinAgent implements Turn {
   /// every step below it.
   bool _compactionFailed = false;
 
-  int get _systemTokens => estimateTokens(
-    session.messages.takeWhile((m) => m.role == LlmRole.system).toList(),
-  );
-
-  /// How the old tool results are elided, where the user asked for that.
-  ToolResultElision? get _elision => switch (toolResultsKept) {
-    final keep? => ToolResultElision(keep),
-    null => null,
-  };
+  int get _systemTokens => estimateTokens(session.system);
 
   /// The conversation as a request sends it: the session's, with the old tool
   /// results elided. The session keeps every result, so a change to the
   /// setting lands on the next step.
   List<LlmMessage> get _wireConversation =>
-      _elision?.apply(session.conversation) ?? session.conversation;
+      ToolResultElision.applyTo(session.conversation, toolResultsKept);
 
   /// The whole request: the system prompt above [_wireConversation].
-  List<LlmMessage> get _wire => [
-    ...session.messages.takeWhile((m) => m.role == LlmRole.system),
-    ..._wireConversation,
-  ];
+  List<LlmMessage> get _wire => [...session.system, ..._wireConversation];
 
   /// Why the instruction files leave the conversation no room in this model, or
   /// null where they do not: compacting cannot help, since they are sent whole
@@ -1641,12 +1634,11 @@ class BuiltinAgent implements Turn {
   /// The user's own recent messages [session] still holds, within
   /// [userTailTokens]. The rule the projection keeps them by, so a reload of
   /// the marker this compaction writes words the same conversation.
-  List<LlmMessage> _keptMail() => userTailTokens <= 0
-      ? const []
-      : keptMailWithin(
-          session.mail.where(session.messages.contains),
-          userTailTokens,
-        );
+  List<LlmMessage> _keptMail() {
+    if (userTailTokens <= 0) return const [];
+    final held = Set<LlmMessage>.identity()..addAll(session.messages);
+    return keptMailWithin(session.mail.where(held.contains), userTailTokens);
+  }
 
   /// Replace the conversation by a summary of itself before the next request
   /// goes out, and leave the marker for the turn to write. A summarizer that
@@ -1666,12 +1658,9 @@ class BuiltinAgent implements Turn {
         logFailure("compact", "a turn's compaction failed: $reason");
         yield CompactionEvent.failed(reason);
       case Summarized(:final text):
-        final system = session.messages
-            .takeWhile((m) => m.role == LlmRole.system)
-            .toList();
         final kept = _keptMail();
         session.replaceWith([
-          ...system,
+          ...session.system,
           ...kept,
           summaryTurn(text, carried: _carriedTodos()),
         ], mail: kept);

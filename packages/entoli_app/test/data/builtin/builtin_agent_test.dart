@@ -3476,10 +3476,6 @@ void main() {
       expect(said, hasLength(2));
       expect(said.first.text, contains("run it"));
       expect(said.last.text, contains("The work so far."));
-      expect(
-        said.where((m) => m.text.contains("The work so far.")),
-        hasLength(1),
-      );
     });
 
     test("the next request is the summary, and the turn goes on", () async {

@@ -1034,21 +1034,14 @@ class BuiltinBackend implements AgentBackend {
       BuiltinSession.new,
     );
     if (rebuild || session.isFresh) {
-      final mail = <LlmMessage>[];
-      session.replaceWith(
-        await _projected(
-          chatId,
-          history,
-          viewer: viewer,
-          compactions: compactions,
-          library: library,
-          mail: mail,
-        ),
-        mail: mail,
+      await _fill(
+        session,
+        chatId,
+        history,
+        viewer: viewer,
+        library: library,
+        compactions: compactions,
       );
-      session.coveredBy(history);
-      session.opensWithSummary =
-          verbatimFrom(history, compactions).marker != null;
       return session;
     }
     await _syncSession(
@@ -1171,21 +1164,43 @@ class BuiltinBackend implements AgentBackend {
   }) async {
     final replayed = replayTree(await store.readRecords(chatId));
     if (replayed.messages.isEmpty) return;
+    await _fill(
+      session,
+      chatId,
+      replayed.messages,
+      viewer: viewer,
+      library: library,
+      compactions: replayed.compactions,
+    );
+  }
+
+  /// Word [messages] onto [session] whole: the conversation a marker left, and
+  /// the viewer's own messages among it that a compaction inside a turn keeps
+  /// word for word. The one place a whole re-projection lands, so neither list
+  /// can be put back without the other.
+  Future<void> _fill(
+    BuiltinSession session,
+    String chatId,
+    List<Message> messages, {
+    required String viewer,
+    required PromptLibrary? library,
+    List<ConversationCompaction> compactions = const [],
+  }) async {
     final mail = <LlmMessage>[];
     session.replaceWith(
       await _projected(
         chatId,
-        replayed.messages,
+        messages,
         viewer: viewer,
-        compactions: replayed.compactions,
+        compactions: compactions,
         library: library,
         mail: mail,
       ),
       mail: mail,
     );
-    session.coveredBy(replayed.messages);
+    session.coveredBy(messages);
     session.opensWithSummary =
-        verbatimFrom(replayed.messages, replayed.compactions).marker != null;
+        verbatimFrom(messages, compactions).marker != null;
   }
 
   /// Byte-for-byte the same conversation entry: two independently built
@@ -1432,9 +1447,7 @@ class BuiltinBackend implements AgentBackend {
         final keep = AppSettings.load(config).toolResultsKept;
         return Compacted(
           marker.copyWith(
-            chatTokens: estimateTokens(
-              keep == null ? after : ToolResultElision(keep).apply(after),
-            ),
+            chatTokens: estimateTokens(ToolResultElision.applyTo(after, keep)),
           ),
         );
     }

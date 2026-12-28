@@ -378,14 +378,16 @@ class _Assembler {
     };
 
     final cut = layout.cut;
+    // What the summary covered ends here: the divider takes the boundary's
+    // place, and the rest of the reply reads below it.
+    void placeCut(CompactionCut cut) {
+      _flushRun();
+      _closeBubble();
+      _out.add(CompactionBlock(cut.summary));
+    }
+
     for (var i = 0; i < parts.length; i++) {
-      // What the summary covered ends here: the divider takes the boundary's
-      // place, and the rest of the reply reads below it.
-      if (cut != null && i == cut.covered) {
-        _flushRun();
-        _closeBubble();
-        _out.add(CompactionBlock(cut.summary));
-      }
+      if (cut != null && i == cut.covered) placeCut(cut);
       final part = parts[i];
       switch (part) {
         case ToolResultPart(:final result) when calls.contains(result.callId):
@@ -463,11 +465,7 @@ class _Assembler {
     }
     // A cut the reply has not yet written past: the divider stands after the
     // last part, so what the turn says next reads below it.
-    if (cut != null && cut.covered >= parts.length) {
-      _flushRun();
-      _closeBubble();
-      _out.add(CompactionBlock(cut.summary));
-    }
+    if (cut != null && cut.covered >= parts.length) placeCut(cut);
     _gatherContext(_message, parts.length);
     _flushRun();
     _closeBubble(

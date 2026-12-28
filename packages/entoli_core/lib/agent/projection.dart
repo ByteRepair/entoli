@@ -148,32 +148,66 @@ Future<List<LlmMessage>> projectionOf(
   // said, and one the summary swallows is not restated for the message after
   // the cut.
   int? task;
+  // What [message] says where it is the viewer's own written turn, and null
+  // where it is another's mail, a reaction, taken back before it was read, or
+  // says nothing.
+  String? ownText(Message message) {
+    if (!isMailTo(message, viewer) ||
+        message.reaction != null ||
+        message.retraction == Retraction.beforeItsTurn) {
+      return null;
+    }
+    final text = _userText(message, resourcesDir, library);
+    return text.isEmpty ? null : text;
+  }
+
   if (first) {
     for (final (index, message) in messages.indexed) {
-      if (isMailTo(message, viewer) &&
-          message.reaction == null &&
-          message.retraction != Retraction.beforeItsTurn &&
-          _userText(message, resourcesDir, library).isNotEmpty) {
+      if (ownText(message) != null) {
         task = index;
         break;
       }
     }
   }
 
-  // The user's own recent messages the summary keeps word for word above
-  // itself, newest first while they fit the budget.
+  // [text] as the viewer's own turn at [index] reads, with the files riding it.
+  LlmMessage ownTurn(
+    int index,
+    String text,
+    Map<String, LlmAttachment> files,
+  ) => LlmMessage(
+    role: LlmRole.user,
+    text: userTurnText(
+      text,
+      at: messages[index].createdAt,
+      first: first && index == task,
+    ),
+    attachments: files.values.toList(),
+    skill: _sentSkill(messages[index], library),
+  );
+
+  // The user's own recent messages a summary keeps word for word above itself,
+  // walking back from the cut while their words alone fit [budget] tokens, in
+  // the order they were said. What their files cost is settled below, once
+  // they have been read.
+  List<(int, LlmMessage)> keptCandidates(int budget) {
+    final candidates = <(int, LlmMessage)>[];
+    var left = budget;
+    for (var index = from - 1; index >= 0; index--) {
+      final text = ownText(messages[index]);
+      if (text == null) continue;
+      final said = ownTurn(index, text, const {});
+      final cost = estimateTokens([said]);
+      if (cost > left) break;
+      left -= cost;
+      candidates.add((index, said));
+    }
+    return candidates.reversed.toList();
+  }
+
   final candidates = marker == null || userTailTokens <= 0
       ? const <(int, LlmMessage)>[]
-      : _keptCandidates(
-          messages,
-          from,
-          userTailTokens,
-          viewer,
-          resourcesDir,
-          library,
-          first: first,
-          task: task,
-        );
+      : keptCandidates(userTailTokens);
   final kept = {for (final (index, _) in candidates) index};
 
   // Every resource at once rather than a message at a time, so a long
@@ -243,29 +277,20 @@ Future<List<LlmMessage>> projectionOf(
       case MessageRole.user:
         final text = _userText(message, resourcesDir, library);
         if (text.isEmpty) break;
-        // The dress is the conversation's first own mail: in [first], once. A
-        // call that worded a delta or a live prompt already decided it is that
-        // message, and a fragment (first false) dresses nothing.
+        // Somebody else's mail: who it was for rides the wording, the way a
+        // peer reply's author does.
         final mine = addressedTo(message, viewer);
-        final wording = mine
-            ? userTurnText(
-                text,
-                at: message.createdAt,
-                first: first && index == task,
-              )
-            // Somebody else's mail: who it was for rides the wording, the
-            // way a peer reply's author does.
-            : addressedUserTurnText(
-                text,
-                to: message.addressees.join(", "),
-                at: message.createdAt,
+        final said = mine
+            ? ownTurn(index, text, files[index])
+            : LlmMessage(
+                role: LlmRole.user,
+                text: addressedUserTurnText(
+                  text,
+                  to: message.addressees.join(", "),
+                  at: message.createdAt,
+                ),
+                attachments: files[index].values.toList(),
               );
-        final said = LlmMessage(
-          role: LlmRole.user,
-          text: wording,
-          attachments: files[index].values.toList(),
-          skill: _sentSkill(message, library),
-        );
         projected.add(said);
         // A reaction is the app's phrasing of the user's, not something they
         // wrote, so a summary never keeps it word for word.
@@ -324,51 +349,6 @@ Future<List<LlmMessage>> projectionOf(
   return projected;
 }
 
-/// The user's own messages a summary keeps word for word above itself, before
-/// their files are read: the newest of the span the summary covers walking back
-/// from [from], while their words alone fit [budget] tokens, oldest first.
-/// [keptMailWithin] settles which of them the files of still let fit.
-///
-/// A reaction is not a message the user wrote, and a message addressed to
-/// somebody else is not the viewer's own.
-List<(int, LlmMessage)> _keptCandidates(
-  List<Message> messages,
-  int from,
-  int budget,
-  String? viewer,
-  String? resourcesDir,
-  PromptLibrary? library, {
-  required bool first,
-  required int? task,
-}) {
-  final candidates = <(int, LlmMessage)>[];
-  var left = budget;
-  for (var index = from - 1; index >= 0; index--) {
-    final message = messages[index];
-    if (!isMailTo(message, viewer) ||
-        message.reaction != null ||
-        message.retraction == Retraction.beforeItsTurn) {
-      continue;
-    }
-    final text = _userText(message, resourcesDir, library);
-    if (text.isEmpty) continue;
-    final said = LlmMessage(
-      role: LlmRole.user,
-      text: userTurnText(
-        text,
-        at: message.createdAt,
-        first: first && index == task,
-      ),
-      skill: _sentSkill(message, library),
-    );
-    final cost = estimateTokens([said]);
-    if (cost > left) break;
-    left -= cost;
-    candidates.add((index, said));
-  }
-  return candidates.reversed.toList();
-}
-
 /// The newest of [mail] — oldest first, as it was said — that fits [budget]
 /// tokens, whole messages only: one too big for what [budget] has left is not
 /// kept, nor is anything older than it. Counted on everything a message
@@ -389,8 +369,8 @@ List<LlmMessage> keptMailWithin(Iterable<LlmMessage> mail, int budget) {
 /// What a request leaves out of a long conversation to keep it inside the
 /// context: every tool result but the last [keep], replaced by a note saying
 /// so. Nothing is lost — the log keeps every result, and a call again gives
-/// the same answer — so this is the projection's to do and the session's to
-/// keep out of.
+/// the same answer — so it is done to the request on its way out and the
+/// session keeps every result as it was.
 final class ToolResultElision {
   const ToolResultElision(this.keep);
 
@@ -402,6 +382,12 @@ final class ToolResultElision {
   static const note =
       "This result was dropped to keep the conversation within the context. "
       "Call the tool again if you need what it said.";
+
+  /// [messages] as the setting leaves them: [keep] results whole, null for a
+  /// chat that elides nothing. The one reading of what a request carries, for
+  /// the request itself and for the size a compaction records.
+  static List<LlmMessage> applyTo(List<LlmMessage> messages, int? keep) =>
+      keep == null ? messages : ToolResultElision(keep).apply(messages);
 
   /// [messages] with every tool result but the newest [keep] worded as
   /// [note], and the images one carried dropped with the text they rode.
