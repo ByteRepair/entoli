@@ -2,11 +2,13 @@ import "dart:async";
 
 import "package:flutter/material.dart";
 
+import "../edition.dart" show Corners;
 import "../rich_clipboard.dart";
 import "../../model/project.dart";
 import "../translation.dart";
 import "notice.dart";
 import "text_input.dart";
+import "tutorial_anchor.dart";
 export "notice.dart" show notify, say, sayLater;
 
 /// Put [text] on the clipboard and say so. Copying is silent otherwise — the
@@ -197,6 +199,9 @@ Future<void> tell(
   ),
 );
 
+/// The confirm button a confirmation dialog draws, for a tutorial to point at.
+const dialogConfirmAnchor = "dialog-confirm";
+
 /// Ask before doing something irreversible. A null [confirmLabel] leaves only
 /// a way out, for when there is nothing to confirm.
 Future<bool> confirm(
@@ -220,14 +225,18 @@ Future<bool> confirm(
           child: Text(cancelLabel ?? context.tr.common.cancel),
         ),
         if (confirmLabel != null)
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            style: destructive
-                ? TextButton.styleFrom(
-                    foregroundColor: Theme.of(context).colorScheme.error,
-                  )
-                : null,
-            child: Text(confirmLabel),
+          TutorialAnchor(
+            id: dialogConfirmAnchor,
+            radius: Corners.control,
+            child: TextButton(
+              onPressed: () => Navigator.pop(context, true),
+              style: destructive
+                  ? TextButton.styleFrom(
+                      foregroundColor: Theme.of(context).colorScheme.error,
+                    )
+                  : null,
+              child: Text(confirmLabel),
+            ),
           ),
       ],
     ),

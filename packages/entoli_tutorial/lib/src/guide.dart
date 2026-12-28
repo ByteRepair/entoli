@@ -2,10 +2,10 @@ import "dart:math" as math;
 
 import "package:entoli_core/view/edition.dart" show Corners;
 import "package:entoli_core/view/widgets/paper.dart";
+import "package:entoli_core/view/widgets/tutorial_anchor.dart";
 import "package:flutter/foundation.dart" show listEquals;
 import "package:flutter/material.dart";
 
-import "anchor.dart";
 import "copy.dart";
 import "session.dart";
 import "signal.dart";

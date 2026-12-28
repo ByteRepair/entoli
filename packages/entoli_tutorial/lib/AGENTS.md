@@ -33,8 +33,9 @@ and takes the focus back whenever it lands anywhere but the guide or an
 interactive step's anchor, so nothing else on the page can be reached by
 clicking or by tabbing, and turning a step returns the focus to the guide.
 
-A step anchors to widgets by id (`TutorialStep.anchors`): `TutorialAnchor`
-registers its key in `TutorialAnchors`, and the guide measures them after
+A step anchors to widgets by id (`TutorialStep.anchors`): `TutorialAnchor` (the
+core's, re-exported here, so a dialog can carry one too) registers its key in
+`TutorialAnchors`, and the guide measures them after
 layout and sits below, above, or beside the box they make together, clamped
 inside the window; a step with no anchor on screen centres the guide. An
 anchor that sits past the edge of a scrollable holding it is scrolled into

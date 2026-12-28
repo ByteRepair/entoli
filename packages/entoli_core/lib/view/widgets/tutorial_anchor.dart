@@ -1,3 +1,6 @@
+/// A widget a guided tutorial can anchor its guide window to.
+library;
+
 import "dart:math" as math;
 
 import "package:flutter/widgets.dart";

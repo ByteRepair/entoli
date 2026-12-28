@@ -1,7 +1,7 @@
 /// A guided tutorial: floating guide windows anchored to widgets on the page.
 library;
 
-export "src/anchor.dart";
+export "package:entoli_core/view/widgets/tutorial_anchor.dart";
 export "src/copy.dart";
 export "src/guide.dart";
 export "src/markdown.dart";
