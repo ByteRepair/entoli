@@ -1,7 +1,10 @@
 import "package:entoli_app/app/update_indicator.dart";
+import "package:entoli_app/providers.dart";
 import "package:entoli_app/ui/app_shell.dart";
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/app_update.dart";
+import "package:entoli_core/model/settings/keys.dart";
+import "package:entoli_core/view/widgets/notice.dart";
 import "package:flutter/material.dart";
 import "package:flutter_test/flutter_test.dart";
 
@@ -124,6 +127,59 @@ void main() {
   testWidgets("the setting hides the indicator", (tester) async {
     await pumpShell(tester, indicators: false);
     report(const UpdateStatus(UpdateStage.downloading, progress: 0.3));
+    await settle(tester);
+
+    expect(find.text("New update found, updating..."), findsNothing);
+    expect(find.byType(LinearProgressIndicator), findsNothing);
+  });
+
+  testWidgets("another notice does not end the update indicator", (
+    tester,
+  ) async {
+    await pumpShell(tester);
+    report(const UpdateStatus(UpdateStage.downloading, progress: 0.2));
+    await settle(tester);
+
+    notify(tester.element(find.byType(AppShell)), "Copied");
+    await settle(tester);
+    expect(find.text("Copied"), findsOneWidget);
+
+    report(const UpdateStatus(UpdateStage.downloading, progress: 0.4));
+    await settle(tester);
+    expect(find.text("New update found, updating..."), findsOneWidget);
+
+    report(const UpdateStatus(UpdateStage.done, progress: 1));
+    await settle(tester);
+    expect(
+      find.text("Update completed. New version will launch next time."),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets("turning the setting off and on brings it back", (tester) async {
+    await pumpShell(tester);
+    report(const UpdateStatus(UpdateStage.downloading, progress: 0.2));
+    await settle(tester);
+    await tester.tap(find.byTooltip("Close"));
+    await tester.pumpAndSettle();
+    expect(find.text("New update found, updating..."), findsNothing);
+
+    Future<void> set(bool on) => app.container
+        .read(appSettingsProvider.notifier)
+        .put(SettingKeys.updateIndicators, on);
+    await io(tester, () => set(false));
+    await io(tester, () => set(true));
+    await settle(tester);
+
+    expect(find.text("New update found, updating..."), findsOneWidget);
+  });
+
+  testWidgets("a failed update takes the notice away", (tester) async {
+    await pumpShell(tester);
+    report(const UpdateStatus(UpdateStage.downloading, progress: 0.2));
+    await settle(tester);
+
+    report(const UpdateStatus(UpdateStage.failed));
     await settle(tester);
 
     expect(find.text("New update found, updating..."), findsNothing);

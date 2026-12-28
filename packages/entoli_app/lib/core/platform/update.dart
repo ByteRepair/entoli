@@ -136,35 +136,64 @@ class DesktopUpdater implements AppUpdateHost {
         UpdateFlavour.macos => _cacheStage(assetFor(flavour)),
         UpdateFlavour.windows => _cacheStage(assetFor(flavour)),
       };
-      onStatus?.call(const UpdateStatus(UpdateStage.downloading, progress: 0));
+      _report(
+        onStatus,
+        const UpdateStatus(UpdateStage.downloading, progress: 0),
+      );
+      // The bar only moves in whole percents, and every report redraws the
+      // notice: no point sending one per network chunk.
+      var lastPercent = -1;
+      var reportedUnknownLength = false;
       await _download(
         client,
         tag,
         staged,
-        onProgress: (received, total) => onStatus?.call(
-          UpdateStatus(
-            UpdateStage.downloading,
-            progress: total == null || total <= 0
-                ? null
-                : (received / total).clamp(0.0, 1.0),
-          ),
-        ),
+        onProgress: (received, total) {
+          final fraction = total == null || total <= 0
+              ? null
+              : (received / total).clamp(0.0, 1.0);
+          if (fraction == null) {
+            if (reportedUnknownLength) return;
+            reportedUnknownLength = true;
+          } else {
+            final percent = (fraction * 100).floor();
+            if (percent == lastPercent) return;
+            lastPercent = percent;
+          }
+          _report(
+            onStatus,
+            UpdateStatus(UpdateStage.downloading, progress: fraction),
+          );
+        },
       );
       await switch (flavour) {
         UpdateFlavour.linux => _replaceAppImage(staged),
         UpdateFlavour.macos => _swapBundle(staged),
         UpdateFlavour.windows => _armInstaller(staged),
       };
-      onStatus?.call(const UpdateStatus(UpdateStage.done, progress: 1));
+      _report(onStatus, const UpdateStatus(UpdateStage.done, progress: 1));
       logDetail(_tag, () => "put $tag in place; the next start runs it");
     } catch (error) {
       // Nothing half-staged stays: a download that stopped short or a replace
       // that did not happen takes its own staging back.
       if (staged != null) await _discard(staged);
-      onStatus?.call(const UpdateStatus(UpdateStage.failed));
+      _report(onStatus, const UpdateStatus(UpdateStage.failed));
       logFailure(_tag, "updating to the latest release failed", error);
     } finally {
       client.close();
+    }
+  }
+
+  /// Tell the listener what the update is doing. A listener that throws is the
+  /// UI's failure, not the update's: it must not undo a finished download.
+  void _report(
+    void Function(UpdateStatus status)? onStatus,
+    UpdateStatus status,
+  ) {
+    try {
+      onStatus?.call(status);
+    } catch (error) {
+      logFailure(_tag, "the update listener threw", error);
     }
   }
 

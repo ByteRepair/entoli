@@ -111,6 +111,28 @@ void main() {
     expect(gone, 1);
   });
 
+  testWidgets("another notice replacing a progress one does not dismiss it", (
+    tester,
+  ) async {
+    await pumpPage(tester);
+    var gone = 0;
+    final notice = showProgressNotice(
+      page,
+      message: "Working",
+      progress: 0.5,
+      onGone: () => gone++,
+    )!;
+    await tester.pumpAndSettle();
+
+    notify(page, "Copied");
+    await tester.pumpAndSettle();
+
+    expect(find.text("Working"), findsNothing);
+    expect(find.text("Copied"), findsOneWidget);
+    expect(gone, 0, reason: "the user did not dismiss it");
+    expect(notice.isActive, isFalse);
+  });
+
   testWidgets("a progress notice leaves on an upward swipe", (tester) async {
     await pumpPage(tester);
     var gone = 0;

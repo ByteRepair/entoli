@@ -24,11 +24,16 @@ class NoticeHandle {
   VoidCallback? _onGone;
   bool _gone = false;
 
+  /// Whether the notice is still on screen: false once the user dismissed it,
+  /// the caller did, or another notice replaced it.
+  bool get isActive => !_gone;
+
   /// Change what the notice says and how full its progress bar is; a null
   /// [progress] leaves the bar indeterminate.
   void update({required String message, required double? progress}) {
     if (_gone) return;
     final current = _content.value;
+    if (current.message == message && current.progress == progress) return;
     _content.value = _NoticeContent(
       message: message,
       error: current.error,
@@ -125,18 +130,17 @@ NoticeHandle _showIn(
   _NoticeContent content, {
   VoidCallback? onGone,
 }) {
-  final previous = _shown[overlay];
-  _shown[overlay] = null;
-  previous?.remove();
+  // One notice at a time: replacing the last one ends it without counting as
+  // the user dismissing it.
+  _shown[overlay]?.dismiss();
   final notifier = ValueNotifier(content);
   final handle = NoticeHandle._(notifier);
   late final OverlayEntry entry;
-  late final _Shown shown;
   var removed = false;
   void remove() {
     if (removed) return;
     removed = true;
-    if (identical(_shown[overlay], shown)) _shown[overlay] = null;
+    if (identical(_shown[overlay], handle)) _shown[overlay] = null;
     entry.remove();
   }
 
@@ -149,30 +153,17 @@ NoticeHandle _showIn(
       },
     ),
   );
-  shown = _Shown(entry, handle);
   handle
     .._dismiss = remove
     .._onGone = onGone;
-  _shown[overlay] = shown;
+  _shown[overlay] = handle;
   overlay.insert(entry);
   return handle;
 }
 
 // Per overlay rather than one global: each `MaterialApp` the app builds has
 // its own, and removing an entry from a disposed one asserts.
-final _shown = Expando<_Shown>("notice");
-
-class _Shown {
-  _Shown(this.entry, this.handle);
-
-  final OverlayEntry entry;
-  final NoticeHandle handle;
-
-  void remove() {
-    entry.remove();
-    handle._dismissedByUser();
-  }
-}
+final _shown = Expando<NoticeHandle>("notice");
 
 class _NoticeContent {
   const _NoticeContent({

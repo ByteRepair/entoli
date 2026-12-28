@@ -32,6 +32,9 @@ class _UpdateIndicatorState extends ConsumerState<UpdateIndicator> {
       _syncScheduled = false;
       _sync();
     });
+    // The calls come from listeners, outside a build, so nothing else has
+    // asked for the frame the callback waits on.
+    WidgetsBinding.instance.scheduleFrame();
   }
 
   void _sync() {
@@ -41,38 +44,45 @@ class _UpdateIndicatorState extends ConsumerState<UpdateIndicator> {
     if (!on || status == null || status.stage == UpdateStage.failed) {
       _notice?.dismiss();
       _notice = null;
-      if (status == null) _dismissed = false;
+      // Between updates, or with the setting off, nothing is remembered as
+      // dismissed: the next update, or the setting back on, starts clean.
+      _dismissed = false;
       return;
     }
     if (_dismissed) return;
     final tr = context.tr;
-    final (message, progress) = switch (status.stage) {
-      UpdateStage.downloading => (
-        tr.settings.newUpdateFoundUpdating,
-        status.progress,
-      ),
-      UpdateStage.done => (tr.settings.updateCompleted, 1.0),
-      UpdateStage.failed => (tr.settings.newUpdateFoundUpdating, null),
-    };
-    if (_notice case final notice?) {
+    final done = status.stage == UpdateStage.done;
+    final message = done
+        ? tr.settings.updateCompleted
+        : tr.settings.newUpdateFoundUpdating;
+    final progress = done ? 1.0 : status.progress;
+    final notice = _notice;
+    if (notice != null && notice.isActive) {
       notice.update(message: message, progress: progress);
-    } else {
-      _notice = showProgressNotice(
-        context,
-        message: message,
-        progress: progress,
-        onGone: () {
-          _notice = null;
-          _dismissed = true;
-        },
-      );
+      return;
     }
+    // Null where there is no overlay yet; the next sync tries again.
+    _notice = showProgressNotice(
+      context,
+      message: message,
+      progress: progress,
+      onGone: () {
+        _notice = null;
+        _dismissed = true;
+      },
+    );
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     _scheduleSync();
+  }
+
+  @override
+  void dispose() {
+    _notice?.dismiss();
+    super.dispose();
   }
 
   @override

@@ -86,4 +86,25 @@ void main() {
       isNot(contains("updateIndicators")),
     );
   });
+
+  testWidgets("update indicators is dead while automatically update is off", (
+    tester,
+  ) async {
+    app = TestApp.create(updateHost: FakeAppUpdateHost(available: true));
+    await pumpSettings(tester, app, SettingsCategory.general);
+    await scrollTo(tester, find.text("Update Indicators"));
+    expect(
+      switchOn(tester, settingSwitch("Update Indicators")).onChanged,
+      isNotNull,
+    );
+
+    await tester.tap(find.text("Automatically update"));
+    await settleIo(tester);
+
+    expect(
+      switchOn(tester, settingSwitch("Update Indicators")).onChanged,
+      isNull,
+    );
+    expect(AppSettings.load(app.config).updateIndicators, isTrue);
+  });
 }

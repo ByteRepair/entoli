@@ -20,10 +20,14 @@ Settings > General > Update shows only where the port serves
 app-level bools in `settings.json`, both **on by default and written only when
 off**, so an older settings file gets the on defaults: Automatically update
 (`autoUpdate`) is the check, and Update indicators (`updateIndicators`) is its
-progress notice, not an advanced setting. The check runs in `main` at startup,
-unawaited: a tag is a network round trip and a release a download, and nothing
-waits. It reports `UpdateStatus` stages through `onStatus` to the notice in
-`packages/entoli_app/lib/ui/update_indicator.dart`.
+progress notice, not an advanced setting, dead while Automatically update is
+off. The check runs in `main` at startup, unawaited: a tag is a network round
+trip and a release a download, and nothing waits. It reports `UpdateStatus`
+stages through `onStatus` to the notice in
+`packages/entoli_app/lib/ui/update_indicator.dart`, which shows the download's
+progress and then its completion until the user swipes it away or closes it.
+A dismissal keeps it away for the rest of that update; the next one starts
+clean, as does turning the setting back on.
 
 Nothing is put in place before the download arrives whole — bytes counted
 against the declared length, the one truncation being the one that arrives as
