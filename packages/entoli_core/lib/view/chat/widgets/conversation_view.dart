@@ -16,6 +16,7 @@ import "../../widgets/edge_drawer.dart";
 import "../../widgets/scrolling.dart";
 import "../activity/card.dart" show ActivitySource, liveMessageOf;
 import "chapter_rail.dart";
+import "find_highlight.dart" show RenderFindHighlight;
 import "transcript_row.dart";
 
 /// The conversation and whatever answers it, centred and held to
@@ -373,6 +374,109 @@ class ConversationViewState extends ConsumerState<ConversationView>
         landed: () => _afterLayout(land),
       );
     }
+  }
+
+  /// The message id of the row at the top of the view: the last row whose
+  /// start is above the top of the viewport. Null while the list has no
+  /// clients.
+  String? get topMessageId {
+    if (!_scroll.hasClients) return null;
+    final rows = _outline.value.rows;
+    final top = _scroll.offset + 24;
+    String? at;
+    for (var i = 0; i < rows.length; i++) {
+      if (_offsetOf(i) > top) break;
+      if (rows[i] case final id?) at = id;
+    }
+    return at;
+  }
+
+  /// Bring [messageId]'s row to the top of the view, and the steer [within]
+  /// inside it where one is named, then [highlight]'s picked occurrence into
+  /// view where the row is taller than the viewport. The view stops following
+  /// the end, so a turn streaming behind the reader does not pull it back.
+  /// [immediate] jumps rather than glides, for a step to something already on
+  /// screen.
+  void revealMessage(
+    String messageId, {
+    String? within,
+    bool immediate = false,
+    GlobalKey? highlight,
+  }) {
+    if (!_scroll.hasClients || !_list.isAttached) return;
+    final row = _outline.value.rows.indexOf(messageId);
+    if (row < 0 || row >= _list.numberOfItems) return;
+    _follow.detach();
+    final steer = within != null;
+    double? withinAt() => steer ? _revealOffset(within) : null;
+    bool show(ScrollPosition position) {
+      final offset = withinAt();
+      if (offset == null) return false;
+      position.jumpTo(
+        offset.clamp(position.minScrollExtent, position.maxScrollExtent),
+      );
+      return true;
+    }
+
+    void land(ScrollPosition position) {
+      if (show(position)) {
+        _afterLayout((_) => _bringOccurrenceIntoView(highlight));
+        return;
+      }
+      _list.jumpToItem(index: row, scrollController: _scroll, alignment: 0);
+      if (steer) _afterLayout(show);
+      _afterLayout((_) => _bringOccurrenceIntoView(highlight));
+    }
+
+    if (immediate) {
+      _stopGlide();
+      land(_scroll.position);
+    } else {
+      _glideTo(
+        () => withinAt() ?? _offsetOf(row),
+        landed: () => _afterLayout(land),
+      );
+    }
+  }
+
+  /// Scrolls [highlight]'s picked occurrence into view without moving the row
+  /// it is in — a step within a message already on screen.
+  void revealHighlight(GlobalKey highlight) =>
+      _afterLayout((_) => _bringOccurrenceIntoView(highlight));
+
+  /// Puts the occurrence [highlight] picked out about a third of the way down
+  /// the view, where it is off screen or too low to read. A row still
+  /// building its bubble has no rect yet, so it waits a frame or two.
+  void _bringOccurrenceIntoView(GlobalKey? highlight, {int tries = 3}) {
+    if (highlight == null || !_scroll.hasClients) return;
+    void retry() {
+      if (tries > 0) {
+        _afterLayout(
+          (_) => _bringOccurrenceIntoView(highlight, tries: tries - 1),
+        );
+      }
+    }
+
+    final render = highlight.currentContext?.findRenderObject();
+    if (render is! RenderFindHighlight) return retry();
+    final rect = render.activeRect;
+    if (rect == null) return retry();
+    final viewport = RenderAbstractViewport.maybeOf(render);
+    if (viewport is! RenderBox) return retry();
+    final box = viewport as RenderBox;
+    if (!box.hasSize) return retry();
+    final origin = box.localToGlobal(Offset.zero).dy;
+    final height = box.size.height;
+    final inView =
+        rect.top >= origin + 8 &&
+        rect.bottom <= origin + height - 8 &&
+        rect.top <= origin + height * 0.66;
+    if (inView) return;
+    final position = _scroll.position;
+    final want = position.pixels + rect.top - (origin + height / 3);
+    final to = want.clamp(position.minScrollExtent, position.maxScrollExtent);
+    if ((to - position.pixels).abs() < 1) return;
+    _glideTo(() => to);
   }
 
   /// Where row [index] starts: the extents above it, measured or estimated.

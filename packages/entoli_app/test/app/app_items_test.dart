@@ -5,6 +5,7 @@ import "package:entoli_core/model/availability.dart";
 void main() {
   const facts = (
     front: true,
+    chatShown: false,
     chatOpen: false,
     livesElsewhere: false,
     voiceElsewhere: false,
@@ -43,6 +44,7 @@ void main() {
   test("a paired device's chat is not moved, shared or voiced here", () {
     final elsewhere = (
       front: true,
+      chatShown: true,
       chatOpen: true,
       livesElsewhere: true,
       voiceElsewhere: true,
@@ -66,6 +68,7 @@ void main() {
       "a chat", () {
     final next = (
       front: true,
+      chatShown: false,
       chatOpen: false,
       livesElsewhere: false,
       voiceElsewhere: true,
@@ -88,6 +91,7 @@ void main() {
   test("only an item that is anywhere runs over a page", () {
     final covered = (
       front: false,
+      chatShown: true,
       chatOpen: true,
       livesElsewhere: false,
       voiceElsewhere: false,
@@ -107,6 +111,7 @@ void main() {
     expect(
       titleOf(AppAction.pinChat, (
         front: true,
+        chatShown: true,
         chatOpen: true,
         livesElsewhere: false,
         voiceElsewhere: false,
@@ -118,6 +123,42 @@ void main() {
         hasSettings: true,
       )).english,
       "Unpin Chat",
+    );
+  });
+
+  test("finding reads the chat on screen, a paired device's included", () {
+    expect(availabilityOf(AppAction.findInChat, facts), isA<Unavailable>());
+    expect(
+      availabilityOf(AppAction.findInChat, (
+        front: true,
+        chatShown: true,
+        chatOpen: true,
+        livesElsewhere: false,
+        voiceElsewhere: false,
+        pinned: false,
+        running: false,
+        sidebarShown: true,
+        hasWorkspace: true,
+        hasMemories: true,
+        hasSettings: true,
+      )),
+      isA<Available>(),
+    );
+    expect(
+      availabilityOf(AppAction.findInChat, (
+        front: true,
+        chatShown: true,
+        chatOpen: false,
+        livesElsewhere: true,
+        voiceElsewhere: true,
+        pinned: false,
+        running: false,
+        sidebarShown: true,
+        hasWorkspace: true,
+        hasMemories: true,
+        hasSettings: true,
+      )),
+      isA<Available>(),
     );
   });
 

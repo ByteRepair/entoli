@@ -5,6 +5,7 @@ import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
 import "package:entoli_core/model/agent_backend.dart";
+import "package:entoli_core/model/end_turn.dart" show drawnAsRow;
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/room/room_state.dart";
 import "package:entoli_core/model/project.dart";
@@ -37,14 +38,18 @@ import "../../app/composer.dart"
         ComposerViewOnly;
 import "../../app/devices/chat.dart";
 import "package:entoli_core/view/chat/plan_page.dart" show PlanButton;
+import "package:entoli_core/transcript/find.dart";
 import "package:entoli_core/transcript/transcript.dart";
 import "package:entoli_core/model/formatting.dart" show formatRemaining;
 import "widgets/composer.dart";
 import "widgets/turn_surface.dart";
 import "widgets/composer_controller.dart";
+import "widgets/find_bar.dart";
 import "widgets/composer_embed.dart";
 import "widgets/paired_project_badges.dart";
 import "widgets/new_chat_device.dart";
+import "package:entoli_core/view/chat/widgets/find_highlight.dart"
+    show FindQuery;
 import "package:entoli_core/view/chat/widgets/message_bubble.dart";
 import "package:entoli_core/view/chat/widgets/conversation_view.dart";
 import "package:entoli_core/view/translation.dart";
@@ -515,6 +520,18 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
   /// The chat already asked about, so a rebuild does not prompt again.
   String? _expiryChecked;
 
+  /// Where the open find query matched, and the signature they were computed
+  /// under: the chat, the query and what it says. A streaming reply's length
+  /// is left out until the turn is over.
+  List<FindMatch> _findMatches = const [];
+  String? _findSignature;
+
+  /// Where each message's highlight can be found, for scrolling the picked
+  /// occurrence into view.
+  final Map<String, GlobalKey> _findKeys = {};
+  String _findQuery = "";
+  String? _findChat;
+
   /// The page's memory notes, landing as a line once the turn they came from
   /// is over.
   StreamSubscription<MemoryNote>? _memoryNotes;
@@ -551,7 +568,7 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
     final model = ref.watch(on.model);
     final driver = ref.watch(on.driver);
     return ListenableBuilder(
-      listenable: model,
+      listenable: Listenable.merge([model, _session.find]),
       builder: (context, _) {
         final surface = model.state;
         final view = surface.view;
@@ -576,7 +593,9 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
               ? const Center(child: CircularProgressIndicator())
               : Center(child: Text(context.tr.chat.noMessagesYet)),
           banner: ChatStrip(chatId: widget.chatId),
-          bottom: _turnBar(view: view, driver: driver),
+          bottom: _session.find.open
+              ? _findBar(chat, view)
+              : _turnBar(view: view, driver: driver),
         );
       },
     );
@@ -650,6 +669,13 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
               tooltip: context.tr.view.chapters,
             ),
           PlanButton(chatId: widget.chatId),
+          // Last, so its slot stays put whether or not a plan has a button.
+          if (chat.messages.any(drawnAsRow))
+            IconButton(
+              icon: const Icon(Icons.search),
+              tooltip: context.tr.chat.findInConversation,
+              onPressed: _session.find.toggle,
+            ),
         ],
       ),
       body: ConversationView(
@@ -668,6 +694,159 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
           reading: reading,
         ),
       ),
+    );
+  }
+
+  /// What [message] draws for the open find: the query for every message, and
+  /// for the one holding the picked match, which bubble it is in and its
+  /// ordinal there.
+  FindQuery? _findQueryFor(Message message) {
+    final find = _session.find;
+    if (!find.open) return null;
+    final current = _currentMatch;
+    if (current != null && current.messageId == message.id) {
+      return FindQuery(
+        query: find.query,
+        bubble: current.bubble,
+        active: current.ordinal,
+      );
+    }
+    return FindQuery(query: find.query);
+  }
+
+  /// The match the bar has picked out, where the matches still hold it.
+  FindMatch? get _currentMatch {
+    final current = _session.find.current;
+    if (current < 0 || current >= _findMatches.length) return null;
+    return _findMatches[current];
+  }
+
+  String _findSignatureOf(Chat chat, {required bool running}) {
+    final last = chat.messages.isEmpty ? null : chat.messages.last;
+    return [
+      chat.state.id,
+      _session.find.query,
+      chat.messages.length,
+      last?.id ?? "",
+      // A reply still arriving grows on every frame; searching it then would
+      // walk the whole conversation a hundred times a second.
+      running ? 0 : (last?.plainText.length ?? 0),
+    ].join("\u0000");
+  }
+
+  /// [chat]'s matches for the open query, recomputed when the signature moves.
+  /// A match the reader was on is kept where it survives the change; a turn
+  /// ending is what takes in what it said.
+  List<FindMatch> _matches(Chat chat, {required bool running}) {
+    final signature = _findSignatureOf(chat, running: running);
+    if (signature == _findSignature) return _findMatches;
+    final previous = _currentMatch;
+    final query = _session.find.query;
+    final same = query == _findQuery && chat.state.id == _findChat;
+    _findSignature = signature;
+    _findQuery = query;
+    _findChat = chat.state.id;
+    _findMatches = findInChat(chat, query);
+    if (_session.find.open && same && previous != null) {
+      final at = _findMatches.indexWhere(previous.sameAs);
+      final next = at >= 0
+          ? at
+          : _findMatches.isEmpty
+          ? -1
+          : _session.find.current.clamp(0, _findMatches.length - 1);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _session.find.open) _session.find.setCurrent(next);
+      });
+    }
+    return _findMatches;
+  }
+
+  /// The first match in [matches] at or after the message at the top of the
+  /// view, wrapping to the first where none follows it.
+  int _firstMatchFrom(List<FindMatch> matches, Chat chat, String? top) {
+    if (top == null) return 0;
+    final order = {
+      for (final (i, message) in chat.messages.indexed) message.id: i,
+    };
+    final from = order[top] ?? 0;
+    final at = matches.indexWhere((m) => (order[m.messageId] ?? 0) >= from);
+    return at < 0 ? 0 : at;
+  }
+
+  GlobalKey _findKey(String messageId) =>
+      _findKeys.putIfAbsent(messageId, GlobalKey.new);
+
+  void _revealFind(FindMatch match) =>
+      _conversation.currentState?.revealMessage(
+        match.messageId,
+        within: match.within,
+        highlight: _findKey(match.messageId),
+      );
+
+  /// Picks the match at or after the top of the view, where a query just
+  /// typed or a bar reopened has none yet.
+  void _settleFind(Chat chat) {
+    final find = _session.find;
+    if (!find.open || find.current >= 0 || _findMatches.isEmpty) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !find.open || find.current >= 0) return;
+      final matches = _findMatches;
+      if (matches.isEmpty) return;
+      final at = _firstMatchFrom(
+        matches,
+        chat,
+        _conversation.currentState?.topMessageId,
+      );
+      find.setCurrent(at);
+      _revealFind(matches[at]);
+    });
+  }
+
+  void _onFindQuery(String text, Chat chat, ChatViewState view) {
+    final find = _session.find;
+    find.setQuery(text);
+    final matches = _matches(chat, running: view.isRunning);
+    if (matches.isEmpty) {
+      find.setCurrent(-1);
+      return;
+    }
+    final at = _firstMatchFrom(
+      matches,
+      chat,
+      _conversation.currentState?.topMessageId,
+    );
+    find.setCurrent(at);
+    _revealFind(matches[at]);
+  }
+
+  void _stepFind(int by, Chat chat, ChatViewState view) {
+    final find = _session.find;
+    final matches = _matches(chat, running: view.isRunning);
+    if (matches.isEmpty) return;
+    final before = _currentMatch;
+    by > 0 ? find.next(matches.length) : find.previous(matches.length);
+    final at = find.current;
+    if (at < 0 || at >= matches.length) return;
+    final next = matches[at];
+    if (before != null && before.messageId == next.messageId) {
+      // Another occurrence in the same message: its row stays where it is,
+      // and the occurrence itself comes into view.
+      _conversation.currentState?.revealHighlight(_findKey(next.messageId));
+    } else {
+      _revealFind(next);
+    }
+  }
+
+  /// The find bar, in the composer's slot.
+  Widget _findBar(Chat chat, ChatViewState view) {
+    final matches = _matches(chat, running: view.isRunning);
+    _settleFind(chat);
+    return FindBar(
+      find: _session.find,
+      matches: matches.length,
+      onQuery: (text) => _onFindQuery(text, chat, view),
+      onNext: () => _stepFind(1, chat, view),
+      onPrevious: () => _stepFind(-1, chat, view),
     );
   }
 
@@ -748,6 +927,8 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
       isSpeaking: reading == message.id,
       steerKey: steerKey,
       cut: row.cut,
+      find: _findQueryFor(message),
+      findKey: _findKey(message.id),
     );
   }
 

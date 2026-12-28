@@ -333,6 +333,11 @@ makes the same edits with no dialog to show — see "Shortcuts" in
 switcher's buttons and the Project menu alike. A mirrored chat runs none of
 them from the menu: its state is its home device's.
 
+**Find in the conversation** is the command that reads the open chat and
+changes nothing: it is allowed wherever a chat is shown (`AppFacts.chatShown`),
+a mirrored one included, and it opens the chat's own `ChatFind` on its
+`ChatSession` rather than going through `runOnChat`, which edits a chat's state.
+
 Two things are deliberately not commands. Next and previous chapter and jump
 to latest are the chat page's private scroll state, and offering them would
 have the page register itself with the menu while mounted — a second way for

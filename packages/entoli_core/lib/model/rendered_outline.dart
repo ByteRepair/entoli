@@ -42,10 +42,10 @@ class RenderedOutline {
   RenderedBlock? blockOf(String text) => _blocks[_key(text)];
 
   /// What [node] reads as once drawn, a formula reading as nothing.
-  static String _drawn(md.Node node) => switch (node) {
+  static String drawn(md.Node node) => switch (node) {
     md.Element(:final tag) when mathTags.contains(tag) => "",
     md.Element(:final children) =>
-      (children ?? const <md.Node>[]).map(_drawn).join(),
+      (children ?? const <md.Node>[]).map(drawn).join(),
     _ => node.textContent,
   };
 
@@ -65,7 +65,7 @@ class RenderedOutline {
       text.replaceAll(RegExp(r"\s+"), " ").trim();
 
   void _add(md.Node node, RenderedBlock block) =>
-      _blocks.putIfAbsent(_key(_drawn(node)), () => block);
+      _blocks.putIfAbsent(_key(drawn(node)), () => block);
 
   void _walk(md.Node node, {required bool quoted, RenderedBlock? item}) {
     if (node is! md.Element) return;
@@ -90,7 +90,7 @@ class RenderedOutline {
         _add(node, RenderedBlock(BlockKind.cell, quoted: quoted));
       case "a":
         if (node.attributes["href"] case final href?) {
-          _links.putIfAbsent(_key(_drawn(node)), () => href);
+          _links.putIfAbsent(_key(drawn(node)), () => href);
         }
       case "blockquote":
         for (final child in node.children ?? const <md.Node>[]) {
@@ -117,7 +117,7 @@ class RenderedOutline {
                 child,
           ];
           if (inline.isNotEmpty) {
-            _blocks.putIfAbsent(_key(inline.map(_drawn).join()), () => block);
+            _blocks.putIfAbsent(_key(inline.map(drawn).join()), () => block);
           }
           for (final child in li.children ?? const <md.Node>[]) {
             _walk(child, quoted: quoted, item: block);

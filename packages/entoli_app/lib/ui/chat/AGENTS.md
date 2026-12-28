@@ -454,3 +454,45 @@ never consults the platform — so the missing half was exactly the half the tes
 could not see, and it passed against a build that closed the app on a phone.
 Anything asserting about the back key needs `frameworkHandlesBack` beside the
 press.
+
+## Find in the conversation
+
+**Find is the titlebar's magnifier and Cmd/Ctrl+F.** It is `AppAction.findInChat`,
+which is why it is in Settings > Shortcuts and in the Chat menu too, and it is
+the last action in the bar, after `PlanButton`, so its slot stays put whether or
+not a plan has a button. It is drawn once the chat has a row to search, and it
+only reads, so a mirrored, imported or view-only chat has it as well. On a chat
+that already has the bar open the command re-focuses the field and selects what
+is in it rather than closing it, the way a browser's Find does.
+
+The bar (`FindBar`, `ui/chat/widgets/find_bar.dart`) takes the composer's slot —
+same width, `Paper` and corner, in place of the composer, a question, the
+imported and view-only standings and the voice dock alike. The draft survives
+because it is the `ComposerModel`'s, not the field's; the composer being
+unmounted stops its dictation. Enter and Shift+Enter step, Escape closes, and
+the field soft-wraps a long query instead of taking a newline, since Enter means
+Next. The counter says nothing on an empty query, "No matches" with the steps
+disabled where nothing matches, and `x/y` otherwise. A query starts on the first
+match at or after the top of the view (`ConversationView.topMessageId`),
+wrapping to the first where none follows.
+
+**What is searched is what a row draws**, in `findInChat`
+(`packages/entoli_core/lib/transcript/find.dart`): a reply's markdown as it
+reads once drawn, the notices, a `!` command as typed, an error's message, and a
+steer as the bubble of its own it is. Matching is literal, case-insensitive and
+left to right, and never the markdown source — a query of `**` matches nothing.
+Tool and activity labels, thinking and shell output are not searched: those are
+chrome over what was said, or not in a bubble at all.
+
+**State is one `ChatFind` per chat, on `ChatSession`** (`app/chat_find.dart`),
+so switching chats closes find and a chat reopened has its last query. The page
+memoizes the matches against a signature of the chat, the query, the message
+count and the last message's length, so a reply still arriving is searched once
+when it ends rather than on every token; a match the reader was on is kept by
+`sameAs` across that change and clamped where it is gone.
+
+A step to an occurrence in the message already on screen does not move its row:
+`revealHighlight` scrolls the occurrence itself into view, off the rect its
+emphasis was painted from. A step to another message goes through
+`revealMessage`. Both stop the turn's follow, and Jump to Latest is the way back
+to the end.
