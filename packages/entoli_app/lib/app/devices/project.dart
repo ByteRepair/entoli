@@ -287,7 +287,7 @@ class PeerProject extends Project {
 
   @override
   ProviderListenable<AppSettings> get appSettings =>
-      remoteProjectProvider(at).select((p) => p?.app ?? AppSettings());
+      deviceAppSettingsProvider(deviceId);
 
   /// Its device's switch, which this one cannot read.
   @override
@@ -314,7 +314,7 @@ class PeerProject extends Project {
           ref.watch(translationProvider),
           name,
           description: ref.watch(
-            remoteProjectProvider(at).select((p) => p?.settings.description),
+            remoteProjectSettingsProvider(at).select((s) => s.description),
           ),
         ) ??
         "",

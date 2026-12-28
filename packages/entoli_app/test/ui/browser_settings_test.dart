@@ -44,12 +44,16 @@ void main() {
 
     await tester.tap(find.text("Let the agent use a browser"));
     await tester.pumpAndSettle();
+    // The switch is a write to the document; what reads the file sees it once
+    // it is saved.
+    await settleIo(tester);
     expect(browser.configured, isFalse);
     // Off is written, since unset is on.
     expect(app.container.read(appSettingsProvider).agentBrowser, browserOffId);
 
     await tester.tap(find.text("Let the agent use a browser"));
     await tester.pumpAndSettle();
+    await settleIo(tester);
     expect(browser.configured, isTrue);
   });
 
@@ -76,6 +80,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text("30 minutes").last);
     await tester.pumpAndSettle();
+    // The pick is a write to the document; the notifier follows it once the
+    // file is saved.
+    await settleIo(tester);
     expect(
       app.container.read(appSettingsProvider).agentBrowserIdle,
       BrowserIdle.thirtyMinutes,

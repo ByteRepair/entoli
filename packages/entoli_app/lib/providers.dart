@@ -11,7 +11,9 @@ import "package:http/http.dart" as http;
 import "package:uuid/uuid.dart";
 import "package:entoli_core/model/app_data.dart";
 import "package:entoli_core/model/config.dart";
+import "package:entoli_core/model/settings/address.dart";
 import "package:entoli_core/model/settings/keys.dart";
+import "package:entoli_core/model/settings/origin.dart";
 import "package:entoli_core/model/settings/setting.dart";
 import "package:entoli_core/model/settings/settings_repo.dart";
 import "package:entoli_core/model/chat_intents.dart";
@@ -51,12 +53,18 @@ import "package:entoli_core/model/model_registry.dart";
 import "package:entoli_core/model/local_llm.dart";
 import "package:entoli_core/model/local_model.dart";
 import "package:entoli_core/model/models.dart";
-import "package:entoli_core/model/offline_project.dart" show isOfflineProject;
+import "package:entoli_core/model/offline_project.dart"
+    show OfflineProject, isOfflineProject;
 import "package:entoli_core/model/profile.dart";
 import "package:entoli_core/model/project_settings.dart";
 import "package:entoli_core/model/provider_usage.dart";
 import "package:entoli_core/model/project.dart"
-    show ProjectRef, emptyChatQuestionFor, everyProject, omadaFor;
+    show
+        ProjectRef,
+        defaultProjectDir,
+        emptyChatQuestionFor,
+        everyProject,
+        omadaFor;
 import "package:entoli_core/model/prompt_library.dart";
 import "package:entoli_core/model/reminder_alarms.dart";
 import "package:entoli_core/model/trigger.dart";
@@ -523,17 +531,40 @@ Future<void> reloadAllPromptLibraries(
 class AppSettingsNotifier extends Notifier<AppSettings> {
   @override
   AppSettings build() {
-    final config = ref.watch(appConfigProvider);
-    final loaded = AppSettings.load(config);
+    final repo = ref.watch(settingsRepoProvider);
+    final data = ref.watch(appDataProvider);
+    // A scope's write and a peer's merge land in the one document this reads.
+    // Told rather than invalidated: invalidating would dispose this notifier
+    // and its listeners on its own write.
+    ref.onDispose(
+      data.watch(
+        SettingsOrigin.here,
+        DataNamespaces.settings,
+        onChange: _reloaded,
+      ),
+    );
     void catalogChanged() => unawaited(_keepModelsListed());
     ModelCatalog.notifier.addListener(catalogChanged);
     ref.onDispose(() => ModelCatalog.notifier.removeListener(catalogChanged));
+    return _current(repo);
+  }
+
+  /// What the local document says, as this notifier hands it out.
+  AppSettings _current(SettingsRepo repo) {
+    final loaded = repo.appAt(SettingsOrigin.here).copy();
     if (loaded.llmProviders.isEmpty) return loaded;
     // The presets' current default models, unsaved: the next save writes them.
     return loaded.copy()
       ..llmProviders = [
         for (final p in loaded.llmProviders) withPresetDefaults(p),
       ];
+  }
+
+  /// The document changed under this notifier: a merge from a peer, or a
+  /// scope's write of its own.
+  void _reloaded() {
+    if (!ref.mounted) return;
+    state = _current(ref.read(settingsRepoProvider));
   }
 
   Future<void> toggleFavourite(ModelRef model) => _update((s) {
@@ -840,7 +871,9 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
   @protected
   Future<void> commit(AppSettings next) async {
     state = next;
-    await next.save(ref.read(appConfigProvider));
+    await ref
+        .read(settingsRepoProvider)
+        .writeAll(next.doc, SettingAddress.app(SettingsOrigin.here));
   }
 }
 
@@ -936,6 +969,44 @@ final appDataProvider = Provider<AppData>((ref) {
 final settingsRepoProvider = Provider<SettingsRepo>(
   (ref) => SettingsRepo(ref.watch(appDataProvider)),
 );
+
+/// A paired device's app settings, as the copy kept here of its document has
+/// them: what its projects and chats inherit there.
+final deviceAppSettingsProvider = Provider.autoDispose
+    .family<AppSettings, String>((ref, deviceId) {
+      final origin = SettingsOrigin.device(deviceId);
+      ref.watch(documentChangedProvider(SettingAddress.app(origin)));
+      return ref.watch(settingsRepoProvider).appAt(origin);
+    });
+
+/// A token that changes whenever the document its address names does: what a
+/// scope at a paired device's origin watches, since no notifier holds it.
+final documentChangedProvider =
+    NotifierProvider.family<DocumentWatch, Object, SettingAddress>(
+      DocumentWatch.new,
+    );
+
+class DocumentWatch extends Notifier<Object> {
+  DocumentWatch(this.at);
+
+  final SettingAddress at;
+
+  @override
+  Object build() {
+    final data = ref.watch(appDataProvider);
+    ref.onDispose(
+      data.watch(
+        at.origin,
+        DataNamespaces.of(at.scope),
+        project: at.project,
+        chat: at.chat,
+        onChange: ref.invalidateSelf,
+      ),
+    );
+    // A fresh token each time, so a page is told whatever changed.
+    return Object();
+  }
+}
 
 /// Whether Settings draws the advanced settings at their defaults too.
 final showAdvancedProvider = Provider<bool>(
@@ -1635,22 +1706,44 @@ final availableModelsProvider = FutureProvider<List<ModelOption>>((ref) {
 /// The window [chatId]'s model runs in, or [participant]'s preferred LLM's
 /// where one can run: held to the settings' Total Context and read from the
 /// chat's meta.
+///
+/// A paired device's chat reads the window its home published with the chat's
+/// settings, so what is watched there is the copies of the two documents.
 final contextWindowProvider = FutureProvider.autoDispose
     .family<int, ({String chatId, String? participant})>((ref, key) async {
       final repo = ref.watch(chatRepositoryProvider);
-      // Rebuilt for Total Context, which the window is held to.
-      ref.watch(resolvedSettingsProvider);
-      final sub = repo.changes.listen((event) {
-        if (event is MetaChanged && event.chatId == key.chatId) {
-          ref.invalidateSelf();
-        }
-      });
-      void catalogChanged() => ref.invalidateSelf();
-      ModelCatalog.notifier.addListener(catalogChanged);
-      ref.onDispose(() {
-        sub.cancel();
-        ModelCatalog.notifier.removeListener(catalogChanged);
-      });
+      final origin = repo.originOf(key.chatId);
+      if (origin.isHere) {
+        // Rebuilt for Total Context, which the window is held to.
+        ref.watch(resolvedSettingsProvider);
+        final sub = repo.changes.listen((event) {
+          if (event is MetaChanged && event.chatId == key.chatId) {
+            ref.invalidateSelf();
+          }
+        });
+        void catalogChanged() => ref.invalidateSelf();
+        ModelCatalog.notifier.addListener(catalogChanged);
+        ref.onDispose(() {
+          sub.cancel();
+          ModelCatalog.notifier.removeListener(catalogChanged);
+        });
+      } else {
+        final project = ref.watch(
+          remoteChatsProvider.select(
+            (chats) => chats
+                .where((chat) => chat.chatId == key.chatId)
+                .firstOrNull
+                ?.state
+                .project,
+          ),
+        );
+        ref.watch(documentChangedProvider(SettingAddress.app(origin)));
+        ref.watch(
+          documentChangedProvider(
+            SettingAddress.chat(origin, key.chatId, project: project),
+          ),
+        );
+      }
       return repo.contextWindowOf(key.chatId, participant: key.participant);
     });
 
@@ -1755,7 +1848,29 @@ class ProjectSettingsNotifier extends Notifier<ProjectSettings> {
 
   @override
   ProjectSettings build() {
-    return ProjectSettings.load(ref.watch(appConfigProvider), project: project);
+    final repo = ref.watch(settingsRepoProvider);
+    final data = ref.watch(appDataProvider);
+    // Told rather than invalidated: a write of this notifier's own would
+    // otherwise dispose it.
+    ref.onDispose(
+      data.watch(
+        SettingsOrigin.here,
+        DataNamespaces.projectSettings,
+        project: project,
+        onChange: _reloaded,
+      ),
+    );
+    return repo.projectAt(SettingsOrigin.here, project: project).copy();
+  }
+
+  /// The document changed under this notifier: a peer's merge, or a write
+  /// from elsewhere.
+  void _reloaded() {
+    if (!ref.mounted) return;
+    state = ref
+        .read(settingsRepoProvider)
+        .projectAt(SettingsOrigin.here, project: project)
+        .copy();
   }
 
   /// Sets [setting] here, null clearing it to inherit.
@@ -1854,10 +1969,47 @@ class RemoteProjectSettingsNotifier extends ProjectSettingsNotifier {
 
   final ProjectRef at;
 
+  /// Where its settings are read: its device's replica here, or — with the
+  /// device away and a chat of its kept here — the copy's own project, which
+  /// is what the chat runs under until the device is back.
+  late ({SettingsOrigin origin, String? project}) _source;
+
   @override
-  ProjectSettings build() =>
-      ref.watch(remoteProjectProvider(at))?.settings.copy() ??
-      ProjectSettings();
+  ProjectSettings build() {
+    final repo = ref.watch(settingsRepoProvider);
+    _source = _where();
+    final origin = _source.origin;
+    final project = _source.project;
+    ref.watch(
+      documentChangedProvider(SettingAddress.project(origin, project: project)),
+    );
+    return repo.projectAt(origin, project: project).copy();
+  }
+
+  ({SettingsOrigin origin, String? project}) _where() {
+    final at = this.at;
+    final device = at.device!;
+    final online =
+        ref.watch(syncPeersProvider.select((p) => p[device]?.status)) ==
+        PeerStatus.online;
+    final kept = ref.watch(
+      remoteChatsProvider.select(
+        (chats) => chats.any(
+          (chat) =>
+              chat.kept &&
+              chat.deviceId == device &&
+              chat.state.project == at.project,
+        ),
+      ),
+    );
+    if (!online && kept) {
+      return (
+        origin: SettingsOrigin.here,
+        project: OfflineProject(device, at.project ?? defaultProjectDir).name,
+      );
+    }
+    return (origin: SettingsOrigin.device(device), project: at.project);
+  }
 
   // The home device re-anchors its own chats.
   @override
@@ -1869,7 +2021,11 @@ class RemoteProjectSettingsNotifier extends ProjectSettingsNotifier {
     // Refused or unanswered: back to what the device last said.
     if (!await ref.read(syncHubProvider).writeRemoteProject(at, next) &&
         ref.mounted) {
-      state = ref.read(remoteProjectProvider(at))?.settings.copy() ?? state;
+      final origin = _source.origin;
+      state = ref
+          .read(settingsRepoProvider)
+          .projectAt(origin, project: _source.project)
+          .copy();
     }
   }
 }

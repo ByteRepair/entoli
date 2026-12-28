@@ -340,6 +340,9 @@ class _Home extends Fake implements RemoteChats {
   ChatState stateOf(String chatId) => state;
 
   @override
+  String? homeOf(String chatId) => "desk";
+
+  @override
   Chat chatOf(String chatId) => Chat(state: state);
 
   @override

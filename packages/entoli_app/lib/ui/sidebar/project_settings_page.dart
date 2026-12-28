@@ -6,6 +6,7 @@ import "package:entoli_core/model/builtin_project.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/project.dart";
 import "package:entoli_core/model/settings/keys.dart";
+import "package:entoli_core/model/settings/origin.dart";
 import "package:entoli_core/model/tristate.dart";
 import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/busy.dart";
@@ -74,7 +75,13 @@ class ProjectSettingsPage extends ConsumerWidget {
     }
     final access = ref.watch(on.access);
     final sharedOnly = access == Access.sharedOnly;
-    final address = ProjectAddress(project, device: device);
+    final address = ProjectAddress(
+      project,
+      origin: switch (device) {
+        null => SettingsOrigin.here,
+        final id => SettingsOrigin.device(id),
+      },
+    );
     final builtIn = builtinProjectOf(project);
     final config = ref.watch(appConfigProvider);
     final settings = ref.watch(on.settings);

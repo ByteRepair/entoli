@@ -29,6 +29,12 @@ import "package:entoli_shell/host_project_folders.dart";
 import "package:entoli_core/model/project_settings.dart";
 import "package:entoli_core/model/temp_chat_ttl.dart";
 import "package:path/path.dart" as p;
+import "package:entoli_core/model/app_data.dart";
+import "package:entoli_core/model/settings/keys.dart";
+import "package:entoli_core/model/settings/origin.dart";
+import "package:entoli_core/model/settings/settings_repo.dart";
+import "package:entoli_app/providers.dart"
+    show appDataProvider, appSettingsProvider;
 
 import "../fakes.dart";
 import "../harness.dart";
@@ -1579,6 +1585,112 @@ void main() {
       expect(backend.prompts, hasLength(1));
     });
   });
+
+  group("a chat on a paired device", () {
+    const chatId = "remote-1";
+    final home = SettingsOrigin.device("device-1");
+
+    test(
+      "reads the window its home published, held to that home's Total Context",
+      () async {
+        final app = TestApp.create();
+        addTearDown(app.dispose);
+        final data = app.container.read(appDataProvider);
+        await data.putReplica(home, DataNamespaces.chatMeta, {
+          "contextWindows": {"*": 200000, "researcher": 32000},
+        }, chat: chatId);
+        await data.writeAll(home, DataNamespaces.settings, {
+          SettingKeys.totalContext: 400000,
+        });
+        app.repo.remote = _OnDevice("device-1", data);
+        // This device's own Total Context is not the chat's.
+        await app.container
+            .read(appSettingsProvider.notifier)
+            .edit((s) => s.totalContext = 1000000);
+
+        expect(await app.repo.contextWindowOf(chatId), 200000);
+        expect(
+          await app.repo.contextWindowOf(chatId, participant: "researcher"),
+          32000,
+        );
+        // A user with no window of its own is the chat's own model's.
+        expect(
+          await app.repo.contextWindowOf(chatId, participant: "writer"),
+          200000,
+        );
+
+        await data.writeAll(home, DataNamespaces.settings, {
+          SettingKeys.totalContext: 100000,
+        });
+        expect(await app.repo.contextWindowOf(chatId), 100000);
+      },
+    );
+
+    test(
+      "publishes the windows it resolved with the chat's settings",
+      () async {
+        final app = TestApp.create(
+          library: PromptLibrary([
+            AgentDefinition.of(
+              PromptDocument.parse(
+                CompletionKind.agent,
+                "researcher",
+                "---\ndescription: d\n---\n\nBody.",
+              ),
+            ).withPreferredLlm((
+              providerId: testProviderId,
+              modelId: "claude-haiku-3",
+            )).document!,
+          ]),
+        );
+        addTearDown(app.dispose);
+        app.backend.windowHolder["claude-sonnet-4"] = 200000;
+        app.backend.windowHolder["claude-haiku-3"] = 32000;
+        await app.seedSettings(
+          AppSettings(
+            defaultProviderId: testProviderId,
+            defaultModelId: "claude-sonnet-4",
+            llmProviders: [testProvider],
+          ),
+        );
+        final chat = await app.seedChat();
+
+        await app.repo.publishContextWindows(chat.state.id);
+
+        final doc = app.container
+            .read(appDataProvider)
+            .document(
+              SettingsOrigin.here,
+              DataNamespaces.chatMeta,
+              chat: chat.state.id,
+            );
+        expect(doc.raw["contextWindows"], {"*": 200000, "researcher": 32000});
+      },
+    );
+  });
+}
+
+/// A chat told to run on a paired device, whose settings are the copy this
+/// device keeps of that device's.
+class _OnDevice extends Fake implements RemoteChats {
+  _OnDevice(this.home, this.data);
+
+  final String home;
+  final AppData data;
+
+  @override
+  String? homeOf(String chatId) => home;
+
+  @override
+  ChatState? stateOf(String chatId) => null;
+
+  @override
+  Chat? chatOf(String chatId) => null;
+
+  @override
+  ChatMeta? metaOf(String chatId) => SettingsRepo(
+    data,
+  ).chatAt(SettingsOrigin.device(home), chat: chatId).copy();
 }
 
 /// The host's folders, recording each worktree call instead of running git.

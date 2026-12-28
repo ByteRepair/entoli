@@ -258,6 +258,7 @@ class ChatMirroring implements SyncFeature {
     final from = _resumeFrom(records, open.fromLine, open.sharedHash);
     // The chat's settings go before its head, so the mirror holds them by the
     // time it reads the chat.
+    await _publishWindows(chatId);
     await _shareMeta(peer, chatId, state.project);
     // Queued in one go, so that nothing a turn appends meanwhile lands
     // between them; in pieces, so that the far end can say how far it is.
@@ -325,10 +326,23 @@ class ChatMirroring implements SyncFeature {
       ) ??
       Future.value();
 
+  /// The model windows the chat is measured against are this device's to
+  /// resolve, and travel in its settings document for a mirror to show them.
+  /// A write that did not land is the file's failure, not the chat's: the
+  /// settings still go, with the windows the document last held.
+  Future<void> _publishWindows(String chatId) async {
+    try {
+      await _host.repo?.publishContextWindows(chatId);
+    } catch (e) {
+      logFailure("sync", "$chatId's model windows were not kept", e);
+    }
+  }
+
   /// Every peer following [chatId] is told its settings document.
   Future<void> _shareMetaWithSubscribers(String chatId) async {
     final state = await _host.repo?.loadState(chatId);
     if (state == null) return;
+    await _publishWindows(chatId);
     for (final peer in _host.peers.live) {
       if (peer.subscriptions.contains(chatId)) {
         await _shareMeta(peer, chatId, state.project);

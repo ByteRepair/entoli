@@ -20,7 +20,6 @@ import "package:entoli_core/model/reply_suggestions.dart";
 import "package:entoli_core/view/widgets/reply_chip.dart";
 import "package:entoli_core/model/permission.dart";
 import "package:entoli_core/model/plan.dart";
-import "package:entoli_core/model/project_settings.dart";
 import "package:entoli_core/model/project.dart";
 import "package:entoli_core/model/prompt_library.dart";
 import "package:entoli_app/providers.dart";
@@ -215,8 +214,6 @@ void main() {
         ],
         remoteProjects: {
           (device: "phone", project: null): RemoteProject(
-            ProjectSettings(),
-            AppSettings(),
             library: PromptLibrary([
               PromptDocument(
                 kind: CompletionKind.skill,

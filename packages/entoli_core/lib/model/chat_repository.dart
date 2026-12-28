@@ -2,6 +2,7 @@ import "dart:async";
 import "server_prompts.dart";
 import "dart:typed_data";
 
+import "package:clock/clock.dart";
 import "package:file/file.dart" show FileSystemException;
 import "package:uuid/uuid.dart";
 
@@ -59,6 +60,10 @@ abstract interface class RemoteChats {
   ChatState? stateOf(String chatId);
   Chat? chatOf(String chatId);
   ChatMeta? metaOf(String chatId);
+
+  /// The device [chatId] runs on, where this device mirrors it; null for a
+  /// chat of this one's, a copy kept here while its home is away among them.
+  String? homeOf(String chatId);
   Future<ChatState> saveState(ChatState state, {required bool reanchor});
   Future<void> saveMeta(String chatId, ChatMeta meta);
   Future<void> retitle(String chatId, String title);
@@ -195,6 +200,31 @@ class ChatRepository {
 
   /// Whether [chatId] is a paired device's, and runs there.
   bool isMirrored(String chatId) => remote?.stateOf(chatId) != null;
+
+  /// The device [chatId] runs on: a mirror's home, this device for its own
+  /// chats and for a copy kept here while its home is away.
+  SettingsOrigin originOf(String chatId) {
+    final home = remote?.homeOf(chatId);
+    return home == null ? SettingsOrigin.here : SettingsOrigin.device(home);
+  }
+
+  /// [origin]'s app settings: the store's document where there is one, else
+  /// what [_settings] binds, as a test without a store does.
+  AppSettings _appAt(SettingsOrigin origin) => _data == null
+      ? _settings()
+      : AppSettings.of(_data.document(origin, DataNamespaces.settings));
+
+  /// [project]'s settings at [origin], null [project] being the default.
+  ProjectSettings _projectAt(SettingsOrigin origin, String? project) =>
+      _data == null
+      ? ProjectSettings.load(_config, project: project)
+      : ProjectSettings.of(
+          _data.document(
+            origin,
+            DataNamespaces.projectSettings,
+            project: project,
+          ),
+        );
 
   Stream<RepoEvent> get changes => _changes.stream;
 
@@ -663,7 +693,10 @@ class ChatRepository {
       SettingAddress.chat(SettingsOrigin.here, chatId, project: project),
     );
     if (refused != null) {
-      logFailure("chat", "a change to $chatId's settings did not land: $refused");
+      logFailure(
+        "chat",
+        "a change to $chatId's settings did not land: $refused",
+      );
     }
   }
 
@@ -808,14 +841,22 @@ class ChatRepository {
     if (rest.existsSync()) await rest.delete(recursive: true);
   }
 
-  ProjectSettings projectSettings(String? project) =>
-      ProjectSettings.load(_config, project: project);
+  ProjectSettings projectSettings(String? project) => _data == null
+      ? ProjectSettings.load(_config, project: project)
+      : _projectAt(SettingsOrigin.here, project).copy();
 
   Future<void> saveProjectSettings(
     String? project,
     ProjectSettings settings,
   ) async {
-    await settings.save(_config, project: project);
+    if (_data == null) {
+      await settings.save(_config, project: project);
+    } else {
+      await SettingsRepo(_data).writeAll(
+        settings.doc,
+        SettingAddress.project(SettingsOrigin.here, project: project),
+      );
+    }
     _changes.add(ProjectSettingsChanged(project));
   }
 
@@ -913,9 +954,18 @@ class ChatRepository {
   /// The context chat [chatId]'s model reads, held to Total Context: the
   /// window of [participant]'s preferred LLM where it names one, else the
   /// chat's model's.
+  ///
+  /// On a paired device's chat this is what its home published with the chat's
+  /// settings, held to that device's Total Context: the model's window is a
+  /// fact about the catalog where the chat runs, which this device may not
+  /// have.
   Future<int> contextWindowOf(String chatId, {String? participant}) async {
-    final settings = _settings();
+    final origin = originOf(chatId);
+    final settings = _appAt(origin);
     final meta = await loadMeta(chatId);
+    if (!origin.isHere) {
+      return settings.contextWindow(_publishedWindow(meta, participant));
+    }
     final project = participant == null ? null : await projectOf(chatId);
     return settings.contextWindow(
       _backend.contextWindowOf(
@@ -929,15 +979,69 @@ class ChatRepository {
     );
   }
 
+  /// Puts the model windows [chatId]'s turns are measured against into its
+  /// settings document here, for a device mirroring it to read: the chat's
+  /// own model under [_ownWindow], and each of the project's agents that may
+  /// pick a model of its own under its name. A chat this device does not run
+  /// has none to publish.
+  Future<void> publishContextWindows(String chatId) async {
+    final data = _data;
+    if (data == null || !originOf(chatId).isHere) return;
+    final state = await _store.loadState(chatId);
+    if (state == null) return;
+    final project = state.project;
+    final meta = await loadMeta(chatId);
+    final settings = _appAt(SettingsOrigin.here);
+    final windows = <String, int>{};
+    for (final participant in <String?>{
+      null,
+      for (final doc in libraryOf(project).entries(CompletionKind.agent))
+        if (AgentDefinition.mayPreferLlm(doc.name)) doc.name,
+    }) {
+      final window = _backend.contextWindowOf(
+        _modelFor(
+          meta: meta,
+          settings: settings,
+          project: project,
+          participant: participant,
+        ),
+      );
+      if (window != null) windows[participant ?? _ownWindow] = window;
+    }
+    final doc = data.document(
+      SettingsOrigin.here,
+      DataNamespaces.chatMeta,
+      project: project,
+      chat: chatId,
+    );
+    final held = doc.raw[_windowsKey];
+    if (held is Map &&
+        held.length == windows.length &&
+        windows.entries.every((e) => held[e.key] == e.value)) {
+      return;
+    }
+    doc.putRaw(
+      _windowsKey,
+      windows,
+      stamp: Stamp(at: clock.now().millisecondsSinceEpoch, by: data.deviceId),
+    );
+    await data.persist(
+      SettingsOrigin.here,
+      DataNamespaces.chatMeta,
+      project: project,
+      chat: chatId,
+    );
+  }
+
   /// Whether [used] tokens reach the Auto Compact share of chat [chatId]'s window.
   Future<bool> fillsContext(
     String chatId,
     int used, {
     String? participant,
   }) async {
-    final limit = _settings().compactsAt(
-      await contextWindowOf(chatId, participant: participant),
-    );
+    final limit = _appAt(
+      originOf(chatId),
+    ).compactsAt(await contextWindowOf(chatId, participant: participant));
     return limit != null && used >= limit;
   }
 
@@ -979,7 +1083,8 @@ class ChatRepository {
     GoalReader? goal,
     PlanReader? plan,
   }) async {
-    final settings = _settings();
+    final origin = originOf(chatId);
+    final settings = _appAt(origin);
     // Hiding the composer is not the only way a turn starts: a resume, a
     // paired device or a trigger reaches here too.
     final state = await loadState(chatId);
@@ -997,7 +1102,7 @@ class ChatRepository {
         ..add(AgentCapability.ask)
         ..add(AgentCapability.task);
     }
-    final projectSettings = ProjectSettings.load(_config, project: project);
+    final projectSettings = _projectAt(origin, project);
     // The project's own, not inherited: another project's work is elsewhere.
     final folder = _foldersOf(project).of(projectSettings.projectFolder);
     // Whether Omada runs, resolved once by [omadaFor]: a built-in's answer is
@@ -1088,15 +1193,16 @@ class ChatRepository {
     String chatId,
     ProjectFolder? folder,
   ) async {
-    final settings = _settings();
+    final origin = originOf(chatId);
+    final settings = _appAt(origin);
     final meta = await loadMeta(chatId);
     final project = await projectOf(chatId);
-    final projectSettings = ProjectSettings.load(_config, project: project);
+    final projectSettings = _projectAt(origin, project);
     // The default project's rules and writable roots are the app tier: they
     // apply to every project before its own, invisibly.
     final defaultProjectSettings = project == null
         ? projectSettings
-        : ProjectSettings.load(_config);
+        : _projectAt(origin, null);
     return StandingPermissions(
       // Chat rules first, then the project's, then the default project's; a
       // later rule wins only by strength (deny over ask over allow), and the
@@ -1168,11 +1274,12 @@ class ChatRepository {
   Future<TempChatTtl> _resolveTempTtl(String chatId, {String? project}) async {
     final meta = await loadMeta(chatId);
     if (meta.tempChatTtl != null) return meta.tempChatTtl!;
+    final origin = originOf(chatId);
     final proj = project ?? await projectOf(chatId);
     return inheritedTempTtl(
       proj,
-      own: ProjectSettings.load(_config, project: proj).tempChatTtl,
-      app: _settings().tempChatTtl,
+      own: _projectAt(origin, proj).tempChatTtl,
+      app: _appAt(origin).tempChatTtl,
     );
   }
 
@@ -1486,3 +1593,18 @@ ModelChoice? preferredModelOf({
 }
 
 bool _everywhere(ModelChoice _) => true;
+
+/// The key a chat's settings document holds the windows its home device
+/// resolved under, by participant with [_ownWindow] for the chat's own model:
+/// a fact about the machine the chat runs on, not a setting.
+const _windowsKey = "contextWindows";
+const _ownWindow = "*";
+
+/// [meta]'s published window for [participant], or for the chat's own model
+/// where that user has none; null where none was published.
+int? _publishedWindow(ChatMeta meta, String? participant) {
+  final windows = meta.doc.raw[_windowsKey];
+  if (windows is! Map) return null;
+  final window = windows[participant ?? _ownWindow] ?? windows[_ownWindow];
+  return window is int ? window : null;
+}

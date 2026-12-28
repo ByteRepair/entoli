@@ -90,6 +90,9 @@ class SyncHub implements ArtifactBytes, RemoteWriter {
       projectOf: (chatId) async =>
           (await _host.repo?.loadState(chatId))?.project,
       owns: (at) async {
+        if (at.scope == SettingScope.project) {
+          return _host.isProject(at.project);
+        }
         final state = await _host.repo?.loadState(at.chat ?? "");
         return state != null && !isOfflineProject(state.project);
       },
@@ -198,7 +201,11 @@ class SyncHub implements ArtifactBytes, RemoteWriter {
   late final _writes = ChatWrites(_host, _chats, () => settingsSync.data);
   late final _turns = DrivenTurns(_host, _chats);
   late final _subAgents = SubAgentTranscripts(_host, _chats);
-  late final _projects = PairedProjects(_host, () => _chats.offline);
+  late final _projects = PairedProjects(
+    _host,
+    () => _chats.offline,
+    () => settingsSync.data,
+  );
   late final _memories = ProjectMemories(_host);
   late final _resources = ChatResources(_host, _chats, _transfers);
   late final _workspaces = SharedWorkspaces(
@@ -318,7 +325,6 @@ class SyncHub implements ArtifactBytes, RemoteWriter {
     SyncSubAgentAppend() => _subAgents,
     SyncProjectOpen() ||
     SyncProjectClose() ||
-    SyncProjectWrite() ||
     SyncProjectCreate() ||
     SyncProjectDelete() ||
     SyncProjectSnapshot() ||
@@ -398,16 +404,27 @@ class SyncHub implements ArtifactBytes, RemoteWriter {
   /// reported to whatever follows the repository and told to the devices the
   /// document is shared with.
   Future<void> _documentWritten(String peerId, SettingAddress at) async {
-    if (at.scope != SettingScope.chat) return;
-    final chatId = at.chat;
-    if (chatId == null) return;
-    await _host.repo?.reportMeta(chatId);
-    // Told before the reply that answers the write: what the writer reads
-    // next is the settings it just changed.
-    for (final peer in _peers.live) {
-      if (peer.subscriptions.contains(chatId)) {
-        await settingsSync.shareNow(peer.deviceId, at);
-      }
+    switch (at.scope) {
+      case SettingScope.chat:
+        final chatId = at.chat;
+        if (chatId == null) return;
+        await _host.repo?.reportMeta(chatId);
+        // Told before the reply that answers the write: what the writer reads
+        // next is the settings it just changed.
+        for (final peer in _peers.live) {
+          if (peer.subscriptions.contains(chatId)) {
+            await settingsSync.shareNow(peer.deviceId, at);
+          }
+        }
+      case SettingScope.project:
+        for (final peer in _peers.live) {
+          if (peer.projectSubscriptions.contains(at.project)) {
+            await settingsSync.shareNow(peer.deviceId, at);
+          }
+        }
+      case SettingScope.app:
+        // Every peer is told by [SettingsSync.changed].
+        break;
     }
     await settingsSync.shareNow(peerId, at);
   }
@@ -675,6 +692,8 @@ class SyncHub implements ArtifactBytes, RemoteWriter {
     await _chats.dispose();
     await _subAgents.dispose();
     await _signaling.dispose();
+    // Last: nothing the closing above kicked off may land after this returns.
+    await settingsSync.data?.settle();
     crypto.dispose();
   }
 }

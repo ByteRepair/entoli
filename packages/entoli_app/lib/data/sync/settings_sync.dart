@@ -776,6 +776,13 @@ class SettingsSync {
         return "$chat is not a chat on this device";
       }
     }
+    if (namespace == DataNamespaces.projectSettings &&
+        owns != null &&
+        !await owns!(
+          SettingAddress.project(SettingsOrigin.here, project: project),
+        )) {
+      return "${project ?? "the default project"} is not a project here";
+    }
     final own = _ownDoc(data);
     final setting = SettingKeys.byKey[write.key];
     if (isApp && setting != null && setting.merge != SettingMerge.later) {

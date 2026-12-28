@@ -5,7 +5,10 @@ import "package:path/path.dart" as p;
 
 import "package:entoli_core/model/formatting.dart" show tokenCount;
 import "package:entoli_core/model/agent_definition.dart" show AgentDefinition;
+import "package:entoli_core/model/app_settings.dart" show AppSettings;
 import "package:entoli_core/model/models.dart";
+import "package:entoli_core/model/settings/address.dart";
+import "package:entoli_core/model/settings/origin.dart";
 import "package:entoli_core/model/prompt_library.dart" show nameOf;
 import "package:entoli_core/transcript/activity.dart" show TranscriptGlyph;
 import "package:entoli_core/view/chat/activity/glyphs.dart" show iconOf;
@@ -45,7 +48,17 @@ class ContextPage extends ConsumerWidget {
     final contexts =
         ref.watch(chatViewProvider(chatId).select((s) => s.chat))?.contexts ??
         const <String, ContextUsage>{};
-    final settings = ref.watch(appSettingsProvider);
+    // The chat's own device holds the window it runs in, so what is shown
+    // here is that device's Total Context, not this one's.
+    final at = ref.watch(deviceChatProvider(chatId)).runsOn;
+    final origin = at == null ? SettingsOrigin.here : SettingsOrigin.device(at);
+    final AppSettings settings;
+    if (origin.isHere) {
+      settings = ref.watch(appSettingsProvider);
+    } else {
+      ref.watch(documentChangedProvider(SettingAddress.app(origin)));
+      settings = ref.watch(settingsRepoProvider).appAt(origin);
+    }
     final threshold = settings.autoCompact ? settings.autoCompactPercent : null;
     final authors = contexts.keys.toList()..sort();
     int windowOf(String author) {

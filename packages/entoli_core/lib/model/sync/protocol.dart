@@ -1,6 +1,5 @@
 import "package:freezed_annotation/freezed_annotation.dart";
 
-import "../app_settings.dart";
 import "../chat_log.dart";
 import "../chat_meta.dart";
 import "../models.dart";
@@ -386,14 +385,13 @@ sealed class SyncMessage with _$SyncMessage {
 
   const factory SyncMessage.projectClose({String? project}) = SyncProjectClose;
 
-  /// [project]'s settings and the app settings they inherit from, whole, on
-  /// open and on every change to either while followed. [sandboxed] is
-  /// whether the home device's driver enforces the sandbox; a build from
-  /// before it sends none, which is not knowing.
+  /// [project] is followed: on open and on every change to what the device
+  /// keeps of it that is not a settings document. Its settings travel as a
+  /// `dataOffer` of the `projectSettings` namespace. [sandboxed] is whether
+  /// the home device's driver enforces the sandbox; a build from before it
+  /// sends none, which is not knowing.
   const factory SyncMessage.projectSnapshot({
     String? project,
-    required ProjectSettings settings,
-    required AppSettings app,
     bool? sandboxed,
   }) = SyncProjectSnapshot;
 
@@ -427,13 +425,9 @@ sealed class SyncMessage with _$SyncMessage {
     String? text,
   }) = SyncMemoryCall;
 
-  /// The three below are answered by a [SyncReply]; a follower has the
-  /// snapshot of what was written ahead of it.
-  const factory SyncMessage.projectWrite({
-    required String requestId,
-    String? project,
-    required ProjectSettings settings,
-  }) = SyncProjectWrite;
+  /// The two below are answered by a [SyncReply]. A project's settings are
+  /// written as `dataWrite`s of its `projectSettings` document, like any
+  /// other document's.
 
   /// [settings] are the new project's, written with it.
   const factory SyncMessage.projectCreate({

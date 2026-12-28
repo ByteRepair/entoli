@@ -15,10 +15,19 @@ import "../widgets/section_header.dart";
 import "scoped.dart";
 
 class PermissionRulesSection extends ConsumerWidget {
-  const PermissionRulesSection({super.key, required this.at, this.description});
+  const PermissionRulesSection({
+    super.key,
+    required this.at,
+    this.description,
+    this.readOnly = false,
+  });
 
   final ScopeAddress at;
   final String? description;
+
+  /// The rules as another device keeps them: shown, with nothing to add,
+  /// change or remove.
+  final bool readOnly;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -39,6 +48,7 @@ class PermissionRulesSection extends ConsumerWidget {
     }
 
     final description = this.description;
+    if (readOnly && rules.isEmpty) return const SizedBox.shrink();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -52,16 +62,17 @@ class PermissionRulesSection extends ConsumerWidget {
             title: ruleTitle(context.tr, rule),
             subtitle: ruleSubtitle(context.tr, rule, sandboxed: sandboxed),
             removeLabel: context.tr.settings.removeRule,
-            onTap: () => edit(rule: rule, index: index),
-            onRemove: () => save([...rules]..removeAt(index)),
+            onTap: readOnly ? null : () => edit(rule: rule, index: index),
+            onRemove: readOnly ? null : () => save([...rules]..removeAt(index)),
           ),
-        AddButtonRow(
-          child: OutlinedButton.icon(
-            icon: const Icon(Icons.add),
-            label: Text(context.tr.settings.addRule),
-            onPressed: () => edit(),
+        if (!readOnly)
+          AddButtonRow(
+            child: OutlinedButton.icon(
+              icon: const Icon(Icons.add),
+              label: Text(context.tr.settings.addRule),
+              onPressed: () => edit(),
+            ),
           ),
-        ),
       ],
     );
   }

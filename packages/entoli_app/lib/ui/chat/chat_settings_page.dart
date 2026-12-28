@@ -322,21 +322,30 @@ class ChatSettingsFields extends ConsumerWidget {
     final tr = context.tr;
     final at = draft.at;
     final scope = scopeOf(ref, at);
+    final origin = draft.origin;
+    // What the device the chat runs on does with it is that device's own:
+    // read here, changed there.
+    final remote = !origin.isHere;
     final memoryOff = scope.own(SettingKeys.memoryOff) == true;
     final keepsNone =
         builtinProjectOf(draft.project)?.memory == MemoryPolicy.off;
-    // Why the chat cannot keep memories whatever it says, if it cannot. A
-    // mirror's answer is its home device's, which this one cannot read.
+    final autoMemory = remote
+        ? ref.watch(settingsRepoProvider).appAt(origin).autoMemory
+        : ref.watch(appSettingsProvider.select((s) => s.autoMemory));
+    final projectMemory = remote
+        ? ref
+              .watch(settingsRepoProvider)
+              .projectAt(origin, project: draft.project)
+              .memory
+        : ref.watch(
+            projectSettingsProvider(draft.project).select((s) => s.memory),
+          );
+    // Why the chat cannot keep memories whatever it says, if it cannot.
     final takenBy = keepsNone
         ? tr.shell.thisProjectKeepsNoMemories
-        : mirrored
-        ? null
-        : !ref.watch(appSettingsProvider.select((s) => s.autoMemory))
+        : !autoMemory
         ? tr.shell.keepMemoriesIsOffIn
-        : ref.watch(
-                projectSettingsProvider(draft.project).select((s) => s.memory),
-              ) ==
-              Tristate.off
+        : projectMemory == Tristate.off
         ? tr.chat.projectMemoryIsOffIn
         : null;
     return Column(
@@ -361,14 +370,24 @@ class ChatSettingsFields extends ConsumerWidget {
           const Divider(),
         ],
         SectionHeader(tr.chat.agent),
-        ApproveModeChoice(at: at),
-        if (!mirrored) ...[
-          SandboxSettings(at: at),
-          PermissionRulesSection(
-            at: at,
-            description: tr.settings.standingRulesConsultedBeforeThe,
+        // The running-commands mode, the sandbox and the standing rules are
+        // the device the chat runs on to keep: shown as it has them, changed
+        // only there.
+        EnabledRows(
+          enabled: !remote,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ApproveModeChoice(at: at),
+              SandboxSettings(at: at),
+              PermissionRulesSection(
+                at: at,
+                readOnly: remote,
+                description: tr.settings.standingRulesConsultedBeforeThe,
+              ),
+            ],
           ),
-        ],
+        ),
         const Divider(),
         SectionHeader(tr.catalog.memory),
         // On stores nothing, the chat following the project, and off stores

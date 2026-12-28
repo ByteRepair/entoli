@@ -1,6 +1,4 @@
-import "package:entoli_app/data/sync/sync_hub.dart" show RemoteProject;
 import "package:entoli_app/providers.dart";
-import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/temp_chat_ttl.dart";
 import "package:entoli_core/model/project.dart" show ProjectRef;
 import "package:entoli_core/model/project_settings.dart";
@@ -13,10 +11,7 @@ void main() {
 
   test("replacing a paired device's project leaves this device's chats "
       "anchored where they were", () async {
-    final app = TestApp.create(
-      hub: await testSyncHub(),
-      remoteProjects: {work: RemoteProject(ProjectSettings(), AppSettings())},
-    );
+    final app = TestApp.create(hub: await testSyncHub());
     addTearDown(app.dispose);
     final chat = await app.seedChat(project: "work");
     await app.makeTemporary(chat.state);

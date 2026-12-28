@@ -51,6 +51,9 @@ class ChatWrites implements RemoteChats, SyncFeature {
   Chat? chatOf(String chatId) => _chats.mirrorInUse(chatId)?.chat;
 
   @override
+  String? homeOf(String chatId) => _homeOf(chatId)?.deviceId;
+
+  @override
   // A copy: the settings page edits what it is given in place.
   ChatMeta? metaOf(String chatId) {
     final home = _homeOf(chatId);
@@ -209,6 +212,11 @@ class ChatWrites implements RemoteChats, SyncFeature {
     if (repo == null) return;
     final state = await repo.loadState(chatId);
     if (state == null) return;
+    try {
+      await repo.publishContextWindows(chatId);
+    } catch (e) {
+      logFailure("sync", "$chatId's model windows were not kept", e);
+    }
     await _host.shareSettings?.call(
       peer.deviceId,
       SettingAddress.chat(SettingsOrigin.here, chatId, project: state.project),

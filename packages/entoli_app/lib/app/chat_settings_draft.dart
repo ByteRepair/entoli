@@ -2,6 +2,7 @@ import "package:flutter/foundation.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/chat_meta.dart";
 import "package:entoli_core/model/models.dart";
+import "package:entoli_core/model/settings/origin.dart";
 
 import "../providers.dart";
 import "chat_edits.dart";
@@ -12,8 +13,13 @@ import "settings/scope.dart";
 /// written through [at] as the page changes it and saved whole. A new
 /// chat's has no [chatId], and its Save hands the [meta] back instead.
 class ChatSettingsDraft extends ChangeNotifier {
-  ChatSettingsDraft._(this.chatId, ChatMeta meta, {this.project, this.state})
-    : meta = meta.copy();
+  ChatSettingsDraft._(
+    this.chatId,
+    ChatMeta meta, {
+    this.project,
+    this.state,
+    this.origin = SettingsOrigin.here,
+  }) : meta = meta.copy();
 
   /// A chat not made yet: [initial] copied, so backing out leaves it as it
   /// was.
@@ -25,6 +31,10 @@ class ChatSettingsDraft extends ChangeNotifier {
 
   /// The project the chat is in, which its settings inherit from.
   final String? project;
+
+  /// The device the chat runs on: what its project and the app above it are
+  /// read from, and where its settings are saved.
+  final SettingsOrigin origin;
 
   /// Read with the meta so the TTL anchor is written again on Save without
   /// waiting for a turn; null where the chat has no `state.json`.
@@ -38,6 +48,7 @@ class ChatSettingsDraft extends ChangeNotifier {
   late final ChatAddress at = ChatAddress(
     meta.doc,
     project: project,
+    origin: origin,
     onChange: () {
       edited = true;
       notifyListeners();
@@ -63,7 +74,13 @@ class ChatSettingsEditor {
       // No `state.json`: the next turn's save anchors the TTL instead.
       state = null;
     }
-    return ChatSettingsDraft._(chatId, meta, project: project, state: state);
+    return ChatSettingsDraft._(
+      chatId,
+      meta,
+      project: project,
+      state: state,
+      origin: repo.originOf(chatId),
+    );
   }
 
   Future<void> save(ChatSettingsDraft draft) async {

@@ -152,12 +152,62 @@ class SettingsRepo {
         : SettingWrite.refused(refused);
   }
 
+  /// Sets each of [values] at [at], as a settings row does: one write and one
+  /// save at this device's origin, and a write sent per key to a paired
+  /// device's. Answers the first refusal, null where all landed.
+  Future<String?> putAll(
+    Map<Setting, Object?> values,
+    SettingAddress at,
+  ) async {
+    if (values.isEmpty) return null;
+    if (at.origin.isHere) {
+      await data.writeAll(
+        at.origin,
+        DataNamespaces.of(at.scope),
+        values,
+        project: at.project,
+        chat: at.chat,
+      );
+      return null;
+    }
+    for (final MapEntry(key: setting, value: value) in values.entries) {
+      final wire = value == null ? null : setting.codec.encode(value);
+      final refused = (await writeWire(setting, wire, at)).refused;
+      if (refused != null) return refused;
+    }
+    return null;
+  }
+
   /// Writes every key [desired] holds that the document at [at] does not,
   /// and clears what [at] holds and [desired] does not: what a settings page
   /// saves. Answers the first refusal, null where all landed.
   Future<String?> writeAll(SettingsDocument desired, SettingAddress at) async {
     final held = _documentFor(at);
-    final keys = {...desired.raw.keys, ...desired.stampedKeys, ...held.raw.keys};
+    final keys = {
+      ...desired.raw.keys,
+      ...desired.stampedKeys,
+      ...held.raw.keys,
+    };
+    if (at.origin.isHere) {
+      // One write and one save: the page's settings are one document.
+      final changes = <Setting, Object?>{};
+      for (final key in keys) {
+        final setting = SettingKeys.byKey[key];
+        if (setting == null || !setting.scopes.contains(at.scope)) continue;
+        final next = desired.raw[key];
+        if (_deep.equals(next, held.raw[key])) continue;
+        changes[setting] = next == null ? null : setting.codec.decode(next);
+      }
+      if (changes.isEmpty) return null;
+      await data.writeAll(
+        at.origin,
+        DataNamespaces.of(at.scope),
+        changes,
+        project: at.project,
+        chat: at.chat,
+      );
+      return null;
+    }
     for (final key in keys) {
       final setting = SettingKeys.byKey[key];
       if (setting == null || !setting.scopes.contains(at.scope)) continue;

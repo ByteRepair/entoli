@@ -4,13 +4,14 @@ import "package:flutter_test/flutter_test.dart";
 import "package:entoli_app/data/sync/peers.dart" show PeerState, PeerStatus;
 import "package:entoli_app/data/sync/sync_hub.dart"
     show RemoteChatEntry, RemoteProject;
-import "package:entoli_core/model/app_settings.dart";
+import "package:entoli_core/model/app_data.dart";
 import "package:entoli_core/model/confinement.dart";
 import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/project.dart" show ProjectRef, localProject;
-import "package:entoli_core/model/project_settings.dart";
 import "package:entoli_core/model/prompt_library.dart";
+import "package:entoli_core/model/settings/keys.dart";
+import "package:entoli_core/model/settings/origin.dart";
 import "package:entoli_core/model/shell.dart" show UnavailableShell;
 import "package:entoli_shell/host_project_folders.dart";
 import "package:entoli_app/app/sidebar/sidebar_project.dart" show pinnedHeading;
@@ -21,7 +22,7 @@ import "package:entoli_app/ui/sidebar/project_settings_page.dart";
 import "package:entoli_app/ui/widgets/resettable_field.dart";
 import "package:entoli_app/ui/sidebar/sidebar.dart";
 import "package:entoli_app/providers.dart"
-    show remoteChatsProvider, syncPeersProvider;
+    show appDataProvider, remoteChatsProvider, syncPeersProvider;
 import "package:entoli_app/ui/selection.dart";
 
 import "../data/builtin/builtin_fakes.dart" show FakeShell, ok;
@@ -60,8 +61,6 @@ void main() {
     remoteProjects: {
       if (answered)
         work: RemoteProject(
-          ProjectSettings(description: "Asked on the desktop", omada: true),
-          AppSettings(),
           library: PromptLibrary([
             PromptDocument(
               kind: CompletionKind.skill,
@@ -85,6 +84,18 @@ void main() {
     bool settle = true,
   }) async {
     useWindow(tester, const Size(1000, 4000));
+    // The device's project settings document, as its replica holds them here.
+    await tester.runAsync(
+      () => app.container.read(appDataProvider).writeAll(
+        SettingsOrigin.device("device-1"),
+        DataNamespaces.projectSettings,
+        {
+          SettingKeys.description: "Asked on the desktop",
+          SettingKeys.omada: true,
+        },
+        project: "work",
+      ),
+    );
     await app.pump(
       tester,
       ProjectSettingsPage(project: project, device: "device-1"),
@@ -245,7 +256,7 @@ void main() {
         ),
       ),
       remotes: [entry(online: true, kept: false)],
-      remoteProjects: {work: RemoteProject(ProjectSettings(), AppSettings())},
+      remoteProjects: {work: RemoteProject()},
     );
     app.container.read(selectedProjectProvider.notifier).select(work);
     await app.pump(tester, Sidebar(data: app.sidebarData));

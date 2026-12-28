@@ -3,6 +3,7 @@ import "dart:convert";
 import "package:path/path.dart" as p;
 
 import "config.dart";
+import "keyed_queue.dart";
 import "log.dart";
 import "project.dart" show defaultProjectDir;
 import "settings/address.dart";
@@ -130,6 +131,11 @@ class AppData {
 
   final Map<_DocumentKey, _Held> _documents = {};
   final Map<_DocumentKey, List<void Function()>> _listeners = {};
+
+  /// One write at a time per document: a second write lands after the first,
+  /// with what the document holds by then, never with the text read before
+  /// the first had gone.
+  final _persisting = KeyedQueue();
   final Set<String> _connected = {};
 
   /// Marks [deviceId]'s documents as reachable: what is in the replica is
@@ -162,6 +168,20 @@ class AppData {
     return doc;
   }
 
+  /// Whether [origin]'s [namespace] document at [project]/[chat] is here: a
+  /// file was written for it, or it is held now.
+  bool has(
+    SettingsOrigin origin,
+    DataNamespace namespace, {
+    String? project,
+    String? chat,
+  }) {
+    final key = _key(origin, namespace, project, chat);
+    if (_documents.containsKey(key)) return true;
+    return config.documents.read(_path(origin, namespace, project, chat)) !=
+        null;
+  }
+
   /// Sets [setting] to [value] in [origin]'s [namespace] document, persists
   /// it and tells the address's listeners. A write that does not land leaves
   /// the document as it was: a page told the save failed reads the old value.
@@ -184,6 +204,27 @@ class AppData {
     }
   }
 
+  /// Sets each of [values] in [origin]'s [namespace] document and persists it
+  /// once, so a page saving many settings writes the file once and a write
+  /// that fails leaves every one of them as they were.
+  Future<void> writeAll(
+    SettingsOrigin origin,
+    DataNamespace namespace,
+    Map<Setting, Object?> values, {
+    String? project,
+    String? chat,
+  }) async {
+    final doc = document(origin, namespace, project: project, chat: chat);
+    final before = doc.copy();
+    doc.setAll(values);
+    try {
+      await persist(origin, namespace, project: project, chat: chat);
+    } catch (_) {
+      doc.restore(before);
+      rethrow;
+    }
+  }
+
   /// Writes the held document at [origin]'s address back to its file and
   /// tells its listeners: what the sync layer calls after merging an offer
   /// into a replica, or after replacing it.
@@ -192,17 +233,27 @@ class AppData {
     DataNamespace namespace, {
     String? project,
     String? chat,
-  }) async {
+  }) {
     final key = _key(origin, namespace, project, chat);
-    final doc = document(origin, namespace, project: project, chat: chat);
-    final path = _path(origin, namespace, project, chat);
-    final text = jsonEncode(doc.toJson());
-    final dir = config.fs.directory(p.dirname(path));
-    if (!dir.existsSync()) await dir.create(recursive: true);
-    await config.documents.write(path, text);
-    // After the write: a write that failed is not what the file holds.
-    _documents[key] = (doc: doc, text: text);
-    _notify(key);
+    return _persisting.run(_queueKey(key), () async {
+      final doc = document(origin, namespace, project: project, chat: chat);
+      final path = _path(origin, namespace, project, chat);
+      final text = jsonEncode(doc.toJson());
+      final dir = config.fs.directory(p.dirname(path));
+      if (!dir.existsSync()) await dir.create(recursive: true);
+      await config.documents.write(path, text);
+      // After the write: a write that failed is not what the file holds.
+      _documents[key] = (doc: doc, text: text);
+      _notify(key);
+    });
+  }
+
+  /// Waits for every write started here to land: a closing hub calls it so
+  /// none outlives the files it wrote to.
+  Future<void> settle() async {
+    do {
+      await _persisting.done;
+    } while (_persisting.length > 0);
   }
 
   /// Replaces [origin]'s replica of [namespace] at [project]/[chat] with
@@ -213,20 +264,22 @@ class AppData {
     Map<String, Object?> json, {
     String? project,
     String? chat,
-  }) async {
+  }) {
     final key = _key(origin, namespace, project, chat);
-    final path = _path(origin, namespace, project, chat);
-    final text = jsonEncode(json);
-    final doc = SettingsDocument(
-      json: json,
-      root: namespace.name == DataNamespaces.settings.name,
-      tracking: true,
-    );
-    final dir = config.fs.directory(p.dirname(path));
-    if (!dir.existsSync()) await dir.create(recursive: true);
-    await config.documents.write(path, text);
-    _documents[key] = (doc: doc, text: text);
-    _notify(key);
+    return _persisting.run(_queueKey(key), () async {
+      final path = _path(origin, namespace, project, chat);
+      final text = jsonEncode(json);
+      final doc = SettingsDocument(
+        json: json,
+        root: namespace.name == DataNamespaces.settings.name,
+        tracking: true,
+      );
+      final dir = config.fs.directory(p.dirname(path));
+      if (!dir.existsSync()) await dir.create(recursive: true);
+      await config.documents.write(path, text);
+      _documents[key] = (doc: doc, text: text);
+      _notify(key);
+    });
   }
 
   /// Told when [origin]'s [namespace] document at [project]/[chat] changes
@@ -335,6 +388,9 @@ class AppData {
       by: origin.isHere ? deviceId : null,
     );
   }
+
+  static String _queueKey(_DocumentKey key) =>
+      "${key.namespace}|${key.deviceId}|${key.project}|${key.chat}";
 
   void _notify(_DocumentKey key) {
     for (final listener in [...?_listeners[key]]) {

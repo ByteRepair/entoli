@@ -399,7 +399,11 @@ void main() {
     await pair(links.$1, links.$2);
 
     away.hub.followChat(state.id);
-    await waitForSync(() => away.hub.mirror(state.id) != null);
+    await waitForSync(
+      () =>
+          away.hub.mirror(state.id)?.records.length ==
+          (home.store as FakeChatStore).records(state.id).length,
+    );
 
     final mirror = away.hub.mirror(state.id)!;
     expect(
@@ -477,7 +481,11 @@ void main() {
     final links = loopbackPair();
     await pair(links.$1, links.$2);
     away.hub.followChat(state.id);
-    await waitForSync(() => away.hub.mirror(state.id) != null);
+    await waitForSync(
+      () =>
+          away.hub.mirror(state.id)?.records.length ==
+          (home.store as FakeChatStore).records(state.id).length,
+    );
 
     final mirror = away.hub.mirror(state.id)!;
     final homeRecords = (home.store as FakeChatStore).records(state.id);
@@ -1192,7 +1200,11 @@ void main() {
       var links = loopbackPair();
       await pair(links.$1, links.$2);
       away.hub.followChat(state.id);
-      await waitForSync(() => away.hub.mirror(state.id) != null);
+      await waitForSync(
+        () =>
+            away.hub.mirror(state.id)?.records.length ==
+            (home.store as FakeChatStore).records(state.id).length,
+      );
       final heldBefore = away.hub.mirror(state.id)!.records.length;
 
       await links.$1.close();
@@ -1783,7 +1795,7 @@ void main() {
           isTrue,
         );
         expect(await home.repo.listProjects(), contains("notes"));
-        expect(turns.projects["notes"]!.description, "jottings");
+        expect(home.repo.projectSettings("notes").description, "jottings");
         expect(
           away.hub.deviceProjects.value[home.identity.id],
           contains("notes"),
@@ -1816,23 +1828,28 @@ void main() {
         await home.repo.createProject("work");
         await mirrored();
         final ProjectRef work = (device: home.identity.id, project: "work");
+        // What the replica here holds of its settings, as the page reads them.
+        ProjectSettings theirs() => SettingsRepo(
+          away.data,
+        ).projectAt(SettingsOrigin.device(home.identity.id), project: "work");
 
         away.hub.followProject(work);
         await waitForSync(() => away.hub.remoteProject(work) != null);
         expect(home.hub.servedProjects.value, {"work"});
-        expect(away.hub.remoteProject(work)!.settings.omada, isFalse);
+        expect(theirs().omada, isFalse);
         expect(away.hub.remoteProject(work)!.sandboxed, isFalse);
 
-        await away.hub.writeRemoteProject(work, ProjectSettings(omada: true));
-        expect(turns.projects["work"]!.omada, isTrue);
-        expect(away.hub.remoteProject(work)!.settings.omada, isTrue);
+        await away.hub.writeRemoteProject(work, theirs().copy()..omada = true);
+        expect(home.repo.projectSettings("work").omada, isTrue);
+        await waitForSync(() => theirs().omada);
 
         // A change at home reaches whoever has it open.
-        turns.projects["work"] = ProjectSettings(description: "at home");
-        home.hub.publishProject("work");
-        await waitForSync(
-          () => away.hub.remoteProject(work)!.settings.description == "at home",
+        await home.repo.saveProjectSettings(
+          "work",
+          home.repo.projectSettings("work")..description = "at home",
         );
+        home.hub.publishProject("work");
+        await waitForSync(() => theirs().description == "at home");
 
         // So does a driver picked there that enforces the sandbox.
         turns.sandboxed = true;
@@ -1918,12 +1935,22 @@ void main() {
 
         away.hub.followProject(nowhere);
         expect(
-          await away.hub.writeRemoteProject(nowhere, ProjectSettings()),
+          await away.hub.writeRemoteProject(
+            nowhere,
+            ProjectSettings(omada: true),
+          ),
           isFalse,
         );
 
         expect(away.hub.remoteProject(nowhere), isNull);
-        expect(turns.projects, isEmpty);
+        expect(
+          home.data.has(
+            SettingsOrigin.here,
+            DataNamespaces.projectSettings,
+            project: "nowhere",
+          ),
+          isFalse,
+        );
       },
     );
 
@@ -1941,7 +1968,11 @@ void main() {
       await waitForSync(() => !away.hub.isDeviceOnline(home.identity.id));
       expect(away.hub.remoteProject(base), isNotNull);
 
-      turns.projects[null] = ProjectSettings(description: "while away");
+      await home.repo.saveProjectSettings(
+        null,
+        ProjectSettings(description: "while away"),
+      );
+      home.hub.publishProject(null);
       links = loopbackPair();
       await pair(
         links.$1,
@@ -1951,7 +1982,13 @@ void main() {
       );
       await waitForSync(
         () =>
-            away.hub.remoteProject(base)!.settings.description == "while away",
+            SettingsRepo(away.data)
+                .projectAt(
+                  SettingsOrigin.device(home.identity.id),
+                  project: null,
+                )
+                .description ==
+            "while away",
       );
     });
 
@@ -2191,6 +2228,23 @@ void main() {
         );
       },
     );
+
+    test(
+      "the window the home resolved travels with the chat's settings",
+      () async {
+        final state = await mirrored();
+        home.backend.windowHolder["m"] = 123000;
+
+        await home.repo.saveMeta(
+          state.id,
+          ChatMeta(model: "m", provider: "test"),
+        );
+
+        await waitForSync(
+          () async => await away.repo.contextWindowOf(state.id) == 123000,
+        );
+      },
+    );
   });
 }
 
@@ -2323,7 +2377,6 @@ class _Turns implements RemoteTurns {
   /// Set once the hub exists, so a write is published the way the real
   /// one's listener does.
   SyncHub? hub;
-  final projects = <String?, ProjectSettings>{};
 
   @override
   AppSettings appSettings = AppSettings();
@@ -2333,11 +2386,11 @@ class _Turns implements RemoteTurns {
 
   @override
   ProjectSettings projectSettings(String? project) =>
-      projects[project] ?? ProjectSettings();
+      repo.projectSettings(project);
 
   @override
   Future<void> writeProject(String? project, ProjectSettings settings) async {
-    projects[project] = settings;
+    await repo.saveProjectSettings(project, settings);
     hub?.publishProject(project);
   }
 

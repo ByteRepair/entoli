@@ -1,3 +1,5 @@
+import "dart:convert";
+
 import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_app/ui/settings/settings_category.dart";
@@ -55,10 +57,12 @@ void main() {
 
     expect(AppSettings.load(app.config).autoUpdate, isTrue);
     // Back on is not written: an absent key reads as on, as every
-    // off-defaulting bool here does.
-    expect(
-      app.config.documents.read(app.config.settingsFile),
-      isNot(contains("autoUpdate")),
-    );
+    // off-defaulting bool here does. The clearing keeps its stamp, so another
+    // device holding the off value learns it went back.
+    final saved =
+        jsonDecode(app.config.documents.read(app.config.settingsFile)!)
+            as Map<String, dynamic>;
+    expect(saved.containsKey("autoUpdate"), isFalse);
+    expect(saved["modified"], contains("autoUpdate"));
   });
 }

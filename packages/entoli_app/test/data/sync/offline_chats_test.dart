@@ -614,7 +614,7 @@ void main() {
     await keptInProject(ProjectSettings());
     await disconnect();
     final at = (device: home.id, project: "work");
-    final there = away.hub.remoteProject(at)!.settings;
+    final there = kept();
     expect(
       await away.hub.writeRemoteProject(at, there..turnMaxSteps = 60),
       isTrue,

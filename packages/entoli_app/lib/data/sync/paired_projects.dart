@@ -2,12 +2,15 @@ import "dart:async";
 
 import "package:flutter/foundation.dart";
 
-import "package:entoli_core/model/app_settings.dart";
+import "package:entoli_core/model/app_data.dart";
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/project.dart"
     show ProjectRef, everyProject, isProjectName;
 import "package:entoli_core/model/project_settings.dart";
 import "package:entoli_core/model/prompt_library.dart";
+import "package:entoli_core/model/settings/address.dart";
+import "package:entoli_core/model/settings/origin.dart";
+import "package:entoli_core/model/settings/settings_repo.dart";
 import "package:entoli_core/model/sync/protocol.dart";
 
 import "follows.dart";
@@ -17,44 +20,39 @@ import "remote_turns.dart";
 import "sync_feature.dart";
 import "sync_host.dart";
 
-/// A paired device's project; RAM-only, and only while followed.
+/// A paired device's project as this device follows it: what the device sent
+/// that is not a settings document. Its settings are the device's own
+/// `projectSettings` document, kept in the store, so they outlast the
+/// follow.
 class RemoteProject {
-  RemoteProject(
-    this.settings,
-    this.app, {
-    PromptLibrary? library,
-    this.sandboxed,
-  }) : library = library ?? PromptLibrary.empty;
+  RemoteProject({PromptLibrary? library, this.sandboxed})
+    : library = library ?? PromptLibrary.empty;
 
-  final ProjectSettings settings;
-  final AppSettings app;
   final PromptLibrary library;
 
   /// Whether its device enforces the sandbox; null where the device did not
   /// say.
   final bool? sandboxed;
 
-  RemoteProject copyWith({
-    ProjectSettings? settings,
-    AppSettings? app,
-    PromptLibrary? library,
-    bool? sandboxed,
-  }) => RemoteProject(
-    settings ?? this.settings,
-    app ?? this.app,
-    library: library ?? this.library,
-    sandboxed: sandboxed ?? this.sandboxed,
-  );
+  RemoteProject copyWith({PromptLibrary? library, bool? sandboxed}) =>
+      RemoteProject(
+        library: library ?? this.library,
+        sandboxed: sandboxed ?? this.sandboxed,
+      );
 }
 
 /// A paired device's projects, both followed here and served for others.
 class PairedProjects implements SyncFeature {
-  PairedProjects(this._host, this._offline);
+  PairedProjects(this._host, this._offline, this._data);
 
   final SyncHost _host;
 
   /// Where a kept chat's project is written while its device is away.
   final OfflineChats Function() _offline;
+
+  /// The store a project's settings document lives in; null until the
+  /// container has bound it.
+  final AppData? Function() _data;
 
   /// Per device, the projects it named last, kept while it is away so one
   /// open is not taken for gone.
@@ -77,8 +75,6 @@ class PairedProjects implements SyncFeature {
         await _serveOpen(peer, open);
       case final SyncProjectClose close:
         _serveClose(peer, close);
-      case final SyncProjectWrite write:
-        await _serveWrite(peer, write);
       case final SyncProjectCreate create:
         await _serveCreate(peer, create);
       case final SyncProjectDelete delete:
@@ -96,17 +92,7 @@ class PairedProjects implements SyncFeature {
 
   /// [project] as its device last said, or as it is kept here while that
   /// device is away; null until either.
-  RemoteProject? of(ProjectRef project) {
-    if (_kept(project) case final settings?) {
-      return RemoteProject(settings, _host.turns?.appSettings ?? AppSettings());
-    }
-    return _held[project];
-  }
-
-  ProjectSettings? _kept(ProjectRef project) =>
-      _host.peers.hasLive(project.device!)
-      ? null
-      : _offline().settingsOf(project);
+  RemoteProject? of(ProjectRef project) => _held[project];
 
   /// Read from now until [unfollow]; a device away now is asked when it is
   /// back.
@@ -124,22 +110,29 @@ class PairedProjects implements SyncFeature {
     );
   }
 
-  /// Whether [settings] landed; a follower has the snapshot of them first.
+  /// Whether [settings] landed; a follower has the document first.
   Future<bool> write(ProjectRef project, ProjectSettings settings) async {
     if (!_host.peers.hasLive(project.device!) &&
         await _offline().writeSettings(project, settings)) {
       _updates.add(project);
       return true;
     }
-    return _asked(
-      project.device!,
-      "${project.project}",
-      (id) => SyncMessage.projectWrite(
-        requestId: id,
+    final data = _data();
+    if (data == null) return false;
+    final refused = await SettingsRepo(data).writeAll(
+      settings.doc,
+      SettingAddress.project(
+        SettingsOrigin.device(project.device!),
         project: project.project,
-        settings: settings,
       ),
     );
+    if (refused != null) {
+      logFailure(
+        "sync",
+        "${project.project}'s settings would not change: $refused",
+      );
+    }
+    return refused == null;
   }
 
   /// Whether [name] was made, with [settings] where given; its listing has
@@ -201,8 +194,6 @@ class PairedProjects implements SyncFeature {
     final ProjectRef ref = (device: peer.deviceId, project: snapshot.project);
     if (!_follows.contains(ref)) return;
     _held[ref] = RemoteProject(
-      snapshot.settings,
-      snapshot.app,
       library: _held[ref]?.library,
       sandboxed: snapshot.sandboxed,
     );
@@ -247,17 +238,6 @@ class PairedProjects implements SyncFeature {
     peer.projectSubscriptions.remove(close.project);
     _host.peers.refreshServed();
   }
-
-  Future<void> _serveWrite(LivePeer peer, SyncProjectWrite write) => _answer(
-    peer,
-    write.requestId,
-    "write to ${write.project}",
-    (turns) async {
-      if (!await _host.isProject(write.project)) return false;
-      await turns.writeProject(write.project, write.settings);
-      return true;
-    },
-  );
 
   Future<void> _serveCreate(LivePeer peer, SyncProjectCreate create) =>
       _answer(peer, create.requestId, "create ${create.name}", (turns) async {
@@ -311,6 +291,14 @@ class PairedProjects implements SyncFeature {
           .catchError((Object _) {})
           .then((_) => send());
 
+  /// [peer] is told what this device holds of [project]'s settings document.
+  Future<void> _shareProject(LivePeer peer, String? project) =>
+      _host.shareSettings?.call(
+        peer.deviceId,
+        SettingAddress.project(SettingsOrigin.here, project: project),
+      ) ??
+      Future.value();
+
   Future<void> _send(
     LivePeer peer,
     String? project, {
@@ -320,11 +308,10 @@ class PairedProjects implements SyncFeature {
     final turns = _host.turns;
     if (turns == null) return;
     if (settings) {
+      await _shareProject(peer, project);
       await peer.send(
         SyncMessage.projectSnapshot(
           project: project,
-          settings: turns.projectSettings(project),
-          app: turns.appSettings,
           sandboxed: turns.sandboxed,
         ),
       );
