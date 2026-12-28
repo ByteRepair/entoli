@@ -21,13 +21,13 @@ therefore agreed on no *key*, and the body the warm-up wrote to disk was filed
 under a name no chat ever looked for: the live slot helped, the dump could not.
 
 So the per-chat half is its own system message now. `systemPrompt` is the body
-and nothing else; `turnPrompt` is the workspace and whatever an `@agent` added,
-sent after it. The warm-up sends the body alone (`createLocalPrefill` in
-`core/platform/`), so its shortest key *is* every chat's shortest key — the two
-hash the same message — and a chat reopened on a cold server restores what the
-warm-up left rather than reading the body again. The date rides on the user
-message rather than the prompt (`userTurnText`), so the one value that changes
-every turn is never in the cached prefix.
+and nothing else; `turnPrompt` is the workspace, the credit line and whatever
+an `@agent` added, sent after it. The warm-up sends the body alone
+(`createLocalPrefill` in `core/platform/`), so its shortest key *is* every
+chat's shortest key — the two hash the same message — and a chat reopened on a
+cold server restores what the warm-up left rather than reading the body again.
+The date rides on the user message rather than the prompt (`userTurnText`), so
+the one value that changes every turn is never in the cached prefix.
 
 What it costs is two system messages on the wire. `AnthropicClient` already
 joined every system message into its one `system` parameter, so that provider

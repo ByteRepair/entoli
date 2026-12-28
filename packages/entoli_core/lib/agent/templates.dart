@@ -4,6 +4,7 @@ import "package:path/path.dart" as p;
 
 import "../model/formatting.dart" show safeCut, safeTail;
 import "../model/agent_backend.dart" show taskToolName;
+import "../model/app_settings.dart" show AppSettings;
 import "../model/bundled_prompt_file.dart";
 import "../model/bundled_project_prompts.dart" show bundledSystemPrompts;
 import "../model/file_tools.dart";
@@ -72,7 +73,7 @@ String turnPrompt({
   String? homePath,
   List<String> workFolders = const [],
   ProjectFolder? projectFolder,
-  required bool madeUsingEntoli,
+  bool madeUsingEntoli = AppSettings.defaultMadeUsingEntoli,
 }) {
   // Where the model is told its workspace is: `~` inside a guest, the real
   // path on the machine. The chat workspace is `~/chats/<id>` inside a guest.
@@ -148,9 +149,11 @@ there. $scope$tmp$shared${home()}$names""",
     if (canRunCommands && projectFolder != null)
       _projectFolder(projectFolder, workspace: workspace),
     if (canRunCommands && workFolders.isNotEmpty) _workFolders(workFolders),
+    // Above the workspace instructions so a repository's own rule on signing
+    // reads as the later word.
+    if (madeUsingEntoli) _credit,
     if (instructions != null && instructions.isNotEmpty)
       "## Workspace instructions\n\n$instructions",
-    if (madeUsingEntoli) _credit,
     if (pinned != null && pinned.isNotEmpty)
       "## Pinned memories\n\n"
           "The user pinned these, so they hold for every turn, not just this "
@@ -175,16 +178,17 @@ $recall""",
   return parts.join("\n\n");
 }
 
-/// What Settings > Profile's "Made using Entoli" turns on: the trailer that
-/// credits github.com/Entoli as a co-author, on every commit message the turn
-/// writes.
-const _credit = """
-## Credit
+/// The trailer Settings > Profile's "Made using Entoli" asks a turn for, on
+/// every commit message it writes. Its own name so a test need not retype it.
+const entoliCreditTrailer =
+    "Co-authored-by: Entoli <371178797+Entoli@users.noreply.github.com>";
 
-End every commit message with a blank line and this trailer, which credits
-github.com/Entoli as a co-author:
-
-    Co-authored-by: Entoli <371178797+Entoli@users.noreply.github.com>""";
+/// What the turn prompt says while [entoliCreditTrailer] is asked for.
+const _credit =
+    "## Credit\n\n"
+    "End every commit message with a blank line and this trailer, which credits\n"
+    "github.com/Entoli as a co-author:\n\n"
+    "    $entoliCreditTrailer";
 
 /// The user's folder for the project. A git repository is worked on in a
 /// worktree of the chat's own inside its workspace, so chats running at once do

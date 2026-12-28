@@ -37,6 +37,7 @@ import "package:entoli_core/model/permission.dart";
 import "package:entoli_core/model/prompt_library.dart";
 import "package:entoli_core/model/shell.dart";
 import "package:entoli_core/agent/builtin_options.dart";
+import "package:entoli_core/agent/templates.dart" show entoliCreditTrailer;
 
 import "../../fakes.dart";
 import "../../harness.dart";
@@ -1423,16 +1424,13 @@ void main() {
     });
 
     group("the turn prompt's credit trailer", () {
-      const trailer =
-          "Co-authored-by: Entoli <371178797+Entoli@users.noreply.github.com>";
-
       test("rides the turn prompt, not a skill", () async {
         final backend = backendOver([
           [finish],
         ]);
         await send(backend, "hi");
 
-        expect(client.sent.first[1].text, contains(trailer));
+        expect(client.sent.first[1].text, contains(entoliCreditTrailer));
       });
 
       test("is left out with Made using Entoli off", () async {
@@ -1441,36 +1439,38 @@ void main() {
         ]);
         await send(backend, "hi", madeUsingEntoli: false);
 
-        expect(client.sent.first[1].text, isNot(contains(trailer)));
+        expect(client.sent.first[1].text, isNot(contains(entoliCreditTrailer)));
       });
 
       // The rule the coding skill carried lived below the system block, so a
       // compaction took it away before the commit was written.
-      test("is still sent after a compaction", () async {
+      test("outlives a compaction of the conversation", () async {
         final backend = backendOver([
           [finish],
-          [finish],
         ]);
-        final reply = Message(
-          id: "reply-1",
-          role: MessageRole.assistant,
-          createdAt: sentAt,
-          parts: const [MessagePart.text(text: "done", responseId: "r1")],
-        );
-        await send(backend, "hi");
         await send(
           backend,
           "again",
           history: [
             userMessage("hi", at: sentAt),
-            reply,
+            Message(
+              id: "reply-1",
+              role: MessageRole.assistant,
+              createdAt: sentAt,
+              parts: const [MessagePart.text(text: "done")],
+            ),
           ],
-          compactions: [
-            ConversationCompaction(upToMessageId: reply.id, summary: "said hi"),
+          compactions: const [
+            ConversationCompaction(
+              upToMessageId: "reply-1",
+              summary: "said hi",
+            ),
           ],
         );
 
-        expect(client.sent[1][1].text, contains(trailer));
+        final sent = client.sent.single;
+        expect(sent.map((m) => m.text).join("\n"), contains("said hi"));
+        expect(sent[1].text, contains(entoliCreditTrailer));
       });
     });
 
