@@ -52,3 +52,19 @@ const newProjectNameAnchor = "new-project-name";
 const newProjectDescriptionAnchor = "new-project-description";
 const newProjectOmadaAnchor = "new-project-omada";
 const newProjectCreateAnchor = "new-project-create";
+
+/// The open chat's title bar, which opens its settings.
+const chatTitleAnchor = "chat-title";
+
+/// The chat settings row that opens the chat's own workspace.
+const chatWorkspaceAnchor = "chat-workspace";
+
+/// The project's buttons beside the sidebar's switcher: its workspace, its
+/// memories and its settings page.
+const projectWorkspaceAnchor = "project-workspace";
+const projectMemoriesAnchor = "project-memories";
+const projectSettingsButtonAnchor = "project-settings-button";
+
+/// The project settings page's body and its Delete Project button.
+const projectSettingsPanelAnchor = "project-settings-panel";
+const deleteProjectAnchor = "delete-project";

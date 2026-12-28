@@ -309,4 +309,8 @@ could not be made.
 
 The rows, the list they make, the New Project button and the new-project
 page's controls carry the tutorial's anchors (`ui/anchor_ids.dart`), so a step
-can point at any of them without the palette knowing the steps.
+can point at any of them without the palette knowing the steps. So do the
+switcher itself, the workspace, memories and settings buttons beside it, and
+the project settings page — its body and its Delete Project button. The page
+lays its rows out whole rather than lazily, so the delete button below the fold
+is there to point at.

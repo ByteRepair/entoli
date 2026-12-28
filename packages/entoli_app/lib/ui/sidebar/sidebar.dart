@@ -74,15 +74,20 @@ class _SidebarState extends ConsumerState<Sidebar> {
     List<Project> everywhere,
   ) => [
     if (project.hasWorkspace)
-      IconButton(
-        icon: const Icon(Icons.folder_outlined),
-        tooltip: context.tr.shell.projectWorkspace(
-          project: projectName(context.tr, project.name),
+      TutorialAnchor(
+        id: projectWorkspaceAnchor,
+        radius: Corners.control,
+        child: IconButton(
+          icon: const Icon(Icons.folder_outlined),
+          tooltip: context.tr.shell.projectWorkspace(
+            project: projectName(context.tr, project.name),
+          ),
+          onPressed: () => openProjectWorkspace(context, ref, project.at),
         ),
-        onPressed: () => openProjectWorkspace(context, ref, project.at),
       ),
     if (ref.watch(project.hasMemories))
       _ProjectPageButton(
+        anchor: projectMemoriesAnchor,
         icon: Icons.psychology_outlined,
         tooltip: context.tr.shell.memories,
         places: everywhere,
@@ -90,6 +95,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
       ),
     if (project.hasSettings)
       _ProjectPageButton(
+        anchor: projectSettingsButtonAnchor,
         icon: Icons.settings,
         tooltip: context.tr.shell.projectSettings,
         places: everywhere,
@@ -161,12 +167,15 @@ class _SidebarState extends ConsumerState<Sidebar> {
 /// where there is one, else a menu of the devices to open it on.
 class _ProjectPageButton extends ConsumerWidget {
   const _ProjectPageButton({
+    required this.anchor,
     required this.icon,
     required this.tooltip,
     required this.places,
     required this.open,
   });
 
+  /// The id the button is marked with, for a tutorial to point at it.
+  final String anchor;
   final IconData icon;
   final String tooltip;
   final List<Project> places;
@@ -174,27 +183,30 @@ class _ProjectPageButton extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final Widget button;
     if (places.length == 1) {
-      return IconButton(
+      button = IconButton(
         icon: Icon(icon),
         tooltip: tooltip,
         onPressed: () => open(context, places.single.at),
       );
-    }
-    return PopupMenuButton<ProjectRef>(
-      icon: Icon(icon),
-      tooltip: tooltip,
-      onSelected: (at) => open(context, at),
-      itemBuilder: (context) => [
-        for (final place in places)
-          PopupMenuItem(
-            value: place.at,
-            child: Text(
-              ref.read(place.device.name) ?? context.tr.devices.thisDevice,
+    } else {
+      button = PopupMenuButton<ProjectRef>(
+        icon: Icon(icon),
+        tooltip: tooltip,
+        onSelected: (at) => open(context, at),
+        itemBuilder: (context) => [
+          for (final place in places)
+            PopupMenuItem(
+              value: place.at,
+              child: Text(
+                ref.read(place.device.name) ?? context.tr.devices.thisDevice,
+              ),
             ),
-          ),
-      ],
-    );
+        ],
+      );
+    }
+    return TutorialAnchor(id: anchor, radius: Corners.control, child: button);
   }
 }
 

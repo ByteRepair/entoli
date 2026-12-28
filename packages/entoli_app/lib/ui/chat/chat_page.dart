@@ -15,7 +15,7 @@ import "package:entoli_core/view/edition.dart" show Corners;
 import "package:entoli_core/view/fonts.dart";
 import "package:entoli_core/view/theme.dart";
 import "../selection.dart";
-import "../anchor_ids.dart" show chatAnchor, composerAnchor;
+import "../anchor_ids.dart" show chatAnchor, chatTitleAnchor, composerAnchor;
 import "../voice/read_aloud.dart";
 import "../widgets/app_mark.dart";
 import "../widgets/chip_row.dart";
@@ -622,14 +622,18 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
         leading: SidePanelButton.leadingOf(context),
         titleSpacing: 0,
         toolbarHeight: barHeight,
-        title: InkWell(
-          onTap: () => openChatSettings(context, widget.chatId),
-          // Fills the bar between leading and actions so the whole strip
-          // opens the chat's settings, not just the text.
-          child: SizedBox(
-            height: barHeight,
-            width: double.infinity,
-            child: Align(alignment: Alignment.centerLeft, child: title),
+        title: TutorialAnchor(
+          id: chatTitleAnchor,
+          radius: Corners.control,
+          child: InkWell(
+            onTap: () => openChatSettings(context, widget.chatId),
+            // Fills the bar between leading and actions so the whole strip
+            // opens the chat's settings, not just the text.
+            child: SizedBox(
+              height: barHeight,
+              width: double.infinity,
+              child: Align(alignment: Alignment.centerLeft, child: title),
+            ),
           ),
         ),
         actions: [

@@ -332,10 +332,18 @@ fold into view, which is why the categories list lays every row out. The
 project steps end it: the sidebar's project switcher is lit and live, the
 palette it opens is pointed at (its whole list of project rows, then the Anon
 row, then My Team) and blocked, the New Project button is live and opens the
-new-project page, whose two fields are live until they say what the step asks
-for, and the last step lights the Omada switch and the Create button but keeps
-only the button live (`TutorialStep.live`), so making the project ends the
-tutorial. A command is not `anywhere` unless
+new-project page, whose two fields are live until the name is one a project can
+be made with (the step only suggests one), and the step after that lights the
+Omada switch and the Create button but keeps only the button live
+(`TutorialStep.live`). Making the project writes a `Plan` chat into it — a
+prompt and Athena's reply, no turn run — and opens it, and the steps left point
+at that chat: its title bar is live and opens the chat settings, whose chat
+workspace row is blocked, then the sidebar's project workspace and memories
+buttons, then the project settings button, live and opening the panel whose
+body is blocked, then Delete Project live with the confirmation dialog's own
+button (`dialogConfirmAnchor`, the core's) along with it, and finally the new
+chat the deletion leaves, blocked but for Next. A command is not `anywhere`
+unless
 it opens one of the app's own pages, and the rest only run with the chat pane
 in front: they act on what it shows, and a page pushed over it is hiding that.
 Settings over Settings replaces it rather than stacking a second.
