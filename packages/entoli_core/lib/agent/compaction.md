@@ -70,11 +70,35 @@ any turn after a restart and follows a model change.
 ("Total Context" under Settings > LLMs, 400k default) is the most any chat is
 let grow to: the window the threshold is a share of is the model's or it,
 whichever is smaller, and it where the catalog does not know the model. A
-share of a million-token window is a context no model reads well — 80% of
-1M is 838k, and a chat that long has gone wrong well before. The context page
-draws the same capped window, so its 80% mark is where compaction fires. The
+share of a million-token window is a context no model reads well — 90% of
+1M is 900k, and a chat that long has gone wrong well before. The context page
+draws the same capped window, so its 90% mark is where compaction fires. The
 summarizer is not held to it: its budget is half the model's real window where
-that is known, since a bigger ask is fewer pieces.
+that is known, since a bigger ask is fewer pieces. The share is 90% by default
+(`defaultAutoCompactPercent`), which is what a 400k Total Context leaves room
+for: the summary itself and the turn that follows still fit above it.
+
+**A summary keeps the user's own recent words above it.** `userTailTokens`
+(20k by default) is the budget the projection keeps the viewer's own recent
+messages word for word in, above the summary turn and in the order they were
+said — whole messages, newest first while they fit, and none at 0, which is
+the summary standing for all of it. Codex does the same, and the reason is
+that the user's own asks are what a summary is likeliest to hand back
+re-worded. The summarizer reads them too, they being in the conversation it is
+handed; the summary stays the last thing before what follows the cut. A
+compaction inside a turn keeps them as the session worded them
+(`BuiltinSession.mail`), so a reload of the marker words the same conversation.
+
+**Old tool results may be elided on the way out.** `elideToolResults` with
+`elideToolResultsKeep` (off by default, the last 3) is not the log's business:
+the request sends every tool result but the newest N as a note that it was
+dropped, the images one carried with it, so a long turn's old output stops
+filling the context. `BuiltinAgent` applies it per step to the request it is
+about to send (`_wire`) and measures the budget on the same elided
+conversation, so the trigger and the context meter count what is actually
+sent. The session, the log and the summarizer keep every result whole, so a
+change to the setting lands on the next step. An `ask_user` result is the
+user's own words and is never elided.
 
 **The turn compacts itself when the next request would cross the line.** A
 chat's auto-compaction runs when a turn settles (`Compactions.ifFull`), which

@@ -120,16 +120,29 @@ class BuiltinSession {
     covered = [...covered, ...ids];
   }
 
+  /// The user's own messages of [messages], in order, as the projection worded
+  /// them: what a compaction inside a turn keeps word for word above its
+  /// summary, the session having no log to word them out of again. The same
+  /// instances sit in [messages], so one a compaction dropped is no longer
+  /// found here either.
+  final List<LlmMessage> mail = [];
+
   /// Put the conversation back into a session that does not have it — one
   /// rewound, resumed, or belonging to a chat opened after a restart.
   ///
   /// [readFiles] stays: a resume after the step limit or a stop rebuilds the
   /// session, and clearing the stamps there refused edits to files the model
   /// had read a step before.
-  void replaceWith(Iterable<LlmMessage> conversation) {
+  void replaceWith(
+    Iterable<LlmMessage> conversation, {
+    List<LlmMessage> mail = const [],
+  }) {
     messages
       ..clear()
       ..addAll(conversation);
+    this.mail
+      ..clear()
+      ..addAll(mail);
   }
 
   /// The files the model has read, by resolved path, as they stood when it
@@ -250,6 +263,8 @@ class BuiltinAgent implements Turn {
     Iterable<InstructionRef> largeInstructions = const [],
     this.context,
     this.summarize,
+    this.userTailTokens = 0,
+    this.toolResultsKept,
     this.todosBefore,
     this.recall = "",
     this.pinned = "",
@@ -1297,6 +1312,7 @@ class BuiltinAgent implements Turn {
         load: loadResource,
         resourcesDir: attachmentsDir,
         library: library,
+        mail: session.mail,
       ),
     );
   }
@@ -1533,6 +1549,14 @@ class BuiltinAgent implements Turn {
   /// leaves the turn to send what it holds.
   final Summarize? summarize;
 
+  /// How many tokens of the user's own recent messages a summary this turn
+  /// takes keeps word for word above itself. Zero keeps none.
+  final int userTailTokens;
+
+  /// How many of the newest tool results a request keeps whole, off where
+  /// null: the rest are sent as a note that they were dropped.
+  final int? toolResultsKept;
+
   /// The chat's newest task list as the turn began: what a compaction the turn
   /// takes carries where the turn wrote none of its own, the way the
   /// projection words one its summary swallowed.
@@ -1552,6 +1576,22 @@ class BuiltinAgent implements Turn {
   int get _systemTokens => estimateTokens(
     session.messages.takeWhile((m) => m.role == LlmRole.system).toList(),
   );
+
+  /// How the old tool results are elided, where the user asked for that.
+  ToolResultElision? get _elision => switch (toolResultsKept) {
+    final keep? => ToolResultElision(keep),
+    null => null,
+  };
+
+  /// The conversation as a request sends it: the session's, with the old tool
+  /// results elided. The session keeps every result, so a change to the
+  /// setting lands on the next step.
+  List<LlmMessage> get _wireConversation =>
+      _elision?.apply(session.conversation) ?? session.conversation;
+
+  /// The whole request: the system prompt above [_wireConversation].
+  List<LlmMessage> get _wire =>
+      _elision?.apply(session.messages) ?? session.messages;
 
   /// Why the instruction files leave the conversation no room in this model, or
   /// null where they do not: compacting cannot help, since they are sent whole
@@ -1584,7 +1624,7 @@ class BuiltinAgent implements Turn {
         _compactionFailed) {
       return false;
     }
-    final delta = estimateTokens(session.conversation) - counted.at;
+    final delta = estimateTokens(_wireConversation) - counted.at;
     return budget.crosses(
       counted.reported + (delta < 0 ? 0 : delta),
       reserve: outputLimit.tokens,
@@ -1595,6 +1635,24 @@ class BuiltinAgent implements Turn {
   /// swallowed: this turn's own where it wrote one, the chat's from before the
   /// turn otherwise, and only while tasks are open.
   String? _carriedTodos() => (todos ?? todosBefore)?.carriedIfOpen;
+
+  /// The user's own recent messages [session] still holds, within
+  /// [userTailTokens]: newest first while they fit, in the order they were
+  /// said. The same rule the projection keeps them by, so a reload of the
+  /// marker this compaction writes words the same conversation.
+  List<LlmMessage> _keptMail() {
+    if (userTailTokens <= 0) return const [];
+    final kept = <LlmMessage>[];
+    var left = userTailTokens;
+    for (final said in session.mail.reversed) {
+      if (!session.messages.contains(said)) continue;
+      final cost = estimateTokens([said]);
+      if (cost > left) break;
+      left -= cost;
+      kept.add(said);
+    }
+    return kept.reversed.toList();
+  }
 
   /// Replace the conversation by a summary of itself before the next request
   /// goes out, and leave the marker for the turn to write. A summarizer that
@@ -1617,10 +1675,15 @@ class BuiltinAgent implements Turn {
         final system = session.messages
             .takeWhile((m) => m.role == LlmRole.system)
             .toList();
+        // What the summary keeps word for word above itself, as the projection
+        // words it: the user's own messages the session still holds, newest
+        // while they fit the budget, whole messages only.
+        final kept = _keptMail();
         session.replaceWith([
           ...system,
+          ...kept,
           summaryTurn(text, carried: _carriedTodos()),
-        ]);
+        ], mail: kept);
         session.opensWithSummary = true;
         // The summary turn stands for every message through the cut; the parts
         // the marker leaves after it are the turn's next ones.
@@ -1642,7 +1705,7 @@ class BuiltinAgent implements Turn {
       profile: _profileTokens,
       instructions: _instructionTokens,
       largeInstructions: [..._largeInstructions],
-      chat: estimateTokens([...session.conversation, completion.message]),
+      chat: estimateTokens([..._wireConversation, completion.message]),
       reported: completion.usage?.contextTokens,
     );
   }
@@ -1669,7 +1732,7 @@ class BuiltinAgent implements Turn {
       try {
         await for (final chunk in _untilStoppedStream(
           client.stream(
-            session.messages,
+            _wire,
             model: model,
             tools: _definitions,
             temperature: temperature,

@@ -65,12 +65,16 @@ class LlmSettings extends SettingsCategoryPage {
     SettingsSection.ofRows(
       "llms.turns",
       header: _turnsHeader,
+      rows: [_RetriesRow(), MaxStepsRow(), _ResponseLengthRow()],
+    ),
+    SettingsSection.ofRows(
+      "llms.compaction",
+      header: _compactionHeader,
       rows: [
-        _RetriesRow(),
-        MaxStepsRow(),
         _TotalContextRow(),
         _AutoCompactRow(),
-        _ResponseLengthRow(),
+        _RecentUserTurnsRow(),
+        _ElideToolResultsRow(),
       ],
     ),
   ];
@@ -230,6 +234,11 @@ class ApproveModeChoice extends OneSettingRow<ApproveMode> {
 
 Widget _turnsHeader(BuildContext context) =>
     SectionHeader(context.tr.settings.turns);
+
+Widget _compactionHeader(BuildContext context) => SectionHeader(
+  context.tr.settings.compaction,
+  description: context.tr.settings.whatAChatDoesWhen,
+);
 
 class _RetriesRow extends OneSettingRow<int> {
   const _RetriesRow();
@@ -473,6 +482,7 @@ class _TokenCountTile extends ConsumerWidget {
     required this.min,
     required this.max,
     this.captioned = true,
+    this.plain = false,
   });
 
   final DefaultedSetting<int> setting;
@@ -483,6 +493,10 @@ class _TokenCountTile extends ConsumerWidget {
   final int min;
   final int max;
 
+  /// Whether the number is a plain count rather than a number of tokens: a
+  /// count of tool results reads as "3", not "3 tokens".
+  final bool plain;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final scope = scopeOf(ref, at);
@@ -490,7 +504,9 @@ class _TokenCountTile extends ConsumerWidget {
     return PromptedRow(
       label: title,
       captioned: captioned,
-      shown: context.tr.settings.countTokens(count: inK(value)),
+      shown: plain
+          ? "$value"
+          : context.tr.settings.countTokens(count: inK(value)),
       subtitle: context.tr.settings.tapToChange,
       initial: "$value",
       hint: hint,
@@ -507,6 +523,106 @@ class _TokenCountTile extends ConsumerWidget {
         }
         await scope.write(setting, parsed.clamp(min, max));
       },
+    );
+  }
+}
+
+/// Off, every tool result stays in the context until the span it is in is
+/// summarized.
+class _ElideToolResultsRow extends SettingsRowWidget {
+  const _ElideToolResultsRow();
+
+  @override
+  List<AdvancedValue> get values => const [
+    AdvancedSetting(SettingKeys.elideToolResults),
+    AdvancedSetting(SettingKeys.elideToolResultsKeep),
+  ];
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tr = context.tr;
+    final on = scopeOf(ref, at).resolve(SettingKeys.elideToolResults)!;
+    final kept = scopeOf(ref, at).resolve(SettingKeys.elideToolResultsKeep)!;
+    return AdvancedRow(
+      title: tr.settings.elideOldToolResults,
+      values: values,
+      at: at,
+      ownReset: true,
+      child: LabelledField(
+        label: tr.settings.elideOldToolResults,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ScopedSwitch(
+              setting: SettingKeys.elideToolResults,
+              at: at,
+              title: tr.settings.dropOldToolResults,
+            ),
+            EnabledRows(
+              enabled: on,
+              child: _TokenCountTile(
+                setting: SettingKeys.elideToolResultsKeep,
+                at: at,
+                title: tr.settings.toolResultsKept,
+                hint: tr.settings.howManyNewestToolResults,
+                min: 0,
+                max: SettingKeys.maxElideToolResultsKeep,
+                captioned: false,
+                plain: true,
+              ),
+            ),
+            mutedParagraph(
+              context,
+              on
+                  ? tr.settings.olderResultsReadAsANote(kept: kept)
+                  : tr.settings.offEveryToolResultStays,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The user's own recent messages a summary keeps word for word above itself.
+class _RecentUserTurnsRow extends OneSettingRow<int> {
+  const _RecentUserTurnsRow();
+
+  @override
+  DefaultedSetting<int> get setting => SettingKeys.userTailTokens;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tr = context.tr;
+    final tokens = scopeOf(ref, at).resolve(setting)!;
+    return AdvancedRow(
+      title: tr.settings.recentUserMessagesKept,
+      values: values,
+      at: at,
+      ownReset: true,
+      child: LabelledField(
+        label: tr.settings.recentUserMessagesKept,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _TokenCountTile(
+              setting: setting,
+              at: at,
+              title: tr.settings.recentUserMessagesKept,
+              hint: tr.settings.howManyTokensOfYour,
+              min: 0,
+              max: SettingKeys.maxUserTailTokens,
+              captioned: false,
+            ),
+            mutedParagraph(
+              context,
+              tokens == 0
+                  ? tr.settings.offTheSummaryStands
+                  : tr.settings.theNewestOfYourMessages(tokens: inK(tokens)),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

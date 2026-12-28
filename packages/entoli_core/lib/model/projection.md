@@ -71,6 +71,16 @@ viewer's first mail, and read only by the participant its addressees name,
 or by everyone where it names nobody. It is how a reminder written between
 turns reaches the next turn without looking like the user asked for it.
 
+**A compaction keeps the user's own recent words, and may elide old results.**
+Where a marker summarizes the span before its boundary, the projection keeps
+the viewer's own recent messages word for word above the summary turn
+(`userTailTokens`): whole messages, newest first while they fit, worded as
+they were said. The task dress belongs to the conversation's first own message
+rather than to the first one the walk meets, which is what lets a message kept
+above a summary word the same in a live session and in a reload. The other way
+round, `ToolResultElision` drops the text of the old tool results from the
+request alone — the log and the session keep every one of them.
+
 ## One accumulation
 
 Wording a turn once was half of it. A turn was still *built up* twice — the

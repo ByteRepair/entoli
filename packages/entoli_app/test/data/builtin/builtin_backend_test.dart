@@ -3110,7 +3110,7 @@ void main() {
                 ),
               ],
             ),
-            usage: const LlmUsage(inputTokens: 330000, outputTokens: 10),
+            usage: const LlmUsage(inputTokens: 370000, outputTokens: 10),
           ),
         ],
         [
@@ -3132,16 +3132,18 @@ void main() {
       expect(marker.upToMessageId, chat.messages.last.id);
       expect(marker.coveredParts, 2);
       // 0: the tool call, 1: the summarizer's ask, 2: the request the summary
-      // went out on.
+      // went out on. The user's own message is kept word for word above it.
       final continued = client.sent[2];
+      final kept = continued[continued.length - 2];
       expect(
         continued.where((m) => m.role != LlmRole.system).map((m) => m.role),
-        [LlmRole.user],
+        [LlmRole.user, LlmRole.user],
       );
+      expect(kept.text, contains("run it"));
       expect(continued.last.text, contains("The user asked to run true"));
 
-      // A reload builds the summary the live turn read, then what the reply
-      // said after the cut.
+      // A reload builds the kept message, the summary the live turn read,
+      // then what the reply said after the cut.
       final reopened = await repo.openChat(chatId);
       expect(reopened.compactions.single.coveredParts, 2);
       final projected = await projectionOf(
@@ -3149,23 +3151,27 @@ void main() {
         viewer: "athena",
         load: noResources,
         compactions: reopened.compactions,
+        userTailTokens: AppSettings.defaultUserTailTokens,
       );
-      expect(projected.first.text, continued.last.text);
-      expect(projected.last.role, LlmRole.assistant);
-      expect(projected.last.text, "done");
+      expect(projected.map((m) => m.text), [
+        kept.text,
+        continued.last.text,
+        "done",
+      ]);
 
       // The next turn on the same backend runs over the warm session, synced
-      // from the log: the same summary, then what the reply said after it.
+      // from the log: the same kept message and summary, then what the reply
+      // said after it.
       await room.send("again");
       await room.turnDone;
       final next = client.sent.last;
       expect(
-        next.firstWhere((m) => m.role == LlmRole.user).text,
-        continued.last.text,
-      );
-      expect(
         next.map((m) => (m.role, m.text)),
-        contains((LlmRole.assistant, "done")),
+        containsAllInOrder([
+          (LlmRole.user, kept.text),
+          (LlmRole.user, continued.last.text),
+          (LlmRole.assistant, "done"),
+        ]),
       );
     });
 
@@ -3184,7 +3190,7 @@ void main() {
                 ),
               ],
             ),
-            usage: const LlmUsage(inputTokens: 330000, outputTokens: 10),
+            usage: const LlmUsage(inputTokens: 370000, outputTokens: 10),
           ),
         ],
         [
@@ -3201,16 +3207,18 @@ void main() {
       await room.turnDone;
       expect(room.state.chat!.compactions.single.coveredParts, 2);
       final continued = client.sent[2];
+      final kept = continued[continued.length - 2];
       expect(continued.last.text, contains("The user asked to run true"));
 
       // Nothing was said after the cut, so the warm session holds no tail:
-      // the next turn still sends the summary and none of what it replaced.
+      // the next turn sends the kept message and the summary, and none of
+      // what they replaced.
       await room.send("again");
       await room.turnDone;
       final next = client.sent.last;
       expect(
-        next.firstWhere((m) => m.role == LlmRole.user).text,
-        continued.last.text,
+        next.where((m) => m.role == LlmRole.user).map((m) => m.text),
+        containsAllInOrder([kept.text, continued.last.text, contains("again")]),
       );
       expect(next.any((m) => m.role == LlmRole.tool), isFalse);
     });

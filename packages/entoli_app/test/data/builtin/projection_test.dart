@@ -2,6 +2,7 @@ import "dart:convert";
 import "dart:typed_data";
 
 import "package:flutter_test/flutter_test.dart";
+import "package:entoli_core/agent/compact_prompt.dart" show estimateTokens;
 import "package:entoli_core/agent/llm/llm_client.dart";
 import "package:entoli_core/agent/projection.dart";
 import "package:entoli_core/agent/templates.dart";
@@ -1245,6 +1246,104 @@ void main() {
 
       expect(projected, hasLength(1));
     });
+
+    /// Two asks and a reply to each, so the last reply is the boundary.
+    List<Message> twoAsks() => [
+      asked("the first ask"), // m0
+      said(MessageRole.assistant, const [MessagePart.text(text: "done")]),
+      asked("the second ask"), // m2
+      said(MessageRole.assistant, const [MessagePart.text(text: "done")]),
+    ];
+
+    Future<List<LlmMessage>> keep(
+      List<Message> messages,
+      int tokens, {
+      String? viewer,
+      String boundary = "m3",
+    }) => projectionOf(
+      messages,
+      load: noResources,
+      viewer: viewer,
+      compactions: [
+        ConversationCompaction(upToMessageId: boundary, summary: "The gist."),
+      ],
+      userTailTokens: tokens,
+    );
+
+    test(
+      "a summary keeps the user's messages word for word above it",
+      () async {
+        final projected = await keep(twoAsks(), 1000);
+
+        expect(projected.map((m) => m.text), [
+          userTurnText("the first ask", at: at, first: true),
+          userTurnText("the second ask", at: at, first: false),
+          contains("The gist."),
+        ]);
+      },
+    );
+
+    test(
+      "the budget takes whole messages and stops at the first too big",
+      () async {
+        // Room for one ask, not for both: the newest is kept and the older one
+        // ends the walk rather than being cut to fit.
+        final one = estimateTokens([
+          LlmMessage(
+            role: LlmRole.user,
+            text: userTurnText("the second ask", at: at, first: false),
+          ),
+        ]);
+        final projected = await keep(twoAsks(), one);
+
+        expect(projected.map((m) => m.text), [
+          userTurnText("the second ask", at: at, first: false),
+          contains("The gist."),
+        ]);
+      },
+    );
+
+    test(
+      "no budget keeps nothing, the summary standing for all of it",
+      () async {
+        final projected = await keep(twoAsks(), 0);
+
+        expect(projected, hasLength(1));
+        expect(projected.single.text, contains("The gist."));
+      },
+    );
+
+    test("what the cut left reads below the summary, kept above it", () async {
+      final projected = await keep([
+        ...twoAsks(),
+        asked("what came after the cut"),
+      ], 1000);
+
+      expect(projected.map((m) => m.text), [
+        userTurnText("the first ask", at: at, first: true),
+        userTurnText("the second ask", at: at, first: false),
+        contains("The gist."),
+        userTurnText("what came after the cut", at: at, first: false),
+      ]);
+    });
+
+    test(
+      "mail addressed to somebody else is not the viewer's to keep",
+      () async {
+        final projected = await keep(
+          [
+            asked("for the writer").copyWith(addressees: const ["@writer"]),
+            said(MessageRole.assistant, const [MessagePart.text(text: "done")]),
+          ],
+          1000,
+          viewer: "athena",
+          boundary: "m1",
+        );
+
+        expect(projected, hasLength(1));
+        expect(projected.single.text, contains("The gist."));
+      },
+    );
   });
 
   test(
@@ -1372,5 +1471,86 @@ void main() {
     final projected = await project([notice], viewer: "athena");
 
     expect(projected.single.text, noticeTurnText(noticeText, at: at));
+  });
+
+  group("eliding old tool results", () {
+    /// [count] calls, each answered, so the last is the newest result.
+    List<LlmMessage> ranThings(int count, {String tool = "bash"}) => [
+      const LlmMessage(role: LlmRole.user, text: "go"),
+      for (var i = 0; i < count; i++) ...[
+        LlmMessage(
+          role: LlmRole.assistant,
+          toolCalls: [LlmToolCall(id: "c$i", name: tool, argumentsJson: "{}")],
+        ),
+        LlmMessage(role: LlmRole.tool, toolCallId: "c$i", text: "output $i"),
+      ],
+    ];
+
+    List<String> texts(List<LlmMessage> messages) => [
+      for (final message in messages) message.text,
+    ];
+
+    test("the newest results are kept whole, the rest read as the note", () {
+      final elided = const ToolResultElision(1).apply(ranThings(3));
+
+      expect(texts(elided), [
+        "go",
+        "",
+        ToolResultElision.note,
+        "",
+        ToolResultElision.note,
+        "",
+        "output 2",
+      ]);
+    });
+
+    test("an elided result keeps its call and drops the images it carried", () {
+      final messages = ranThings(2);
+      messages[2] = LlmMessage(
+        role: LlmRole.tool,
+        toolCallId: "c0",
+        text: "output 0",
+        attachments: [
+          LlmAttachment(
+            filename: "shot.png",
+            mimeType: "image/png",
+            bytes: Uint8List(4),
+          ),
+        ],
+      );
+
+      final elided = const ToolResultElision(0).apply(messages);
+
+      expect(elided[2].toolCallId, "c0");
+      expect(elided[2].text, ToolResultElision.note);
+      expect(elided[2].attachments, isEmpty);
+    });
+
+    test("nothing is elided while the results fit the budget", () {
+      final messages = ranThings(3);
+
+      expect(const ToolResultElision(3).apply(messages), same(messages));
+    });
+
+    test("zero elides every result", () {
+      final elided = const ToolResultElision(0).apply(ranThings(2));
+
+      expect(
+        elided.where((m) => m.role == LlmRole.tool).map((m) => m.text),
+        everyElement(ToolResultElision.note),
+      );
+    });
+
+    test("the user's answers to a question are not a tool's to elide", () {
+      final messages = ranThings(3, tool: askToolName);
+
+      final elided = const ToolResultElision(1).apply(messages);
+
+      expect(elided.where((m) => m.role == LlmRole.tool).map((m) => m.text), [
+        "output 0",
+        "output 1",
+        "output 2",
+      ]);
+    });
   });
 }

@@ -127,4 +127,82 @@ void main() {
     expect(settings().totalContext, SettingKeys.defaultTotalContext);
     expect(find.text("\"lots\" is not a number."), findsOneWidget);
   });
+
+  testWidgets("compaction has a section of its own", (tester) async {
+    await pumpTurns(tester);
+    await scrollTo(tester, find.text("Elide old tool results"));
+
+    expect(find.text("Compaction"), findsOneWidget);
+    expect(find.text("Total Context"), findsOneWidget);
+    expect(find.text("Auto-compact"), findsOneWidget);
+    expect(find.text("Recent user messages kept"), findsOneWidget);
+    // The response length stays where it was, under Turns.
+    expect(find.text("Maximum response length"), findsOneWidget);
+    // Auto-compact starts at ninety percent.
+    expect(settings().autoCompactPercent, 90);
+  });
+
+  testWidgets("the recent user messages budget is typed, and zero is Off", (
+    tester,
+  ) async {
+    await pumpTurns(tester);
+    expect(settings().userTailTokens, SettingKeys.defaultUserTailTokens);
+    await scrollTo(tester, find.text("${inK(20000)} tokens"));
+
+    await tester.tap(find.text("${inK(20000)} tokens"));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(TextField),
+      ),
+      "0",
+    );
+    await tester.tap(find.text("Save"));
+    await settleIo(tester);
+
+    expect(settings().userTailTokens, 0);
+    expect(
+      find.text("Off, a summary stands for all of your messages."),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets("old tool results are dropped by a switch and a count", (
+    tester,
+  ) async {
+    await pumpTurns(tester);
+    await scrollTo(tester, find.text("Drop old tool results"));
+
+    expect(settings().elideToolResults, isFalse);
+    expect(settings().toolResultsKept, isNull);
+
+    await tester.tap(find.text("Drop old tool results"));
+    await settleIo(tester);
+
+    expect(settings().elideToolResults, isTrue);
+    expect(settings().toolResultsKept, SettingKeys.defaultElideToolResultsKeep);
+    expect(
+      find.text("${SettingKeys.defaultElideToolResultsKeep}"),
+      findsWidgets,
+    );
+
+    // Zero is a value: every result is elided.
+    await tester.tap(
+      find.text("${SettingKeys.defaultElideToolResultsKeep}").last,
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(TextField),
+      ),
+      "0",
+    );
+    await tester.tap(find.text("Save"));
+    await settleIo(tester);
+
+    expect(settings().elideToolResultsKeep, 0);
+    expect(settings().toolResultsKept, 0);
+  });
 }
