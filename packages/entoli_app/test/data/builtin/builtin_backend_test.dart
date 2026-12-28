@@ -33,6 +33,7 @@ import "package:entoli_core/model/llm_provider.dart";
 import "package:entoli_core/model/local_model.dart"
     show appleModelId, appleProviderId;
 import "package:entoli_core/model/models.dart";
+import "package:entoli_core/model/model_info.dart";
 import "package:entoli_core/model/permission.dart";
 import "package:entoli_core/model/prompt_library.dart";
 import "package:entoli_core/model/shell.dart";
@@ -2994,6 +2995,51 @@ void main() {
       return (room, repo);
     }
 
+    test("a model whose own window is past Total Context is not compacted on "
+        "its reply ceiling", () async {
+      providers = const [];
+      final backend = backendOver(
+        [
+          [
+            LlmCompletion(
+              message: LlmMessage(
+                role: LlmRole.assistant,
+                toolCalls: [
+                  LlmToolCall(
+                    id: "c1",
+                    name: "bash",
+                    argumentsJson: '{"command":"true"}',
+                  ),
+                ],
+              ),
+              usage: const LlmUsage(inputTokens: 250000, outputTokens: 10),
+            ),
+          ],
+          [finish],
+        ],
+        endpoints: [
+          _BigModelProvider(
+            const LlmProviderConfig(
+              id: "fake",
+              api: LlmApi.openai,
+              baseUrl: "https://example.test/v1",
+              defaultModelId: "fake-model",
+            ),
+            (_, _) => client,
+          ),
+        ],
+        respond: (_) => ok(""),
+      );
+
+      final events = await send(backend, "run it");
+
+      // 250010 is under the 360k mark of a 400k Total Context, and the
+      // model's own million-token window leaves room for its 384k reply.
+      expect(events.whereType<CompactionEvent>(), isEmpty);
+      expect(events.whereType<DoneEvent>(), hasLength(1));
+      expect(client.sent, hasLength(2));
+    });
+
     test("a tail too big for one ask is read in pieces, each folded into "
         "the next", () async {
       // A window the model's catalog does not know is the settings' guess,
@@ -3766,4 +3812,14 @@ class _ChatHost implements RoomHost {
 
   @override
   void report(ConversationRef to, BackgroundReport report) {}
+}
+
+/// A provider whose model is in the catalog's world: a million-token window
+/// and a 384k reply, as the big hosted models have.
+class _BigModelProvider extends FakeProvider {
+  _BigModelProvider(super.config, super.build);
+
+  @override
+  ModelInfo? modelInfo(String? modelId) =>
+      ModelInfo(id: modelId ?? "fake-model", context: 1048576, output: 384000);
 }
