@@ -11,9 +11,14 @@ overlay's build.
 
 `TutorialGuide` draws the current `TutorialStep`: its title, content
 (`TutorialStep.content`, with `TutorialStep.markdown` and `TutorialMarkdown`
-using the core's `MarkdownText`), Previous and Next, and the top-right close
-that asks before skipping. The question is the guide's own, over its own
-barrier: a dialog on a route would sit under the guide.
+using the core's `MarkdownText`), Previous and Next — Finish on the last step,
+from `TutorialCopy.finish` — and the top-right close that asks before skipping.
+The question is the guide's own, over its own barrier: a dialog on a route
+would sit under the guide. It holds the focus while it is up, so typing goes to
+the question and not to a field the step behind it left live.
+`showTutorial` answers how the run ended; a guide torn down before it finishes
+or is skipped (its route gone, the app rebuilt without it) completes with no
+outcome.
 
 What the page may do is the step's `TutorialStepMode`. `blocked` dims the whole
 window and takes every hit, the anchors only placing the window beside them.
@@ -34,17 +39,19 @@ interactive step's anchor, so nothing else on the page can be reached by
 clicking or by tabbing, and turning a step returns the focus to the guide.
 
 A step anchors to widgets by id (`TutorialStep.anchors`): `TutorialAnchor` (the
-core's, re-exported here, so a dialog can carry one too) registers its key in
-`TutorialAnchors`, and the guide measures them after
-layout and sits below, above, or beside the box they make together, clamped
-inside the window; a step with no anchor on screen centres the guide. An
-anchor that sits past the edge of a scrollable holding it is scrolled into
-view as the step comes up (a list longer than the window runs past it, and the
-page under the guide cannot be scrolled by hand); the scrollable must lay its
-rows out, since an anchor no one has built is no anchor. Several anchors may
-carry one id — the entries of the composer's menu do — and its box is then the
-one that covers them all. A step never has a hole without an anchor, whatever
-its mode.
+core's, re-exported here, so a dialog can carry one too) registers its element
+in `TutorialAnchors`, and the guide measures them after layout and sits below,
+above, or beside the box they make together, clamped inside the window; a step
+with no anchor on screen centres the guide. An anchor reports itself again when
+it is laid out to a box it was not at — a composer growing as the user types —
+and the guide re-measures, so a hole and a guide follow what they point at. An
+anchor that sits past the edge of a scrollable holding it is scrolled into view
+as it arrives, and again as the step comes up (a list longer than the window
+runs past it, and the page under the guide cannot be scrolled by hand); the
+scrollable must lay its rows out, since an anchor no one has built is no
+anchor. Several anchors may carry one id — the entries of the composer's menu
+do — and its box is then the one that covers them all. A step never has a hole
+without an anchor, whatever its mode.
 
 A step can wait on the user or on the app. `TutorialStep.passesOn` names a
 `TutorialSignal` and keeps Next disabled until the app calls

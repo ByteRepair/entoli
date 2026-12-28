@@ -11,8 +11,9 @@ of the app's shared widgets are `packages/entoli_app/lib/ui/widgets/` (see its
 `AGENTS.md`).
 
 `tutorial_anchor.dart` is `TutorialAnchor`, a widget the tutorial's guide can be
-anchored to: it registers its key in `TutorialAnchors` under an id, which is
-how the guide measures it and cuts its hole. It lives in the core rather than in
+anchored to: it registers its element in `TutorialAnchors` under an id, which
+is how the guide measures it and cuts its hole, and says again when a layout
+puts it somewhere new. It lives in the core rather than in
 `entoli_tutorial` because the dialogs here (`confirm`) carry one too, and the
 tutorial package re-exports it. Its id is named for the widget, not the
 tutorial, so the app reads as itself without a guide running.

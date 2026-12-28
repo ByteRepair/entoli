@@ -7,7 +7,8 @@ import "guide.dart";
 import "step.dart";
 
 /// Runs [steps] over the app until the user finishes or skips them. Returns how
-/// it ended, or null where there were no steps.
+/// it ended, or null where there were no steps or the guide was torn down with
+/// the app still running it.
 ///
 /// The guide goes in the root [Overlay] rather than on a route of its own: a
 /// route is pushed under every route the app opens after it, and what a step
@@ -28,6 +29,7 @@ Future<TutorialOutcome?> showTutorial(
   void finish(TutorialOutcome outcome) {
     if (end.isCompleted) return;
     entry.remove();
+    entry.dispose();
     end.complete(outcome);
   }
 
@@ -44,6 +46,11 @@ Future<TutorialOutcome?> showTutorial(
           copy: copy,
           onFinished: () => finish(TutorialOutcome.finished),
           onSkipped: () => finish(TutorialOutcome.skipped),
+          // The app going down with the guide up leaves nothing to await: a
+          // run the user never ended is no outcome.
+          onClosed: () {
+            if (!end.isCompleted) end.complete(null);
+          },
         ),
       ),
     ),

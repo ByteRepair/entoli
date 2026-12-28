@@ -14,6 +14,9 @@ import "step.dart";
 /// How a tutorial ended.
 enum TutorialOutcome { finished, skipped }
 
+/// How wide the guide window may be.
+const _windowWidth = 360.0;
+
 /// The tutorial on screen: a dimmed barrier over the whole window and, above
 /// it, the current step's guide window anchored to its [TutorialAnchor]s.
 ///
@@ -26,29 +29,36 @@ enum TutorialOutcome { finished, skipped }
 ///
 /// A step with a [TutorialStep.passesOn] signal keeps Next disabled until it
 /// fires, and one with a [TutorialStep.awaits] anchor until that anchor is on
-/// screen.
+/// screen. The last step's forward button ends the tutorial and says Finish.
 class TutorialGuide extends StatefulWidget {
   const TutorialGuide({
     super.key,
     required this.steps,
     required this.onFinished,
     required this.onSkipped,
+    this.onClosed,
     this.copy = const TutorialCopy(),
   }) : assert(steps.length > 0);
 
   final List<TutorialStep> steps;
   final VoidCallback onFinished;
   final VoidCallback onSkipped;
+
+  /// Called when the guide leaves the tree without the user finishing or
+  /// skipping it, as when the app is torn down underneath it.
+  final VoidCallback? onClosed;
   final TutorialCopy copy;
 
   @override
   State<TutorialGuide> createState() => _TutorialGuideState();
 }
 
-class _TutorialGuideState extends State<TutorialGuide> {
+class _TutorialGuideState extends State<TutorialGuide>
+    with WidgetsBindingObserver {
   final _layoutKey = GlobalKey();
   final _guideKey = GlobalKey();
   final _focus = FocusScopeNode(debugLabel: "TutorialGuide");
+  final _skipFocus = FocusScopeNode(debugLabel: "TutorialSkip");
 
   int _index = 0;
 
@@ -73,6 +83,17 @@ class _TutorialGuideState extends State<TutorialGuide> {
 
   bool _confirmingSkip = false;
 
+  /// Whether the guide handed the tutorial back to the app, so [onClosed] is
+  /// for a teardown only.
+  bool _ended = false;
+
+  bool _measureScheduled = false;
+
+  /// The step's content, built once per step: a rebuild that only moved a hole
+  /// has nothing to say to it.
+  Widget? _content;
+  int _contentIndex = -1;
+
   TutorialStep get _step => widget.steps[_index];
 
   /// Whether Next waits on a signal that has not fired or an anchor that is
@@ -84,15 +105,12 @@ class _TutorialGuideState extends State<TutorialGuide> {
   void initState() {
     super.initState();
     TutorialSession.enter();
+    WidgetsBinding.instance.addObserver(this);
     TutorialAnchors.addListener(_scheduleMeasure);
     TutorialSignals.addListener(_onSignal);
     FocusManager.instance.addListener(_holdFocus);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      _focus.requestFocus();
-      _reveal(_step);
-      _measure();
-      _step.onShown?.call();
+      if (mounted) _showStep(0);
     });
   }
 
@@ -107,17 +125,33 @@ class _TutorialGuideState extends State<TutorialGuide> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     TutorialSession.leave();
     FocusManager.instance.removeListener(_holdFocus);
     TutorialSignals.removeListener(_onSignal);
     TutorialAnchors.removeListener(_scheduleMeasure);
     _focus.dispose();
+    _skipFocus.dispose();
+    if (!_ended) widget.onClosed?.call();
     super.dispose();
   }
 
+  /// A resize moves every anchor and the window with them.
+  @override
+  void didChangeMetrics() => _scheduleMeasure();
+
   void _scheduleMeasure() {
-    if (!mounted) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
+    if (!mounted || _measureScheduled) return;
+    _measureScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _measureScheduled = false;
+      _measure();
+    });
+    // An anchor that moved says so once its frame has drawn, and nothing else
+    // may be asking for a frame after that.
+    if (!WidgetsBinding.instance.hasScheduledFrame) {
+      WidgetsBinding.instance.scheduleFrame();
+    }
   }
 
   /// A signal passes only the step that is up: one fired on another step, or
@@ -185,6 +219,10 @@ class _TutorialGuideState extends State<TutorialGuide> {
     final holes = _anchorsOf(step);
     final awaited = _awaitsMet(step);
     if (listEquals(holes, _holes) && awaited == _awaited) return;
+    // The page a step opens as it comes up shows its anchors a frame or more
+    // later, so scroll each into view as it arrives.
+    final known = {for (final hole in _holes) hole.id};
+    final arrived = holes.any((hole) => !known.contains(hole.id));
     // The anchor showing up is the user's action landing, which is the gate
     // opening; arriving at a step that already has it is not.
     final opened = !_awaited && awaited;
@@ -192,19 +230,26 @@ class _TutorialGuideState extends State<TutorialGuide> {
       _holes = holes;
       _awaited = awaited;
     });
+    if (arrived) _reveal(step);
     if (opened && step.advance) _advance();
   }
 
   /// Keeps the focus to the tutorial: the page is out of reach, so the only
   /// widgets there that may hold the focus are the step's live anchors.
   /// Anything else that asks for it — a field the app focuses on its own, or
-  /// the next stop after a Tab out of an anchor — hands it back.
+  /// the next stop after a Tab out of an anchor — hands it back. The skip
+  /// question holds it while it is up, whatever the step let the user into.
   void _holdFocus() {
-    if (!mounted || _confirmingSkip) return;
+    if (!mounted) return;
     final focused = FocusManager.instance.primaryFocus;
-    if (focused == null || identical(focused, _focus)) return;
+    if (focused == null) return;
     final context = focused.context;
     if (context == null) return;
+    if (_confirmingSkip) {
+      if (!_skipFocus.hasFocus) _skipFocus.requestFocus();
+      return;
+    }
+    if (identical(focused, _focus)) return;
     if (_within(_guideKey.currentContext, context)) return;
     if (_inAnchors(context)) return;
     _focus.requestFocus();
@@ -238,6 +283,7 @@ class _TutorialGuideState extends State<TutorialGuide> {
   /// Moves on to the next step, or ends the tutorial on the last one.
   void _advance() {
     if (_index >= widget.steps.length - 1) {
+      _ended = true;
       widget.onFinished();
       return;
     }
@@ -272,6 +318,9 @@ class _TutorialGuideState extends State<TutorialGuide> {
   void _askSkip() {
     if (_confirmingSkip) return;
     setState(() => _confirmingSkip = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _confirmingSkip) _skipFocus.requestFocus();
+    });
   }
 
   void _cancelSkip() {
@@ -282,7 +331,17 @@ class _TutorialGuideState extends State<TutorialGuide> {
 
   void _confirmSkip() {
     if (!_confirmingSkip) return;
+    _ended = true;
     widget.onSkipped();
+  }
+
+  /// The step's content, built once for as long as the step is up.
+  Widget _contentOf(TutorialStep step) {
+    if (_content == null || _contentIndex != _index) {
+      _content = step.content(context);
+      _contentIndex = _index;
+    }
+    return _content!;
   }
 
   @override
@@ -325,10 +384,12 @@ class _TutorialGuideState extends State<TutorialGuide> {
               key: _layoutKey,
               delegate: _GuideLayout(anchor: _anchor),
               child: _GuideWindow(
-                step: step,
+                title: step.title,
+                content: _contentOf(step),
                 copy: widget.copy,
                 canGoBack: _index > 0,
                 canGoNext: !_awaiting,
+                last: _index == widget.steps.length - 1,
                 onPrevious: _previous,
                 onNext: _next,
                 onSkip: _askSkip,
@@ -345,30 +406,33 @@ class _TutorialGuideState extends State<TutorialGuide> {
             ),
             Positioned.fill(
               child: Center(
-                child: AlertDialog(
-                  title: Text(widget.copy.skipTitle),
-                  content: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(widget.copy.skipBody),
-                      const SizedBox(height: 16),
-                      Text(
-                        widget.copy.skipReplay,
-                        style: const TextStyle(fontWeight: FontWeight.bold),
+                child: FocusScope(
+                  node: _skipFocus,
+                  child: AlertDialog(
+                    title: Text(widget.copy.skipTitle),
+                    content: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(widget.copy.skipBody),
+                        const SizedBox(height: 16),
+                        Text(
+                          widget.copy.skipReplay,
+                          style: const TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                      ],
+                    ),
+                    actions: [
+                      TextButton(
+                        onPressed: _cancelSkip,
+                        child: Text(widget.copy.cancel),
+                      ),
+                      FilledButton(
+                        onPressed: _confirmSkip,
+                        child: Text(widget.copy.skipConfirm),
                       ),
                     ],
                   ),
-                  actions: [
-                    TextButton(
-                      onPressed: _cancelSkip,
-                      child: Text(widget.copy.cancel),
-                    ),
-                    FilledButton(
-                      onPressed: _confirmSkip,
-                      child: Text(widget.copy.skipConfirm),
-                    ),
-                  ],
                 ),
               ),
             ),
@@ -382,11 +446,12 @@ class _TutorialGuideState extends State<TutorialGuide> {
 /// An anchor's box in the guide's own coordinates, under the id it came in as.
 typedef _Hole = ({String id, TutorialBox box});
 
-/// [box] as a rounded rectangle at [offset], round no further than it fits.
-RRect _rounded(TutorialBox box, Offset offset) {
-  final rect = box.rect.shift(offset);
-  final radius = math.min(box.radius, rect.shortestSide / 2);
-  return RRect.fromRectAndRadius(rect, Radius.circular(radius));
+/// [box] rounded no further than it fits, cut to [window].
+RRect? _holeShape(TutorialBox box, Rect window) {
+  final clipped = box.rect.intersect(window);
+  if (clipped.isEmpty) return null;
+  final radius = math.min(box.radius, clipped.shortestSide / 2);
+  return RRect.fromRectAndRadius(clipped, Radius.circular(radius));
 }
 
 /// Dims the window but for [holes], and takes the hit outside them, so only
@@ -459,17 +524,12 @@ class _RenderGuideScrim extends RenderBox {
       ..addRect(window);
     var cut = 0;
     for (final hole in _holes) {
-      final rounded = _rounded(hole, offset);
-      final clipped = rounded.outerRect.intersect(window);
-      if (clipped.isEmpty) continue;
-      path.addRRect(
-        RRect.fromRectAndRadius(
-          clipped,
-          Radius.circular(
-            math.min(hole.radius, rounded.outerRect.shortestSide / 2),
-          ),
-        ),
-      );
+      final shape = _holeShape((
+        rect: hole.rect.shift(offset),
+        radius: hole.radius,
+      ), window);
+      if (shape == null) continue;
+      path.addRRect(shape);
       cut++;
     }
     if (cut == 0) {
@@ -480,25 +540,35 @@ class _RenderGuideScrim extends RenderBox {
   }
 
   @override
-  bool hitTestSelf(Offset position) =>
-      !_live.any((hole) => _rounded(hole, Offset.zero).contains(position));
+  bool hitTestSelf(Offset position) {
+    final window = Offset.zero & size;
+    return !_live.any(
+      (hole) => _holeShape(hole, window)?.contains(position) ?? false,
+    );
+  }
 }
 
 class _GuideWindow extends StatelessWidget {
   const _GuideWindow({
-    required this.step,
+    required this.title,
+    required this.content,
     required this.copy,
     required this.canGoBack,
     required this.canGoNext,
+    required this.last,
     required this.onPrevious,
     required this.onNext,
     required this.onSkip,
   });
 
-  final TutorialStep step;
+  final String title;
+  final Widget content;
   final TutorialCopy copy;
   final bool canGoBack;
   final bool canGoNext;
+
+  /// Whether this is the last step, whose forward button ends the tutorial.
+  final bool last;
   final VoidCallback onPrevious;
   final VoidCallback onNext;
   final VoidCallback onSkip;
@@ -507,7 +577,7 @@ class _GuideWindow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 360),
+      constraints: const BoxConstraints(maxWidth: _windowWidth),
       child: Paper(
         radius: Corners.card,
         lifted: true,
@@ -520,7 +590,7 @@ class _GuideWindow extends StatelessWidget {
               Row(
                 children: [
                   Expanded(
-                    child: Text(step.title, style: theme.textTheme.titleMedium),
+                    child: Text(title, style: theme.textTheme.titleMedium),
                   ),
                   IconButton(
                     icon: const Icon(Icons.close),
@@ -534,7 +604,7 @@ class _GuideWindow extends StatelessWidget {
               Flexible(
                 child: SingleChildScrollView(
                   padding: const EdgeInsets.only(right: 8, bottom: 4),
-                  child: step.content(context),
+                  child: content,
                 ),
               ),
               const SizedBox(height: 8),
@@ -549,7 +619,7 @@ class _GuideWindow extends StatelessWidget {
                     const Spacer(),
                     FilledButton(
                       onPressed: canGoNext ? onNext : null,
-                      child: Text(copy.next),
+                      child: Text(last ? copy.finish : copy.next),
                     ),
                   ],
                 ),
@@ -576,7 +646,7 @@ class _GuideLayout extends SingleChildLayoutDelegate {
   BoxConstraints getConstraintsForChild(BoxConstraints constraints) {
     final maxWidth = math.max(
       0.0,
-      math.min(360.0, constraints.maxWidth - _margin * 2),
+      math.min(_windowWidth, constraints.maxWidth - _margin * 2),
     );
     final maxHeight = math.max(0.0, constraints.maxHeight - _margin * 2);
     return BoxConstraints(maxWidth: maxWidth, maxHeight: maxHeight);
@@ -600,23 +670,35 @@ class _GuideLayout extends SingleChildLayoutDelegate {
     final centredX = anchor.center.dx - childSize.width / 2;
     final below = anchor.bottom + _gap;
     if (below + childSize.height <= size.height - _margin) {
-      return Offset(_clamp(centredX, _margin, maxX), below);
+      return Offset(
+        _clamp(centredX, _margin, maxX),
+        _clamp(below, _margin, maxY),
+      );
     }
 
     final above = anchor.top - _gap - childSize.height;
     if (above >= _margin) {
-      return Offset(_clamp(centredX, _margin, maxX), above);
+      return Offset(
+        _clamp(centredX, _margin, maxX),
+        _clamp(above, _margin, maxY),
+      );
     }
 
     final centredY = anchor.center.dy - childSize.height / 2;
     final right = anchor.right + _gap;
     if (right + childSize.width <= size.width - _margin) {
-      return Offset(right, _clamp(centredY, _margin, maxY));
+      return Offset(
+        _clamp(right, _margin, maxX),
+        _clamp(centredY, _margin, maxY),
+      );
     }
 
     final left = anchor.left - _gap - childSize.width;
     if (left >= _margin) {
-      return Offset(left, _clamp(centredY, _margin, maxY));
+      return Offset(
+        _clamp(left, _margin, maxX),
+        _clamp(centredY, _margin, maxY),
+      );
     }
 
     return Offset(

@@ -1,9 +1,11 @@
 /// The tutorial's words. A front end supplies its own translations; the
-/// defaults are English for tests and a host with no localisation.
+/// defaults are English for tests and a host with no localisation, and match
+/// the rows `packages/entoli_app/l10n/en.csv` holds.
 class TutorialCopy {
   const TutorialCopy({
     this.previous = "Previous",
     this.next = "Next",
+    this.finish = "Finish",
     this.skip = "Skip tutorial",
     this.skipTitle = "Are you sure you want to skip the tutorial?",
     this.skipBody = "It's brief and shows how to use Entoli.",
@@ -16,6 +18,9 @@ class TutorialCopy {
 
   final String previous;
   final String next;
+
+  /// What the forward button says on the last step, which ends the tutorial.
+  final String finish;
   final String skip;
   final String skipTitle;
   final String skipBody;

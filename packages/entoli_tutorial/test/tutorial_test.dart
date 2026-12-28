@@ -312,6 +312,53 @@ class _ScrollHostState extends State<_ScrollHost> {
   );
 }
 
+/// A page with an anchor that moves when the page says so, as a composer
+/// growing upwards while the user types.
+class _MovingHost extends StatefulWidget {
+  const _MovingHost({required this.steps});
+
+  final List<TutorialStep> steps;
+
+  @override
+  State<_MovingHost> createState() => _MovingHostState();
+}
+
+class _MovingHostState extends State<_MovingHost> {
+  bool _moved = false;
+  int taps = 0;
+
+  void move() => setState(() => _moved = true);
+
+  Future<void> _start() => showTutorial(context, steps: widget.steps);
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: Stack(
+      children: [
+        Positioned(
+          left: 40,
+          top: _moved ? 240 : 40,
+          child: TutorialAnchor(
+            id: "target",
+            radius: 10,
+            child: SizedBox(
+              width: 120,
+              height: 48,
+              child: TextButton(
+                onPressed: () => setState(() => taps++),
+                child: const Text("Under"),
+              ),
+            ),
+          ),
+        ),
+        Center(
+          child: TextButton(onPressed: _start, child: const Text("Start")),
+        ),
+      ],
+    ),
+  );
+}
+
 void main() {
   Future<_HostState> start(
     WidgetTester tester,
@@ -327,6 +374,15 @@ void main() {
     await tester.pumpAndSettle();
     return tester.state<_HostState>(find.byType(_Host));
   }
+
+  /// The guide's forward button: Next, or Finish on the last step.
+  Finder forward() => find.descendant(
+    of: find.byType(TutorialGuide),
+    matching: find.byType(FilledButton),
+  );
+
+  FilledButton next(WidgetTester tester) =>
+      tester.widget<FilledButton>(forward());
 
   Finder guide() => find.descendant(
     of: find.byType(TutorialGuide),
@@ -364,19 +420,22 @@ void main() {
     TextButton previous() =>
         tester.widget<TextButton>(find.widgetWithText(TextButton, "Previous"));
     expect(previous().onPressed, isNull);
+    expect(find.widgetWithText(FilledButton, "Next"), findsOneWidget);
 
-    await tester.tap(find.widgetWithText(FilledButton, "Next"));
+    await tester.tap(forward());
     await tester.pumpAndSettle();
     expect(find.text("Second"), findsOneWidget);
     expect(previous().onPressed, isNotNull);
+    // The last step's forward button ends the tutorial.
+    expect(find.widgetWithText(FilledButton, "Finish"), findsOneWidget);
 
     await tester.tap(find.widgetWithText(TextButton, "Previous"));
     await tester.pumpAndSettle();
     expect(find.text("First"), findsOneWidget);
 
-    await tester.tap(find.widgetWithText(FilledButton, "Next"));
+    await tester.tap(forward());
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, "Next"));
+    await tester.tap(forward());
     await tester.pumpAndSettle();
     expect(find.byType(TutorialGuide), findsNothing);
     expect(host.outcome, TutorialOutcome.finished);
@@ -511,9 +570,9 @@ void main() {
     expect(TutorialSession.active, isTrue);
 
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, "Next"));
+    await tester.tap(forward());
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, "Next"));
+    await tester.tap(forward());
     await tester.pumpAndSettle();
     expect(TutorialSession.active, isFalse);
   });
@@ -631,7 +690,7 @@ void main() {
       await tester.pump();
       expect(host.focus.hasFocus, isTrue);
 
-      await tester.tap(find.widgetWithText(FilledButton, "Next"));
+      await tester.tap(forward());
       await tester.pumpAndSettle();
       expect(find.text("Done"), findsOneWidget);
       expect(host.focus.hasFocus, isFalse);
@@ -842,9 +901,6 @@ void main() {
   });
 
   group("a step that waits on an anchor", () {
-    FilledButton next(WidgetTester tester) =>
-        tester.widget<FilledButton>(find.widgetWithText(FilledButton, "Next"));
-
     testWidgets("Next opens when the anchor shows up", (tester) async {
       await tester.pumpWidget(
         MaterialApp(
@@ -914,7 +970,7 @@ void main() {
       expect(find.text("Gate"), findsOneWidget);
       expect(next(tester).onPressed, isNotNull);
 
-      await tester.tap(find.widgetWithText(FilledButton, "Next"));
+      await tester.tap(forward());
       await tester.pumpAndSettle();
       expect(find.text("After"), findsOneWidget);
 
@@ -995,13 +1051,13 @@ void main() {
     ]);
     expect(shown, 0);
 
-    await tester.tap(find.widgetWithText(FilledButton, "Next"));
+    await tester.tap(forward());
     await tester.pumpAndSettle();
     expect(shown, 1);
 
     await tester.tap(find.widgetWithText(TextButton, "Previous"));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, "Next"));
+    await tester.tap(forward());
     await tester.pumpAndSettle();
     expect(shown, 2);
   });
@@ -1061,9 +1117,6 @@ void main() {
   group("a step that waits on a signal", () {
     const sent = TutorialSignal("sent");
 
-    FilledButton next(WidgetTester tester) =>
-        tester.widget<FilledButton>(find.widgetWithText(FilledButton, "Next"));
-
     testWidgets("Next stays shut until the signal fires, then finishes", (
       tester,
     ) async {
@@ -1072,7 +1125,7 @@ void main() {
       ]);
 
       expect(next(tester).onPressed, isNull);
-      await tester.tap(find.widgetWithText(FilledButton, "Next"));
+      await tester.tap(forward());
       await tester.pumpAndSettle();
       expect(find.byType(TutorialGuide), findsOneWidget);
       expect(host.outcome, isNull);
@@ -1081,7 +1134,7 @@ void main() {
       await tester.pump();
       expect(next(tester).onPressed, isNotNull);
 
-      await tester.tap(find.widgetWithText(FilledButton, "Next"));
+      await tester.tap(forward());
       await tester.pumpAndSettle();
       expect(find.byType(TutorialGuide), findsNothing);
       expect(host.outcome, TutorialOutcome.finished);
@@ -1106,7 +1159,7 @@ void main() {
 
       TutorialSignals.fire(sent);
       await tester.pump();
-      await tester.tap(find.widgetWithText(FilledButton, "Next"));
+      await tester.tap(forward());
       await tester.pumpAndSettle();
 
       expect(find.text("Gate"), findsOneWidget);
@@ -1138,7 +1191,7 @@ void main() {
 
       TutorialSignals.fire(sent);
       await tester.pump();
-      await tester.tap(find.widgetWithText(FilledButton, "Next"));
+      await tester.tap(forward());
       await tester.pumpAndSettle();
       expect(find.text("After"), findsOneWidget);
 
@@ -1146,6 +1199,47 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text("Gate"), findsOneWidget);
       expect(next(tester).onPressed, isNotNull);
+    });
+  });
+
+  group("an anchor that moves", () {
+    testWidgets("the hole follows it", (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: entoliTheme(Brightness.light),
+          home: _MovingHost(
+            steps: [
+              _textStep(
+                "one",
+                "First",
+                anchors: const ["target"],
+                mode: TutorialStepMode.interactive,
+              ),
+              _textStep("two", "Second"),
+            ],
+          ),
+        ),
+      );
+      await tester.tap(find.text("Start"));
+      await tester.pumpAndSettle();
+      final host = tester.state<_MovingHostState>(find.byType(_MovingHost));
+
+      await tester.tapAt(TutorialAnchors.boxOf("target")!.rect.center);
+      await tester.pumpAndSettle();
+      expect(host.taps, 1);
+
+      final was = TutorialAnchors.boxOf("target")!.rect.center;
+      host.move();
+      await tester.pumpAndSettle();
+
+      // The hole moved with the anchor: where it was is blocked, where it is
+      // takes the tap.
+      await tester.tapAt(was);
+      await tester.pumpAndSettle();
+      expect(host.taps, 1);
+      await tester.tapAt(TutorialAnchors.boxOf("target")!.rect.center);
+      await tester.pumpAndSettle();
+      expect(host.taps, 2);
     });
   });
 }

@@ -199,7 +199,7 @@ Future<void> tell(
   ),
 );
 
-/// The confirm button a confirmation dialog draws, for a tutorial to point at.
+/// The anchor on the confirm button a confirmation dialog draws.
 const dialogConfirmAnchor = "dialog-confirm";
 
 /// Ask before doing something irreversible. A null [confirmLabel] leaves only
