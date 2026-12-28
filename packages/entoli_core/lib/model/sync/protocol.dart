@@ -58,7 +58,6 @@ sealed class SyncMessage with _$SyncMessage {
   const factory SyncMessage.chatSnapshot({
     required String chatId,
     required ChatState state,
-    required ChatMeta meta,
     @Default(CardStates.none) CardStates cardStates,
     int? fromLine,
     int? totalLines,
@@ -103,11 +102,6 @@ sealed class SyncMessage with _$SyncMessage {
     required String chatId,
     required ChatState state,
   }) = SyncStateDiff;
-
-  const factory SyncMessage.metaPatch({
-    required String chatId,
-    required ChatMeta meta,
-  }) = SyncMetaPatch;
 
   /// A chat's `sm.json`, whole: it is held under 64 KB.
   const factory SyncMessage.cardStatesPatch({
@@ -273,12 +267,6 @@ sealed class SyncMessage with _$SyncMessage {
     String? requestId,
   }) = SyncStateWrite;
 
-  const factory SyncMessage.metaWrite({
-    required String chatId,
-    required ChatMeta meta,
-    String? requestId,
-  }) = SyncMetaWrite;
-
   const factory SyncMessage.retitle({
     required String chatId,
     required String title,
@@ -338,10 +326,12 @@ sealed class SyncMessage with _$SyncMessage {
   /// for the home device to merge: the [records] after the first [fromLine]
   /// of its log, which the two share and [sharedHash] proves; the [changes]
   /// to its files, which it asks for as resources; and the title, the pin and
-  /// the settings where they moved. The [settings] are the copy's of the
-  /// [project] it is in, where there is one, for their later changes.
-  /// Answered by a [SyncCopyIndex]. [byDefault] is whether the asker keeps a
-  /// chat that does not say.
+  /// the settings where they moved. [meta] are the copy's chat settings and
+  /// [settings] those of the [project] it is in, where there is one: each as
+  /// `dataOffer` writes a document's fields, key by key with the stamp it last
+  /// changed at, so only the `everyDevice` keys are merged and the later
+  /// change wins. Answered by a [SyncCopyIndex]. [byDefault] is whether the
+  /// asker keeps a chat that does not say.
   const factory SyncMessage.copyRequest({
     required String requestId,
     required String chatId,
@@ -352,28 +342,32 @@ sealed class SyncMessage with _$SyncMessage {
     @Default(<SyncFileChange>[]) List<SyncFileChange> changes,
     String? title,
     bool? pinned,
-    ChatMeta? meta,
+    @Default(<String, Map<String, Object?>>{})
+    Map<String, Map<String, Object?>> meta,
     String? project,
-    ProjectSettings? settings,
+    @Default(<String, Map<String, Object?>>{})
+    Map<String, Map<String, Object?>> settings,
   }) = SyncCopyRequest;
 
   /// The chat as its home device now has it: its head, its settings and its
-  /// project's [settings], its [records] from the line asked from, and its
-  /// files by their hashes. No [state] is a chat not to be kept. Not [ok] is
-  /// a home device that could not do it now, which a [SyncCopyStale] follows
-  /// where it will be able to; with [resend], one whose log does not begin
-  /// as the copy's. [refused] are the copy's files it could not write, which
-  /// stay the copy's own. [instructions] are the project's, empty where it has
-  /// none; a build from before them sends none, which is not knowing. [sizes]
-  /// are the files' in bytes, which a build from before them does not send
-  /// either.
+  /// project's settings as `dataOffer` writes a document's fields, its
+  /// [records] from the line asked from, and its files by their hashes. No
+  /// [state] is a chat not to be kept. Not [ok] is a home device that could
+  /// not do it now, which a [SyncCopyStale] follows where it will be able to;
+  /// with [resend], one whose log does not begin as the copy's. [refused] are
+  /// the copy's files it could not write, which stay the copy's own.
+  /// [instructions] are the project's, empty where it has none; a build from
+  /// before them sends none, which is not knowing. [sizes] are the files' in
+  /// bytes, which a build from before them does not send either.
   const factory SyncMessage.copyIndex({
     required String requestId,
     @Default(true) bool ok,
     @Default(false) bool resend,
     ChatState? state,
-    ChatMeta? meta,
-    ProjectSettings? settings,
+    @Default(<String, Map<String, Object?>>{})
+    Map<String, Map<String, Object?>> meta,
+    @Default(<String, Map<String, Object?>>{})
+    Map<String, Map<String, Object?>> settings,
     String? instructions,
     @Default(<ChatRecord>[]) List<ChatRecord> records,
     @Default(<String, String>{}) Map<String, String> files,

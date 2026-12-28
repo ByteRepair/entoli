@@ -1,10 +1,15 @@
+import "package:collection/collection.dart";
+
 import "../app_data.dart";
 import "../app_settings.dart";
 import "../chat_meta.dart";
 import "../project_settings.dart";
 import "address.dart";
+import "keys.dart";
 import "origin.dart";
 import "setting.dart";
+
+const _deep = DeepCollectionEquality();
 
 /// A write's answer: [refused] says why it did not land, null when it did.
 final class SettingWrite {
@@ -146,6 +151,30 @@ class SettingsRepo {
         ? const SettingWrite.ok()
         : SettingWrite.refused(refused);
   }
+
+  /// Writes every key [desired] holds that the document at [at] does not,
+  /// and clears what [at] holds and [desired] does not: what a settings page
+  /// saves. Answers the first refusal, null where all landed.
+  Future<String?> writeAll(SettingsDocument desired, SettingAddress at) async {
+    final held = _documentFor(at);
+    final keys = {...desired.raw.keys, ...desired.stampedKeys, ...held.raw.keys};
+    for (final key in keys) {
+      final setting = SettingKeys.byKey[key];
+      if (setting == null || !setting.scopes.contains(at.scope)) continue;
+      final next = desired.raw[key];
+      if (_deep.equals(next, held.raw[key])) continue;
+      final refused = (await writeWire(setting, next, at)).refused;
+      if (refused != null) return refused;
+    }
+    return null;
+  }
+
+  /// [write] for a value as a document holds it.
+  Future<SettingWrite> writeWire(
+    Setting setting,
+    Object? wire,
+    SettingAddress at,
+  ) => write(setting, wire == null ? null : setting.codec.decode(wire), at);
 
   /// The levels [at]'s chain walks, from the address up to the app's,
   /// inside [at]'s origin. A key only projects and chats hold follows the

@@ -1,6 +1,7 @@
 import "dart:convert";
 
 import "package:file/file.dart";
+import "package:path/path.dart" as p;
 
 import "file_errors.dart";
 import "keyed_queue.dart";
@@ -65,12 +66,25 @@ class Documents {
   });
 
   /// Written through a rename: `writeAsString` truncates first, so a read
-  /// landing in between finds an empty file.
-  Future<void> write(String path, String text) {
+  /// landing in between finds an empty file. A write that fails leaves the
+  /// cached text as it was, so the file read is the failed write's own.
+  Future<void> write(String path, String text) async {
+    final before = _texts[path];
+    final held = _texts.containsKey(path);
     _texts[path] = text;
-    return _writes.write(path, text);
+    try {
+      await _writes.write(path, text);
+    } catch (_) {
+      held ? _texts[path] = before : _texts.remove(path);
+      rethrow;
+    }
   }
 
   /// Drops the cached copy so a file made again at [path] is read fresh.
   void forget(String path) => _texts.remove(path);
+
+  /// [forget] for everything under [dir]: a directory moved or deleted takes
+  /// the files a null or old answer was cached for.
+  void forgetTree(String dir) =>
+      _texts.removeWhere((path, _) => path == dir || p.isWithin(dir, path));
 }

@@ -28,6 +28,7 @@ import "package:entoli_core/model/cards/mcp_setup.dart";
 import "package:entoli_core/model/chat_repository.dart";
 import "package:entoli_core/model/chat_store.dart";
 import "package:entoli_core/model/models.dart";
+import "package:entoli_core/model/permission.dart" show ApproveMode;
 import "package:entoli_core/model/project.dart" show ProjectRef;
 import "package:entoli_core/model/project_settings.dart";
 import "package:entoli_core/model/prompt_library.dart";
@@ -1624,7 +1625,7 @@ void main() {
       final state = await mirrored();
 
       await away.repo.saveMeta(state.id, ChatMeta(model: "m"));
-      expect((await home.store.loadMeta(state.id)).model, "m");
+      expect((await home.repo.loadMeta(state.id)).model, "m");
       expect((await away.repo.loadMeta(state.id)).model, "m");
 
       await away.repo.retitle(state.id, "Renamed");
@@ -1757,7 +1758,7 @@ void main() {
           ),
         );
 
-        expect((await home.store.loadMeta(state.id)).model, isNull);
+        expect((await home.repo.loadMeta(state.id)).model, isNull);
       },
     );
 
@@ -1983,7 +1984,7 @@ void main() {
         ))?.chatId;
 
         expect(id, isNotNull);
-        expect((await home.store.loadMeta(id!)).memoryOff, isTrue);
+        expect((await home.repo.loadMeta(id!)).memoryOff, isTrue);
       },
     );
 
@@ -2092,11 +2093,7 @@ void main() {
   );
 
   group("settings", () {
-    AppData storeOf(_Device device) {
-      final data = AppData(device.config, deviceId: device.identity.id);
-      device.hub.settingsSync.data = data;
-      return data;
-    }
+    AppData storeOf(_Device device) => device.data;
 
     Future<void> setTotalContext(AppData data, int value, DateTime at) =>
         withClock(
@@ -2158,6 +2155,42 @@ void main() {
             contextOf(awayData, SettingsOrigin.here) == 1000000,
       );
     });
+
+    test("a chat setting changed at home reaches the mirror", () async {
+      final state = await mirrored();
+
+      await home.repo.saveMeta(state.id, ChatMeta(model: "m"));
+
+      await waitForSync(
+        () async => (await away.repo.loadMeta(state.id)).model == "m",
+      );
+    });
+
+    test(
+      "a chat setting its home device owns is refused from the mirror",
+      () async {
+        final state = await mirrored();
+
+        await expectLater(
+          away.repo.saveMeta(state.id, ChatMeta(approveMode: ApproveMode.ask)),
+          throwsA(
+            isA<RemoteWriteFailed>().having(
+              (e) => e.reason,
+              "reason",
+              contains("approveMode is ${home.identity.id}'s own"),
+            ),
+          ),
+        );
+        expect((await home.repo.loadMeta(state.id)).approveMode, isNull);
+
+        // The shared keys of the same document still go.
+        await away.repo.saveMeta(state.id, ChatMeta(model: "m"));
+        expect((await home.repo.loadMeta(state.id)).model, "m");
+        await waitForSync(
+          () async => (await away.repo.loadMeta(state.id)).model == "m",
+        );
+      },
+    );
   });
 }
 
@@ -2351,6 +2384,7 @@ class _Device {
     this.repo,
     this.config,
     this.backend,
+    this.data,
   );
 
   static Future<_Device> create(
@@ -2364,14 +2398,31 @@ class _Device {
     final registry = FakeDeviceRegistry();
     final chats = store ?? FakeChatStore();
     final backend = FakeBackend();
-    final repo = ChatRepository(chats, backend, AppSettings.new, config);
     final hub = await testSyncHub(
       devices: registry,
       cloudBoard: cloudBoard,
       createLink: createLink,
     );
+    final data = AppData(config, deviceId: hub.identity.id, remoteWriter: hub);
+    hub.data = data;
+    final repo = ChatRepository(
+      chats,
+      backend,
+      AppSettings.new,
+      config,
+      appData: data,
+    );
     if (attached) hub.attach(repo);
-    return _Device(hub.identity, hub, registry, chats, repo, config, backend);
+    return _Device(
+      hub.identity,
+      hub,
+      registry,
+      chats,
+      repo,
+      config,
+      backend,
+      data,
+    );
   }
 
   final FakeBackend backend;
@@ -2381,6 +2432,7 @@ class _Device {
   final ChatStore store;
   final ChatRepository repo;
   final AppConfig config;
+  final AppData data;
 }
 
 /// A store whose next look at a chat, or listing of them, can be held up.

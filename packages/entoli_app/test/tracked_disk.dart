@@ -21,6 +21,19 @@ class TrackedDisk extends ForwardingFileSystem {
 
   static final _disks = <TrackedDisk>{};
 
+  /// Thrown by the next write to a path holding this text, once: a test's
+  /// disk refusing so a save that could not land is seen to say so.
+  static String? refuseWriteTo;
+
+  static Object refuseWriteWith = StateError("the disk is full");
+
+  static Object? _refusedWrite(String path) {
+    final match = refuseWriteTo;
+    if (match == null || !path.contains(match)) return null;
+    refuseWriteTo = null;
+    return refuseWriteWith;
+  }
+
   static bool get busy => _disks.any((disk) => disk._pending > 0);
 
   static final _delay = switch (int.tryParse(
@@ -196,7 +209,17 @@ class _TrackedFile extends _TrackedEntity<File, io.File> with ForwardingFile {
     List<int> bytes, {
     FileMode mode = FileMode.write,
     bool flush = false,
-  }) => fileSystem._track(super.writeAsBytes(bytes, mode: mode, flush: flush));
+  }) => fileSystem._track(_writeAsBytes(bytes, mode: mode, flush: flush));
+
+  Future<File> _writeAsBytes(
+    List<int> bytes, {
+    required FileMode mode,
+    required bool flush,
+  }) async {
+    if (TrackedDisk._refusedWrite(path) case final error?) throw error;
+    await super.writeAsBytes(bytes, mode: mode, flush: flush);
+    return this;
+  }
 
   @override
   Future<File> writeAsString(
@@ -205,8 +228,24 @@ class _TrackedFile extends _TrackedEntity<File, io.File> with ForwardingFile {
     Encoding encoding = utf8,
     bool flush = false,
   }) => fileSystem._track(
-    super.writeAsString(contents, mode: mode, encoding: encoding, flush: flush),
+    _writeAsString(contents, mode: mode, encoding: encoding, flush: flush),
   );
+
+  Future<File> _writeAsString(
+    String contents, {
+    required FileMode mode,
+    required Encoding encoding,
+    required bool flush,
+  }) async {
+    if (TrackedDisk._refusedWrite(path) case final error?) throw error;
+    await super.writeAsString(
+      contents,
+      mode: mode,
+      encoding: encoding,
+      flush: flush,
+    );
+    return this;
+  }
 }
 
 class _TrackedDirectory extends _TrackedEntity<Directory, io.Directory>

@@ -1,7 +1,6 @@
 import "dart:async";
 
 import "package:entoli_core/model/chat_log.dart" show ChatRecord, chatFrom;
-import "package:entoli_core/model/chat_meta.dart";
 import "package:entoli_core/model/models.dart"
     show CardStates, Chat, ChatState, ToolApproval;
 import "package:entoli_core/model/project.dart" show ProjectRef;
@@ -23,7 +22,6 @@ class MirrorChat {
     required this.peerId,
     required this.deviceName,
     required this.state,
-    required this.meta,
   });
 
   final String peerId;
@@ -34,7 +32,6 @@ class MirrorChat {
   /// reach for this when the device has gone missing from it.
   final String deviceName;
   ChatState state;
-  ChatMeta meta;
   CardStates cardStates = CardStates.none;
   final List<ChatRecord> records = [];
 
@@ -281,7 +278,6 @@ class PairedChats {
           peerId: peerId,
           deviceName: peer.deviceName,
           state: state,
-          meta: ChatMeta(),
         );
       } else if (mirror.peerId == peerId &&
           state.updatedAt.isAfter(mirror.state.updatedAt)) {
@@ -309,7 +305,6 @@ class PairedChats {
         peerId: copy.deviceId,
         deviceName: copy.deviceId,
         state: copy.head,
-        meta: copy.meta,
       );
     }
     _mirrors.removeWhere((chatId, _) => offline.isDeleted(chatId));

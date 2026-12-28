@@ -101,15 +101,6 @@ class ProjectSettings {
   bool? get sandbox => doc.read(SettingKeys.sandbox);
   set sandbox(bool? value) => doc.set(SettingKeys.sandbox, value);
 
-  static final _shared = SettingKeys.shared(SettingScope.project);
-
-  /// These less what is this device's own.
-  ProjectSettings get shared => ProjectSettings.of(doc.only(_shared));
-
-  /// See [SettingsDocument.takeNewer].
-  bool takeNewer(ProjectSettings other, {bool yielding = false}) =>
-      doc.takeNewer(other.doc, _shared, yielding: yielding);
-
   static ProjectSettings load(AppConfig config, {String? project}) {
     final text = config.documents.read(
       config.projectSettingsFile(project: project),

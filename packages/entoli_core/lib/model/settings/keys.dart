@@ -195,6 +195,13 @@ abstract final class SettingKeys {
   static const defaultKvCachePrompts = 10;
 
   /// What a project or a chat can say for itself.
+  /// Settings that only mean something together: two devices' changes are
+  /// merged as one, the later change to any of them taking all of them — a
+  /// chat's model and the provider that serves it.
+  static const groups = <List<Setting>>[
+    [model, provider],
+  ];
+
   static const overrides = <Setting>[
     reasoningEffort,
     environment,
@@ -347,23 +354,6 @@ abstract final class SettingKeys {
   static final Map<String, Setting> byKey = {
     for (final setting in all) setting.key: setting,
   };
-
-  /// Of those, what [scope] says that the user's other devices take on: in
-  /// groups of what only means something together.
-  static List<List<Setting>> shared(SettingScope scope) {
-    const together = <Setting>[model, provider];
-    final all = [
-      for (final setting in overrides)
-        if (setting.scopes.contains(scope) &&
-            setting.reach == SettingReach.everyDevice)
-          setting,
-    ];
-    return [
-      if (all.any(together.contains)) together,
-      for (final setting in all)
-        if (!together.contains(setting)) [setting],
-    ];
-  }
 
   static const defaultModelId = Setting<String>(
     "defaultModelId",

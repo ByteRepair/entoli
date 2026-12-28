@@ -1,11 +1,14 @@
 import "dart:async";
 
 import "package:collection/collection.dart" show ListExtensions;
+import "package:entoli_core/model/app_data.dart" show DataNamespaces;
 import "package:entoli_core/model/chat_log.dart" show ChatRecord, PartRecord;
 import "package:entoli_core/model/chat_repository.dart";
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/models.dart"
     show ArtifactPart, ChatState, ChatStateWithoutDraft;
+import "package:entoli_core/model/settings/address.dart";
+import "package:entoli_core/model/settings/origin.dart";
 import "package:entoli_core/model/sync/protocol.dart";
 import "package:entoli_core/store/chat_files.dart" show ChatFiles;
 
@@ -20,6 +23,9 @@ import "sync_host.dart";
 /// A chat followed from another device, both ends: the mirror asking for the
 /// log from where it got to and taking what follows, and the home device
 /// answering and sending on everything written after.
+///
+/// The replicator of [DataNamespaces.chatLog], which is what its arms carry
+/// and why they are not a settings document.
 class ChatMirroring implements SyncFeature {
   ChatMirroring(this._host, this._chats);
 
@@ -61,8 +67,6 @@ class ChatMirroring implements SyncFeature {
         _onAppend(peer, append);
       case final SyncStateDiff diff:
         _onStateDiff(peer, diff);
-      case final SyncMetaPatch patch:
-        _onMetaPatch(peer, patch);
       case final SyncCardStatesPatch patch:
         _onCardStatesPatch(peer, patch);
       case final SyncChatMoved moved:
@@ -137,7 +141,6 @@ class ChatMirroring implements SyncFeature {
       snapshot.chatId,
       (mirror) => mirror
         ..state = snapshot.state
-        ..meta = snapshot.meta
         ..cardStates = snapshot.cardStates
         ..answered(
           fromLine: snapshot.fromLine,
@@ -195,9 +198,6 @@ class ChatMirroring implements SyncFeature {
   void _onStateDiff(LivePeer peer, SyncStateDiff diff) =>
       _chats.change(peer.deviceId, diff.chatId, (m) => m.state = diff.state);
 
-  void _onMetaPatch(LivePeer peer, SyncMetaPatch patch) =>
-      _chats.change(peer.deviceId, patch.chatId, (m) => m.meta = patch.meta);
-
   void _onCardStatesPatch(LivePeer peer, SyncCardStatesPatch patch) => _chats
       .change(peer.deviceId, patch.chatId, (m) => m.cardStates = patch.states);
 
@@ -212,12 +212,8 @@ class ChatMirroring implements SyncFeature {
 
   /// A kept chat's index carries its head, which a mirror takes too.
   void _onCopyIndex(LivePeer peer, SyncCopyIndex index) {
-    if (index case SyncCopyIndex(:final state?, :final meta?)) {
-      _chats.change(peer.deviceId, state.id, (mirror) {
-        mirror
-          ..state = state
-          ..meta = meta;
-      });
+    if (index case SyncCopyIndex(:final state?)) {
+      _chats.change(peer.deviceId, state.id, (mirror) => mirror.state = state);
     }
   }
 
@@ -247,9 +243,8 @@ class ChatMirroring implements SyncFeature {
     peer.subscriptions.add(chatId);
     // The state rather than `openChat`, which replays the whole log to build
     // a `Chat` this would throw away.
-    final (state, meta, records, cardStates) = await (
+    final (state, records, cardStates) = await (
       repo.loadState(chatId),
-      repo.loadMeta(chatId),
       repo.readRecords(chatId),
       repo.cards.of(chatId),
     ).wait;
@@ -261,6 +256,9 @@ class ChatMirroring implements SyncFeature {
       return;
     }
     final from = _resumeFrom(records, open.fromLine, open.sharedHash);
+    // The chat's settings go before its head, so the mirror holds them by the
+    // time it reads the chat.
+    await _shareMeta(peer, chatId, state.project);
     // Queued in one go, so that nothing a turn appends meanwhile lands
     // between them; in pieces, so that the far end can say how far it is.
     await Future.wait([
@@ -268,7 +266,6 @@ class ChatMirroring implements SyncFeature {
         SyncMessage.chatSnapshot(
           chatId: chatId,
           state: state.withoutDraft,
-          meta: meta,
           cardStates: cardStates,
           fromLine: from,
           totalLines: records.length,
@@ -297,11 +294,8 @@ class ChatMirroring implements SyncFeature {
           state.id,
           SyncMessage.stateDiff(chatId: state.id, state: state.withoutDraft),
         );
-      case MetaChanged(:final chatId, :final meta):
-        peers.toSubscribers(
-          chatId,
-          SyncMessage.metaPatch(chatId: chatId, meta: meta),
-        );
+      case MetaChanged(:final chatId):
+        unawaited(_shareMetaWithSubscribers(chatId));
       case CardStatesChanged(:final chatId, :final states):
         peers.toSubscribers(
           chatId,
@@ -320,6 +314,25 @@ class ChatMirroring implements SyncFeature {
         peers.refreshServed();
       case ProjectSettingsChanged() || ProjectsChanged():
         break;
+    }
+  }
+
+  /// [peer] is told the settings document of [chatId] in [project].
+  Future<void> _shareMeta(LivePeer peer, String chatId, String? project) =>
+      _host.shareSettings?.call(
+        peer.deviceId,
+        SettingAddress.chat(SettingsOrigin.here, chatId, project: project),
+      ) ??
+      Future.value();
+
+  /// Every peer following [chatId] is told its settings document.
+  Future<void> _shareMetaWithSubscribers(String chatId) async {
+    final state = await _host.repo?.loadState(chatId);
+    if (state == null) return;
+    for (final peer in _host.peers.live) {
+      if (peer.subscriptions.contains(chatId)) {
+        await _shareMeta(peer, chatId, state.project);
+      }
     }
   }
 

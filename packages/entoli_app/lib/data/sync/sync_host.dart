@@ -3,6 +3,7 @@ import "dart:async";
 import "package:entoli_core/model/chat_repository.dart";
 import "package:entoli_core/model/models.dart"
     show ChatState, ChatStateWithoutDraft;
+import "package:entoli_core/model/settings/address.dart";
 import "package:entoli_core/model/sync/protocol.dart";
 
 import "peer_requests.dart";
@@ -26,6 +27,11 @@ class SyncHost {
   /// How this device runs a turn a peer drives: null until the container has
   /// one, which is every test that is only about the wire.
   RemoteTurns? turns;
+
+  /// Tells a peer what this device holds of the settings document [at] names,
+  /// where the pair syncs. Bound by the hub; null in a test that is only
+  /// about the wire.
+  Future<void> Function(String peerId, SettingAddress at)? shareSettings;
 
   Future<bool> isProject(String? project) async =>
       await repo?.isProject(project) ?? false;

@@ -50,6 +50,9 @@ import "package:entoli_core/model/app_update.dart";
 import "package:entoli_app/ui/widgets/prompt_field.dart";
 import "package:entoli_core/model/chat_log.dart";
 import "package:entoli_core/model/chat_meta.dart";
+import "package:entoli_core/model/settings/address.dart";
+import "package:entoli_core/model/settings/origin.dart";
+import "package:entoli_core/model/settings/settings_repo.dart";
 import "package:entoli_core/model/chat_repository.dart";
 import "package:entoli_core/model/chat_store.dart";
 import "package:entoli_core/model/llm_provider.dart";
@@ -536,8 +539,19 @@ class TestApp {
   Future<void> writeChat(Chat chat, {bool finished = true}) =>
       writeChatVia(repo, chat, finished: finished);
 
-  Future<void> seedChatMeta(String chatId, ChatMeta meta) =>
-      container.read(chatStoreProvider).saveMeta(chatId, meta);
+  /// The chat's settings as this device's document holds them, written
+  /// behind the app's back as [seedSettings] does.
+  Future<void> seedChatMeta(String chatId, ChatMeta meta) async {
+    final at = SettingAddress.chat(
+      SettingsOrigin.here,
+      chatId,
+      project: await repo.projectOf(chatId),
+    );
+    final refused = await SettingsRepo(
+      container.read(appDataProvider),
+    ).writeAll(meta.doc, at);
+    if (refused != null) throw StateError(refused);
+  }
 
   /// A seeded chat made temporary at the chat level; `reanchor` is
   /// load-bearing, since without it the TTL has nothing to count from and the
@@ -550,8 +564,7 @@ class TestApp {
     await repo.saveState(state, reanchor: true);
   }
 
-  Future<ChatMeta> savedMeta(String chatId) =>
-      container.read(chatStoreProvider).loadMeta(chatId);
+  Future<ChatMeta> savedMeta(String chatId) => repo.loadMeta(chatId);
 
   /// Pump [child] as the whole app; [settle] false is for a widget that never
   /// comes to rest. Wraps in `FocusFollowsKeyboard` and the app's own palette,

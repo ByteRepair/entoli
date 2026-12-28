@@ -10,6 +10,7 @@ import "package:entoli_core/model/documents.dart";
 import "package:entoli_core/model/file_errors.dart";
 import "package:entoli_core/model/keyed_queue.dart";
 import "package:entoli_core/model/log.dart";
+import "package:entoli_core/model/settings/address.dart";
 import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/settings/origin.dart";
 import "package:entoli_core/model/settings/setting.dart";
@@ -126,6 +127,9 @@ class SettingsSync {
     required this.ledger,
     required this.send,
     Future<DateTime?> Function(String peerId)? pairedAt,
+    this.projectOf,
+    this.owns,
+    this.written,
   }) : _pairedAt = pairedAt ?? ((_) async => null);
 
   final String selfId;
@@ -136,6 +140,17 @@ class SettingsSync {
   /// When the pair was made, which a choice the peer sends must postdate: one
   /// from before it is the last pairing's, which this device has forgotten.
   final Future<DateTime?> Function(String peerId) _pairedAt;
+
+  /// Which project holds [chatId] here, for a peer's write that names no
+  /// project of a chat's document.
+  final Future<String?> Function(String chatId)? projectOf;
+
+  /// Whether a document a peer writes to is one of this device's own.
+  final Future<bool> Function(SettingAddress at)? owns;
+
+  /// A document here that [peerId]'s write changed: the owner reports it and
+  /// tells the other devices it is shared with.
+  final Future<void> Function(String peerId, SettingAddress at)? written;
 
   AppData? _data;
   void Function()? _unwatch;
@@ -233,6 +248,14 @@ class SettingsSync {
       logFailure("sync", "keeping settings in step with $peerId failed", e);
     });
     return done;
+  }
+
+  /// Waits for the queued work to finish, so a closing hub leaves no write
+  /// landing after its files are gone.
+  Future<void> settle() async {
+    do {
+      await _queue.done;
+    } while (_queue.length > 0);
   }
 
   Future<SettingsPairState> _state(String peerId) async =>
@@ -402,6 +425,7 @@ class SettingsSync {
   Future<void> received(String peerId, SyncDataOffer offer) =>
       _serial(peerId, () async {
         final state = await _state(peerId);
+        final isApp = offer.namespace == DataNamespaces.settings.name;
         final offered = offer.reply ? _sent.remove(peerId) : null;
         final theirs = await _fresh(peerId, offer.precedence);
         if (_decide(
@@ -413,6 +437,18 @@ class SettingsSync {
         }
         _show(peerId);
         final data = _data;
+        if (!isApp) {
+          // A project's or a chat's settings are its home device's: they
+          // travel from the pairing on, whatever the pair chose about
+          // conflicting edits to the app's own.
+          _merging = true;
+          try {
+            await _receiveDocument(offer);
+          } finally {
+            _merging = false;
+          }
+          return;
+        }
         if (!state.syncs || (data == null && nodes == null)) {
           if (!offer.reply) await _tell(peerId, state, reply: true);
           return;
@@ -423,10 +459,9 @@ class SettingsSync {
           if (!offer.reply) await _offer(peerId);
           return;
         }
-        if (offer.namespace != DataNamespaces.settings.name) return;
-        final origin = _originOf(offer.origin);
         _merging = true;
         try {
+          final origin = _originOf(offer.origin);
           if (offer.reply) {
             await _replied(peerId, state, origin, offer, offered);
           } else {
@@ -436,6 +471,65 @@ class SettingsSync {
           _merging = false;
         }
       });
+
+  /// A project's settings or a chat's meta, as the device it belongs to sent
+  /// it, merged into the copy this device keeps of that device's document.
+  Future<void> _receiveDocument(SyncDataOffer offer) async {
+    final data = _data;
+    final namespace = DataNamespaces.named(offer.namespace);
+    if (data == null || namespace == null) return;
+    final origin = _originOf(offer.origin);
+    if (origin.isHere) return;
+    final target = data.document(
+      origin,
+      namespace,
+      project: offer.project,
+      chat: offer.chat,
+    );
+    final changed = mergeIntoReplica(target, offer.fields, localWins: false);
+    if (changed) {
+      await data.persist(
+        origin,
+        namespace,
+        project: offer.project,
+        chat: offer.chat,
+      );
+    }
+  }
+
+  /// Tells [peerId] what this device holds of the document [at] names — a
+  /// project's settings or a chat's meta — where the pair syncs.
+  Future<void> offer(String peerId, SettingAddress at) =>
+      _serial(peerId, () => _offerDocument(peerId, at));
+
+  /// [offer] for a caller already inside this peer's turn, as the answer to a
+  /// write is: queuing again would wait on itself.
+  Future<void> shareNow(String peerId, SettingAddress at) =>
+      _offerDocument(peerId, at);
+
+  Future<void> _offerDocument(String peerId, SettingAddress at) async {
+    final data = _data;
+    if (data == null) return;
+    final state = await _state(peerId);
+    final namespace = DataNamespaces.of(at.scope);
+    final doc = data.document(
+      at.origin,
+      namespace,
+      project: at.project,
+      chat: at.chat,
+    );
+    await send(
+      peerId,
+      SyncMessage.dataOffer(
+        namespace: namespace.name,
+        project: at.project,
+        chat: at.chat,
+        origin: selfId,
+        fields: offeredFields(doc, app: _ownDoc(data)),
+        precedence: state.precedence?.toJson(),
+      ),
+    );
+  }
 
   /// The peer's offer merged here, and what the two now hold sent back.
   Future<void> _answer(
@@ -631,20 +725,24 @@ class SettingsSync {
     return agreed;
   }
 
-  Future<void> receivedWrite(String peerId, SyncDataWrite write) =>
-      _serial(peerId, () async {
-        final state = await _state(peerId);
-        final refused = await _applyWrite(state, peerId, write);
-        await send(
-          peerId,
-          SyncMessage.reply(
-            requestId: write.requestId,
-            ok: refused == null,
-            reason: refused,
-          ),
-        );
-        if (refused == null) changed();
-      });
+  Future<void> receivedWrite(String peerId, SyncDataWrite write) => _serial(
+    peerId,
+    () async {
+      final state = await _state(peerId);
+      final refused = await _applyWrite(state, peerId, write);
+      await send(
+        peerId,
+        SyncMessage.reply(
+          requestId: write.requestId,
+          ok: refused == null,
+          reason: refused,
+        ),
+      );
+      if (refused == null && write.namespace == DataNamespaces.settings.name) {
+        changed();
+      }
+    },
+  );
 
   /// Applies a peer's write to this device's own document. Null where it
   /// landed, or the reason it was refused.
@@ -655,16 +753,32 @@ class SettingsSync {
   ) async {
     final data = _data;
     if (data == null) return "settings are not loaded here";
-    if (write.namespace != DataNamespaces.settings.name) {
+    final namespace = DataNamespaces.named(write.namespace);
+    if (namespace == null) {
       return "${write.namespace} is not a document this build can write";
     }
     if (write.origin != selfId) return "not this device's document";
-    if (write.project != null || write.chat != null) {
+    final isApp = namespace == DataNamespaces.settings;
+    if (isApp && (write.project != null || write.chat != null)) {
       return "not an app document";
+    }
+    var project = write.project;
+    final chat = write.chat;
+    if (namespace == DataNamespaces.chatMeta) {
+      if (chat == null) return "a chat document needs its chat";
+      project ??= await projectOf?.call(chat);
+      final at = SettingAddress.chat(
+        SettingsOrigin.here,
+        chat,
+        project: project,
+      );
+      if (owns != null && !await owns!(at)) {
+        return "$chat is not a chat on this device";
+      }
     }
     final own = _ownDoc(data);
     final setting = SettingKeys.byKey[write.key];
-    if (setting != null && setting.merge != SettingMerge.later) {
+    if (isApp && setting != null && setting.merge != SettingMerge.later) {
       if (setting.reach == SettingReach.thisDevice) {
         return "${write.key} is this device's own; it can only be changed here";
       }
@@ -683,8 +797,14 @@ class SettingsSync {
       await ledger.write(peerId, state);
       return null;
     }
+    final target = data.document(
+      SettingsOrigin.here,
+      namespace,
+      project: project,
+      chat: chat,
+    );
     final reason = applyWrite(
-      own,
+      target,
       app: own,
       key: write.key,
       value: write.value,
@@ -692,7 +812,23 @@ class SettingsSync {
       by: peerId,
     );
     if (reason != null) return reason;
-    await data.persist(SettingsOrigin.here, DataNamespaces.settings);
+    await data.persist(
+      SettingsOrigin.here,
+      namespace,
+      project: project,
+      chat: chat,
+    );
+    if (written case final written?) {
+      await written(
+        peerId,
+        SettingAddress(
+          SettingsOrigin.here,
+          namespace.scope!,
+          project: project,
+          chat: chat,
+        ),
+      );
+    }
     return null;
   }
 }

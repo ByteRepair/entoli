@@ -16,7 +16,10 @@ The repository knows nothing about who listens, and nobody listening is the
 ordinary case for every test that predates sync. `ChatMirroring.heard` fans
 each one out to the peers subscribed to that chat. Deletions reach every peer
 rather than only subscribers: one holding a mirror of something gone has to be
-told even if it never opened the records.
+told even if it never opened the records. The log this serves is
+`DataNamespaces.chatLog`; a chat's settings are not here — they are the
+`chatMeta` document, so a `MetaChanged` asks the hub to offer that document
+(`SyncHost.shareSettings`) rather than sending a patch of its own.
 
 `PairedChats.change` is the one door into a mirror: it looks the chat up, refuses a
 peer talking about one it is not the home device for, and notifies. An arm
@@ -207,11 +210,13 @@ bump; where it is missing, each file counts the same.
 - **The files** are `ChatFiles`: the chat's own, and its workspace less
   version control's directories. One changed on both sides is kept both ways,
   the copy's as `name (conflict <hash>)`. An execute bit does not cross.
-- **The settings**, the chat's and its project's, are each the later change's
-  (`SettingsDocument.takeNewer`), by the two devices' own clocks; with neither
-  changed, the home's stand. What commands may touch, and their environment,
-  stays each device's own, and a project's crosses without it. The project's
-  settings page writes the copy's while that device is away.
+- **The settings**, the chat's and its project's, cross as the `everyDevice`
+  fields of their documents, key by key with the stamp each last changed at
+  (`ChatRepository.metaFields`/`mergeMeta` and `projectFields`/
+  `mergeProjectSettings`): the later change wins and, on the same instant, the
+  home device's stands. A `thisDevice` key — what commands may touch, the
+  sandbox, the approval mode — is not offered, so it stays each device's own.
+  The project's settings page writes the copy's while that device is away.
 - **A project's instructions** are its home's, taken whole with each
   `copyIndex`: what a copy does to them is gone at the next.
 - **What else a project has** does not cross: its skills and agents, and its
@@ -247,10 +252,13 @@ them. The home device runs each write through its own repository, which is the
 one place TTLs are anchored and files written.
 
 **A write waits for its reply.** `ChatWrites` sends it with a request id and
-returns when the `SyncReply` carrying that id comes back, after the `stateDiff`,
-`metaPatch` or `chatDeleted` it caused, so a caller awaiting a save draws what
-the home device wrote rather than what was asked for — and the save button's
-spinner is the loading state. The id is what tells the answer from the state
+returns when the `SyncReply` carrying that id comes back, after the `stateDiff`
+or `chatDeleted` it caused, so a caller awaiting a save draws what the home
+device wrote rather than what was asked for — and the save button's spinner is
+the loading state. A chat's settings are its document, so `saveMeta` writes them
+as `dataWrite`s at the chat's home origin (`SettingsRepo.writeAll`) and the
+home device applies each to its own `meta.json`, reports it and offers the
+document back before answering. The id is what tells the answer from the state
 changes a running turn broadcasts, which carry no id. The home device answers
 a writer that does not follow the chat directly (`_answerWriter`), since those
 messages go to subscribers only. A home device gone ends the wait with nothing
@@ -398,7 +406,8 @@ welcome opens every followed project again rather than trusting what is held.
 A project gone from the device's list is dropped.
 
 **Starting a chat there.** `chatStart` asks the home device to make one in the
-project with the new-chat screen's settings (`meta`, its shared part) and take
+project with the new-chat screen's settings (`meta`, whole: the home device
+keeps the `everyDevice` keys and its own for the rest) and take
 the first prompt;
 it lists the new
 chat before its `reply`, and messages from one peer arrive in
@@ -436,11 +445,12 @@ its id now that one answers more than one call.
 ### Requests and their reply
 
 `promptSend`, `chatStart`, `memoryCall`, `projectWrite`, `projectCreate`,
-`projectDelete` and `mcpSetup` carry a `requestId` and are answered by one
-`reply`: `ok`, the chat a start made, the entries a memory call read, and
-whether a server set up from a mirror's card then wants a sign-in. Chat writes
-(`stateWrite`, `metaWrite`, `retitle`, `chatDelete`) carry one too and are
-answered by a bare `ok` reply (see "Writing to a mirrored chat").
+`projectDelete`, `mcpSetup` and `dataWrite` carry a `requestId` and are
+answered by one `reply`: `ok`, the chat a start made, the entries a memory call
+read, whether a server set up from a mirror's card then wants a sign-in, and
+the owner's reason where it refused a setting. Chat writes (`stateWrite`,
+`retitle`, `chatDelete`) carry one too and are answered by a bare `ok` reply
+(see "Writing to a mirrored chat").
 `mcpSetup`, protocol 14, carries what that card took, secrets or a sign-in,
 to the chat's device, from a peer following the chat only, and only for a
 server that chat's project has (see "The agent adding one" in

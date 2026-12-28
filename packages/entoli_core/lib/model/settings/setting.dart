@@ -460,38 +460,6 @@ class SettingsDocument {
     _cache.remove(setting);
   }
 
-  /// Takes [other]'s answer to each of [groups], settings that only mean
-  /// something together, where it was changed later than this one's; where
-  /// neither was, this one's stands unless [yielding]. Whether anything here
-  /// is other than it was.
-  bool takeNewer(
-    SettingsDocument other,
-    Iterable<List<Setting>> groups, {
-    bool yielding = false,
-  }) {
-    var changed = false;
-    for (final group in groups) {
-      final here = _lastChanged(group), there = other._lastChanged(group);
-      if (there < here || there == here && !yielding) continue;
-      for (final setting in group) {
-        final key = setting.key;
-        final json = other._json[key], stamp = other._modified[key];
-        if (_deep.equals(json, _json[key]) && stamp == _modified[key]) continue;
-        changed = true;
-        _put(setting, json);
-        stamp == null ? _modified.remove(key) : _modified[key] = stamp;
-      }
-    }
-    return changed;
-  }
-
-  SettingsDocument only(Iterable<List<Setting>> groups) =>
-      SettingsDocument(by: by)..takeNewer(this, groups, yielding: true);
-
-  /// Never is before every change.
-  int _lastChanged(List<Setting> group) =>
-      [for (final setting in group) _modified[setting.key]?.at ?? 0].max;
-
   void setAll(Map<Setting, Object?> values) {
     for (final MapEntry(key: setting, :value) in values.entries) {
       setting._setIn(this, value);
@@ -514,6 +482,20 @@ class SettingsDocument {
   SettingsDocument copy() =>
       SettingsDocument(json: toJson(), root: root, tracking: _tracking, by: by)
         .._cache.addAll(_cache);
+
+  /// This document back to what [other] held, in place: every reader of this
+  /// one — a page, a view — sees the rollback.
+  void restore(SettingsDocument other) {
+    _json
+      ..clear()
+      ..addAll(other._json);
+    _modified
+      ..clear()
+      ..addAll(other._modified);
+    _cache
+      ..clear()
+      ..addAll(other._cache);
+  }
 }
 
 const _deep = DeepCollectionEquality();

@@ -6,6 +6,7 @@ import "settings/keys.dart";
 import "settings/setting.dart";
 import "temp_chat_ttl.dart";
 
+
 /// A chat's overrides of the app defaults, persisted to `meta.json`, where unset
 /// inherits the project's and the app's.
 class ChatMeta {
@@ -84,15 +85,6 @@ class ChatMeta {
   /// See [SettingKeys.keepOffline].
   bool? get keepOffline => doc.read(SettingKeys.keepOffline);
   set keepOffline(bool? value) => doc.set(SettingKeys.keepOffline, value);
-
-  static final _shared = SettingKeys.shared(SettingScope.chat);
-
-  /// These less what is this device's own.
-  ChatMeta get shared => ChatMeta.of(doc.only(_shared));
-
-  /// See [SettingsDocument.takeNewer].
-  bool takeNewer(ChatMeta other, {bool yielding = false}) =>
-      doc.takeNewer(other.doc, _shared, yielding: yielding);
 
   factory ChatMeta.fromJson(Map<String, dynamic> json) =>
       ChatMeta.of(SettingsDocument(json: json));

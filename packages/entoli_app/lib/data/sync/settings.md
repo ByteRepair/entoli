@@ -42,16 +42,19 @@ grant to make gets them, with no server touched. The merge is
 symmetric, which the tests hold: either side
 reaches the same items. `SettingsSync`
 (`packages/entoli_app/lib/data/sync/settings_sync.dart`, owned by the hub) is
-the exchange: on connecting and on every change each side sends a
-`settingsOffer` of what it has, the other merges it with its own and answers
-with a `reply` holding the result, and both store that as agreed. A reply is
+the exchange: on connecting and on every change each side sends a `dataOffer`
+of what it has, the other merges it with its own and answers with a `reply`
+holding the result, and both store that as agreed. A reply is
 merged against what this device last sent rather than the agreed base, so an
 edit made while the offer was out is still this device's and goes out again.
 Every offer is answered, if only with the precedence, so one is never left
 waiting; one is out per pair at a time, since a second would move what the
 first's reply is merged against, and edits made meanwhile go with the offer the
 reply prompts. A new choice of precedence is which settings to keep, as at a
-first sync, so what the pair agreed under the old one is dropped.
+first sync, so what the pair agreed under the old one is dropped. That choice
+is about the app's own document only: a project's and a chat's settings are
+their home device's, and travel from the pairing on whichever way the pair
+chose to settle conflicts.
 `SettingsSyncDriver` (`packages/entoli_app/lib/app/settings_sync.dart`) is the
 app's side of the `SyncedSettings` port, over one `_Kept` for each kind: it
 reads the settings and the secret store into items and writes merged items back
@@ -63,6 +66,45 @@ those are.
 
 What a project or a chat sets for itself says whether it means the same on
 another device (`Setting.reach`), and a test holds each to saying.
+
+## The settings documents
+
+Every settings file is a document of the same store, addressed by the device it
+belongs to, the namespace it is held under, and its project and chat where it
+has them — `AppData`, with `SettingsRepo` as its typed face
+(`packages/entoli_core/lib/model/settings/`). The namespaces are
+`DataNamespaces`: `settings` (`settings.json`), `projectSettings`
+(`projects/<project>/project.json`) and `chatMeta` (`<chat>/meta.json`), each a
+`SnapshotReplicator`; `chatLog` is the one namespace that is not a document,
+its replicator the chat log's wire (`mirroring.md`). Adding a setting is one
+declaration in `keys.dart` and nothing else: what crosses, who may write it and
+what a device away answers are all fields of that declaration.
+
+- **`reach`** picks which value is used where two devices both hold one.
+  `everyDevice` is one shared value — the later change wins, a tie the pair's
+  precedence — and any device may write it. `thisDevice` is each device's own
+  slot: published, readable at that origin, and refused from anywhere else
+  (`applyWrite`). A chat's `approveMode` is its home device's; its `model` is
+  the two devices' one.
+- **`sync: false`** never leaves the device. That is Settings > Sync's own keys
+  and `environment`, and a `publish` gate holds a key back conditionally (MCP
+  servers, unless syncing them is on).
+- **`away`** is what a query for an absent device's setting answers: `cached`,
+  the replica last kept here; `defaulted`, the schema's fallback; `local`, this
+  device's value at the same address.
+
+A document crosses as a `dataOffer` of its fields — each key its wire value
+under `v` and the stamp it last changed at, `at` and the device `by` — and a
+project's or a chat's is offered to a peer when it is followed and on every
+change while it is. The receiver merges the offer into the copy it keeps of
+the sender's document, under `sync/<deviceId>/`, so an absent device is still
+answered from its last one. A change written from elsewhere is a `dataWrite`,
+answered by the owner: it lands on the owner's own document, stamped with the
+writer and the owner's clock, and the owner offers the document back before it
+replies `ok`; a key the owner will not have changed — its own `thisDevice` one,
+one it does not sync — comes back refused with the reason. `mergeIntoReplica`,
+`mergeEveryDevice` and `applyWrite` (`model/sync/data_merge.dart`) are the
+whole of the merge; nothing in a namespace's name picks any of it.
 
 A provider is synced by its id, so a rename on one device is the same
 provider renamed on the other, the winner's name where both renamed it. Names
@@ -123,6 +165,10 @@ stays in `settings.json` beside the TURN URL.
 <dataDir>/sync/devices.json    # public: paired peers, addresses, last seen, unpaired ids
 <dataDir>/sync/secrets.json    # private: only where no keyring answered
 <dataDir>/sync/settings/<id>.json  # per peer: precedence, agreed hashes
+<dataDir>/sync/<deviceId>/settings.json                        # that device's app settings
+<dataDir>/sync/<deviceId>/projects/<project>/project.json      # its project settings
+<dataDir>/sync/<deviceId>/chats/<project>/<chat>/meta.json     # its chat settings
+<dataDir>/sync/offline/<deviceId>/projects/<project>/          # chats kept for when it is away
 ```
 
 Backups skip `sync/` entirely (`writeBackup` passes `skipDir` to `archiveOf`):

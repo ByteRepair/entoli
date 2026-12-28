@@ -16,6 +16,7 @@ import "package:entoli_core/view/workspace/workspace_page.dart";
 
 import "../fakes.dart";
 import "../harness.dart";
+import "../tracked_disk.dart";
 
 void main() {
   late TestApp app;
@@ -368,19 +369,18 @@ void main() {
   testWidgets("a save that fails says so and leaves Save to try again", (
     tester,
   ) async {
-    final store = FakeChatStore();
-    app.dispose();
-    app = TestApp.create(store: store);
     final id = await seed(tester);
     await open(tester, id);
     await tester.tap(find.text("Project memory"));
     await tester.pump();
 
-    store.failSaveMeta = StateError("the disk is full");
+    TrackedDisk.refuseWriteTo = "meta.json";
     await save(tester);
     expect(find.textContaining("That did not work"), findsOneWidget);
     expect(find.byType(ChatSettingsPage), findsOneWidget);
     expect(enabled(tester, saveButton), isTrue);
+    // What did not land is not what the chat reads either.
+    expect((await saved(tester, id)).memoryOff, isNull);
 
     await save(tester);
     expect(find.text("Chat settings saved."), findsOneWidget);

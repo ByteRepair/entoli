@@ -59,9 +59,33 @@ Object? _wireOf(Setting? setting, Object value) {
   return typed == null ? value : portable.encode(typed);
 }
 
+/// [doc]'s published `everyDevice` values: the ones two devices holding the
+/// same document merge — a chat's settings on the device keeping a copy of it
+/// and on its home, which are two views of one document rather than one
+/// device's copy of another's.
+WireFields everyDeviceFields(
+  SettingsDocument doc, {
+  required SettingsDocument app,
+}) => {
+  for (final MapEntry(key: key, value: field)
+      in offeredFields(doc, app: app).entries)
+    if (SettingKeys.byKey[key]?.reach == SettingReach.everyDevice) key: field,
+};
+
 /// Whether [a] and [b] hold the same fields: the same value at each key, with
 /// the same stamp.
 bool sameFields(WireFields a, WireFields b) => _deep.equals(a, b);
+
+/// A document holding [fields] as they came: each value under the stamp it
+/// carries, for what is made from another device's answer rather than read
+/// from a file.
+SettingsDocument documentOf(WireFields fields, {bool root = false}) {
+  final doc = SettingsDocument(root: root, tracking: true);
+  for (final MapEntry(key: key, value: field) in fields.entries) {
+    doc.putRaw(key, field["v"], stamp: wireStamp(field));
+  }
+  return doc;
+}
 
 /// Merges [offered] into [target] key by key, for a replica of the document
 /// they came from: the later stamp wins, and on the same instant [localWins]
@@ -73,16 +97,13 @@ bool mergeIntoReplica(
   WireFields offered, {
   required bool localWins,
   Set<String> handled = const {},
-}) {
-  var changed = false;
-  for (final MapEntry(key: key, value: field) in offered.entries) {
-    if (handled.contains(key)) continue;
-    final setting = SettingKeys.byKey[key];
-    if (setting != null && !setting.sync) continue;
-    if (_mergeOne(target, key, field, localWins: localWins)) changed = true;
-  }
-  return changed;
-}
+}) => _mergeFields(
+  target,
+  offered,
+  localWins: localWins,
+  handled: handled,
+  allowed: (setting) => setting?.sync ?? true,
+);
 
 /// Merges the `everyDevice` keys of [offered] into [target], this device's own
 /// document: one shared value, the later change's. [app] is the app document
@@ -93,14 +114,86 @@ bool mergeEveryDevice(
   required SettingsDocument app,
   required bool localWins,
   Set<String> handled = const {},
+}) => _mergeFields(
+  target,
+  offered,
+  localWins: localWins,
+  handled: handled,
+  allowed: (setting) =>
+      setting != null &&
+      setting.reach == SettingReach.everyDevice &&
+      setting.publishedBy(app),
+);
+
+bool _mergeFields(
+  SettingsDocument target,
+  WireFields offered, {
+  required bool localWins,
+  required Set<String> handled,
+  required bool Function(Setting? setting) allowed,
 }) {
   var changed = false;
+  // What only means something together travels whole, from the side whose
+  // last change to any of it was later.
+  final grouped = <String>{
+    for (final group in SettingKeys.groups)
+      for (final setting in group) setting.key,
+  };
+  for (final group in SettingKeys.groups) {
+    final parts = [
+      for (final setting in group)
+        if (!handled.contains(setting.key) && allowed(setting)) setting,
+    ];
+    if (parts.isEmpty) continue;
+    if (_mergeGroup(target, parts, offered, localWins: localWins)) {
+      changed = true;
+    }
+  }
   for (final MapEntry(key: key, value: field) in offered.entries) {
-    if (handled.contains(key)) continue;
+    if (handled.contains(key) || grouped.contains(key)) continue;
     final setting = SettingKeys.byKey[key];
-    if (setting == null || setting.reach != SettingReach.everyDevice) continue;
-    if (!setting.publishedBy(app)) continue;
+    if (!allowed(setting)) continue;
     if (_mergeOne(target, key, field, localWins: localWins)) changed = true;
+  }
+  return changed;
+}
+
+/// One group taken whole where the offer's last change to any of it was later
+/// than this document's — or the same, where this document does not win.
+bool _mergeGroup(
+  SettingsDocument target,
+  List<Setting> group,
+  WireFields offered, {
+  required bool localWins,
+}) {
+  int? mine, theirs;
+  for (final setting in group) {
+    final key = setting.key;
+    final here = target.stampOf(key)?.at;
+    if (here != null && (mine == null || here > mine)) mine = here;
+    final field = offered[key];
+    final there = field == null ? null : wireStamp(field)?.at;
+    if (there != null && (theirs == null || there > theirs)) theirs = there;
+  }
+  final bool take;
+  if (mine == null && theirs == null) {
+    take = !localWins;
+  } else {
+    final here = mine ?? 0, there = theirs ?? 0;
+    take = there > here || (there == here && !localWins);
+  }
+  if (!take) return false;
+  var changed = false;
+  for (final setting in group) {
+    final key = setting.key;
+    final field = offered[key];
+    final value = field?["v"];
+    final stamp = field == null ? null : wireStamp(field);
+    if (_deep.equals(target.raw[key], value) && target.stampOf(key) == stamp) {
+      continue;
+    }
+    target.putRaw(key, value, stamp: stamp);
+    changed = true;
   }
   return changed;
 }

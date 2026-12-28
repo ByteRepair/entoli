@@ -15,10 +15,15 @@ final class DataNamespace {
   const DataNamespace(
     this.name, {
     this.replicator = const SnapshotReplicator(),
+    this.scope,
   });
 
   final String name;
   final DataReplicator replicator;
+
+  /// The settings level its documents hold; null for a namespace that is not
+  /// a settings document, which is the chat log.
+  final SettingScope? scope;
 
   @override
   bool operator ==(Object other) =>
@@ -43,22 +48,50 @@ final class SnapshotReplicator extends DataReplicator {
   const SnapshotReplicator();
 }
 
+/// An append log rather than a settings document: records added at the end,
+/// the two sides' branches joined where their prefixes agree. The chat's log
+/// is the one namespace that is one; its wire — `recordAppend` pages of 64,
+/// state and card-state patches, a kept chat's `copyRequest`/`copyIndex` —
+/// is what `ChatMirroring` serves, and the log has no file in [AppData].
+final class LogReplicator extends DataReplicator {
+  const LogReplicator();
+}
+
 /// The namespaces every device holds.
 abstract final class DataNamespaces {
   /// The app's settings, `settings.json`.
-  static const settings = DataNamespace("settings");
+  static const settings = DataNamespace("settings", scope: SettingScope.app);
 
   /// Each project's settings, `project.json`.
-  static const projectSettings = DataNamespace("projectSettings");
+  static const projectSettings = DataNamespace(
+    "projectSettings",
+    scope: SettingScope.project,
+  );
 
   /// Each chat's settings, `meta.json`.
-  static const chatMeta = DataNamespace("chatMeta");
+  static const chatMeta = DataNamespace("chatMeta", scope: SettingScope.chat);
+
+  /// Each chat's log, `conv.jsonl`, which the devices following the chat keep
+  /// a copy of. Not a document of the store: see [LogReplicator].
+  static const chatLog = DataNamespace("chatLog", replicator: LogReplicator());
+
+  /// The namespaces that are settings documents, one per scope.
+  static const documents = [settings, projectSettings, chatMeta];
 
   static DataNamespace of(SettingScope scope) => switch (scope) {
     SettingScope.app => settings,
     SettingScope.project => projectSettings,
     SettingScope.chat => chatMeta,
   };
+
+  /// The settings namespace a peer named, or null where the name is none this
+  /// build writes.
+  static DataNamespace? named(String name) {
+    for (final namespace in documents) {
+      if (namespace.name == name) return namespace;
+    }
+    return null;
+  }
 }
 
 /// Writes a value to the device whose document [at] names; the sync hub
@@ -130,7 +163,8 @@ class AppData {
   }
 
   /// Sets [setting] to [value] in [origin]'s [namespace] document, persists
-  /// it and tells the address's listeners.
+  /// it and tells the address's listeners. A write that does not land leaves
+  /// the document as it was: a page told the save failed reads the old value.
   Future<void> write<T extends Object>(
     SettingsOrigin origin,
     DataNamespace namespace,
@@ -140,8 +174,14 @@ class AppData {
     String? chat,
   }) async {
     final doc = document(origin, namespace, project: project, chat: chat);
+    final before = doc.copy();
     doc.set(setting, value);
-    await persist(origin, namespace, project: project, chat: chat);
+    try {
+      await persist(origin, namespace, project: project, chat: chat);
+    } catch (_) {
+      doc.restore(before);
+      rethrow;
+    }
   }
 
   /// Writes the held document at [origin]'s address back to its file and
@@ -157,10 +197,11 @@ class AppData {
     final doc = document(origin, namespace, project: project, chat: chat);
     final path = _path(origin, namespace, project, chat);
     final text = jsonEncode(doc.toJson());
-    _documents[key] = (doc: doc, text: text);
     final dir = config.fs.directory(p.dirname(path));
     if (!dir.existsSync()) await dir.create(recursive: true);
     await config.documents.write(path, text);
+    // After the write: a write that failed is not what the file holds.
+    _documents[key] = (doc: doc, text: text);
     _notify(key);
   }
 
@@ -181,10 +222,10 @@ class AppData {
       root: namespace.name == DataNamespaces.settings.name,
       tracking: true,
     );
-    _documents[key] = (doc: doc, text: text);
     final dir = config.fs.directory(p.dirname(path));
     if (!dir.existsSync()) await dir.create(recursive: true);
     await config.documents.write(path, text);
+    _documents[key] = (doc: doc, text: text);
     _notify(key);
   }
 

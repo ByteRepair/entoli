@@ -11,6 +11,7 @@ import "package:entoli_core/model/chat_log.dart" show ChatRecord;
 import "package:entoli_core/model/chat_repository.dart";
 import "package:entoli_core/model/models.dart"
     show Attachment, Chat, ChatState, ToolApproval;
+import "package:entoli_core/model/offline_project.dart" show isOfflineProject;
 import "package:entoli_core/model/project.dart" show ProjectRef;
 import "package:entoli_core/model/project_settings.dart";
 import "package:entoli_core/model/settings/address.dart";
@@ -86,7 +87,15 @@ class SyncHub implements ArtifactBytes, RemoteWriter {
       ledger: settingsLedger,
       send: (id, message) async => _peers[id]?.send(message),
       pairedAt: (id) async => (await registry.byId(id))?.addedAt,
+      projectOf: (chatId) async =>
+          (await _host.repo?.loadState(chatId))?.project,
+      owns: (at) async {
+        final state = await _host.repo?.loadState(at.chat ?? "");
+        return state != null && !isOfflineProject(state.project);
+      },
+      written: _documentWritten,
     );
+    _host.shareSettings = settingsSync.offer;
     _signaling = SyncPairing(
       identity: identity,
       crypto: crypto,
@@ -117,6 +126,10 @@ class SyncHub implements ArtifactBytes, RemoteWriter {
   CloudSync? get cloud => _signaling.cloud;
 
   late final SettingsSync settingsSync;
+
+  /// The store the settings documents live in: bound by the container once
+  /// the app data exists, and shared with the hub's features.
+  set data(AppData? data) => settingsSync.data = data;
 
   late final SyncPeers _peers = SyncPeers(registry);
 
@@ -182,7 +195,7 @@ class SyncHub implements ArtifactBytes, RemoteWriter {
   final _transfers = ResourceTransfers();
 
   late final _mirroring = ChatMirroring(_host, _chats);
-  late final _writes = ChatWrites(_host, _chats);
+  late final _writes = ChatWrites(_host, _chats, () => settingsSync.data);
   late final _turns = DrivenTurns(_host, _chats);
   late final _subAgents = SubAgentTranscripts(_host, _chats);
   late final _projects = PairedProjects(_host, () => _chats.offline);
@@ -253,6 +266,7 @@ class SyncHub implements ArtifactBytes, RemoteWriter {
         await settingsSync.received(peer.deviceId, offer);
       case final SyncDataWrite write:
         await settingsSync.receivedWrite(peer.deviceId, write);
+
       case SyncWelcome(:final chats, :final omadaProjects, :final projects) ||
           SyncChatsChanged(:final chats, :final omadaProjects, :final projects):
         final reconnect = message is SyncWelcome;
@@ -277,15 +291,11 @@ class SyncHub implements ArtifactBytes, RemoteWriter {
     SyncChatSnapshot() ||
     SyncRecordAppend() ||
     SyncStateDiff() ||
-    SyncMetaPatch() ||
     SyncCardStatesPatch() ||
     SyncChatMoved() ||
     SyncChatDeleted() ||
     SyncCopyIndex() => _mirroring,
-    SyncStateWrite() ||
-    SyncMetaWrite() ||
-    SyncRetitle() ||
-    SyncChatDelete() => _writes,
+    SyncStateWrite() || SyncRetitle() || SyncChatDelete() => _writes,
     SyncPromptSend() ||
     SyncChatStart() ||
     SyncTurnResume() ||
@@ -351,11 +361,7 @@ class SyncHub implements ArtifactBytes, RemoteWriter {
       "writing $key to $device",
       (id) => SyncMessage.dataWrite(
         requestId: id,
-        namespace: switch (at.scope) {
-          SettingScope.app => "settings",
-          SettingScope.project => "projectSettings",
-          SettingScope.chat => "chatMeta",
-        },
+        namespace: DataNamespaces.of(at.scope).name,
         project: at.project,
         chat: at.chat,
         origin: device,
@@ -386,6 +392,24 @@ class SyncHub implements ArtifactBytes, RemoteWriter {
     if (chats != null) {
       unawaited(_offline.tellWhatToKeep(peer.deviceId, chats));
     }
+  }
+
+  /// A peer's write to one of this device's documents landed: the change is
+  /// reported to whatever follows the repository and told to the devices the
+  /// document is shared with.
+  Future<void> _documentWritten(String peerId, SettingAddress at) async {
+    if (at.scope != SettingScope.chat) return;
+    final chatId = at.chat;
+    if (chatId == null) return;
+    await _host.repo?.reportMeta(chatId);
+    // Told before the reply that answers the write: what the writer reads
+    // next is the settings it just changed.
+    for (final peer in _peers.live) {
+      if (peer.subscriptions.contains(chatId)) {
+        await settingsSync.shareNow(peer.deviceId, at);
+      }
+    }
+    await settingsSync.shareNow(peerId, at);
   }
 
   /// A live connection ended; its mirrors stay as stale snapshots, which a
@@ -642,6 +666,9 @@ class SyncHub implements ArtifactBytes, RemoteWriter {
     // Before the mirror state below: closing a peer runs [_peerGone], which
     // reads it.
     await _peers.dispose();
+    // A merge that was in flight answers after the channel closed; its write
+    // must land before the caller's files can go.
+    await settingsSync.settle();
     await _offline.settled();
     await _mirroring.dispose();
     _projects.dispose();

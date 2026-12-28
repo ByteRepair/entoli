@@ -184,6 +184,9 @@ class FileChatStore implements ChatStore {
         _changes.run(id, () => _delete(id, project)),
     ]);
     final path = config.projectDir(project: name);
+    // The directory takes any path under it the document store still holds
+    // as missing: one there again is not.
+    config.documents.forgetTree(path);
     final dir = _fs.directory(path);
     if (dir.existsSync()) {
       final delete = deleteTree;
@@ -222,7 +225,16 @@ class FileChatStore implements ChatStore {
     // filesystem still knows where it is.
     final state = await _readState(chatId, project);
     if (state != null) await _writeState(state);
+    // The move carried `meta.json` with the directory: what the document
+    // store cached at either path is no longer what that path holds.
+    _forgetMeta(chatId, was);
+    _forgetMeta(chatId, project);
   }
+
+  /// A chat's settings are read through `Documents`, cached by path, and its
+  /// file moves or goes with its directory; both paths have to be read again.
+  void _forgetMeta(String chatId, String? project) =>
+      config.documents.forget(config.metaFile(chatId, project: project));
 
   @override
   Future<String> importChat(
@@ -243,6 +255,7 @@ class FileChatStore implements ChatStore {
       await _place(workspace, config.workspaceDir(id, project: project));
     }
     _projects[id] = project;
+    _forgetMeta(id, project);
     // Only what a share packs: this one is someone else's, and may say more.
     await saveState(
       ChatState(
@@ -380,6 +393,7 @@ class FileChatStore implements ChatStore {
       final delete = deleteTree;
       delete != null ? await delete(path) : await dir.delete(recursive: true);
     }
+    _forgetMeta(id, project);
     if (_projects[id] == project) _projects.remove(id);
   }
 

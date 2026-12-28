@@ -1,6 +1,7 @@
 import "package:entoli_core/model/llm_provider.dart";
 import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/settings/setting.dart";
+import "package:entoli_core/model/sync/data_merge.dart";
 import "package:flutter_test/flutter_test.dart";
 
 /// The schema's policy is what publication, merging and portability read:
@@ -110,9 +111,12 @@ void main() {
       },
     );
     expect(
-      here.takeNewer(there, [
-        [SettingKeys.totalContext],
-      ]),
+      mergeEveryDevice(
+        here,
+        everyDeviceFields(there, app: here),
+        app: here,
+        localWins: true,
+      ),
       isTrue,
     );
     expect(here.read(SettingKeys.totalContext), 1000000);

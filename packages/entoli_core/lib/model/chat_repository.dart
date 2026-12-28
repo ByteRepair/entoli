@@ -10,6 +10,7 @@ import "confined_workspace.dart";
 import "log.dart";
 import "agent_backend.dart";
 import "agent_definition.dart";
+import "app_data.dart";
 import "app_settings.dart";
 import "builtin_project.dart";
 import "chat_card_states.dart";
@@ -28,6 +29,11 @@ import "project.dart";
 import "wired_skill.dart";
 import "project_folder.dart";
 import "project_settings.dart";
+import "settings/address.dart";
+import "settings/origin.dart";
+import "settings/setting.dart";
+import "settings/settings_repo.dart";
+import "sync/data_merge.dart";
 import "sandbox_grant.dart";
 import "prompt_library.dart";
 import "reply_suggestions.dart";
@@ -134,12 +140,14 @@ class ChatRepository {
     this._backend,
     this._settings,
     this._config, {
+    AppData? appData,
     PromptLibrary Function(String? project)? libraryFor,
     ProjectFolders Function(String? project)? projectFolders,
     this.serverPrompts = const NoServerPrompts(),
     this._modelHere = _everywhere,
   }) : _libraryFor = libraryFor ?? ((_) => PromptLibrary.empty),
-       _foldersOf = projectFolders ?? ((_) => const ProjectFolders.none());
+       _foldersOf = projectFolders ?? ((_) => const ProjectFolders.none()),
+       _data = appData;
 
   final ChatStore _store;
 
@@ -155,6 +163,11 @@ class ChatRepository {
 
   /// Where project settings live. Read on use, like [_settings].
   final AppConfig _config;
+
+  /// The store a chat's settings document lives in: this device's own in
+  /// `meta.json` and a paired device's copy under `sync/<device>/`. Null in a
+  /// test that leaves a chat's meta in its [ChatStore].
+  final AppData? _data;
 
   /// Resolves the library a message's references are composed against. See
   /// [composeUserPrompt].
@@ -215,7 +228,7 @@ class ChatRepository {
     // default project whatever [project] says.
     if (meta != null && !meta.isEmpty) {
       await _store.saveState(chat.state);
-      await _store.saveMeta(chat.state.id, meta);
+      await saveMeta(chat.state.id, meta);
     }
     return chat.copyWith(state: await saveState(chat.state));
   }
@@ -623,19 +636,139 @@ class ChatRepository {
   ReplySuggester? get replySuggester =>
       ReplySuggester.from(_settings(), _backend);
 
-  Future<ChatMeta> loadMeta(String chatId) async =>
-      remote?.metaOf(chatId) ?? await _store.loadMeta(chatId);
+  Future<ChatMeta> loadMeta(String chatId) async {
+    if (remote?.metaOf(chatId) case final mirrored?) return mirrored;
+    final data = _data;
+    if (data == null) return _store.loadMeta(chatId);
+    final project = (await _store.loadState(chatId))?.project;
+    return SettingsRepo(
+      data,
+    ).chatAt(SettingsOrigin.here, project: project, chat: chatId).copy();
+  }
 
   Future<void> saveMeta(String chatId, ChatMeta meta) async {
-    if (isMirrored(chatId)) return remote!.saveMeta(chatId, meta);
-    await _store.saveMeta(chatId, meta);
+    await _writeMeta(chatId, meta);
     _changes.add(MetaChanged(chatId, meta));
+  }
+
+  /// Writes [meta] without reporting it: what a copy takes is its home
+  /// device's, not a change here.
+  Future<void> _writeMeta(String chatId, ChatMeta meta) async {
+    if (remote?.metaOf(chatId) != null) return remote!.saveMeta(chatId, meta);
+    final data = _data;
+    if (data == null) return _store.saveMeta(chatId, meta);
+    final project = (await _store.loadState(chatId))?.project;
+    final refused = await SettingsRepo(data).writeAll(
+      meta.doc,
+      SettingAddress.chat(SettingsOrigin.here, chatId, project: project),
+    );
+    if (refused != null) {
+      logFailure("chat", "a change to $chatId's settings did not land: $refused");
+    }
+  }
+
+  /// Reports a chat's settings written here by a paired device, the way
+  /// [saveMeta] does, so everything following [changes] sees it.
+  Future<void> reportMeta(String chatId) async {
+    _changes.add(MetaChanged(chatId, await loadMeta(chatId)));
+  }
+
+  /// [chatId]'s settings as they cross to another device: this device's
+  /// document at the chat's origin, key by key with the stamp each last
+  /// changed at, less what does not sync. What a copy is told and tells.
+  Future<WireFields> metaFields(String chatId) async {
+    final doc = await _localMeta(chatId);
+    return everyDeviceFields(doc, app: _appDoc);
+  }
+
+  /// Merges [fields] — another device's answer for one of this device's
+  /// chats — into the chat's settings document here: the `everyDevice` keys
+  /// only, the later change's, with this device's winning a tie unless
+  /// [localWins] is false. Whether anything changed.
+  Future<bool> mergeMeta(
+    String chatId,
+    WireFields fields, {
+    required bool localWins,
+  }) async {
+    final data = _data;
+    if (data == null) {
+      final meta = await _store.loadMeta(chatId);
+      if (!mergeEveryDevice(
+        meta.doc,
+        fields,
+        app: _appDoc,
+        localWins: localWins,
+      )) {
+        return false;
+      }
+      await _store.saveMeta(chatId, meta);
+      return true;
+    }
+    final project = (await _store.loadState(chatId))?.project;
+    final doc = data.document(
+      SettingsOrigin.here,
+      DataNamespaces.chatMeta,
+      project: project,
+      chat: chatId,
+    );
+    if (!mergeEveryDevice(doc, fields, app: _appDoc, localWins: localWins)) {
+      return false;
+    }
+    await data.persist(
+      SettingsOrigin.here,
+      DataNamespaces.chatMeta,
+      project: project,
+      chat: chatId,
+    );
+    return true;
+  }
+
+  /// [project]'s settings as they cross, like [metaFields].
+  WireFields projectFields(String? project) =>
+      everyDeviceFields(projectSettings(project).doc, app: _appDoc);
+
+  /// Merges [fields] into [project]'s settings here, as [mergeMeta] does.
+  /// Whether anything changed; the caller reports it.
+  Future<bool> mergeProjectSettings(
+    String? project,
+    WireFields fields, {
+    required bool localWins,
+  }) async {
+    final data = _data;
+    if (data == null) {
+      final settings = projectSettings(project);
+      if (!mergeEveryDevice(
+        settings.doc,
+        fields,
+        app: _appDoc,
+        localWins: localWins,
+      )) {
+        return false;
+      }
+      await settings.save(_config, project: project);
+      return true;
+    }
+    final doc = data.document(
+      SettingsOrigin.here,
+      DataNamespaces.projectSettings,
+      project: project,
+    );
+    if (!mergeEveryDevice(doc, fields, app: _appDoc, localWins: localWins)) {
+      return false;
+    }
+    await data.persist(
+      SettingsOrigin.here,
+      DataNamespaces.projectSettings,
+      project: project,
+    );
+    return true;
   }
 
   /// Make what this device holds of a paired device's chat what it was told,
   /// without reporting it as a change. The copy's draft is this device's, so
-  /// the home's never replaces it.
-  Future<void> saveCopy(ChatState state, ChatMeta meta) async {
+  /// the home's never replaces it. [meta] are the home device's settings
+  /// fields: the later change's win, the home's where neither changed.
+  Future<void> saveCopy(ChatState state, WireFields meta) async {
     final saved = await _store.loadState(state.id);
     await _store.saveState(
       state.copyWith(
@@ -643,10 +776,27 @@ class ChatRepository {
         draftFiles: saved?.draftFiles ?? const [],
       ),
     );
-    final local = await _store.loadMeta(state.id);
-    local.takeNewer(meta, yielding: true);
-    await _store.saveMeta(state.id, local);
+    await mergeMeta(state.id, meta, localWins: false);
   }
+
+  /// The settings document a chat's page edits here: the store's, or the
+  /// chat's `meta.json` through [ChatStore] where no store is bound.
+  Future<SettingsDocument> _localMeta(String chatId) async {
+    final data = _data;
+    if (data == null) return (await _store.loadMeta(chatId)).doc;
+    final project = (await _store.loadState(chatId))?.project;
+    return data.document(
+      SettingsOrigin.here,
+      DataNamespaces.chatMeta,
+      project: project,
+      chat: chatId,
+    );
+  }
+
+  /// The app's settings document, which the gates on publishing read.
+  SettingsDocument get _appDoc =>
+      _data?.document(SettingsOrigin.here, DataNamespaces.settings) ??
+      _settings().doc;
 
   Future<void> deleteCopies(String deviceId) async {
     for (final project in await _config.offlineProjects()) {
@@ -1236,16 +1386,15 @@ class ChatRepository {
       if (rule != null || dirs.isNotEmpty) {
         if (r == ApprovalResponse.alwaysAllowChat) {
           // Read fresh: the running turn may have written the TTL since.
-          final meta = await _store.loadMeta(chatId);
+          final meta = await loadMeta(chatId);
           final grant = _grant(meta.permissions, meta.writableDirs, rule, dirs);
           if (grant != null) {
-            await _store.saveMeta(
+            await saveMeta(
               chatId,
               meta
                 ..permissions = grant.rules
                 ..writableDirs = grant.dirs,
             );
-            _changes.add(MetaChanged(chatId, meta));
           }
         } else {
           final project = await projectOf(chatId);
