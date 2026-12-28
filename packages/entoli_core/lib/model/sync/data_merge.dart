@@ -67,8 +67,10 @@ WireFields everyDeviceFields(
   SettingsDocument doc, {
   required SettingsDocument app,
 }) => {
-  for (final MapEntry(key: key, value: field)
-      in offeredFields(doc, app: app).entries)
+  for (final MapEntry(key: key, value: field) in offeredFields(
+    doc,
+    app: app,
+  ).entries)
     if (SettingKeys.byKey[key]?.reach == SettingReach.everyDevice) key: field,
 };
 

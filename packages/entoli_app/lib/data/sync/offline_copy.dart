@@ -8,7 +8,8 @@ import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/models.dart" show ChatState;
 import "package:entoli_core/model/offline_project.dart";
 import "package:entoli_core/model/project.dart" show defaultProjectDir;
-import "package:entoli_core/model/sync/data_merge.dart" show WireFields, sameFields;
+import "package:entoli_core/model/sync/data_merge.dart"
+    show WireFields, sameFields;
 import "package:entoli_core/model/sync/protocol.dart";
 import "package:entoli_core/store/chat_files.dart";
 import "package:file/file.dart";

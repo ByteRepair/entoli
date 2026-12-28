@@ -15,8 +15,11 @@ void main() {
 
   WireFields fieldsOf(SettingsDocument doc) => everyDeviceFields(doc, app: app);
 
-  bool merge(SettingsDocument into, SettingsDocument from, {bool localWins = true}) =>
-      mergeEveryDevice(into, fieldsOf(from), app: app, localWins: localWins);
+  bool merge(
+    SettingsDocument into,
+    SettingsDocument from, {
+    bool localWins = true,
+  }) => mergeEveryDevice(into, fieldsOf(from), app: app, localWins: localWins);
 
   test("each setting is the later change's, a clearing's included", () {
     final ours = at(1, () => ProjectSettings(omada: true, turnMaxSteps: 20));
@@ -66,7 +69,10 @@ void main() {
   test("when each was changed is kept through a save", () {
     final ours = at(2, () => ChatMeta(headless: true));
     final read = ChatMeta.parse(ours.encode());
-    expect(merge(read.doc, at(1, () => ChatMeta(headless: false)).doc), isFalse);
+    expect(
+      merge(read.doc, at(1, () => ChatMeta(headless: false)).doc),
+      isFalse,
+    );
     expect(read.headless, isTrue);
   });
 

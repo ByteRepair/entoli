@@ -6,7 +6,6 @@ import "settings/keys.dart";
 import "settings/setting.dart";
 import "temp_chat_ttl.dart";
 
-
 /// A chat's overrides of the app defaults, persisted to `meta.json`, where unset
 /// inherits the project's and the app's.
 class ChatMeta {
