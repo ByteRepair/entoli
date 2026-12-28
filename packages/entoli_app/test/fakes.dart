@@ -287,7 +287,11 @@ class FakeAppUpdateHost implements AppUpdateHost {
   final bool available;
 
   @override
-  Future<void> check({required String? version, required bool enabled}) async {}
+  Future<void> check({
+    required String? version,
+    required bool enabled,
+    void Function(UpdateStatus status)? onStatus,
+  }) async {}
 }
 
 /// The platform's hold on the process, which a test has none of.

@@ -72,6 +72,47 @@ void main() {
     expect(asked.where((call) => call.method == "cancel"), isEmpty);
   });
 
+  test("the cached part of the prompt is counted once, not twice", () async {
+    final reply = AppleFmClient(const AppleFmProbe("available")).stream(const [
+      LlmMessage(role: LlmRole.user, text: "hello"),
+    ], model: appleModelId).toList();
+    await until("generate");
+
+    final id = outgoing("generate")["id"];
+    await incoming("text", {"id": id, "text": "Hello."});
+    await incoming("done", {
+      "id": id,
+      "inputTokens": 1000,
+      "outputTokens": 5,
+      "cachedTokens": 600,
+    });
+
+    final usage = (await reply).whereType<LlmCompletion>().single.usage!;
+    // inputTokens already holds the cached tokens, and LlmUsage adds them
+    // back to get the whole prompt.
+    expect((usage.inputTokens, usage.cacheReadTokens), (400, 600));
+    expect(usage.contextTokens, 1005);
+  });
+
+  test("cached tokens above inputTokens stay within the prompt", () async {
+    final reply = AppleFmClient(const AppleFmProbe("available")).stream(const [
+      LlmMessage(role: LlmRole.user, text: "hello"),
+    ], model: appleModelId).toList();
+    await until("generate");
+
+    final id = outgoing("generate")["id"];
+    await incoming("done", {
+      "id": id,
+      "inputTokens": 100,
+      "outputTokens": 5,
+      "cachedTokens": 600,
+    });
+
+    final usage = (await reply).whereType<LlmCompletion>().single.usage!;
+    expect((usage.inputTokens, usage.cacheReadTokens), (0, 100));
+    expect(usage.contextTokens, 105);
+  });
+
   test("reasoning streams apart from the reply", () async {
     final reply = AppleFmClient(const AppleFmProbe("available")).stream(const [
       LlmMessage(role: LlmRole.user, text: "hello"),

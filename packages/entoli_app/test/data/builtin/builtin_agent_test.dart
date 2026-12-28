@@ -3501,7 +3501,13 @@ void main() {
       // result, the prompt behind them.
       expect(read.single.last.role, LlmRole.tool);
       // The next request is the system prompt and the summary, nothing of the
-      // exchange the summary stands in for.
+      // exchange the summary stands in for. The prompt is the one the turn
+      // started with, so a rule held there outlives the cut.
+      List<String> systemOf(List<LlmMessage> sent) => [
+        for (final m in sent.takeWhile((m) => m.role == LlmRole.system)) m.text,
+      ];
+      expect(systemOf(client.sent[1]), hasLength(2));
+      expect(systemOf(client.sent[1]), systemOf(client.sent[0]));
       expect(
         client.sent[1]
             .where((m) => m.role != LlmRole.system)
@@ -3632,6 +3638,81 @@ void main() {
         ).run(userMessage("run it")).toList();
 
         expect(events.whereType<CompactionEvent>(), hasLength(1));
+      },
+    );
+
+    test(
+      "a model whose own window is past Total Context compacts at the threshold",
+      () async {
+        final client = FakeLlmClient([
+          [ranWithUsage(1000)],
+          [saidOnly("done")],
+        ]);
+        // 1000 of conversation plus the 1000-token reply ceiling would pass
+        // Total Context, but the model reads a million: nothing asks for a
+        // compaction below the 1900 threshold.
+        final events = await agentOver(
+          client,
+          context: const ContextBudget(
+            window: 2000,
+            modelWindow: 1000000,
+            compactAt: 1900,
+          ),
+          outputLimit: reply,
+          summarize: answers,
+        ).run(userMessage("run it")).toList();
+
+        expect(events.whereType<CompactionEvent>(), isEmpty);
+        expect(events.whereType<DoneEvent>(), hasLength(1));
+      },
+    );
+
+    test(
+      "a model whose own window is the smaller one compacts before the threshold",
+      () async {
+        final client = FakeLlmClient([
+          [ranWithUsage(25000)],
+          [saidOnly("done")],
+        ]);
+        // 25000 is under the 29491 mark, and with the 8192-token default
+        // ceiling it leaves a 32k model no room for the reply.
+        final events = await agentOver(
+          client,
+          context: const ContextBudget(
+            window: 32768,
+            modelWindow: 32768,
+            compactAt: 29491,
+          ),
+          outputLimit: const LlmOutputLimit(),
+          summarize: answers,
+        ).run(userMessage("run it")).toList();
+
+        expect(events.whereType<CompactionEvent>(), hasLength(1));
+      },
+    );
+
+    test(
+      "a model window smaller than the capped one is no window to measure on",
+      () async {
+        final client = FakeLlmClient([
+          [ranWithUsage(500)],
+          [saidOnly("done")],
+        ]);
+        // A count of zero from the catalog: 500 plus the 1000-token reply
+        // ceiling still fits the 2000-token window, so nothing compacts.
+        final events = await agentOver(
+          client,
+          context: const ContextBudget(
+            window: 2000,
+            modelWindow: 0,
+            compactAt: 1900,
+          ),
+          outputLimit: reply,
+          summarize: answers,
+        ).run(userMessage("run it")).toList();
+
+        expect(events.whereType<CompactionEvent>(), isEmpty);
+        expect(events.whereType<DoneEvent>(), hasLength(1));
       },
     );
 

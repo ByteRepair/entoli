@@ -43,11 +43,7 @@ clearer, publish one with `artifact` before presenting; otherwise do not.
   to ask the user something you cannot decide (`ask_user`), and say so.
 - Create a branch for the change before the first commit, and push it so
   the branch exists; update the remote at the end of every request.
-{{#signed}}- End every commit message with a blank line and this trailer, which
-  credits github.com/Entoli as a co-author:
-
-      Co-authored-by: Entoli <371178797+Entoli@users.noreply.github.com>
-{{/signed}}- Prefer the `read`, `write` and `edit` tools for file changes; run a
+- Prefer the `read`, `write` and `edit` tools for file changes; run a
   command only for builds, git, and what the tools cannot do.
 - For a Python project, use `uv` to manage dependencies and run tools
   where it is available on this machine; otherwise follow the project's

@@ -109,6 +109,7 @@ class AppSettings {
     bool? licenceAccepted,
     bool? providerSet,
     bool? autoUpdate,
+    bool? updateIndicators,
     String? agentBrowser,
     bool? agentBrowserVisible,
     BrowserIdle? agentBrowserIdle,
@@ -198,6 +199,7 @@ class AppSettings {
       ..set(SettingKeys.licenceAccepted, licenceAccepted)
       ..set(SettingKeys.providerSet, providerSet)
       ..set(SettingKeys.autoUpdate, autoUpdate)
+      ..set(SettingKeys.updateIndicators, updateIndicators)
       ..set(SettingKeys.agentBrowser, agentBrowser)
       ..set(SettingKeys.agentBrowserVisible, agentBrowserVisible)
       ..set(SettingKeys.agentBrowserIdle, agentBrowserIdle)
@@ -508,6 +510,10 @@ class AppSettings {
 
   bool get autoUpdate => doc.of(SettingKeys.autoUpdate);
   set autoUpdate(bool value) => doc.set(SettingKeys.autoUpdate, value);
+
+  bool get updateIndicators => doc.of(SettingKeys.updateIndicators);
+  set updateIndicators(bool value) =>
+      doc.set(SettingKeys.updateIndicators, value);
 
   bool get showAdvanced => doc.of(SettingKeys.showAdvanced);
 

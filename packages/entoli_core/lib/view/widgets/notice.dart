@@ -1,5 +1,6 @@
 import "dart:async";
 
+import "package:flutter/foundation.dart" show ValueListenable, ValueNotifier;
 import "package:flutter/material.dart";
 
 import "../rich_clipboard.dart";
@@ -11,6 +12,56 @@ import "../translation.dart";
 /// A button on a notice, such as Undo: pressing it runs [onPressed] and
 /// closes the notice.
 typedef NoticeAction = ({String label, VoidCallback onPressed});
+
+/// A notice that stays until it is dismissed and whose message and progress
+/// may change while it is on screen. Swiping it away or pressing its close
+/// button ends it and runs the `onGone` [showProgressNotice] was given.
+class NoticeHandle {
+  NoticeHandle._(this._content);
+
+  final ValueNotifier<_NoticeContent> _content;
+  VoidCallback? _dismiss;
+  VoidCallback? _onGone;
+  bool _gone = false;
+
+  /// Whether the notice is still on screen: false once the user dismissed it,
+  /// the caller did, or another notice replaced it.
+  bool get isActive => !_gone;
+
+  /// Change what the notice says and how full its progress bar is; a null
+  /// [progress] leaves the bar indeterminate.
+  void update({required String message, required double? progress}) {
+    if (_gone) return;
+    final current = _content.value;
+    if (current.message == message && current.progress == progress) return;
+    _content.value = _NoticeContent(
+      message: message,
+      error: current.error,
+      action: current.action,
+      progress: progress,
+      persistent: current.persistent,
+    );
+  }
+
+  /// Remove the notice now, without counting as the user dismissing it.
+  void dismiss() {
+    if (_gone) return;
+    final dismiss = _dismiss;
+    _dismiss = null;
+    _onGone = null;
+    _gone = true;
+    dismiss?.call();
+  }
+
+  void _dismissedByUser() {
+    if (_gone) return;
+    _gone = true;
+    final onGone = _onGone;
+    _onGone = null;
+    _dismiss = null;
+    onGone?.call();
+  }
+}
 
 void notify(BuildContext context, String message, {NoticeAction? action}) =>
     _show(context, message, action: action);
@@ -33,6 +84,24 @@ void Function(String message, {NoticeAction? action}) notifyLater(
   BuildContext context,
 ) => _later(context, error: false);
 
+/// A notice that stays on screen, with a progress bar, until the user swipes
+/// it away or presses its close button. [onGone] is called when that happens,
+/// and not when the caller dismisses it through [NoticeHandle.dismiss].
+NoticeHandle? showProgressNotice(
+  BuildContext context, {
+  required String message,
+  double? progress,
+  VoidCallback? onGone,
+}) {
+  final overlay = Overlay.maybeOf(context, rootOverlay: true);
+  if (overlay == null || !overlay.mounted) return null;
+  return _showIn(
+    overlay,
+    _NoticeContent(message: message, progress: progress, persistent: true),
+    onGone: onGone,
+  );
+}
+
 /// [_showIn] the root overlay [context] is under now, while it lasts.
 void Function(String message, {NoticeAction? action}) _later(
   BuildContext context, {
@@ -41,7 +110,10 @@ void Function(String message, {NoticeAction? action}) _later(
   final overlay = Overlay.maybeOf(context, rootOverlay: true);
   return (message, {action}) {
     if (overlay != null && overlay.mounted) {
-      _showIn(overlay, message, error: error, action: action);
+      _showIn(
+        overlay,
+        _NoticeContent(message: message, error: error, action: action),
+      );
     }
   };
 }
@@ -53,45 +125,67 @@ void _show(
   NoticeAction? action,
 }) => _later(context, error: error)(message, action: action);
 
-void _showIn(
+NoticeHandle _showIn(
   OverlayState overlay,
-  String message, {
-  required bool error,
-  NoticeAction? action,
+  _NoticeContent content, {
+  VoidCallback? onGone,
 }) {
-  _shown[overlay]?.remove();
+  // One notice at a time: replacing the last one ends it without counting as
+  // the user dismissing it.
+  _shown[overlay]?.dismiss();
+  final notifier = ValueNotifier(content);
+  final handle = NoticeHandle._(notifier);
   late final OverlayEntry entry;
+  var removed = false;
+  void remove() {
+    if (removed) return;
+    removed = true;
+    if (identical(_shown[overlay], handle)) _shown[overlay] = null;
+    entry.remove();
+  }
+
   entry = OverlayEntry(
     builder: (_) => _Notice(
-      message: message,
-      error: error,
-      action: action,
+      content: notifier,
       onGone: () {
-        _shown[overlay] = null;
-        entry.remove();
+        remove();
+        handle._dismissedByUser();
       },
     ),
   );
-  _shown[overlay] = entry;
+  handle
+    .._dismiss = remove
+    .._onGone = onGone;
+  _shown[overlay] = handle;
   overlay.insert(entry);
+  return handle;
 }
 
 // Per overlay rather than one global: each `MaterialApp` the app builds has
 // its own, and removing an entry from a disposed one asserts.
-final _shown = Expando<OverlayEntry>("notice");
+final _shown = Expando<NoticeHandle>("notice");
 
-class _Notice extends StatefulWidget {
-  const _Notice({
+class _NoticeContent {
+  const _NoticeContent({
     required this.message,
-    required this.error,
-    required this.onGone,
+    this.error = false,
     this.action,
+    this.progress,
+    this.persistent = false,
   });
 
   final String message;
   final bool error;
-  final VoidCallback onGone;
   final NoticeAction? action;
+  final double? progress;
+  final bool persistent;
+}
+
+class _Notice extends StatefulWidget {
+  const _Notice({required this.content, required this.onGone});
+
+  final ValueListenable<_NoticeContent> content;
+  final VoidCallback onGone;
 
   @override
   State<_Notice> createState() => _NoticeState();
@@ -116,8 +210,11 @@ class _NoticeState extends State<_Notice> with SingleTickerProviderStateMixin {
 
   bool get _leaving => !_motion.isForwardOrCompleted;
 
+  bool get _persistent => widget.content.value.persistent;
+
   // An error, or a notice with a button, waits long enough to be acted on.
-  Duration get _stay => widget.error || widget.action != null
+  Duration get _stay =>
+      widget.content.value.error || widget.content.value.action != null
       ? const Duration(seconds: 8)
       : const Duration(milliseconds: 3500);
 
@@ -128,7 +225,7 @@ class _NoticeState extends State<_Notice> with SingleTickerProviderStateMixin {
   }
 
   void _wait() {
-    if (_leaving) return;
+    if (_leaving || _persistent) return;
     _timer?.cancel();
     _timer = Timer(_stay, _leave);
   }
@@ -150,8 +247,9 @@ class _NoticeState extends State<_Notice> with SingleTickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
+    final content = widget.content.value;
     final scheme = Theme.of(context).colorScheme;
-    final (fill, ink) = widget.error
+    final (fill, ink) = content.error
         ? (scheme.errorContainer, scheme.onErrorContainer)
         : (scheme.inverseSurface, scheme.onInverseSurface);
     return SafeArea(
@@ -182,16 +280,8 @@ class _NoticeState extends State<_Notice> with SingleTickerProviderStateMixin {
                         ),
                         clipBehavior: Clip.antiAlias,
                         child: InkWell(
-                          onTap: _leave,
-                          child: Padding(
-                            padding: widget.error || widget.action != null
-                                ? const EdgeInsets.fromLTRB(16, 10, 4, 10)
-                                : const EdgeInsets.symmetric(
-                                    horizontal: 16,
-                                    vertical: 10,
-                                  ),
-                            child: _body(ink),
-                          ),
+                          onTap: _persistent ? null : _leave,
+                          child: _body(ink),
                         ),
                       ),
                     ),
@@ -205,34 +295,75 @@ class _NoticeState extends State<_Notice> with SingleTickerProviderStateMixin {
     );
   }
 
-  Widget _body(Color ink) => Row(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      Flexible(
-        child: Text(
-          widget.message,
-          maxLines: 6,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(color: ink),
+  Widget _body(Color ink) => ValueListenableBuilder<_NoticeContent>(
+    valueListenable: widget.content,
+    builder: (context, content, _) {
+      final row = Padding(
+        padding: EdgeInsets.fromLTRB(
+          16,
+          10,
+          content.error || content.action != null || content.persistent
+              ? 4
+              : 16,
+          content.persistent ? 0 : 10,
         ),
-      ),
-      if (widget.action case final action?)
-        TextButton(
-          style: TextButton.styleFrom(foregroundColor: ink),
-          onPressed: () {
-            action.onPressed();
-            _leave();
-          },
-          child: Text(action.label),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(
+              child: Text(
+                content.message,
+                maxLines: 6,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: ink),
+              ),
+            ),
+            if (content.action case final action?)
+              TextButton(
+                style: TextButton.styleFrom(foregroundColor: ink),
+                onPressed: () {
+                  action.onPressed();
+                  _leave();
+                },
+                child: Text(action.label),
+              ),
+            if (content.error)
+              IconButton(
+                tooltip: context.tr.common.copy,
+                color: ink,
+                icon: const Icon(Icons.copy, size: 18),
+                onPressed: () =>
+                    writeClipboard(ClipboardContent(plain: content.message)),
+              ),
+            if (content.persistent)
+              IconButton(
+                tooltip: context.tr.common.close,
+                color: ink,
+                icon: const Icon(Icons.close, size: 18),
+                onPressed: _leave,
+              ),
+          ],
         ),
-      if (widget.error)
-        IconButton(
-          tooltip: context.tr.common.copy,
-          color: ink,
-          icon: const Icon(Icons.copy, size: 18),
-          onPressed: () =>
-              writeClipboard(ClipboardContent(plain: widget.message)),
-        ),
-    ],
+      );
+      if (content.persistent) {
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            row,
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              child: LinearProgressIndicator(
+                value: content.progress,
+                minHeight: 4,
+                color: ink,
+                backgroundColor: ink.withValues(alpha: 0.25),
+              ),
+            ),
+          ],
+        );
+      }
+      return row;
+    },
   );
 }

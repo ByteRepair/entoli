@@ -856,6 +856,67 @@ void main() {
     });
   });
 
+  group("usage", () {
+    test("the cached part of the prompt is counted once, not twice", () async {
+      final chunks = await clientStreaming([
+        delta({"content": "hi"}),
+        {
+          "choices": const [],
+          "usage": {
+            "prompt_tokens": 1000,
+            "completion_tokens": 5,
+            "prompt_tokens_details": {"cached_tokens": 600},
+          },
+        },
+        "[DONE]",
+      ]).stream(const [], model: "m").toList();
+
+      final usage = chunks.whereType<LlmCompletion>().single.usage!;
+      // prompt_tokens already holds the cached tokens, and LlmUsage adds them
+      // back to get the whole prompt.
+      expect((usage.inputTokens, usage.cacheReadTokens), (400, 600));
+      expect(usage.contextTokens, 1005);
+    });
+
+    test("cached tokens above prompt_tokens stay within the prompt", () async {
+      final chunks = await clientStreaming([
+        delta({"content": "hi"}),
+        {
+          "choices": const [],
+          "usage": {
+            "prompt_tokens": 100,
+            "completion_tokens": 5,
+            "prompt_tokens_details": {"cached_tokens": 600},
+          },
+        },
+        "[DONE]",
+      ]).stream(const [], model: "m").toList();
+
+      final usage = chunks.whereType<LlmCompletion>().single.usage!;
+      expect((usage.inputTokens, usage.cacheReadTokens), (0, 100));
+      expect(usage.contextTokens, 105);
+    });
+
+    test("a prompt count below zero leaves no input tokens", () async {
+      final chunks = await clientStreaming([
+        delta({"content": "hi"}),
+        {
+          "choices": const [],
+          "usage": {
+            "prompt_tokens": -5,
+            "completion_tokens": 5,
+            "prompt_tokens_details": {"cached_tokens": 600},
+          },
+        },
+        "[DONE]",
+      ]).stream(const [], model: "m").toList();
+
+      final usage = chunks.whereType<LlmCompletion>().single.usage!;
+      expect((usage.inputTokens, usage.cacheReadTokens), (0, 0));
+      expect(usage.contextTokens, 5);
+    });
+  });
+
   group("images", () {
     const png = "data:image/png;base64,iVBORw0K";
 

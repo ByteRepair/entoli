@@ -1,5 +1,6 @@
 import "dart:async";
 import "dart:convert";
+import "dart:math";
 import "dart:typed_data";
 
 import "package:flutter/foundation.dart" show protected;
@@ -205,10 +206,16 @@ class OpenAiClient implements LlmClient {
         if (promptTokens != null || completionTokens != null) {
           final details =
               rawUsage["prompt_tokens_details"] as Map<String, dynamic>?;
+          final prompt = max(0, promptTokens ?? 0);
+          // prompt_tokens counts the cached part too, which LlmUsage adds back
+          // to get the whole prompt; held to the prompt it came in, a host
+          // counting more cached tokens than it sent cannot inflate the total.
+          final cached = ((details?["cached_tokens"] as num?)?.toInt() ?? 0)
+              .clamp(0, prompt);
           usage = LlmUsage(
-            inputTokens: promptTokens ?? 0,
+            inputTokens: prompt - cached,
             outputTokens: completionTokens ?? 0,
-            cacheReadTokens: (details?["cached_tokens"] as num?)?.toInt() ?? 0,
+            cacheReadTokens: cached,
           );
         }
       }

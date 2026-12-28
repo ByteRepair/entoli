@@ -4,6 +4,7 @@ import "dart:io";
 import "package:crypto/crypto.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:path/path.dart" as p;
+import "package:entoli_core/agent/templates.dart" show entoliCreditTrailer;
 import "package:entoli_core/agent/tools/agent_tool.dart";
 import "package:entoli_core/agent/tools/registry.dart";
 import "package:entoli_core/model/agent_definition.dart";
@@ -407,6 +408,23 @@ void main() {
       final content = source.readAsStringSync();
       final hash = sha256.convert(utf8.encode(content)).toString();
       expect(hash, file.sha256, reason: "${file.name} checksum mismatch");
+    }
+  });
+
+  // The turn prompt asks for the trailer every turn, where a compaction cannot
+  // drop it; a bundled skill that asked too would say it twice.
+  test("no bundled skill asks for the Entoli credit", () {
+    for (final file in bundledSkillFiles) {
+      expect(
+        file.content,
+        isNot(contains("{{#signed}}")),
+        reason: "${file.name}/${file.relativePath}",
+      );
+      expect(
+        file.content,
+        isNot(contains(entoliCreditTrailer)),
+        reason: "${file.name}/${file.relativePath}",
+      );
     }
   });
 

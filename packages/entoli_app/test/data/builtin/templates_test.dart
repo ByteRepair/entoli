@@ -3,14 +3,18 @@ import "package:entoli_core/model/project_folder.dart";
 import "package:flutter_test/flutter_test.dart";
 
 void main() {
-  String workspacePrompt({bool commands = true, String? homePath}) =>
-      turnPrompt(
-        workspace: "/w/chats/c",
-        projectWorkspace: "/w",
-        canRunCommands: commands,
-        projectHome: false,
-        homePath: homePath,
-      );
+  String workspacePrompt({
+    bool commands = true,
+    String? homePath,
+    bool madeUsingEntoli = true,
+  }) => turnPrompt(
+    workspace: "/w/chats/c",
+    projectWorkspace: "/w",
+    canRunCommands: commands,
+    projectHome: false,
+    homePath: homePath,
+    madeUsingEntoli: madeUsingEntoli,
+  );
 
   test("points temporary files at the chat's .entoli-tmp, not /tmp", () {
     final prompt = workspacePrompt();
@@ -93,6 +97,26 @@ void main() {
         prompt(folder: const PlainFolder("/src/app"), commands: false),
         isNot(contains("## Project folder")),
       );
+    });
+  });
+
+  group("the Entoli credit", () {
+    test("asks for the trailer with Made using Entoli on", () {
+      final on = workspacePrompt();
+      expect(on, contains("## Credit"));
+      // The literal, so a typo in the exported constant is caught here.
+      expect(
+        on,
+        contains(
+          "Co-authored-by: Entoli <371178797+Entoli@users.noreply.github.com>",
+        ),
+      );
+    });
+
+    test("is left out with it off", () {
+      final off = workspacePrompt(madeUsingEntoli: false);
+      expect(off, isNot(contains("## Credit")));
+      expect(off, isNot(contains(entoliCreditTrailer)));
     });
   });
 }
