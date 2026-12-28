@@ -73,123 +73,16 @@ because that is not this page's to say.
 
 ## Loading one, and when
 
-**Every model on disk is in the picker, and asking for one is what loads it.**
-There is no model pick on the settings page and deliberately none: which model
-answers is chosen where every other model is — the app default, a chat's own
-settings, the title and classifier pickers. A pick here would have been a second
-place to say the same thing and the one place that could disagree with the rest.
-It also means a launch loads nothing at all, where it used to spend a minute and
-a gigabyte restoring a pick the user might not have been about to use.
-
-**What is loaded leads the On-device page.** "Running models"
-(`OnDeviceSection`,
-`packages/entoli_app/lib/ui/settings/on_device_settings.dart`) is the page's
-first section rather than a row of LLM settings, three taps deep: it is what the
-page is most often opened for. Each row has an Unload button
-(`LocalEngine.stop`), loading and failed rows included, beside Unload all; a
-warm-up of the model it unloads stops with it, since the prefill watches the
-list rather than the buttons. A ready row says what the model takes up
-(`LocalInstance.usage`), asked again every few seconds while something shows it
-(`runningUsageProvider`): a llama.cpp server's resident memory, read off
-`/proc/<pid>/status` since each model is a process of its own; an MLX model's
-weights, counted by the Swift half when it loads, and its cache as the tokens it
-held when its last generation ended, at the model's `kvBytesPerToken`, since
-several share one process and its footprint would say nothing of which. Both are
-numbers already known rather than asked of the model: a generation holds the
-model for the whole of its prompt's reading, and a figure that waits on that is
-blank exactly while it would be watched. Over the rows, the header says what
-they take together (`LocalEngine.footprint`): on a Mac the model host's whole
-footprint, which also holds what the models share — the runtime, the Metal
-device, MLX's buffer cache — and elsewhere the rows added up.
-
-**`Residency.serve` is the only thing that reconciles what is loaded with the
-settings**, and there is no second path to forget. It answers from a model
-already loaded under the same `LocalLoad`, reloads one loaded under a
-different one, and loads one that is not loaded at all. Settings ride in per call
-rather than being held, the way `LocalShell` re-reads its environment, so a
-change reaches the next turn — and pointedly not the current one, which keeps a
-context edit from pulling the model out from under a chat mid-reply.
-
-**Two may be resident, and `maxLocalModels` is what says so.** The pair is not
-symmetric, which is the whole reason the setting is worth having: a 0.8B naming
-chats beside a 4B answering them costs far less than the 4B twice. Past the cap
-the least recently served is stopped first, and stopped *before* the new one
-starts — overlapping them would put two sets of weights in memory at once, which
-is the thing the cap exists to prevent. Two is the ceiling rather than a number
-to type: each is a process holding its own weights and its own `kvBudgetBytes`,
-and a phone that could hold three is not the phone this is written for. With the
-cap at one and a title model set, the two evict each other every turn; that is
-the honest cost of one, and the reason to raise it.
-
-**The client is what routes**, not the registry. An engine's client,
-`LocalClient`, reads the model out of the request, serves it, and hands the
-call to that model's `LocalInstance` — for llama.cpp an `OpenAiClient` on its
-server's port, made once per server. **It rides on the provider rather than on
-the registry**: `OnDeviceProvider` is an `LlmProvider` whose `client` is the
-engine's, as `AppleFmProvider`'s is the framework's channel, so the registry never
-compares a provider id against a reserved name — it knows nothing about who
-its providers are. A
-turn sent at a loading model waits; a turn sent at a model that will never load
-gets the server's own last words as an `LlmException`, which for a model too
-large to fit is the only place that is said at all.
-
-The provider's `baseUrl` is empty, and that is not a placeholder standing in for
-a real one — there is no single address for "on-device". Nothing reads it, since
-the endpoint carries its own client, and an empty string keeps the registry's
-cache signature still while servers come and go underneath it.
+See `models-loading.md` — how `Residency` loads, evicts and reuses a model,
+what the Running models rows and the memory meter show, and how `LocalClient`
+and the provider route a turn. Read it when changing loading, residency or
+model limits.
 
 ## How much context, and why it is per model
 
-**The context is the runtime's `MemoryPlan`, and it is the chat's window.**
-`OnDeviceProvider.modelInfo` answers a downloaded model's `context` from
-`LocalEngine.contextOf`, so `contextWindowProvider` takes the smallest of
-models.dev's (none, on the device), Total Context, and this: the device's
-limit wins wherever it is the lowest, which on a phone it is, and auto-compact
-fires at its share of it. The summarizer and the classifier read the same
-number. `FixedContextPlan` is llama.cpp's, below. `BudgetPlan` is MLX's: the
-measured `ModelBudget`, shared equally between the `maxLocalModels` that may
-be resident, holds the weights, the fixed state, the prefill's working memory
-(`scratchBytes`), MLX's buffer cache (`cacheBytes`) and the KV cache, which
-gets what is left and so decides the context. Nothing of it is a margin taken
-from the rest of the app, which keeps what the budget leaves. The shape is
-read off the model's `config.json` (`MlxConfig`). A plan with less than
-`minimumContext` left is a model that will not load, said on its row before
-the channel is asked — naming the setting where the share is small because
-two may stay loaded — and has no window rather than a window of nothing.
-Plans compare by value, and a model asked for under a different one (a new
-share) is loaded again. A device that measured nothing gets a
-`FixedContextPlan`: a Mac's models what they were trained on and MLX its
-defaults, an iPhone's a refusal, since there a budget is the only thing
-keeping the app alive. The catalog is offered by the runtime too
-(`LocalRuntime.offers`): MLX offers what `BudgetPlan.floorOf` fits, the
-weights and what MLX needs beside them, since an entry has no config yet to
-plan the rest from.
-
-**`-c` is always passed.** llama.cpp's `--fit` would otherwise size it, and on a
-phone that is wrong in a way it is not on a desktop: the CPU backend reports
-`free` as every physical page (`ggml-cpu.cpp`, and it says so in a comment), so
-the context would be fitted against the phone's whole RAM rather than against
-what Android will let this app keep resident. A KV cache sized that way is an
-app the low-memory killer takes.
-
-**The default is the model's own**, `DownloadedModel.defaultContext`:
-`kvBudgetBytes` divided by what one token of *that* model's KV cache costs,
-rounded down to a power of two and never past what it was trained on. The cost
-is K and V for every layer with attention heads, f16, read off the downloaded
-file's own header (`data/local/gguf.dart`) rather than guessed from the
-parameter count, which does not decide it — and rather than written into the
-catalog, so a model added by link is sized the same way. `head_count_kv` is one
-number for every layer or, in a hybrid such as LFM3, a list where a convolution
-layer has none. LFM3 1.7B costs 22 KiB a token and Qwen3.5 4B 128 KiB, so the
-same gigabyte buys 32,768 tokens on one and 8,192 on the other.
-
-It matters more than it looks, because the agent's own prompt is not small: the
-system prompt and the tool schemas are about 2,700 tokens before the user has
-typed anything. The 4,096 this used to default to left roughly one exchange.
-
-The Context setting overrides it for every model at once. That is the honest
-shape now that any downloaded model can be the one a turn asks for — there is no
-longer a single picked model for a per-model override to attach to.
+See `models-context.md` — `MemoryPlan`, `BudgetPlan`, `FixedContextPlan`,
+`-c`, and `DownloadedModel.defaultContext`. Read it when changing context
+sizing.
 
 ## What is in the catalog, and what is downloaded
 
@@ -239,8 +132,8 @@ downloaded keeps its row whatever it measures, and a device that answers
 nothing is offered everything.
 
 The Running models section opens with the measure as one `SegmentedMeter`,
-live and loaded or not (`LocalEngine.deviceMemory`, a `DeviceMemory` per
-platform in `core/platform/host.dart`): the whole the share is taken of, each
+live and loaded or not (`LocalEngine.deviceMemory`, the per-platform reading
+in `core/platform/host.dart`): the whole the share is taken of, each
 running model a segment of what it takes, the models' limit a line across it,
 and under it the readings the whole was made from — graphics memory and app
 headroom on Apple's, RAM and what is free on Linux, RAM on Android. The rows

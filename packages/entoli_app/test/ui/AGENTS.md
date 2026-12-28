@@ -107,8 +107,8 @@ since the in-app web view is Android's alone, and undoes it inside the body:
 flutter_test checks that variable before a tear-down runs.
 
 The composer's keyboard is asserted as `tester.testTextInput.isVisible` rather
-than as which node holds focus. The rule the composer keeps is about the
-keyboard, and the field has no `FocusNode` to reach for anyway.
+than as which node holds focus: the rule the composer keeps is about the
+keyboard.
 
 Where the caret is the subject rather than the keyboard, `holdsCaret` asks the
 `EditableText` inside the field — which is also what a `SelectableText` is built

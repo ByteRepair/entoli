@@ -16,21 +16,8 @@ storing null and naming what null resolves to where the level inherits),
 the core's, in `packages/entoli_core/lib/view/widgets/` (see its `AGENTS.md`),
 and so is the frame every page with a sidebar is drawn in.
 
-`PromptField` is prose the model reads — a trigger's prompt, an agent's system
-prompt, the profile's and a project's instructions — shown as markdown the way
-the chat sets it, and a tap on it opens `PromptEditor`: the workspace
-editor's file view (`TextFilePage`) over a `DraftDocument`, as an
-`EditorKind.prompt`: set as a chat bubble sets prose, with no line numbers, and
-with the preview, text size and wrapping a file has, its Save handing the text back
-and leaving the back key asking first. It is one widget because the three
-pages had grown three answers to one question — a field a few lines tall that
-scrolled, for text that is written once, read many times, and often long.
-`/skills` and `@agents` complete in it through `PromptCompletions`, the
-editor's completion source over the composer's rules, where they mean
-something (a prompt, which is dispatched through the library), and nothing
-completes where they do not (instructions, where `@` pulls in a file). A
-message edited in the chat opens the same editor as an
-`EditorKind.message`.
+`PromptField`, `PromptEditor` and `PromptCompletions` — the prose field and the
+editor a tap opens — are in `prompt-field.md` beside this file.
 
 `SearchField` is the rounded search box over a list — the sidebar's, the
 marketplace's and the project palette's — and `ListHeading` the caption a list's
@@ -104,49 +91,14 @@ and it is a slider to assistive technology.
 
 `Nothing` is one muted line where a strip of a page would otherwise be
 blank: a project with no chats in it, a search nothing answered,
-a paired device's list with nothing picked out of it. It is here rather than in
+a tag list no tag narrows. It is here rather than in
 the sidebar it started in because two of them are on screen at once — the
 sidebar's list beside the chat pane — and they had already drifted a text style
 apart.
 
-`floating_position.dart` and `chip_row.dart` are the empty-chat screen's two
-animation mechanisms, and anything else that wants the same motion reaches for
-them rather than re-deriving it. `FloatingPosition` is a child of a `Wrap`
-whose painted position glides to wherever the wrap next puts it, because the
-wrap moves children by rewriting `WrapParentData.offset` after `layout()` and
-asks nothing of a child whose constraints did not change — so the render
-object asks for its own paint on every layout, where the new slot is already
-written, and paints at the offset it is catching up to. One fixed deadline per
-run, each frame closing the same eased share of what remains: a target that
-keeps moving (a neighbour's slot growing frame by frame) is chased smoothly
-and landed on exactly, not crawled after, and one pushed onto the next line
-travels there instead of teleporting. Hit-testing and paint transforms follow
-the painted offset, so a tap lands where the chip is shown.
-
-`ChipRow` is the row over it: a centred `Wrap` that animates a change of set
-per entry rather than swapping the row whole. It diffs the desired entries
-against what is on screen, holds a removed entry for the 180 ms its shrink
-runs (by identity, so a key back mid-exit revives it in place rather than
-being vanished by a removal scheduled for the instance it replaced), and
-grows every kept or arriving entry's slot through `_EnterExit` — the slot's
-width and the child's scale and opacity are the one tween, so painted size
-always equals slot size and what appears from nothing is the chip itself.
-A row is grown into on first build, not shown settled; the empty-state line
-of the empty chat is an entry of it like any other. `settled` is the caller's
-say-so otherwise: it is snapshot at the row's own first build, so the entries
-the row is created with are shown at full size and everything arriving after
-animates — how a screen the user arrives on opens without motion while every
-change after it keeps the one rule. The row's own height is part of the same
-motion: an `AnimatedSize` over the `Wrap` glides a change of line count — a
-badge pushed onto a new line, or a line collapsing — where the column below
-used to snap with it.
-
-`ToggleChip` (`toggle_chip.dart`) is the chip such a row holds where the
-user ticks things on and off: a leading mark in the label (a `ChoiceChip`
-paints its check over the avatar slot), then a name, inside an `AnimatedSize`
-so the check's growth is a width change the row re-flows along with. The
-start page's `ProjectBadge`s are one, and so are the Add provider page's
-filters.
+`floating_position.dart`, `chip_row.dart` and `toggle_chip.dart` — how the
+empty chat's chips glide, grow and shrink — are in `chip-motion.md` beside
+this file.
 
 `Composer` opens a menu above the field when the caret sits in a `/` or `@`
 token, over a library that is already loaded — so it takes no chat id, has no
@@ -157,9 +109,9 @@ field is a second way in: for a command or an agent it types the trigger
 character rather than opening its own list, so both routes share one code path;
 for a file it opens the chooser.
 
-Send is dead while there is nothing to send, which `_worthSending` decides —
-whitespace is nothing, a file on its own is something. `_submit` asks it again
-rather than trusting the button, because Ctrl/Cmd+Enter reaches `_submit`
+Send is dead while there is nothing to send, which `ComposerModel.worthSending`
+decides — whitespace is nothing, a file on its own is something. `submit` asks
+it again rather than trusting the button, because Ctrl/Cmd+Enter reaches it
 without passing the button at all.
 
 Which way the button is driven is worth the two lines it takes to say. A
@@ -168,20 +120,20 @@ completion menu and its matches — no business re-running because a letter was
 typed. Watching the `TextEditingController` directly fixes that but fires on
 every `TextEditingValue`, so a bare caret move rebuilt the button and the
 thirty-odd widgets Material puts under it for an answer that cannot have
-changed. So it is a `ValueNotifier<bool>`, set from the listener the field
-already has for the completion token, and the button redraws when the answer
-flips rather than when the field is touched.
+changed. So it is a `ValueNotifier<bool>` — `ComposerModel.canSend`, refreshed
+from the field's listener, the one that already holds the completion token — and
+the button redraws when the answer flips rather than when the field is touched.
 
-It never asks for the field's focus, and that is the whole rule. On Android
-focus is the keyboard, so a composer that reaches for it is a keyboard rising
-over a conversation nobody was typing in — which is what attaching a file did,
-and what the `+` menu's own entries did. Neither has anything to type at: the
-file is already on the strip, and the menu the trigger character opens is
-tapped. The field has no `FocusNode` of its own any more, since nothing was left
-to point one at.
+Only choosing Reply asks for the field's focus, in `ComposerState.embed`, and
+that is the whole rule. On Android focus is the keyboard, so a composer that
+reaches for it is a keyboard rising over a conversation nobody was typing in —
+which is what attaching a file did, and what the `+` menu's own entries did.
+Neither has anything to type at: the file is already on the strip, and the menu
+the trigger character opens is tapped. Reply does, since it is asking to write.
 
 Giving focus away is the composer's rule; taking it back when the keyboard goes
-is the app's, and is the next section.
+is `FocusFollowsKeyboard`'s, at the app's root — see "The keyboard and the
+caret" in `packages/entoli_app/lib/ui/AGENTS.md`.
 
 ## A catalog of things to download
 

@@ -76,7 +76,7 @@ the grants, a spoken turn, mute and read-aloud are its recipe.
 
 See `Runner/AGENTS.md` — `AppleFmChannel`, the `SystemLanguageModel` provider,
 its limits and decisions. Read it when changing the Apple model channel or
-`isTitleOnlyModel`.
+`ModelInfo.holdsTurns`.
 
 ## The MLX models
 

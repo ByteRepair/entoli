@@ -34,128 +34,25 @@ see "Android's libraries" in `../AGENTS.md` for what that adds to the APK.
 
 ## Live calls
 
-`PlatformLiveDevices` (`live_call.dart`) is the core's `LiveDevices`, in the two
-shapes a service takes audio. A `LiveCall` (`WebRtcCall`) is one per realtime
-conversation over WebRTC: a peer connection carrying the microphone's track out,
-the service's voice in, and a data channel for the session's JSON. It is the
-whole of the audio for such a conversation: nothing of sherpa or the system
-engines runs, **WebRTC cancels its own echo on every platform**, which is why
-that session can be spoken over, and the platform plays the incoming track by
-itself. A muted microphone is a disabled track, which goes on being sent as
-silence and keeps the device. **Only an inactive encoding lets the device go**
-(`releaseMicrophone`), short of closing the call: WebRTC records for as long as
-a sender is active, its track muted, stopped or removed. The level is read out of the connection's statistics (`media-source`),
-ten times a second and only while the microphone is open. `flutter_webrtc` is
-held below 1.6.2 as in `entoli_sync_transport`, which says why; Android needs
-`MODIFY_AUDIO_SETTINGS` to pick the speaker over the earpiece.
-
-A `LiveAudio` (`DeviceLiveAudio`, `live_audio.dart`) is the microphone and the
-speaker as samples, for a service that takes those over a socket. The
-microphone is `record`'s PCM stream, passed on in whole samples; the speaker
-is `flutter_soloud`, the one player here that takes samples as they arrive: a
-buffer stream of the `released` kind, played once and fed for the length of
-the conversation, reset to hush it. **SoLoud does not say when it has played
-what it was given**, so `speaking` is reckoned by the clock from the samples
-handed over (`_PlayedOut`). Echo is cancelled on the phones alone, by the
-recorder; on macOS it is not — see "Voice mode" in `macos/AGENTS.md` for why
-the desktop microphone is shut while the voice speaks.
-
-**A mute keeps the device, and a dictation that stops lets it go**:
-`setMicrophone` against `releaseMicrophone`, on both. Stopping the recorder
-under a conversation takes down the phones' voice processing and audio focus,
-which the voice being played shares.
+See `live-calls.md` — `PlatformLiveDevices`, the WebRTC `LiveCall` and its
+`media-source` level, the sample-based `LiveAudio` over SoLoud, and mute against
+release. Read it when changing `live_call.dart` or `live_audio.dart`.
 
 ## What listens and what speaks
 
-The core's `model/voice_model.dart` is the catalog, as const data: five
-recognition models and three speech ones, each naming its files, what it costs
-to fetch, and which sherpa family runs it, and the system sentinels beside them
-(Android's, iOS's and macOS's). A model Entoli can run is one someone wired an
-engine for, so a new entry is a line there and a case in `sherpa_voice.dart`.
-
-Recognition models are fetched **file by file** from HuggingFace — two to four
-each — which skips the fp32 copies the release tarballs carry beside the int8
-ones: the SenseVoice tarball is 999 MB for a 228 MB model. Speech models arrive
-as the official `.tar.bz2` and are unpacked, the way they are published. bz2
-in Dart runs at about 8 MB/s, so Kokoro spends a visible minute unpacking and
-the progress bar has an "Unpacking" phase of its own; the work is in an isolate
-so the bar can keep moving. `dart:io`'s native gzip would be twenty times
-faster, and upstream publishes no `.tar.gz`.
-
-**Kokoro is the only multilingual speech model in the catalog**, and it is
-worth writing down why the list looks thin. Piper covers over fifty languages
-one model at a time, which is a language picker rather than a multilingual
-model; MMS covers a thousand at rough quality and one model each. sherpa-onnx
-does ship smaller multilingual ones — Supertonic, 85 MB for five languages —
-that nobody has wired an engine for yet. Whisper hears 99 languages and Kokoro
-answers in two (three of its 103 voices are English), and the honest fix for a
-third is one more const entry.
-
-Silero's detector is the exception that ships: 644 KB, an asset of this package
-(`assets/models/`) rather than a catalog entry, because voice mode that cannot
-start until a second and invisible download has finished is worse to explain
-than an app that is slightly bigger. Every model sherpa takes it takes as a
-path, so it is copied out of the bundle on first use. Its MIT licence is an
-asset too, read into `LicenseRegistry` the way the font's OFL is.
-
-**A word is pronounced from a dictionary.** sherpa-onnx dropped espeak-ng, which
-was GPL, in 2.0, and has no rules of its own to sound a word out with: one that
-is in none of a model's `lexicons` is skipped, silently. Digits are in none of
-them, so `rules` spells numbers, times and money out first. Kokoro's archive
-carries its dictionaries; Piper's and Kitten's is sherpa's own English one,
-fetched beside the model. `FileVoiceModelStore` does not count a voice without
-them as installed, which is one downloaded for an earlier engine.
+See `voice-models.md` — the catalog and its sentinels, how each model is
+fetched and unpacked, why Kokoro is the only multilingual speech model, Silero
+as a bundled asset, and the lexicons a voice needs to pronounce a word. Read it
+when changing `voice_model.dart`, `sherpa_voice.dart` or
+`file_voice_model_store.dart`.
 
 ## A provider's models
 
-Either half can be a configured provider's model instead: a transcription
-model (`/audio/transcriptions`) or a speech model (`/audio/speech`), OpenAI's
-shape, which Groq, Ollama and the rest copied. models.dev says which models
-these are by their modalities — audio in and text out with no text in, or text
-in and audio out with no text out — and `ModelInfo.transcribes`/`speaks` read
-exactly that, so a chat model that also hears is not offered. models.dev's own
-`openai` entry lists neither whisper-1 nor tts-1; "Add model" has a kind for
-each.
-
-A pick is a provider id beside the model id it always was, `localProviderId`
-being the on-device provider, as every picker already names it —
-`voiceRecognitionProviderId`, `voiceSpeechProviderId`. A pick resolves to a
-`TranscriptionModel` or a `SynthesisModel` (see "What a model can do is its
-type" in `packages/entoli_core/lib/agent/llm/AGENTS.md`): `OnDeviceProvider`
-serves the installed voice models as those, beside the downloaded text models,
-and an OpenAI-shaped provider serves its audio models. The picker is the same
-`ModelCatalogPage` every model is picked on, offering what each provider serves;
-the downloads themselves are Settings > On-device's, beside the text models.
-Every provider is in one list, `modelProvidersProvider`: the readiness gates and
-pickers resolve picks against it as it changes, and the backend's registry runs
-models from the same list.
-
-**The port knows no HTTP.** `Voice.start` takes a `Hearing`, a
-`Speaking` or both, each a model on the device or a provider's call (`Transcribe`,
-`Synthesize`), which the resolved model hands over; `runnableModels` resolves the
-settings through the backend's registry, so a provider's call runs over its
-cached client. A provider's
-speaker is `RemoteSpeaker`: a request per sentence, one at a time — so they
-play in order, and a long reply is not a burst into a rate limit — through
-the play queue `SherpaSpeaker` shares (`PlayingSpeaker`). A provider's listener
-is `SherpaListener` with no model: Silero still cuts the microphone into
-utterances on the device, the worker hands each back as a WAV, and it is
-judged by the gate *when it ends*
-— a sentence the gate would refuse is not paid for, and the room measured
-while the request is out is not the room it was said in. That needs sherpa, so
-iOS (`hasModelCatalog` false) can speak through a provider but not
-listen through one.
-
-**Google answers neither endpoint.** Its OpenAI-compatible surface has no
-`/audio/speech` or `/audio/transcriptions` (both 404), so `GeminiClient`
-calls native `generateContent` for both: speech asks for the `AUDIO` modality
-and wraps the raw 16-bit PCM it returns as a WAV, its rate read off the MIME
-type. Some models answer with a WAV of their own, whose samples alone are taken
-(`samplesOf`). Transcription sends the WAV inline with an instruction to write
-it down. What listens is not what models.dev says transcribes either — its one
-audio-to-text Gemini is a Live API translator, which a request cannot reach —
-so `GoogleProvider` offers its Gemini text models for listening, which hear
-audio in an ordinary request, and nothing Live.
+See `provider-models.md` — the audio endpoints and the modalities that pick
+their models, picks resolving to `TranscriptionModel`/`SynthesisModel`, the
+`Hearing`/`Speaking` the port takes, `RemoteSpeaker` and `SherpaListener`, and
+Google's native `generateContent`. Read it when changing how a provider's model
+listens or speaks.
 
 ## The system engines
 
@@ -212,17 +109,18 @@ is exactly when the user is most likely to talk over the reply, and exactly the
 moment the detector would be deaf.
 
 Audio in is `record` at 16 kHz mono PCM, chunked to Silero's 512-sample window
-before it is handed over. `Pcm16Reader` is what does the chunking, and it is a
-class of its own because both things it gets right are invisible: a chunk is a
-*view* into the buffer the platform channel decoded into, starting at byte 5 of
-it on Android, and `asInt16List` refuses an odd offset outright — every frame of
-every session threw, so voice mode listened to nothing at all. The other is that
-a chunk does not have to end on a sample, and a byte dropped there shifts every
-sample after it. Audio out is `audioplayers` over a WAV written per sentence,
-into the system's temporary directory rather than the model one — which on
-Android is deliberately the directory that is *not* evicted, and is the wrong
-home for a file that lives for one sentence. `flutter_pcm_sound` would be lower
-latency and has no Linux or Windows. **On Linux the microphone is `parecord`**,
+before it is handed over. `Pcm16Reader` is what reads a chunk into samples, and
+it is a class of its own because both things it gets right are invisible: a
+chunk is a *view* into the buffer the platform channel decoded into, starting
+at byte 5 of it on Android, and `asInt16List` refuses an odd offset outright —
+every frame of every session threw, so voice mode listened to nothing at all.
+The other is that a chunk does not have to end on a sample, and a byte dropped
+there shifts every sample after it. Audio out is `audioplayers` over a WAV
+written per sentence, into the system's temporary directory rather than the
+model one — which on Android is deliberately the directory that is *not*
+evicted, and is the wrong home for a file that lives for one sentence.
+`flutter_pcm_sound` would be lower latency and has no Linux or Windows.
+**On Linux the microphone is `parecord`**,
 which `record` shells out to — `pulseaudio-utils`, which a PipeWire system *does
 not* have; it ships `pw-record` beside its own daemon instead. So
 `LinuxRecorder`, which `registerVoice` installs, sits under `record`'s platform

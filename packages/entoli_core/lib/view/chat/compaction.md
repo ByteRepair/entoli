@@ -1,0 +1,53 @@
+# A compact turn, and its divider
+
+The detail behind "A compact turn, and its divider" in `AGENTS.md` — the
+`/compact` callback, the marker the turn leaves and the row a compaction that
+does not land draws. Read it when changing compaction on screen.
+
+## A compact turn, and its divider
+
+`/compact` is a callback, not a prompt: the composer dresses for it (an
+`auto_awesome` icon, and the send button named for what the callback does —
+lighter than the shell's dressing, since nothing runs on the machine and no
+model is asked), and the send's dispatch and why a running turn refuses it are
+in "Callbacks, and the wired skill" in
+`packages/entoli_core/lib/model/goals.md`. The turn itself goes through the
+room's machinery: prompt logged as said, empty reply, the status row saying
+"Compacting the conversation" where a model's spinner would be, `turnEnd done`.
+Its product is the marker, not a reply — and where no marker lands, the turn
+ends `error` with the backend's reason on the reply, in an error part's red.
+
+**The marker is a `ConversationSeparator`** — the same full-width divider the
+Omada mode flips are — captioned "Compact Conversation", drawn
+(`CompactionDivider`) where the cut fell: as a `CompactionRow` after the
+boundary message where the marker carries no cut of it (a compaction taken
+between turns), and as a `CompactionBlock` inside the reply where it cut one
+still being written, so the parts the summary did not cover read below the bar
+rather than above it. The caption is a button:
+pressing it opens the summary in an `ActivityCard` drawer
+(`CompactionRow.detailOf`), set
+as prose (`DetailProse`) and drawn in `MarkdownMessageText`, the widget a
+reply's text is encoded in — the same markdown, code blocks and link taps,
+selectable there as a drawer's sections are. Inline, the summary read as a
+reply and took the height of one; the divider says where the boundary is, and
+the summary is a tap away. Auto-compact
+leaves the same trace with no turn around it: unawaited after a settled turn,
+and when the chat's model changes to one with a smaller window, the divider its
+only evidence, the way the memory extraction's note is. A turn the user starts
+while one runs waits for it: started under it, the turn would send the session
+sized against the old window, and to a CLI program that is one stdin line.
+
+**A compaction that does not land is drawn too**, because failing without a
+word is the worst way it can fail: `ChatViewState.compactFailure` is a
+`CompactionFailed` or a `CompactionRefused` with the reason, and the page
+appends a `CompactionFailedRow` after the last message — a divider captioned
+"Could not compact the conversation" in the error red, with the reason beneath
+it in `ErrorMessageText` and, for one that failed, the same `RetryButton` a
+failed reply offers. Retry tries the compaction again (`retryCompaction`),
+wherever the threshold stands now — what it asked for once is not its to
+refuse — throwing the old failure away first: a failed compaction is worth
+nothing to keep, so it is not a thread to go back to. It is offered only while
+no turn runs, as a reply's is, so a mid-turn failure shows the reason alone and
+Retry arrives when the turn ends; a refusal — a `/compact` sent while a turn
+runs — has nothing to retry and is cleared as that turn ends. It is view state,
+not a log record: a turn opening clears it, and so does a marker landing.

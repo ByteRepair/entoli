@@ -4,7 +4,7 @@ A bundled binary is one binary. What a coding agent actually wants is a package
 manager, and on Android that is the thing W^X takes away: since API 29 SELinux
 denies an app `exec` on anything under its own data directory, so nothing
 downloaded can ever be run. Termux stayed at `targetSdk` 28 for years over
-exactly this, and lowering ours is not on the table — the three foreground
+exactly this, and lowering ours is not on the table — the foreground
 services are written against the typed model and `POST_NOTIFICATIONS`, all of
 which is 33-and-later behaviour.
 
@@ -34,34 +34,8 @@ build of the same tree: without the flag a guest root overwrote, deleted,
 renamed and `chmod`ed a `0444` file in a `0555` directory; with it, each was
 refused and reads still worked.
 
-**The distribution is Alpine, and one version of it.** The core's
-`model/rootfs.dart` is the catalog, const data like the voice models. Alpine is
-4 MB against Debian's 120, it is an official tarball rather than somebody's
-build of one, it is `.tar.gz` where the alternatives are `.tar.xz` — which a
-phone's `tar` cannot pipe and Dart decodes at a crawl — and `apk` is a package
-manager from the first command. What it is not is glibc, so a prebuilt binary
-someone downloads may refuse to run; a second entry here is what would answer
-that.
-
-**The tarball's checksum is pinned and checked before anything is unpacked.**
-Everything in there becomes a program this device will execute, so arriving is
-not the same as being what was checked — the bargain `tool/android/versions.sh`
-already makes for what is built into the APK. Bumping Alpine is a line in the
-catalog.
-
-**The system's `tar` unpacks it, not `package:archive`.** A rootfs is symlinks,
-execute bits and the odd hard link — `/bin/ls` is a link to busybox, and a
-busybox with no execute bit is a Linux that cannot run its first command — and
-Dart can write none of the three, having no `chmod` at all. `tar -xzf` gets all
-three right and is faster besides. It is injected into `FileRootfsStore` so a
-test can watch what it was asked to do, and the real one is tried on `PATH`
-before `/system/bin/tar`, the two-step `LocalShell` already takes to find a
-shell.
-
-Where it lives is `<cacheDir>/rootfs/`, outside the data directory, for the
-reason the voice models are: the app's `backup.dart` zips that directory whole,
-and a restore _replaces_ it. A `.complete` marker written last is the whole of
-what "installed" means.
+**The distribution is Alpine, and one version of it.** See `proot-rootfs.md` —
+the catalog, the checked tarball, `tar` unpacking and where it lives.
 
 **The project workspace is bound into the guest at `/root`, not the data
 directory at its own Android path.** The model sees `~` for the project
@@ -92,15 +66,15 @@ still goes through `removeTree`, which `chmod -R u+rwX`es first because a guest
 `chmod` is a real one on the host and may have closed directories that have to
 be reopened to be deleted.
 
-**`HOME` inside the guest is the project's workspace, not `/root`.** The rootfs
-is one directory shared by every project and outside what a backup carries, so a
-`~/.gitconfig`, an `npm` cache or a key written there belongs to whichever chat
-wrote it last and is gone on a reinstall. The project workspace is the
-project's, is backed up, and is the directory the chat's own working directory
-sits in — so `cd ~` from a turn reaches the workspace the model is already told
-to leave work in, and one project is one environment. What it costs is that
-dotfiles and tool caches are among the project's files: the workspace explorer
-lists them and a backup carries them.
+**`HOME` inside the guest is the project's workspace, not the rootfs's
+`/root`.** The rootfs is one directory shared by every project and outside what
+a backup carries, so a `~/.gitconfig`, an `npm` cache or a key written there
+belongs to whichever chat wrote it last and is gone on a reinstall. The project
+workspace is the project's, is backed up, and is the directory the chat's own
+working directory sits in — so `cd ~` from a turn reaches the workspace the
+model is already told to leave work in, and one project is one environment. What
+it costs is that dotfiles and tool caches are among the project's files: the
+workspace explorer lists them and a backup carries them.
 
 Per project rather than per chat because that is what an environment is for — a
 clone or an installed package is worth having in the next conversation, and a
@@ -158,8 +132,8 @@ dependency is talloc, which is built **from `talloc.c` alone** against
 `talloc-config.h` — the
 answers talloc's own build system would have worked out by running test
 programs, which it cannot do when cross-compiling. That is why there is no waf
-step here and why the result is one object file. Two adjustments to proot, and
-only two: an `#include <string.h>` upstream leaves out, which clang now refuses
-rather than warns about, and `PROOT_UNBUNDLE_LOADER`, which keeps the loader a
-file of its own instead of one extracted to app storage and exec'd — the thing
-that cannot work here.
+step here and why the result is one object file. Two more adjustments to proot,
+and only two: an `#include <string.h>` upstream leaves out, which clang now
+refuses rather than warns about, and `PROOT_UNBUNDLE_LOADER`, which keeps the
+loader a file of its own instead of one extracted to app storage and exec'd —
+the thing that cannot work here.

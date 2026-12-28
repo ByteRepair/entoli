@@ -62,21 +62,10 @@ before its first chat — the startup tools' install runs in one — or one a us
 deleted from the Files app. So `_spawnInGroup` makes it before `Process.start`,
 in the one place every run spawns through.
 
-**Each command is a shell of its own, and the chat's state is what its trap
-wrote down.** A fresh subshell per command with nothing kept made a `cd` or an
-`export` a private joke: the model moved the shell in one command, and the next
-was back in the workspace having heard nothing. The chat still keeps that
-state, but in a directory of its workspace now — `.entoli-shell/cwd` and
-`.entoli-shell/env` (`export -p` text) — because a command is a process that
-ends: one run's output goes to a job's log and its call may be left running,
-so the shell cannot be a process every later command queues behind. The script
-sources what is there and `cd`s to it; an `EXIT` trap writes both back, and an
-`INT` trap writes them and exits 130. A guest's standing directory is a guest
-path, kept and restored the same way. `restart` drops both; a change in what
-the shell runs under (its driver's command or the composed environment) drops
-what was exported, as a respawn used to. A sandboxed run follows and reports
-the directory but keeps its exports its own, and a sub-agent's one-shot keeps
-neither. `Shell.standingIn` and the composer's bar read the same directory.
+**The chat's shell state** — see `shell-state.md` beside this file: the
+`.entoli-shell/` directory and what a command's trap writes there, the move
+note the model reads, the fingerprint, a sandboxed run's directory and exports,
+and a sub-agent's one-shot. Read it when changing what a command keeps or drops.
 
 **A stop is a Ctrl-C first.** `kill()` sends `SIGINT` to the process group and
 `SIGKILL` after a grace, so the `INT` trap runs: the interrupted shell exits
@@ -106,86 +95,15 @@ classifier reads it labelled as the agent's claim, judging the command and
 asking where the two disagree. A call without one, and the user's `!`, keep the
 tool's name.
 
-**How long a command may run is Claude Code's two minutes and ten.**
-`BuiltinOptions.commandTimeout` is what a call naming no `timeout` gets, two
-minutes, and `maxCommandTimeout` is the most one may name, ten — Claude Code's
-120,000 and 600,000 milliseconds, measured. It was three minutes for both, and
-the chat that prompted the change had 25 commands hit it, mostly builds and CI
-waits. The user's `!` gets the ten: they typed it and are there to stop it.
+**How long a command may run** — see `command-timeouts.md` beside this file:
+`commandTimeout` and `maxCommandTimeout`, what a timed-out command keeps and
+the wording that points it at a background job. Read it when changing `bash`'s
+timeout.
 
-A command killed at its timeout keeps what it printed — the interrupt hands
-back the output so far — and `ShellResult.timedOut` says that is why it
-stopped. Here Claude Code and this
-part ways on purpose: Claude Code moves a timed-out command to the background
-and lets it run, reporting
-`Command did not complete within its 120s timeout and was moved to the background (ID: …)`.
-A command here could be left running too, now that it is a job of its own, but a
-timed-out command is still killed and `bash` adds to its result, where
-background jobs are offered, that something that long goes in again with
-`background: true` — the model's own bound is what it chose, and a command that
-ran past it has already cost the turn the wait. The descriptions say it ahead:
-`command`'s that the whole output comes back and is saved past the limit, so
-`| tail` buys nothing and a pipeline killed at the timeout loses all `tail` was
-holding — 14 of that chat's 21 empty timeouts were pipes into `tail` or `head` —
-and `timeout`'s and `background`'s that anything that may outlast the timeout is
-a job.
-
-A command that moved the shell records the directory it left it in, on the
-result as a fact, and the projection words the change into a note the model
-reads — the note is derived at wording time from the fact the part carries, not
-baked into the output, so a reload words what the live turn did and the output
-stays what the command printed. It tracks the directory across the turn's
-commands and notes a move once it has been told where the shell is standing; the
-turn's opening move is un-noted, the model having run the `cd` itself. The
-composer's bar watches the same directory live while a `!` command is being
-typed, and a tap copies it out.
-
-What a shell is spawned with — its command and environment — is fingerprinted
-in `.entoli-shell/fingerprint`, and a change drops what commands exported, as a
-respawn used to: a variable added in settings, or a Linux installed or deleted,
-reaches the next command rather than the next launch — the first one after the
-app starts too, since the fingerprint is on disk.
-
-**What the sandbox takes on Linux** is 6.12, whose Landlock (ABI 6) scopes
-signals, and unprivileged user namespaces: Landlock's network rules name ports
-and not addresses, so localhost alone is a network namespace of the command's
-own (`landlock.dart`). Older kernels are not supported, and Ubuntu 24.04 and
-later refuse the namespaces unless
-`kernel.apparmor_restrict_unprivileged_userns` is 0. There the command is not
-run, and says why. Path sockets are outside Landlock's reach, so the helper
-hides the ones something listens on that would run a command for whoever asks
-(`hide_brokers`). CI lifts the restriction, so the helper's tests run there
-and fail, rather than skip, where it does not work.
-
-**What the sandbox takes on Windows** is MXC's ProcessContainer, whose host
-support comes with Windows 11 24H2 and 25H2's 2026 PSEC updates. `wxc-exec.exe`
-is Microsoft's executor rebuilt without its telemetry routing by
-`ByteRepair/windows-sandbox`; the app's build fetches that repo's latest
-release (`tool/windows/fetch-sandbox.ps1` in the root repo) and ships it beside
-`entoli.exe`. `WindowsSandboxHelper` writes one MXC request JSON per command —
-writes only the grant, reads over the user's profile folders, localhost alone
-unless `network`, the environment layered over the profile block MXC builds —
-and prefixes the shell argv with `wxc-exec.exe <policy> --`. The policy sits in
-the system temp, carries the command's environment, and is removed when the run
-ends (`ReleasingSandboxHelper`). Windows has no
-`setsid` and no Ctrl-C: a stop or timeout is `taskkill /T /F` on `wxc-exec.exe`,
-whose job (`KILL_ON_JOB_CLOSE`) ends the tree. A host the probe (`wxc-exec
---probe`) answers no to stays `Confinement.none`, and the Terminal page keeps
-saying sandboxing is unavailable.
-
-**A sandboxed command still moves the chat.** A confined run (see "Approvals"
-in `packages/entoli_core/lib/agent/approvals.md`) follows and reports the chat's
-directory, and keeps its exports its own — which is what the tool description
-says. It starts where the chat stands (`Shell.standingIn`, read from `.entoli-shell/cwd`)
-and its trap writes where it finished to its token's file, which the shell takes
-as the chat's standing directory when the run ends. A guest's `pwd` is a guest
-path, and is kept and restored the same way.
-
-Sub-agents run `oneShot` instead: a fresh subshell per command, no state, no
-sharing. A fan-out of workers wants concurrency rather than a terminal, and a
-shell they all `cd` around is as many races as there are of them. The flag
-reaches the shell and the prompt and the tool description together, so the model
-is not told a state it cannot keep.
+**What the sandbox takes** — see `sandbox.md` beside this file: Linux's 6.12 and
+Landlock ABI 6, unprivileged user namespaces and `hide_brokers`; Windows's MXC
+ProcessContainer, `wxc-exec.exe` and the probe. Read it when changing
+`landlock.dart` or `windows_sandbox.dart`.
 
 **The output a running command is printing is visible while it prints.** A
 `ShellRun` carries an output listener beside its result, and the agent watches
