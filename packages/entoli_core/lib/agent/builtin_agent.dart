@@ -1590,8 +1590,10 @@ class BuiltinAgent implements Turn {
       _elision?.apply(session.conversation) ?? session.conversation;
 
   /// The whole request: the system prompt above [_wireConversation].
-  List<LlmMessage> get _wire =>
-      _elision?.apply(session.messages) ?? session.messages;
+  List<LlmMessage> get _wire => [
+    ...session.messages.takeWhile((m) => m.role == LlmRole.system),
+    ..._wireConversation,
+  ];
 
   /// Why the instruction files leave the conversation no room in this model, or
   /// null where they do not: compacting cannot help, since they are sent whole
@@ -1637,22 +1639,14 @@ class BuiltinAgent implements Turn {
   String? _carriedTodos() => (todos ?? todosBefore)?.carriedIfOpen;
 
   /// The user's own recent messages [session] still holds, within
-  /// [userTailTokens]: newest first while they fit, in the order they were
-  /// said. The same rule the projection keeps them by, so a reload of the
-  /// marker this compaction writes words the same conversation.
-  List<LlmMessage> _keptMail() {
-    if (userTailTokens <= 0) return const [];
-    final kept = <LlmMessage>[];
-    var left = userTailTokens;
-    for (final said in session.mail.reversed) {
-      if (!session.messages.contains(said)) continue;
-      final cost = estimateTokens([said]);
-      if (cost > left) break;
-      left -= cost;
-      kept.add(said);
-    }
-    return kept.reversed.toList();
-  }
+  /// [userTailTokens]. The rule the projection keeps them by, so a reload of
+  /// the marker this compaction writes words the same conversation.
+  List<LlmMessage> _keptMail() => userTailTokens <= 0
+      ? const []
+      : keptMailWithin(
+          session.mail.where(session.messages.contains),
+          userTailTokens,
+        );
 
   /// Replace the conversation by a summary of itself before the next request
   /// goes out, and leave the marker for the turn to write. A summarizer that
@@ -1675,9 +1669,6 @@ class BuiltinAgent implements Turn {
         final system = session.messages
             .takeWhile((m) => m.role == LlmRole.system)
             .toList();
-        // What the summary keeps word for word above itself, as the projection
-        // words it: the user's own messages the session still holds, newest
-        // while they fit the budget, whole messages only.
         final kept = _keptMail();
         session.replaceWith([
           ...system,
@@ -1691,7 +1682,7 @@ class BuiltinAgent implements Turn {
         _counted = null;
         yield CompactionEvent(
           summary: text,
-          chatTokens: estimateTokens(session.conversation),
+          chatTokens: estimateTokens(_wireConversation),
         );
     }
   }

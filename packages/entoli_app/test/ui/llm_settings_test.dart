@@ -34,8 +34,8 @@ void main() {
   bool sliderLive(WidgetTester tester, String label) =>
       tester.widget<Slider>(sliderIn(label)).onChanged != null;
 
-  Future<void> typeTotalContext(WidgetTester tester, String text) async {
-    final shown = find.text("${inK(SettingKeys.defaultTotalContext)} tokens");
+  /// Type [text] into the prompt that the row [shown] opens, and save it.
+  Future<void> typeInto(WidgetTester tester, Finder shown, String text) async {
     await scrollTo(tester, shown);
     await tester.tap(shown);
     await tester.pumpAndSettle();
@@ -49,6 +49,12 @@ void main() {
     await tester.tap(find.text("Save"));
     await settleIo(tester);
   }
+
+  Future<void> typeTotalContext(WidgetTester tester, String text) => typeInto(
+    tester,
+    find.text("${inK(SettingKeys.defaultTotalContext)} tokens"),
+    text,
+  );
 
   testWidgets("retrying is a switch, and off writes no retries", (
     tester,
@@ -147,19 +153,8 @@ void main() {
   ) async {
     await pumpTurns(tester);
     expect(settings().userTailTokens, SettingKeys.defaultUserTailTokens);
-    await scrollTo(tester, find.text("${inK(20000)} tokens"));
 
-    await tester.tap(find.text("${inK(20000)} tokens"));
-    await tester.pumpAndSettle();
-    await tester.enterText(
-      find.descendant(
-        of: find.byType(AlertDialog),
-        matching: find.byType(TextField),
-      ),
-      "0",
-    );
-    await tester.tap(find.text("Save"));
-    await settleIo(tester);
+    await typeInto(tester, find.text("${inK(20000)} tokens"), "0");
 
     expect(settings().userTailTokens, 0);
     expect(
@@ -176,31 +171,28 @@ void main() {
 
     expect(settings().elideToolResults, isFalse);
     expect(settings().toolResultsKept, isNull);
+    // The count does nothing while the switch is off, so it is dead.
+    ListTile kept() => tester.widget<ListTile>(
+      find.widgetWithText(
+        ListTile,
+        "${SettingKeys.defaultElideToolResultsKeep}",
+      ),
+    );
+    expect(kept().enabled, isFalse);
 
     await tester.tap(find.text("Drop old tool results"));
     await settleIo(tester);
 
     expect(settings().elideToolResults, isTrue);
     expect(settings().toolResultsKept, SettingKeys.defaultElideToolResultsKeep);
-    expect(
-      find.text("${SettingKeys.defaultElideToolResultsKeep}"),
-      findsWidgets,
-    );
+    expect(kept().enabled, isTrue);
 
     // Zero is a value: every result is elided.
-    await tester.tap(
-      find.text("${SettingKeys.defaultElideToolResultsKeep}").last,
-    );
-    await tester.pumpAndSettle();
-    await tester.enterText(
-      find.descendant(
-        of: find.byType(AlertDialog),
-        matching: find.byType(TextField),
-      ),
+    await typeInto(
+      tester,
+      find.text("${SettingKeys.defaultElideToolResultsKeep}"),
       "0",
     );
-    await tester.tap(find.text("Save"));
-    await settleIo(tester);
 
     expect(settings().elideToolResultsKeep, 0);
     expect(settings().toolResultsKept, 0);

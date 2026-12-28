@@ -138,18 +138,21 @@ may refuse the field; a chat's settings, and the new-chat screen's, can override
 it in `meta.json`, a reset beside it putting the chat back on the app's. Under
 it the **Agent** — command approval mode and the classifier model, which travel
 together because auto mode is unusable without one, and the standing permission
-rules the agent consults before any of it — and a **Turns** section — how a turn
-runs and is bounded: the retry rounds, the step limit, the Total Context window,
-the Auto-compact switch and share, and the Maximum response length, a number
-that is a fallback for models of unknown limit or, switched on, a cap on every
-reply (see "How long a reply may be" in
-`packages/entoli_core/lib/agent/llm/AGENTS.md`). The Agent was under General
-until it moved beside the model it runs. How long the model thinks and the image
-model's Quality are both a `ThinkingSlider` (see
-`packages/entoli_app/lib/ui/widgets/AGENTS.md`). **Memory** is what one
-conversation leaves the others: the two `AGENTS.md` files every turn is read
-from — the user's own at the root of the data directory and the project's in its
-workspace — and the ways a turn may keep what they pull in out: imports and the
+rules the agent consults before any of it — a **Turns** section — how a turn runs
+and is bounded: the retry rounds, the step limit, and the Maximum response
+length, a number that is a fallback for models of unknown limit or, switched on,
+a cap on every reply (see "How long a reply may be" in
+`packages/entoli_core/lib/agent/llm/AGENTS.md`) — and a **Compaction** section:
+the Total Context window, the Auto-compact switch and share, how many tokens of
+the user's own recent messages a summary keeps word for word above itself, and
+the switch that elides older tool results on the way to the model with how many
+newest ones stay whole. The Agent was under General until it moved beside the
+model it runs. How long the model thinks and the image model's Quality are both
+a `ThinkingSlider` (see `packages/entoli_app/lib/ui/widgets/AGENTS.md`).
+**Memory** is what one conversation leaves the others: the two `AGENTS.md`
+files every turn is read from — the user's own at the root of the data
+directory and the project's in its workspace — and the ways a turn may keep
+what they pull in out: imports and the
 nested ones found on a read, both on by default, and the patterns that keep a
 file out; the built-in projects read a note the app ships instead of any file.
 Beside them the memories the app writes for itself, which the recall, extraction

@@ -148,20 +148,23 @@ Future<List<LlmMessage>> projectionOf(
   // said, and one the summary swallows is not restated for the message after
   // the cut.
   int? task;
-  for (final (index, message) in messages.indexed) {
-    if (isMailTo(message, viewer) &&
-        message.retraction != Retraction.beforeItsTurn &&
-        _userText(message, resourcesDir, library).isNotEmpty) {
-      task = index;
-      break;
+  if (first) {
+    for (final (index, message) in messages.indexed) {
+      if (isMailTo(message, viewer) &&
+          message.reaction == null &&
+          message.retraction != Retraction.beforeItsTurn &&
+          _userText(message, resourcesDir, library).isNotEmpty) {
+        task = index;
+        break;
+      }
     }
   }
 
   // The user's own recent messages the summary keeps word for word above
   // itself, newest first while they fit the budget.
-  final kept = marker == null || userTailTokens <= 0
-      ? const <int, LlmMessage>{}
-      : _keptMail(
+  final candidates = marker == null || userTailTokens <= 0
+      ? const <(int, LlmMessage)>[]
+      : _keptCandidates(
           messages,
           from,
           userTailTokens,
@@ -171,6 +174,7 @@ Future<List<LlmMessage>> projectionOf(
           first: first,
           task: task,
         );
+  final kept = {for (final (index, _) in candidates) index};
 
   // Every resource at once rather than a message at a time, so a long
   // conversation's reads overlap rather than queue. Only the verbatim half's
@@ -180,8 +184,7 @@ Future<List<LlmMessage>> projectionOf(
   final files = await Future.wait(
     messages.asMap().entries.map(
       (e) =>
-          (coveredIn(e.key) < e.value.parts.length ||
-                  kept.containsKey(e.key)) &&
+          (coveredIn(e.key) < e.value.parts.length || kept.contains(e.key)) &&
               _filesOf(e.value).isNotEmpty
           ? attachmentsOf(e.value, load)
           : _noFiles,
@@ -190,18 +193,14 @@ Future<List<LlmMessage>> projectionOf(
   final projected = <LlmMessage>[];
   // What the summary keeps reads above it, in the order it was said: the
   // summary is the last thing before what follows the cut.
-  for (final index in kept.keys.toList()..sort()) {
-    final said = kept[index]!;
-    final message = files[index].isEmpty
-        ? said
-        : LlmMessage(
-            role: said.role,
-            text: said.text,
-            attachments: files[index].values.toList(),
-            skill: said.skill,
-          );
-    projected.add(message);
-    mail?.add(message);
+  for (final said in keptMailWithin([
+    for (final (index, said) in candidates)
+      files[index].isEmpty
+          ? said
+          : said.copyWith(attachments: files[index].values.toList()),
+  ], userTailTokens)) {
+    projected.add(said);
+    mail?.add(said);
   }
   if (marker != null) {
     projected.add(
@@ -268,7 +267,9 @@ Future<List<LlmMessage>> projectionOf(
           skill: _sentSkill(message, library),
         );
         projected.add(said);
-        if (mine) mail?.add(said);
+        // A reaction is the app's phrasing of the user's, not something they
+        // wrote, so a summary never keeps it word for word.
+        if (mine && message.reaction == null) mail?.add(said);
       case MessageRole.assistant:
         // Someone else's reply reaches this viewer labeled as theirs: an
         // assistant message is, by provider convention, the model's own words,
@@ -323,15 +324,14 @@ Future<List<LlmMessage>> projectionOf(
   return projected;
 }
 
-/// The user's own messages a summary keeps word for word above itself: the
-/// newest of the span the summary covers — [from] on is the tail, read once —
-/// while they fit [budget] tokens, in the order they were said. Whole messages
-/// only: one too big for what is left is not kept, nor is anything older than
-/// it. Counted on what the message says; a file riding one goes with it.
+/// The user's own messages a summary keeps word for word above itself, before
+/// their files are read: the newest of the span the summary covers walking back
+/// from [from], while their words alone fit [budget] tokens, oldest first.
+/// [keptMailWithin] settles which of them the files of still let fit.
 ///
 /// A reaction is not a message the user wrote, and a message addressed to
 /// somebody else is not the viewer's own.
-Map<int, LlmMessage> _keptMail(
+List<(int, LlmMessage)> _keptCandidates(
   List<Message> messages,
   int from,
   int budget,
@@ -341,7 +341,7 @@ Map<int, LlmMessage> _keptMail(
   required bool first,
   required int? task,
 }) {
-  final kept = <int, LlmMessage>{};
+  final candidates = <(int, LlmMessage)>[];
   var left = budget;
   for (var index = from - 1; index >= 0; index--) {
     final message = messages[index];
@@ -364,9 +364,26 @@ Map<int, LlmMessage> _keptMail(
     final cost = estimateTokens([said]);
     if (cost > left) break;
     left -= cost;
-    kept[index] = said;
+    candidates.add((index, said));
   }
-  return kept;
+  return candidates.reversed.toList();
+}
+
+/// The newest of [mail] — oldest first, as it was said — that fits [budget]
+/// tokens, whole messages only: one too big for what [budget] has left is not
+/// kept, nor is anything older than it. Counted on everything a message
+/// carries, its files included, so the live turn and a reload keep the same
+/// ones.
+List<LlmMessage> keptMailWithin(Iterable<LlmMessage> mail, int budget) {
+  final kept = <LlmMessage>[];
+  var left = budget;
+  for (final said in mail.toList().reversed) {
+    final cost = estimateTokens([said]);
+    if (cost > left) break;
+    left -= cost;
+    kept.add(said);
+  }
+  return kept.reversed.toList();
 }
 
 /// What a request leaves out of a long conversation to keep it inside the
@@ -394,10 +411,14 @@ final class ToolResultElision {
         if (message.role == LlmRole.tool) index,
     ];
     if (results.length <= keep) return messages;
-    final names = _callNames(messages);
+    final asked = {
+      for (final message in messages)
+        for (final call in message.toolCalls)
+          if (call.name == askToolName) call.id,
+    };
     final elided = <int>{
       for (final index in results.take(results.length - keep))
-        if (names[messages[index].toolCallId] != askToolName) index,
+        if (!asked.contains(messages[index].toolCallId)) index,
     };
     if (elided.isEmpty) return messages;
     return [
@@ -405,20 +426,9 @@ final class ToolResultElision {
         if (!elided.contains(index))
           message
         else
-          LlmMessage(
-            role: LlmRole.tool,
-            toolCallId: message.toolCallId,
-            text: note,
-          ),
+          message.copyWith(text: note, attachments: const []),
     ];
   }
-
-  /// Which call is which, by id: the name a result is worded by is on the
-  /// assistant message that made it.
-  static Map<String?, String> _callNames(List<LlmMessage> messages) => {
-    for (final message in messages)
-      for (final call in message.toolCalls) call.id: call.name,
-  };
 }
 
 /// Where a resource's bytes are, given the name a [FilePart] holds. Null for

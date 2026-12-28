@@ -95,10 +95,10 @@ the request sends every tool result but the newest N as a note that it was
 dropped, the images one carried with it, so a long turn's old output stops
 filling the context. `BuiltinAgent` applies it per step to the request it is
 about to send (`_wire`) and measures the budget on the same elided
-conversation, so the trigger and the context meter count what is actually
-sent. The session, the log and the summarizer keep every result whole, so a
-change to the setting lands on the next step. An `ask_user` result is the
-user's own words and is never elided.
+conversation, so the trigger, the context meter and the size a compaction
+records all count what is actually sent. The session, the log and the summarizer
+keep every result whole, so a change to the setting lands on the next step. An
+`ask_user` result is the user's own words and is never elided.
 
 **The turn compacts itself when the next request would cross the line.** A
 chat's auto-compaction runs when a turn settles (`Compactions.ifFull`), which
@@ -120,7 +120,8 @@ guess, the rule `ifFull` keeps, and neither is a chat with auto-compact off.
 being no help against what is sent whole every time.
 
 On that, `_compactSession` asks the summarizer bound on the agent for a summary
-of `session.conversation` and replaces the session with the system messages and
+of `session.conversation` and replaces the session with the system messages, the
+recent user messages `userTailTokens` keeps word for word above the summary, and
 the summary turn `summarizedTurnText` words — carrying the open task list, from
 the turn's own `todos` or the chat's list from before it, as the projection
 words one its summary swallowed, and only the list written before the cut. What

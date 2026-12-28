@@ -643,7 +643,6 @@ class BuiltinBackend implements AgentBackend {
         viewer: participant,
         compactions: compactions,
         library: library,
-        userTailTokens: app.userTailTokens,
       );
       // A resumed turn has no prompt of its own to read `@agent` mentions out
       // of, or to tell the classifier what was asked, so both come off the
@@ -1003,6 +1002,7 @@ class BuiltinBackend implements AgentBackend {
           first: dress,
           viewer: participant,
           library: library,
+          mail: session.mail,
         ),
       )
       ..addAll(assistantMessages([part]));
@@ -1027,7 +1027,6 @@ class BuiltinBackend implements AgentBackend {
     required String viewer,
     required PromptLibrary? library,
     List<ConversationCompaction> compactions = const [],
-    int userTailTokens = 0,
   }) async {
     final chatId = conversation.chatId;
     final session = (_sessions[conversation] ??= {}).putIfAbsent(
@@ -1043,7 +1042,6 @@ class BuiltinBackend implements AgentBackend {
           viewer: viewer,
           compactions: compactions,
           library: library,
-          userTailTokens: userTailTokens,
           mail: mail,
         ),
         mail: mail,
@@ -1060,7 +1058,6 @@ class BuiltinBackend implements AgentBackend {
       compactions: compactions,
       viewer: viewer,
       library: library,
-      userTailTokens: userTailTokens,
     );
     return session;
   }
@@ -1078,7 +1075,6 @@ class BuiltinBackend implements AgentBackend {
     required List<ConversationCompaction> compactions,
     required String viewer,
     required PromptLibrary? library,
-    required int userTailTokens,
   }) async {
     // No history is the caller saying nothing about the room: the held words
     // stand.
@@ -1089,13 +1085,7 @@ class BuiltinBackend implements AgentBackend {
     // reply the warm session only partly holds — so the log is asked again.
     if (compactions.isNotEmpty &&
         !covered.contains(compactions.last.upToMessageId)) {
-      return _refillFromLog(
-        session,
-        chatId,
-        viewer: viewer,
-        library: library,
-        userTailTokens: userTailTokens,
-      );
+      return _refillFromLog(session, chatId, viewer: viewer, library: library);
     }
     // The covered ids are the history's head, or the session is beyond what
     // the caller words a room with and the log says it again.
@@ -1106,7 +1096,6 @@ class BuiltinBackend implements AgentBackend {
           chatId,
           viewer: viewer,
           library: library,
-          userTailTokens: userTailTokens,
         );
       }
     }
@@ -1149,7 +1138,6 @@ class BuiltinBackend implements AgentBackend {
           chatId,
           viewer: viewer,
           library: library,
-          userTailTokens: userTailTokens,
         );
       }
       // Past the tail: the whole span from here words as it stands, first
@@ -1180,7 +1168,6 @@ class BuiltinBackend implements AgentBackend {
     String chatId, {
     required String viewer,
     required PromptLibrary? library,
-    required int userTailTokens,
   }) async {
     final replayed = replayTree(await store.readRecords(chatId));
     if (replayed.messages.isEmpty) return;
@@ -1192,7 +1179,6 @@ class BuiltinBackend implements AgentBackend {
         viewer: viewer,
         compactions: replayed.compactions,
         library: library,
-        userTailTokens: userTailTokens,
         mail: mail,
       ),
       mail: mail,
@@ -1257,6 +1243,10 @@ class BuiltinBackend implements AgentBackend {
 
   /// [messages] of this chat as the model reads them, the attachments read and
   /// named from its own `resources/`: the one way the backend projects.
+  ///
+  /// The recent-messages budget is read here rather than handed in, so a call
+  /// that forgets to pass it cannot word the same summary differently from the
+  /// one that took it. A span with no marker keeps nothing, so it is not asked.
   Future<List<LlmMessage>> _projected(
     String chatId,
     List<Message> messages, {
@@ -1264,7 +1254,6 @@ class BuiltinBackend implements AgentBackend {
     required String viewer,
     required PromptLibrary? library,
     List<ConversationCompaction> compactions = const [],
-    int userTailTokens = 0,
     List<LlmMessage>? mail,
   }) async {
     final project = await store.projectOf(chatId);
@@ -1276,7 +1265,9 @@ class BuiltinBackend implements AgentBackend {
       load: _resourcesOf(chatId),
       resourcesDir: config.resourcesDir(chatId, project: project),
       library: library,
-      userTailTokens: userTailTokens,
+      userTailTokens: compactions.isEmpty
+          ? 0
+          : AppSettings.load(config).userTailTokens,
       mail: mail,
     );
   }
@@ -1409,7 +1400,6 @@ class BuiltinBackend implements AgentBackend {
       return fail("No model is set up to summarize this chat with.");
     }
     final library = _turnLibrary(settings);
-    final tail = AppSettings.load(config).userTailTokens;
     // Summarized as Athena reads the room: the default route's view, in
     // which the room's says to nobody else are her own.
     final projected = await _projected(
@@ -1418,7 +1408,6 @@ class BuiltinBackend implements AgentBackend {
       viewer: viewer,
       compactions: compactions,
       library: library,
-      userTailTokens: tail,
     );
     final summary = await _summarizerFor(target, chatId).summarize(
       projected,
@@ -1439,9 +1428,15 @@ class BuiltinBackend implements AgentBackend {
           viewer: viewer,
           compactions: [...compactions, marker],
           library: library,
-          userTailTokens: tail,
         );
-        return Compacted(marker.copyWith(chatTokens: estimateTokens(after)));
+        final keep = AppSettings.load(config).toolResultsKept;
+        return Compacted(
+          marker.copyWith(
+            chatTokens: estimateTokens(
+              keep == null ? after : ToolResultElision(keep).apply(after),
+            ),
+          ),
+        );
     }
   }
 

@@ -541,8 +541,9 @@ class _ElideToolResultsRow extends SettingsRowWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tr = context.tr;
-    final on = scopeOf(ref, at).resolve(SettingKeys.elideToolResults)!;
-    final kept = scopeOf(ref, at).resolve(SettingKeys.elideToolResultsKeep)!;
+    final scope = scopeOf(ref, at);
+    final on = scope.resolve(SettingKeys.elideToolResults)!;
+    final kept = scope.resolve(SettingKeys.elideToolResultsKeep)!;
     return AdvancedRow(
       title: tr.settings.elideOldToolResults,
       values: values,

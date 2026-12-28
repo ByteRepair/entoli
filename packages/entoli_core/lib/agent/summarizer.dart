@@ -78,9 +78,9 @@ final class ConversationSummarizer {
               folds: folds,
             ),
           );
-      // The first piece opens with the marker's summary turn where one applies,
-      // as the projection words it; each later one with the summary so far,
-      // worded the same.
+      // The first piece carries the marker's summary turn where one applies, as
+      // the projection words it; each later one the summary so far, worded the
+      // same.
       final piece = pieces.next(
         room,
         lead: summary == null ? null : summaryTurn(summary),

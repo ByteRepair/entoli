@@ -17,8 +17,8 @@ final _summaryTags = RegExp(r"<summary>\s*([\s\S]*?)\s*</summary>");
 /// model's writing and never a request or approval from them, and that the
 /// summary describes the work rather than the summarizing. [instructions] are
 /// the user's own focus from `/compact <instructions>`; [folds] says the
-/// conversation opens with an earlier summary, which the new one merges rather
-/// than stands in for, the conversation winning on conflict.
+/// conversation holds an earlier summary, which the new one merges rather than
+/// stands in for, the conversation winning on conflict.
 class CompactPrompt {
   CompactPrompt._();
 
@@ -70,13 +70,12 @@ the handover that produced it."""
     if (folds) {
       text += """
 
-The conversation above opens with an earlier summary of itself. Fold it into
-yours: its goals, standing constraints and decisions stay even where the
-messages after it are silent about them, and only finished or superseded
-material is dropped. Where the messages and the older summary disagree, the
-messages are the newer account — keep theirs and let the old claim go. Move
-finished work into the finished half, and bring the goal and the remaining
-work up to date.""";
+The conversation above holds an earlier summary of itself. Fold it into yours:
+its goals, standing constraints and decisions stay even where the messages are
+silent about them, and only finished or superseded material is dropped. Where
+the messages and the older summary disagree, the messages are the newer
+account — keep theirs and let the old claim go. Move finished work into the
+finished half, and bring the goal and the remaining work up to date.""";
     }
     if (instructions != null && instructions.trim().isNotEmpty) {
       text +=

@@ -48,12 +48,14 @@ void main() {
     bool first = true,
     String? viewer,
     List<ConversationCompaction> compactions = const [],
+    int userTailTokens = 0,
   }) => projectionOf(
     messages,
     first: first,
     load: noResources,
     viewer: viewer,
     compactions: compactions,
+    userTailTokens: userTailTokens,
   );
 
   setUp(() => next = 0);
@@ -1255,19 +1257,20 @@ void main() {
       said(MessageRole.assistant, const [MessagePart.text(text: "done")]),
     ];
 
+    /// [messages] summarized up to [boundary], keeping [tokens] of the user's
+    /// own recent words above the summary.
     Future<List<LlmMessage>> keep(
       List<Message> messages,
       int tokens, {
       String? viewer,
       String boundary = "m3",
-    }) => projectionOf(
+    }) => project(
       messages,
-      load: noResources,
       viewer: viewer,
+      userTailTokens: tokens,
       compactions: [
         ConversationCompaction(upToMessageId: boundary, summary: "The gist."),
       ],
-      userTailTokens: tokens,
     );
 
     test(
@@ -1344,6 +1347,45 @@ void main() {
         expect(projected.single.text, contains("The gist."));
       },
     );
+
+    test("a file riding a kept message is charged to the budget", () async {
+      final turn = [
+        said(MessageRole.user, const [
+          MessagePart.file(
+            resource: "diagram.png",
+            filename: "diagram.png",
+            mimeType: "image/png",
+          ),
+          MessagePart.text(text: "what is this?"),
+        ]),
+        said(MessageRole.assistant, const [MessagePart.text(text: "done")]),
+      ];
+      Future<List<LlmMessage>> kept(int tokens) => projectionOf(
+        turn,
+        load: (resource) async => Uint8List.fromList([1, 2, 3]),
+        compactions: [
+          ConversationCompaction(upToMessageId: turn.last.id, summary: "it"),
+        ],
+        userTailTokens: tokens,
+      );
+      // Enough for the words alone, not for the image the message carries
+      // whole: the message is not kept, rather than kept over budget.
+      final words = estimateTokens([
+        LlmMessage(
+          role: LlmRole.user,
+          text: userTurnText(
+            "what is this?\n\n(attached: diagram.png)",
+            at: at,
+            first: true,
+          ),
+        ),
+      ]);
+
+      expect(await kept(words), hasLength(1));
+      final withImage = await kept(words + 1000);
+      expect(withImage, hasLength(2));
+      expect(withImage.first.attachments.single.filename, "diagram.png");
+    });
   });
 
   test(

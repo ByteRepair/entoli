@@ -153,11 +153,11 @@ A row is never left live while it does nothing. Disabled is `EnabledRows`
 (`packages/entoli_app/lib/ui/widgets/enabled_rows.dart`) around the rows a
 switch governs: the shared controls under it — the scoped widgets, the
 `Resettable` switch, dropdown and slider, `ProjectDropdown`, the model picker,
-`InstalledPicker`, the thinking slider — read it and draw themselves disabled,
-so a page wraps the rows rather than threading a flag. A control put under one
-for the first time reads `EnabledRows.of` the same way; `EditableRow` and
-`PromptField` do not yet. The advanced settings are apart from both: hidden
-because the user chose not to see them.
+`InstalledPicker`, `PromptedRow`, the thinking slider — read it and draw
+themselves disabled, so a page wraps the rows rather than threading a flag. A
+control put under one for the first time reads `EnabledRows.of` the same way;
+`EditableRow` and `PromptField` do not yet. The advanced settings are apart
+from both: hidden because the user chose not to see them.
 
 ## Advanced settings
 
