@@ -11,6 +11,7 @@ import "package:entoli_core/model/project.dart";
 import "../../core/l10n/translation.dart";
 import "../../providers.dart";
 import "../../app/voice/voice_models.dart" show speechReadyProvider;
+import "package:entoli_core/view/edition.dart" show Corners;
 import "package:entoli_core/view/fonts.dart";
 import "package:entoli_core/view/theme.dart";
 import "../selection.dart";
@@ -135,6 +136,7 @@ class _NewChatState extends ConsumerState<_NewChat> {
           switch (slot) {
             ComposerReady(:final binding) => TutorialAnchor(
               id: tutorialComposerAnchor,
+              radius: Corners.composer,
               child: Composer(model: _model, binding: binding),
             ),
             _ => const ViewOnlyBar(),
@@ -706,6 +708,7 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
         docked(
           TutorialAnchor(
             id: tutorialComposerAnchor,
+            radius: Corners.composer,
             child: Composer(key: _composer, model: _model, binding: binding),
           ),
         ),

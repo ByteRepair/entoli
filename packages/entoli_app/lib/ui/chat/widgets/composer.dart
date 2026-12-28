@@ -374,6 +374,8 @@ class ComposerState extends ConsumerState<Composer> {
                       Expanded(
                         child: TutorialAnchor(
                           id: tutorialComposerFieldAnchor,
+                          // Sits 6 inside the composer's own 16, so concentric.
+                          radius: Corners.row,
                           child: field,
                         ),
                       ),
@@ -421,6 +423,7 @@ class ComposerState extends ConsumerState<Composer> {
                       // The rule is the controller's.
                       TutorialAnchor(
                         id: tutorialComposerSendAnchor,
+                        radius: double.infinity,
                         child: ListenableBuilder(
                           listenable: _sendState,
                           builder: (context, _) =>

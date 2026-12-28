@@ -13,7 +13,9 @@ The guide is the barrier, not the route: the route lays none of its own, so a
 under it. A plain step dims the window with one and blocks everything. A step
 with `interactive: true` dims it around a hole per anchor instead: each anchor
 takes taps and typing, and everything else still takes the hit — the gap
-between two anchors included.
+between two anchors included. A hole is as round as the widget behind it says
+it is (`TutorialAnchor.radius`, taken from `Corners`; past half the box, a pill
+or a circle), and the hit test follows the same shape as the paint.
 
 The focus is held the same way. `TutorialGuide` listens to the focus manager
 and takes the focus back whenever it lands anywhere but the guide or an
@@ -28,7 +30,7 @@ interactive step with none blocks the page like a plain one.
 
 A step can also wait on the app. `TutorialStep.passesOn` names a `TutorialSignal`
 and keeps Next disabled until the app calls `TutorialSignals.fire` with it while
-that step is up; how ended stays passed, so walking back to it leaves Next open.
-The signals are the front end's to name and fire — the package knows none of
-them. The window's words come from `TutorialCopy`, supplied by the front end
+that step is up; once passed it stays passed, so walking back to it leaves Next
+open. The signals are the front end's to name and fire — the package knows none
+of them. The window's words come from `TutorialCopy`, supplied by the front end
 too, so the package carries no application strings.

@@ -49,13 +49,15 @@ class _TutorialGuideState extends State<TutorialGuide> {
 
   /// Each anchor's box in the guide's own coordinates; none where the step has
   /// none on screen.
-  List<Rect> _holes = const [];
+  List<TutorialBox> _holes = const [];
 
   /// The whole box the anchors make, which the window is placed off; null with
   /// no anchor on screen.
   Rect? get _anchor => _holes.isEmpty
       ? null
-      : _holes.reduce((whole, hole) => whole.expandToInclude(hole));
+      : _holes
+            .map((hole) => hole.rect)
+            .reduce((whole, rect) => whole.expandToInclude(rect));
 
   /// The steps whose signal has fired; kept so walking back to one leaves its
   /// Next open.
@@ -109,15 +111,18 @@ class _TutorialGuideState extends State<TutorialGuide> {
     setState(() => _passed.add(step.id));
   }
 
-  List<Rect> _anchorsOf(TutorialStep step) {
-    final box = _layoutKey.currentContext?.findRenderObject();
-    if (box is! RenderBox || !box.hasSize) return const [];
+  List<TutorialBox> _anchorsOf(TutorialStep step) {
+    final layout = _layoutKey.currentContext?.findRenderObject();
+    if (layout is! RenderBox || !layout.hasSize) return const [];
     return [
       for (final id in step.anchors)
-        if (TutorialAnchors.globalRectOf(id) case final global?)
-          Rect.fromPoints(
-            box.globalToLocal(global.topLeft),
-            box.globalToLocal(global.bottomRight),
+        if (TutorialAnchors.boxOf(id) case final box?)
+          (
+            rect: Rect.fromPoints(
+              layout.globalToLocal(box.rect.topLeft),
+              layout.globalToLocal(box.rect.bottomRight),
+            ),
+            radius: box.radius,
           ),
     ];
   }
@@ -233,7 +238,7 @@ class _TutorialGuideState extends State<TutorialGuide> {
     _scheduleMeasure();
     // An interactive step stays live where its anchors are, and only there:
     // the dimming and the barrier leave a hole over each of them.
-    final holes = step.interactive ? _holes : const <Rect>[];
+    final holes = step.interactive ? _holes : const <TutorialBox>[];
     return PopScope(
       canPop: false,
       child: FocusScope(
@@ -275,13 +280,20 @@ class _TutorialGuideState extends State<TutorialGuide> {
   }
 }
 
+/// [box] as a rounded rectangle at [offset], round no further than it fits.
+RRect _rounded(TutorialBox box, Offset offset) {
+  final rect = box.rect.shift(offset);
+  final radius = math.min(box.radius, rect.shortestSide / 2);
+  return RRect.fromRectAndRadius(rect, Radius.circular(radius));
+}
+
 /// Dims the window but for [holes], and takes every hit outside them, so only
 /// the step's anchors and the guide window above stay live.
 class _GuideScrim extends LeafRenderObjectWidget {
   const _GuideScrim({required this.color, required this.holes});
 
   final Color color;
-  final List<Rect> holes;
+  final List<TutorialBox> holes;
 
   @override
   _RenderGuideScrim createRenderObject(BuildContext context) =>
@@ -308,8 +320,8 @@ class _RenderGuideScrim extends RenderBox {
     markNeedsPaint();
   }
 
-  List<Rect> _holes;
-  set holes(List<Rect> value) {
+  List<TutorialBox> _holes;
+  set holes(List<TutorialBox> value) {
     if (listEquals(value, _holes)) return;
     _holes = value;
     markNeedsPaint();
@@ -323,29 +335,35 @@ class _RenderGuideScrim extends RenderBox {
   @override
   void paint(PaintingContext context, Offset offset) {
     final paint = Paint()..color = _color;
-    final rect = offset & size;
-    final holes = [
-      for (final hole in _holes)
-        if (hole.shift(offset).intersect(rect) case final clipped
-            when !clipped.isEmpty)
-          clipped,
-    ];
-    if (holes.isEmpty) {
-      context.canvas.drawRect(rect, paint);
-      return;
-    }
+    final window = offset & size;
     final path = Path()
       ..fillType = PathFillType.evenOdd
-      ..addRect(rect);
-    for (final hole in holes) {
-      path.addRect(hole);
+      ..addRect(window);
+    var cut = 0;
+    for (final hole in _holes) {
+      final rounded = _rounded(hole, offset);
+      final clipped = rounded.outerRect.intersect(window);
+      if (clipped.isEmpty) continue;
+      path.addRRect(
+        RRect.fromRectAndRadius(
+          clipped,
+          Radius.circular(
+            math.min(hole.radius, rounded.outerRect.shortestSide / 2),
+          ),
+        ),
+      );
+      cut++;
+    }
+    if (cut == 0) {
+      context.canvas.drawRect(window, paint);
+      return;
     }
     context.canvas.drawPath(path, paint);
   }
 
   @override
   bool hitTestSelf(Offset position) =>
-      !_holes.any((hole) => hole.contains(position));
+      !_holes.any((hole) => _rounded(hole, Offset.zero).contains(position));
 }
 
 class _GuideWindow extends StatelessWidget {

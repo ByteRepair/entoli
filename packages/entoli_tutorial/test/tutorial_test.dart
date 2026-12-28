@@ -80,9 +80,10 @@ List<TutorialStep> _twoSteps() => [
 
 /// A page with a field to point at and a field the page keeps for itself.
 class _FieldHost extends StatefulWidget {
-  const _FieldHost({required this.steps});
+  const _FieldHost({required this.steps, this.fieldRadius = 0});
 
   final List<TutorialStep> steps;
+  final double fieldRadius;
 
   @override
   State<_FieldHost> createState() => _FieldHostState();
@@ -113,6 +114,7 @@ class _FieldHostState extends State<_FieldHost> {
           top: 40,
           child: TutorialAnchor(
             id: "field",
+            radius: widget.fieldRadius,
             child: SizedBox(
               width: 200,
               height: 40,
@@ -550,6 +552,34 @@ void main() {
       host.focus.requestFocus();
       await tester.pump();
       expect(host.focus.hasFocus, isFalse);
+    });
+
+    testWidgets("a rounded anchor is live inside its corners only", (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: entoliTheme(Brightness.light),
+          home: _FieldHost(
+            steps: one(interactive: true),
+            // Past half the 40-tall box, so the hole is a pill: its corners
+            // are cut away.
+            fieldRadius: 24,
+          ),
+        ),
+      );
+      await tester.tap(find.text("Start"));
+      await tester.pumpAndSettle();
+      final host = tester.state<_FieldHostState>(find.byType(_FieldHost));
+
+      final box = tester.getRect(field());
+      await tester.tapAt(box.topLeft + const Offset(2, 2));
+      await tester.pump();
+      expect(host.focus.hasFocus, isFalse);
+
+      await tester.tapAt(box.center);
+      await tester.pump();
+      expect(host.focus.hasFocus, isTrue);
     });
 
     testWidgets("keeps every anchor live and the gap between them shut", (
