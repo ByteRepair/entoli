@@ -681,7 +681,9 @@ void main() {
     // The file, since online the copy's are read from its mirror.
     await until(
       () =>
-          ChatMeta.parse(away.meta.readAsStringSync()).reasoningEffort ==
+          ChatMeta.fromJson(
+            jsonDecode(away.meta.readAsStringSync()) as Map<String, dynamic>,
+          ).reasoningEffort ==
           ReasoningEffort.high,
     );
     final meta = await home.repo.loadMeta(_chat);

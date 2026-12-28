@@ -551,13 +551,14 @@ void main() {
         await seedProject(config, "off-team", omada: false);
         seedAgent(config, "my-team", "scout", "the scout");
 
+        final settings = settingsIn(config);
         final on = await PromptLibrary.from([
-          BundledPrompts(project: "on-team"),
-          DirectoryPrompts(config, project: "on-team"),
+          BundledPrompts(project: "on-team", settings: settings),
+          DirectoryPrompts(config, project: "on-team", settings: settings),
         ]);
         final off = await PromptLibrary.from([
-          BundledPrompts(project: "off-team"),
-          DirectoryPrompts(config, project: "off-team"),
+          BundledPrompts(project: "off-team", settings: settings),
+          DirectoryPrompts(config, project: "off-team", settings: settings),
         ]);
 
         expect(
@@ -580,9 +581,10 @@ void main() {
       seedAgent(config, "my-team", "scout", "the base's");
       seedAgent(config, "team", "scout", "the team's");
 
+      final settings = settingsIn(config);
       final library = await PromptLibrary.from([
-        BundledPrompts(project: "team"),
-        DirectoryPrompts(config, project: "team"),
+        BundledPrompts(project: "team", settings: settings),
+        DirectoryPrompts(config, project: "team", settings: settings),
       ]);
 
       expect(

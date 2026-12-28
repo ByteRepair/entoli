@@ -1,3 +1,4 @@
+import "dart:convert";
 import "dart:io";
 
 import "package:file/local.dart";
@@ -143,8 +144,9 @@ void main() {
         const [],
       );
 
-      final meta = ChatMeta.parse(
-        File(config.metaFile(result.chatId)).readAsStringSync(),
+      final meta = ChatMeta.fromJson(
+        jsonDecode(File(config.metaFile(result.chatId)).readAsStringSync())
+            as Map<String, dynamic>,
       );
       expect(meta.approveMode, ApproveMode.never);
       expect(meta.headless, true);
@@ -158,8 +160,9 @@ void main() {
     final (run, _, _) = runner(repository);
     final result = await run.run(trigger(), "", const []);
 
-    final meta = ChatMeta.parse(
-      File(config.metaFile(result.chatId)).readAsStringSync(),
+    final meta = ChatMeta.fromJson(
+      jsonDecode(File(config.metaFile(result.chatId)).readAsStringSync())
+          as Map<String, dynamic>,
     );
     expect(meta.tempChatTtl, isNull);
   });

@@ -191,6 +191,10 @@ class ChatRepository {
   /// has no state of its own on disk.
   final _mirrorDrafts = <String, Draft>{};
 
+  /// Chats whose directory is going: a settings write that lands after the
+  /// removal puts the file back into a directory that is being deleted.
+  final _deleting = <String>{};
+
   /// The skills and agents a turn in [project] can name.
   PromptLibrary libraryOf(String? project) => _libraryFor(project);
 
@@ -669,6 +673,7 @@ class ChatRepository {
   /// device's, not a change here.
   Future<void> _writeMeta(String chatId, ChatMeta meta) async {
     if (remote?.metaOf(chatId) != null) return remote!.saveMeta(chatId, meta);
+    if (_deleting.contains(chatId)) return;
     final project = await _store.projectOf(chatId);
     final refused = await SettingsRepo(_data).writeAll(
       meta.doc,
@@ -748,28 +753,25 @@ class ChatRepository {
   }) async {
     final data = _data;
     final namespace = DataNamespaces.of(at.scope);
-    final doc = data.document(
+    var changed = false;
+    // In the document's turn, so it cannot land after the document went.
+    await data.update(
       at.origin,
       namespace,
       project: at.project,
       chat: at.chat,
+      change: (doc) {
+        if (at.chat != null && _deleting.contains(at.chat)) return;
+        changed = mergeEveryDevice(
+          doc,
+          fields,
+          scope: at.scope,
+          app: _appDoc,
+          localWins: localWins,
+        );
+      },
     );
-    if (!mergeEveryDevice(
-      doc,
-      fields,
-      scope: at.scope,
-      app: _appDoc,
-      localWins: localWins,
-    )) {
-      return false;
-    }
-    await data.persist(
-      at.origin,
-      namespace,
-      project: at.project,
-      chat: at.chat,
-    );
-    return true;
+    return changed;
   }
 
   /// Make what this device holds of a paired device's chat what it was told,
@@ -953,6 +955,7 @@ class ChatRepository {
   Future<void> publishContextWindows(String chatId) async {
     final data = _data;
     if (!originOf(chatId).isHere) return;
+    if (_deleting.contains(chatId)) return;
     final state = await _store.loadState(chatId);
     if (state == null) return;
     final project = state.project;
@@ -983,6 +986,7 @@ class ChatRepository {
       project: project,
       chat: chatId,
       change: (doc) {
+        if (_deleting.contains(chatId)) return;
         final held = doc.raw[_windowsKey];
         if (held is Map &&
             held.length == windows.length &&
@@ -1375,20 +1379,27 @@ class ChatRepository {
     cards.forget(id);
     await _backend.disposeChat(id);
     final project = await _store.projectOf(id);
-    // Its settings document is written outside the store's queue: dropping it
-    // first waits out a write under way, which would otherwise land in the
-    // directory the store is deleting.
-    await _data.remove(
-      SettingsOrigin.here,
-      DataNamespaces.chatMeta,
-      project: project,
-      chat: id,
-    );
-    await _foldersOf(
-      project,
-    ).reap(under: _config.workspaceDir(id, project: project));
-    await _store.delete(id);
-    _changes.add(Deleted(id));
+    _deleting.add(id);
+    try {
+      // Its settings document is written outside the store's queue: dropping
+      // it first waits out a write under way, which would otherwise land in
+      // the directory the store is deleting.
+      await _data.remove(
+        SettingsOrigin.here,
+        DataNamespaces.chatMeta,
+        project: project,
+        chat: id,
+      );
+      await _foldersOf(
+        project,
+      ).reap(under: _config.workspaceDir(id, project: project));
+      await _store.delete(id);
+      _changes.add(Deleted(id));
+    } finally {
+      // A write queued while the directory went runs out its turn first.
+      await _data.settle();
+      _deleting.remove(id);
+    }
   }
 
   Future<void> deleteAllChats() async {

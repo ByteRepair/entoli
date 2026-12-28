@@ -3,7 +3,6 @@ import "dart:typed_data";
 import "package:uuid/uuid.dart";
 
 import "chat_log.dart";
-import "chat_meta.dart";
 import "models.dart";
 
 /// Persistent on-disk store for chats: `state.json` and `conv.jsonl` under the
@@ -137,10 +136,6 @@ abstract class ChatStore {
   /// Read a staged skill package out of `skill-installs/<installId>/`; null once
   /// the chat and its staging are gone.
   Future<Uint8List?> readSkillInstall(String chatId, String installId);
-
-  Future<ChatMeta> loadMeta(String chatId);
-
-  Future<void> saveMeta(String chatId, ChatMeta meta);
 
   Future<CardStates> loadCardStates(String chatId);
 

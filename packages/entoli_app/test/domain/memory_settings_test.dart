@@ -56,9 +56,9 @@ void main() {
         const SettingAddress.app(SettingsOrigin.here),
       );
       final file = File(config.settingsFile);
-      final json =
-          (file.existsSync() ? jsonDecode(file.readAsStringSync()) : const {})
-              as Map<String, dynamic>;
+      final json = file.existsSync()
+          ? jsonDecode(file.readAsStringSync()) as Map<String, dynamic>
+          : const <String, dynamic>{};
       for (final key in [
         "instructionImports",
         "nestedInstructions",

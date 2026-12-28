@@ -1,5 +1,3 @@
-import "dart:convert";
-
 import "model_options.dart";
 import "permission.dart";
 import "settings/keys.dart";
@@ -88,17 +86,6 @@ class ChatMeta {
   factory ChatMeta.fromJson(Map<String, dynamic> json) =>
       ChatMeta.of(SettingsDocument(json: json));
 
-  /// Null is a `meta.json` that was never written, which inherits everything —
-  /// and so is one that cannot be parsed.
-  factory ChatMeta.parse(String? text) {
-    if (text == null) return ChatMeta();
-    try {
-      return ChatMeta.fromJson(jsonDecode(text) as Map<String, dynamic>);
-    } catch (_) {
-      return ChatMeta();
-    }
-  }
-
   /// The same overrides again, to be edited without the original moving; the
   /// values are mutable and the settings page writes them in place.
   ChatMeta copy() => ChatMeta.of(doc.copy());
@@ -108,6 +95,4 @@ class ChatMeta {
   bool get isEmpty => doc.isEmpty;
 
   Map<String, dynamic> toJson() => doc.toJson();
-
-  String encode() => jsonEncode(toJson());
 }

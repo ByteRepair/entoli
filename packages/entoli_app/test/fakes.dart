@@ -45,7 +45,6 @@ import "package:entoli_core/model/turn_action.dart";
 import "package:entoli_core/model/sub_agents.dart";
 import "package:entoli_core/model/background_work.dart";
 import "package:entoli_core/model/chat_log.dart";
-import "package:entoli_core/model/chat_meta.dart";
 import "package:entoli_core/model/chat_store.dart";
 import "package:entoli_core/model/assistant_launch.dart";
 import "package:entoli_core/model/file_handoff.dart";
@@ -1226,7 +1225,6 @@ class FakeBackend implements AgentBackend {
 class FakeChatStore implements ChatStore {
   final Map<String, ChatState> _states = {};
   final Map<String, List<ChatRecord>> _logs = {};
-  final Map<String, ChatMeta> _metas = {};
   final Map<String, Map<String, Uint8List>> _resources = {};
   final Map<String, Map<String, Uint8List>> _draftResources = {};
 
@@ -1333,7 +1331,6 @@ class FakeChatStore implements ChatStore {
   Future<void> delete(String id) async {
     _states.remove(id);
     _logs.remove(id);
-    _metas.remove(id);
     _resources.remove(id);
     _draftResources.remove(id);
     _artifacts.remove(id);
@@ -1456,22 +1453,6 @@ class FakeChatStore implements ChatStore {
   /// Stages a skill package under the fake, the way the backend would.
   void stageSkillInstall(String chatId, String installId, Uint8List bytes) =>
       _skillInstalls.putIfAbsent(chatId, () => {})[installId] = bytes;
-
-  @override
-  Future<ChatMeta> loadMeta(String chatId) async =>
-      _metas[chatId] ?? ChatMeta();
-
-  /// Thrown by the next [saveMeta] instead of writing: a disk that refused.
-  Object? failSaveMeta;
-
-  @override
-  Future<void> saveMeta(String chatId, ChatMeta meta) async {
-    if (failSaveMeta case final error?) {
-      failSaveMeta = null;
-      throw error;
-    }
-    _metas[chatId] = meta;
-  }
 
   final Map<String, CardStates> cardStates = {};
 

@@ -357,8 +357,9 @@ void main() {
 
       expect((await repo.loadMeta(chat.state.id)).model, "qwen-2.5");
       expect(
-        ChatMeta.parse(
-          File(config.metaFile(chat.state.id)).readAsStringSync(),
+        ChatMeta.fromJson(
+          jsonDecode(File(config.metaFile(chat.state.id)).readAsStringSync())
+              as Map<String, dynamic>,
         ).model,
         "qwen-2.5",
       );

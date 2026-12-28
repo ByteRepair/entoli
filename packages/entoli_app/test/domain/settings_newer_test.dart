@@ -1,3 +1,5 @@
+import "dart:convert";
+
 import "package:clock/clock.dart";
 import "package:entoli_core/model/chat_meta.dart";
 import "package:entoli_core/model/project_settings.dart";
@@ -76,7 +78,9 @@ void main() {
 
   test("when each was changed is kept through a save", () {
     final ours = at(2, () => ChatMeta(headless: true));
-    final read = ChatMeta.parse(ours.encode());
+    final read = ChatMeta.fromJson(
+      jsonDecode(jsonEncode(ours.toJson())) as Map<String, dynamic>,
+    );
     expect(
       merge(
         read.doc,

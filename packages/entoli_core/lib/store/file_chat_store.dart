@@ -14,7 +14,6 @@ import "../model/keyed_queue.dart";
 import "../model/log.dart";
 import "zip.dart" show archiveOf;
 import "../model/chat_log.dart";
-import "../model/chat_meta.dart";
 import "../model/documents.dart";
 import "../model/draft_files.dart";
 import "../model/chat_store.dart";
@@ -470,23 +469,6 @@ class FileChatStore implements ChatStore {
           config.draftDir(chatId, project: project),
         ).deleteResource(resource);
       });
-
-  @override
-  Future<ChatMeta> loadMeta(String chatId) async => ChatMeta.parse(
-    await _readOrNull(
-      config.metaFile(chatId, project: await projectOf(chatId)),
-    ),
-  );
-
-  @override
-  Future<void> saveMeta(String chatId, ChatMeta meta) async {
-    final project = await projectOf(chatId);
-    await config.ensureChatDirs(chatId, project: project);
-    await _write.write(
-      config.metaFile(chatId, project: project),
-      meta.encode(),
-    );
-  }
 
   @override
   Future<CardStates> loadCardStates(String chatId) async {
