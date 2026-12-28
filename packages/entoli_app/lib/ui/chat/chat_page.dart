@@ -24,7 +24,10 @@ import "chat_settings_page.dart";
 import "../../app/chat_session.dart";
 import "../../app/devices/project.dart";
 import "../../app/project_groups.dart";
-import "package:entoli_core/transcript/reader.dart" show WidgetReader;
+import "package:entoli_core/transcript/reader.dart"
+    show ContainerReader, WidgetReader;
+import "package:entoli_core/transcript/activity.dart"
+    show activityCatalogProvider;
 import "../../app/new_chat_session.dart";
 import "chat_expiry.dart";
 import "../../app/composer.dart"
@@ -36,7 +39,8 @@ import "../../app/composer.dart"
         ComposerStarting,
         ComposerViewOnly;
 import "../../app/devices/chat.dart";
-import "package:entoli_core/view/chat/plan_page.dart" show PlanButton;
+import "../../app/chat_find.dart" show ChatFind;
+import "package:entoli_core/view/chat/plan_page.dart" show planItem;
 import "package:entoli_core/transcript/find.dart";
 import "package:entoli_core/transcript/transcript.dart";
 import "package:entoli_core/model/formatting.dart" show formatRemaining;
@@ -60,6 +64,9 @@ import "../../app/voice/voice_seat.dart";
 import "../voice/voice_dock.dart";
 import "../voice/widgets/dock_rise.dart";
 import "package:entoli_core/view/widgets/edge_drawer.dart";
+import "package:entoli_core/view/widgets/nav_drawer.dart" show compactWidth;
+import "package:entoli_core/view/widgets/page_bar.dart"
+    show PageAction, PageMenuItem;
 import "package:entoli_core/view/widgets/dialogs.dart" show notify, sayLater;
 import "package:entoli_core/transcript/turn_driver.dart";
 import "../../data/app_assets.dart";
@@ -514,6 +521,11 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
   /// The conversation on screen, which a message sent follows.
   final GlobalKey<ConversationViewState> _conversation = GlobalKey();
 
+  /// What find lays a message out with, so its bubbles are the ones drawn.
+  late final _reader = ContainerReader(
+    ProviderScope.containerOf(context, listen: false),
+  );
+
   final _railDrawer = EdgeDrawerController();
 
   /// The chat already asked about, so a rebuild does not prompt again.
@@ -660,20 +672,10 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
                 ),
               ),
             ),
-          if (ref.watch(
-            appSettingsProvider.select((s) => s.showChapterRailButton),
-          ))
-            EdgeDrawerButton(
-              controller: _railDrawer,
-              icon: Icons.bookmarks_outlined,
-              tooltip: context.tr.view.chapters,
-            ),
-          PlanButton(chatId: widget.chatId),
-          // Last, so its slot stays put whether or not a plan has a button.
-          IconButton(
-            icon: const Icon(Icons.search),
-            tooltip: context.tr.chat.findInConversation,
-            onPressed: _session.find.toggle,
+          _ChatTitleActions(
+            chatId: widget.chatId,
+            railDrawer: _railDrawer,
+            find: _session.find,
           ),
         ],
       ),
@@ -743,7 +745,13 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
     if (cached == null || chat.state.id != cached.state.id) _findKeys.clear();
     _findChat = chat;
     _findQuery = query;
-    _findMatches = findInChat(chat, query, tr: context.tr);
+    _findMatches = findInChat(
+      chat,
+      query,
+      catalog: ref.read(activityCatalogProvider),
+      reader: _reader,
+      tr: context.tr,
+    );
     if (_session.find.open && sameQuery && previous != null) {
       final at = _findMatches.indexWhere(previous.sameAs);
       final next = at >= 0
@@ -987,6 +995,58 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
     final lines =
         scaler.scale(_titleHeight) + details * scaler.scale(_TitleLine.height);
     return math.max(kToolbarHeight, lines);
+  }
+}
+
+/// The chat title bar's own actions: the chapters, the plan with its progress,
+/// find. Buttons where the bar has room for them, else folded into one menu
+/// with the same labels and order. What is running stays outside this.
+class _ChatTitleActions extends ConsumerWidget {
+  const _ChatTitleActions({
+    required this.chatId,
+    required this.railDrawer,
+    required this.find,
+  });
+
+  final String chatId;
+  final EdgeDrawerController railDrawer;
+  final ChatFind find;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final chapters = ref.watch(
+      appSettingsProvider.select((s) => s.showChapterRailButton),
+    );
+    final plan = planItem(context, ref, chatId);
+    final tr = context.tr;
+    return ListenableBuilder(
+      listenable: railDrawer,
+      builder: (context, _) {
+        // Too narrow for the bar's actions beside the title: they fold into
+        // one menu.
+        final compact = MediaQuery.sizeOf(context).width < compactWidth;
+        return PageAction.overflow(
+          icon: Icons.menu,
+          spread: !compact,
+          items: [
+            // The rail is only offered where it is closed into a drawer, which
+            // it attaches to on being built.
+            if (chapters && railDrawer.attached)
+              PageMenuItem(
+                label: tr.view.chapters,
+                icon: Icons.bookmarks_outlined,
+                onSelected: railDrawer.toggle,
+              ),
+            ?plan,
+            PageMenuItem(
+              label: tr.chat.findInConversation,
+              icon: Icons.search,
+              onSelected: find.toggle,
+            ),
+          ],
+        ).build(context);
+      },
+    );
   }
 }
 

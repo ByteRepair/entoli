@@ -398,7 +398,10 @@ data — a `title` and a `subtitle`, how it is left, and its `PageAction`s — a
 drawn as an `AppBar`.
 `PageAction.overflow` is the one for a bar whose width varies: its `items`
 are buttons where the caller says there is room (`spread`, beside a docked
-sidebar) and a More menu where there is not. `PageAction.item` is one such
-item, a button either way. A bar that would hide its secondary actions in a
-menu takes it rather than choosing between the two itself; the workspace explorer's editor
-is the first.
+sidebar) and a More menu where there is not, over `icon` where the caller
+gives one. `PageAction.item` is one such item, a button either way.
+`PageAction.build` draws one wherever the bar is not a `PageBar`: the chat
+title bar lays out its own, folded in a window narrower than `compactWidth`
+into a hamburger, and keeps the running-turn spinner beside them. A bar that
+would hide its secondary actions in a menu takes it rather than choosing
+between the two itself; the workspace explorer's editor is the first.

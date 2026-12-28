@@ -53,7 +53,7 @@ class PageBar extends StatelessWidget implements PreferredSizeWidget {
               ),
             ],
           ),
-    actions: [for (final action in actions) action._button(context)],
+    actions: [for (final action in actions) action.build(context)],
     bottom: bottom,
   );
 }
@@ -96,13 +96,16 @@ sealed class PageAction {
   const factory PageAction.item(PageMenuItem item) = PageItemAction;
 
   /// [items] as buttons where the bar has the room ([spread]), else folded
-  /// into a menu.
+  /// into a menu, drawn with [icon] where it is given.
   const factory PageAction.overflow({
     required List<PageMenuItem> items,
     required bool spread,
+    IconData? icon,
   }) = PageOverflowAction;
 
-  Widget _button(BuildContext context);
+  /// Drawn as a widget, for a bar that is not a [PageBar] to lay its own
+  /// actions out itself.
+  Widget build(BuildContext context);
 }
 
 /// One choice of a [PageAction.menu].
@@ -141,7 +144,7 @@ class PageIconAction extends PageAction {
   final VoidCallback? onPressed;
 
   @override
-  Widget _button(BuildContext context) =>
+  Widget build(BuildContext context) =>
       IconButton(icon: Icon(icon), tooltip: label, onPressed: onPressed);
 }
 
@@ -157,7 +160,7 @@ class PageTextAction extends PageAction {
   final bool prominent;
 
   @override
-  Widget _button(BuildContext context) => prominent
+  Widget build(BuildContext context) => prominent
       ? Padding(
           padding: const EdgeInsets.only(right: 12),
           child: FilledButton(onPressed: onPressed, child: Text(label)),
@@ -173,7 +176,7 @@ class PageMenuAction extends PageAction {
   final List<PageMenuItem> items;
 
   @override
-  Widget _button(BuildContext context) =>
+  Widget build(BuildContext context) =>
       PageMenuButton(icon: icon, label: label, items: items);
 }
 
@@ -227,26 +230,32 @@ class PageItemAction extends PageAction {
   final PageMenuItem item;
 
   @override
-  Widget _button(BuildContext context) => _ItemButton(item);
+  Widget build(BuildContext context) => _ItemButton(item);
 }
 
 class PageOverflowAction extends PageAction {
-  const PageOverflowAction({required this.items, required this.spread});
+  const PageOverflowAction({
+    required this.items,
+    required this.spread,
+    this.icon,
+  });
 
   final List<PageMenuItem> items;
   final bool spread;
+  final IconData? icon;
 
   @override
-  Widget _button(BuildContext context) => Row(
+  Widget build(BuildContext context) => Row(
     mainAxisSize: MainAxisSize.min,
     children: [
       if (spread)
         for (final item in items) _ItemButton(item)
       else if (items.isNotEmpty)
         PageMenuAction(
+          icon: icon,
           label: context.tr.view.more,
           items: items,
-        )._button(context),
+        ).build(context),
     ],
   );
 }

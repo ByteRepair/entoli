@@ -53,13 +53,6 @@ void main() {
     matching: find.byType(TextField),
   );
 
-  Future<void> openFind(WidgetTester tester) async {
-    await tester.tap(find.byTooltip("Find in conversation"));
-    await tester.pump();
-    await tester.pump();
-    await settleIo(tester);
-  }
-
   IconButton button(WidgetTester tester, IconData icon) =>
       tester.widget<IconButton>(find.widgetWithIcon(IconButton, icon));
 

@@ -1378,5 +1378,27 @@ Future<void> openRowMenu(WidgetTester tester, String title) async {
   await tester.pump(const Duration(milliseconds: 400));
 }
 
+/// Find in the open chat, from the title bar's magnifier or, where the bar is
+/// too narrow for it, from the bar's menu. [settle] is off for a chat holding a
+/// turn, whose spinner never lets a settle finish.
+Future<void> openFind(WidgetTester tester, {bool settle = true}) async {
+  final button = find.byTooltip("Find in conversation");
+  if (button.evaluate().isNotEmpty) {
+    await tester.tap(button);
+  } else {
+    await tester.tap(find.byTooltip("More"));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.text("Find in conversation"));
+  }
+  await tester.pump();
+  await tester.pump();
+  if (settle) {
+    await settleIo(tester);
+  } else {
+    await frames(tester);
+  }
+}
+
 /// An on-device voice model, by its catalog id, as a pick.
 ModelChoice onDevice(String id) => (providerId: localProviderId, modelId: id);

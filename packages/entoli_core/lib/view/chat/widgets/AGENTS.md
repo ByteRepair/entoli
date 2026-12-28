@@ -217,7 +217,7 @@ centred whether it is there or not, and it is drawn only where the margin has
 room for it — `ReadableColumn`'s `side` — from the first prompt on: a lone tick
 still says where the conversation starts. Where there is no room it is in an
 `EdgeDrawer`, a strip swiped in from the right edge, or brought by the chat
-page's Chapters button (`EdgeDrawerButton`), that stays while its ticks
+page's Chapters button, that stays while its ticks
 are pressed, each saying its prompt's first line as a hover would; a press there
 waits to be told from the swipe that closes it. A command the user ran is a
 chapter as well, its tooltip the `!` line as typed, since it is something they did there. A
@@ -306,7 +306,9 @@ Every occurrence is `primary` at 0.16,
 the picked one at 0.38. The count and the step are `findInChat`'s, off the chat
 (`ChatFind` on the page), while the emphasis is found again here, where the
 words actually landed: a bubble is told its picked ordinal and counts its own
-occurrences in paint order. `FindExcluded` marks the chrome inside a bubble that
+occurrences in paint order. `MessageBubble` numbers its bubbles off
+`MessageLayout.blocks`, the same blocks `findInChat` walks, so a match's bubble
+number and the bubble it is painted in come from one layout. `FindExcluded` marks the chrome inside a bubble that
 must not be searched — the bullets and a code block's bar, the two things
 already `SelectionContainer.disabled` — and a formula is skipped, its paragraph
 being TeX's placeholder rather than what it reads as. The rects last measured

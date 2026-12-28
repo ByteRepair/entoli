@@ -459,9 +459,16 @@ press.
 
 **Find is the titlebar's magnifier and Cmd/Ctrl+F.** It is `AppAction.findInChat`,
 which is why it is in Settings > Shortcuts and in the Chat menu too, and it is
-the last action in the bar, after `PlanButton`, so its slot stays put whether or
-not a plan has a button. It is drawn on any chat on screen, as the command is
-available on any chat shown (`AppFacts.chatShown`) — an empty chat included,
+the last of the bar's actions, after the plan's, so its slot stays put whether
+or not the chat has a plan. The bar's own actions — chapters, the plan with its
+progress, find — are one list (`_ChatTitleActions`) handed to
+`PageAction.overflow`: buttons where the bar has room, else a labelled
+hamburger (tooltip "More") in a window narrower than `compactWidth`. The
+running-turn spinner stays outside either. Chat
+settings stays the title strip's tap and delete stays at the bottom of chat
+settings, so neither moves into the menu. It is drawn on any chat on screen, as
+the command is available on any chat shown (`AppFacts.chatShown`) — an empty
+chat included,
 since the two answers should not disagree — and it only reads, so a mirrored,
 imported or view-only chat has it as well. On a chat that already has the bar
 open the command re-focuses the field and selects what is in it rather than
@@ -491,10 +498,14 @@ reads once drawn — a soft line break as the space the renderer puts there, a
 hard one as a newline, code keeping its lines (`RenderedOutline.drawn`) — the
 notices, a `!` command as typed, an error worded as it is drawn (with the
 `Error:` the app puts in front of it, from the `Translations` the page hands
-in), and a steer as the bubble of its own it is. The bubbles are numbered the
-way `MessageLayout` lays them out: every steer counts, empty or not, and a
-compaction cut inside a reply opens the next one (`compactionCutOf`,
-`cutOfMessage`). Matching is literal, case-insensitive and left to right, and
+in), and a steer as the bubble of its own it is. What a message says and which
+bubble it is in comes from `MessageLayout.blocks`, the layout `MessageBubble`
+draws from, so one producer decides both: every steer counts, empty or not, and
+a compaction cut inside a reply opens the next bubble (`cutOfMessage`). The
+page hands in the `ActivityCatalog` and a `SettingReader` that laying a message
+out needs, and a reply's drawn markdown is cached by its source, held to a
+budget of characters and evicted oldest-first, since a keystroke lays every
+reply out again. Matching is literal, case-insensitive and left to right, and
 never the markdown source — a query of `**` matches nothing. `findNeedle` and
 `findOccurrences` are the whole rule, and the painter counts its boxes with
 them too, so what the model picked and what is drawn cannot drift apart. Tool

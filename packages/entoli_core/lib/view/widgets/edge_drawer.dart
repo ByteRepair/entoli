@@ -104,28 +104,3 @@ class EdgeDrawerController extends ChangeNotifier {
     super.dispose();
   }
 }
-
-class EdgeDrawerButton extends StatelessWidget {
-  const EdgeDrawerButton({
-    super.key,
-    required this.controller,
-    required this.icon,
-    required this.tooltip,
-  });
-
-  final EdgeDrawerController controller;
-  final IconData icon;
-  final String tooltip;
-
-  @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: controller,
-    builder: (context, _) => controller.attached
-        ? IconButton(
-            icon: Icon(icon),
-            tooltip: tooltip,
-            onPressed: controller.toggle,
-          )
-        : const SizedBox.shrink(),
-  );
-}

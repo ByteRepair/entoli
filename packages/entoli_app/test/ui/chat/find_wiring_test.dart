@@ -4,7 +4,10 @@ import "package:super_sliver_list/super_sliver_list.dart";
 import "package:entoli_core/model/agent_backend.dart";
 import "package:entoli_core/model/l10n/translation.dart" show Translations;
 import "package:entoli_core/model/models.dart";
+import "package:entoli_core/transcript/activity.dart"
+    show activityCatalogProvider;
 import "package:entoli_core/transcript/find.dart";
+import "package:entoli_core/transcript/reader.dart" show ContainerReader;
 import "package:entoli_core/view/chat/widgets/conversation_view.dart";
 import "package:entoli_core/view/chat/widgets/message_bubble.dart";
 import "package:entoli_app/app/chat/chat_providers.dart";
@@ -53,13 +56,6 @@ void main() {
     matching: find.byType(TextField),
   );
 
-  Future<void> openFind(WidgetTester tester) async {
-    await tester.tap(find.byTooltip("Find in conversation"));
-    await tester.pump();
-    await tester.pump();
-    await settleIo(tester);
-  }
-
   ScrollPosition position(WidgetTester tester) => tester
       .widget<Scrollable>(find.byType(Scrollable).first)
       .controller!
@@ -92,7 +88,13 @@ void main() {
       await tester.pump();
 
       final chat = await io(tester, () => app.repo.openChat(id));
-      final matches = findInChat(chat, "needle", tr: Translations());
+      final matches = findInChat(
+        chat,
+        "needle",
+        catalog: app.container.read(activityCatalogProvider),
+        reader: ContainerReader(app.container),
+        tr: Translations(),
+      );
       final expected = matches.indexWhere(
         (m) => int.parse(m.messageId.substring(1)) >= topIndex,
       );
@@ -216,9 +218,7 @@ void main() {
       until: find.byType(ApprovalBanner),
     );
 
-    await tester.tap(find.byTooltip("Find in conversation"));
-    await tester.pump();
-    await tester.pump();
+    await openFind(tester, settle: false);
 
     expect(find.byType(FindBar), findsOneWidget);
     expect(find.byType(ApprovalBanner), findsOneWidget);

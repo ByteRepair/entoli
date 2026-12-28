@@ -3,10 +3,20 @@ import "../model/l10n/translation.dart";
 import "../model/models.dart";
 import "../model/reply_markdown.dart";
 import "../model/rendered_outline.dart";
-import "../model/shell.dart" show shellBypassCommand;
-import "../model/system_notification.dart"
-    show isNotice, systemNotificationBody;
-import "message.dart" show CompactionCut, ErrorSaid, cutOfMessage;
+import "activity.dart" show ActivityCatalog;
+import "message.dart"
+    show
+        BubbleBlock,
+        CommandSaid,
+        ErrorSaid,
+        MessageLayout,
+        MessageMoment,
+        NoticeSaid,
+        ProseSaid,
+        Said,
+        SteerBlock,
+        cutOfMessage;
+import "reader.dart" show SettingReader;
 
 /// One place the query matched in what the conversation draws.
 ///
@@ -14,25 +24,19 @@ import "message.dart" show CompactionCut, ErrorSaid, cutOfMessage;
 /// steer read into it, which names itself in [within]. [bubble] is which of
 /// the message's bubbles it falls in, in draw order (a reply's own bubble or
 /// one of its steers), and [ordinal] counts the matches within that bubble,
-/// which is what picks one of the drawn occurrences for emphasis. [start] and
-/// [end] are offsets in the message's drawn text, a match never spanning two
-/// things it said.
+/// which is what picks one of the drawn occurrences for emphasis.
 class FindMatch {
   const FindMatch({
     required this.messageId,
     this.within,
     required this.bubble,
     required this.ordinal,
-    required this.start,
-    required this.end,
   });
 
   final String messageId;
   final String? within;
   final int bubble;
   final int ordinal;
-  final int start;
-  final int end;
 
   /// Whether this is the same place in the conversation as [other]: what
   /// survives a turn landing while the reader is on it.
@@ -45,7 +49,7 @@ class FindMatch {
   @override
   String toString() =>
       "FindMatch($messageId${within == null ? "" : "/$within"} "
-      "b$bubble#$ordinal $start..$end)";
+      "b$bubble#$ordinal)";
 }
 
 /// Where [query] matches what [chat] draws, oldest first.
@@ -56,9 +60,16 @@ class FindMatch {
 /// attachments and a shell run's output are not: the first two are chrome, and
 /// the output is a block of its own rather than something said. The query is
 /// literal and case-insensitive; a blank one matches nothing.
+///
+/// What a message says, and which bubble it is in, comes from [MessageLayout],
+/// the layout the reply is drawn from, so a match is numbered the way the
+/// screen numbers it: [catalog] and [reader] are what laying a message out
+/// needs, and [tr] words what an error is drawn as.
 List<FindMatch> findInChat(
   Chat chat,
   String query, {
+  required ActivityCatalog catalog,
+  required SettingReader reader,
   required Translations tr,
 }) {
   final needle = findNeedle(query);
@@ -66,107 +77,84 @@ List<FindMatch> findInChat(
   final matches = <FindMatch>[];
   for (final message in chat.messages) {
     if (!drawnAsRow(message)) continue;
-    final bubbles = _bubblesOf(message, cutOfMessage(chat, message), tr);
-    var base = 0;
-    for (final (bubble, said) in bubbles.indexed) {
+    final blocks = MessageLayout(
+      message,
+      chatId: chat.state.id,
+      catalog: catalog,
+      cut: cutOfMessage(chat, message),
+    ).blocks(reader, MessageMoment.still);
+    // Counted as `MessageBubble` counts them: one bubble per bubble drawn,
+    // the reply's own or a steer's, including a steer that says nothing.
+    var bubble = 0;
+    for (final block in blocks) {
+      final List<Said> said;
+      final String? within;
+      switch (block) {
+        case BubbleBlock(said: final texts):
+          said = texts;
+          within = null;
+        case SteerBlock(message: final steer):
+          said = block.bubble.said;
+          within = steer.id;
+        default:
+          continue;
+      }
       var ordinal = 0;
-      for (final (:text, :within) in said) {
-        for (final (start, end) in findOccurrences(text, needle)) {
+      for (final s in said) {
+        for (final _ in findOccurrences(_saidText(s, tr), needle)) {
           matches.add(
             FindMatch(
               messageId: message.id,
               within: within,
               bubble: bubble,
               ordinal: ordinal++,
-              start: base + start,
-              end: base + end,
             ),
           );
         }
-        // The pieces of a message are laid out one under another, so the
-        // text read back has a line between them.
-        base += text.length + 1;
       }
+      bubble++;
     }
   }
   return matches;
 }
 
-/// One thing a message says, as drawn, and the steer it came from if any.
-typedef _Said = ({String text, String? within});
+/// [said] as the reader sees it, which is what the query is matched against.
+String _saidText(Said said, Translations tr) => switch (said) {
+  ProseSaid(:final markdown) => _rendered(markdown),
+  NoticeSaid(:final text) => text,
+  ErrorSaid() => said.text(tr),
+  CommandSaid(:final command) => command,
+};
 
-/// The text of [message] the way its bubbles are drawn, in order: the rules
-/// are `MessageLayout`'s, which is what puts them on screen. Each entry is
-/// one bubble — a reply's own, or a steer's — so a bubble's matches can be
-/// counted on their own. [cut] splits the reply where a compaction took over
-/// it, and [tr] words what an error is drawn as.
-List<List<_Said>> _bubblesOf(
-  Message message,
-  CompactionCut? cut,
-  Translations tr,
-) {
-  final command = message.role == MessageRole.user
-      ? shellBypassCommand(message.plainText)
-      : null;
-  final notice = isNotice(message);
-  final bubbles = <List<_Said>>[];
-  var said = <_Said>[];
-  void close() {
-    if (said.isEmpty) return;
-    bubbles.add(said);
-    said = <_Said>[];
-  }
-
-  for (final (i, part) in message.parts.indexed) {
-    // The summary covered the parts before the cut; what the reply says after
-    // it is the next bubble, the way `MessageLayout` lays it out.
-    if (cut != null && i == cut.covered) close();
-    switch (part) {
-      case TextPart(:final text):
-        if (command != null) {
-          said.add((text: command, within: null));
-        } else if (notice) {
-          said.add((text: systemNotificationBody(text), within: null));
-        } else {
-          said.add((text: _rendered(text), within: null));
-        }
-      case ErrorPart(message: final error):
-        said.add((text: ErrorSaid(error).text(tr), within: null));
-      case SteerPart(message: final steer):
-        close();
-        final text = isNotice(steer)
-            ? systemNotificationBody(steer.plainText)
-            : _rendered(steer.plainText);
-        // Counted whether or not it said anything: a steer bubble is drawn
-        // either way, and every bubble after it is numbered from there.
-        bubbles.add([if (text.isNotEmpty) (text: text, within: steer.id)]);
-      // What a turn did breaks the bubble it did it between — the activities
-      // are drawn as rows of their own.
-      case ReasoningPart() ||
-          ToolCallPart() ||
-          ToolResultPart() ||
-          InstructionsPart() ||
-          ApprovalPart() ||
-          ArtifactPart() ||
-          SkillInstallPart() ||
-          IntegrationRequestPart():
-        close();
-      // A run and the reply's own files are shown apart from what it said.
-      case ShellRunPart():
-        close();
-      case FilePart():
-        if (message.role != MessageRole.user) close();
-      case ReactionPart() || IntegrationAnswerPart() || McpPromptPart():
-        break;
-    }
-  }
-  close();
-  return bubbles;
-}
+/// Markdown already drawn, kept because a keystroke in find lays every reply
+/// out again. Held to a budget of source characters rather than a count, so a
+/// chat of many replies still finds what it drew last time, and evicted
+/// oldest-first.
+final _drawn = <String, String>{};
+var _drawnChars = 0;
+const _drawnCharLimit = 256 * 1024;
 
 /// [markdown] as it reads once drawn.
-String _rendered(String markdown) =>
-    const ReplyMarkdown().parse(markdown).map(RenderedOutline.drawn).join("\n");
+String _rendered(String markdown) {
+  final cached = _drawn[markdown];
+  if (cached != null) return cached;
+  final drawn = const ReplyMarkdown()
+      .parse(markdown)
+      .map(RenderedOutline.drawn)
+      .join("\n");
+  // One reply bigger than the whole budget is drawn and not kept, so that it
+  // does not empty the cache on its way through.
+  if (markdown.length <= _drawnCharLimit) {
+    while (_drawnChars + markdown.length > _drawnCharLimit) {
+      final oldest = _drawn.keys.first;
+      _drawnChars -= oldest.length;
+      _drawn.remove(oldest);
+    }
+    _drawnChars += markdown.length;
+    _drawn[markdown] = drawn;
+  }
+  return drawn;
+}
 
 /// [query] as it is matched: lower case, and null where it is blank and so
 /// matches nothing.

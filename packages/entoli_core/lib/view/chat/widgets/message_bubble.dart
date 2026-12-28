@@ -465,8 +465,8 @@ class _MessageBubbleState extends ConsumerState<MessageBubble> {
   List<Widget> _rows(BuildContext context, Color? bg) {
     final theme = Theme.of(context);
     final blocks = _layout.blocks(WidgetReader(ref), widget.moment);
-    // Counted the way `findInChat` counts them: the reply's own bubbles and
-    // its steers, in the order they are drawn.
+    // Numbered from `MessageLayout`'s blocks, which is how `findInChat`
+    // numbers them: the reply's own bubbles and its steers, in draw order.
     var bubble = -1;
     return [
       for (final block in blocks)
