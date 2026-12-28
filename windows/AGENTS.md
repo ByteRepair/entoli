@@ -16,6 +16,7 @@ build and the installer are CI's (`release-build.yml`'s `windows` job,
 image carries Visual Studio and the .NET SDK, so neither needs installing;
 the job is `./.github/actions/flutter-setup`, a `flutter build windows`, and
 the packaging script — every job that touches Dart sharing the same setup.
+Test the chain by dispatching `release-build.yml` with no tag.
 
 ## The MSI
 

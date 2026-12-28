@@ -37,8 +37,8 @@ phone too: the recognizer that resolves is not the system default, and the
 session hears silence. No probe from the app can make the framework trust the
 service, and which service it trusts is the user's setting, not the app's, so
 the honest answer is the other engine: pick a downloaded model and listen
-through sherpa, the same way the desktops do. See "Android ships the libraries
-and downloads the models" in `AGENTS.md` for what that costs the APK. The same
+through sherpa, the same way the desktops do. See "Android's libraries" in
+`../AGENTS.md` for what that costs the APK. The same
 fact is why the probe reports the system's pick rather than any installed
 service — see "The probe's answer" below.
 

@@ -36,6 +36,13 @@ pipes. Read it when changing the iOS shell or its FFI bridge.
 See `ish.md` — what runs on the simulator, how the framework is wired and what
 is left for a device. Read it when changing the iSH build or link wiring.
 
+iSH (iOS's emulator) builds with `tool/ios/ish/build.sh`. It inits the
+submodule at `tool/ios/ish/src/` and its `deps/` submodules, then compiles the
+core (libarchive included), the FFI bridge and the guest's vdso into an
+XCFramework. Needs macOS and Xcode; see "Bring-up status" in `ish.md` for why
+the app build never runs it. `git submodule update --init --recursive` fetches
+the source — a clone without it has an empty `src/`.
+
 ## The interrupt, and its escalation
 
 See `ish.md` — how a stop reaches the guest, live output, hangup and worker
@@ -75,6 +82,8 @@ its limits and decisions. Read it when changing the Apple model channel or
 
 See `mlx.md` — MLX's catalog, runtime, conversation cache, channel, budget and
 build. Read it when changing MLX models, their channel, memory limits or build.
+
+MLX for iOS and macOS builds with `tool/apple/mlx/build.sh`.
 
 ## The rootfs
 

@@ -124,60 +124,9 @@ names the whole lineage.
 
 ## One source per device
 
-A device has one implementation of a kind. Where the platform has its own source
-the core's fallback is not bound beside it (`deviceIntegrations()` in the
-adapter): the agent is never handed a guess where a fix was there to be had. The
-location is CoreLocation on iOS and macOS, `LocationManager` on Android, and
-ipinfo.io's guess from the IP address on Linux and Windows, marked
-`approximate`.
-
-The location is the only one with a fallback. Every other integration exists
-on a platform only where the platform has an API for it, and is not listed
-where it has none:
-
-- **Calendar**: EventKit on iOS and macOS, `CalendarContract` on Android,
-  Evolution Data Server over D-Bus on Linux. **Tasks** under it: EventKit's
-  reminders, and Evolution's task lists; Android has no tasks provider.
-  **Invitations**: Android answers one for the user (`calendar_respond`). On
-  iOS `calendar_open_invitation` opens the system's event sheet, where the
-  user answers, EventKit's participant status being read-only. macOS has no
-  such sheet, and iCalendar's `PARTSTAT` reaches the organizer only where the
-  server does the scheduling, so the rest have neither tool.
-- **Clock**: AlarmKit on iOS, which lists and cancels what Entoli set; the
-  Clock app's intents on Android, which can say only when the next alarm
-  rings. The desktops have no alarm API.
-- **Music**: the Music app over Apple Events on macOS (its songs and
-  playlists searched), MediaPlayer on iOS (the library searched), whatever
-  app is playing on Android through its media session (notification access;
-  played by name through the play-from-search intent), MPRIS on Linux (its
-  playlists searched), and the Global System Media Transport Controls on
-  Windows (whichever app has a media session; no library is shared, so
-  nothing is searched or played by name).
-- **Email**: Mail over Apple Events on macOS, which reads, drafts and sends;
-  the compose sheet on iOS and the compose intent on Android, which draft;
-  the user's account over IMAP and SMTP on Linux and Windows, which reads,
-  files drafts in the Drafts folder and sends.
-- **Messages**: Messages over Apple Events on macOS, which lists the
-  conversations and sends, with **Read Message History** under it reading
-  `chat.db`; the compose sheet on iOS and the SMS intent on Android, which
-  draft.
-- **Health**: Health Connect on Android, HealthKit on iOS, one contract
-  for both. Neither desktop has a health store an app can reach.
-- **External Files**: folders picked from the system's file picker on iOS
-  and Android, which is where every cloud provider on a phone hands its
-  files over (iCloud Drive, Google Drive, Dropbox, Nextcloud), so one picker
-  reaches them all with no account of ours. The desktops have none and need
-  none: their providers sync to ordinary folders, which a work folder grants.
-
-Where a platform has no source of its own for the calendar (Windows), the
-user's account over CalDAV stands in, its task lists as Tasks. Evolution's
-calendar and a CalDAV server's are one class, `IcalCalendar` in the adapter,
-over the books of an `IcalBooks`.
-
-`available()` is how a device without the service is left out: Linux without
-Evolution, a phone with no mail app or that cannot text, an Android with no
-clock app. `DeviceIntegrations.states()` skips an integration that is not, and
-its children with it.
+Which platform implements which integration, the location fallback and
+`available()`: `packages/entoli_core/lib/agent/integrations/platforms.md` —
+read it when changing a platform's integration or adding one.
 
 ## Switched on, and granted
 
@@ -237,58 +186,15 @@ form first (`switchOnWithSetup`), and a form closed unsaved leaves it off.
 
 ## Health
 
-`HealthIntegration` is the tools and the store's interface; what each type
-means is `health_data.dart`, and a type is an object that acts for itself.
-`HealthType` is sealed: a `TotalType` (steps, water) reads as one sum per
-local day, the store deduplicating what two sources both counted, since raw
-step samples from a watch and a phone add up to double; a `SampledType` reads
-as each entry, the newest 300 — a `MeasuredType`, blood pressure, sleep and
-workouts. Each type parses what `health_log` is given into its own
-`HealthEntry` (`Measurement`, `BloodPressure`, `Amount`, `Sleep`, `Workout`),
-and each entry words its approval banner and the JSON the model reads, so
-the tools are a line each and adding a type touches one class. Every type
-has one unit (kg, kcal, mmol/L…) so the model never converts, and the sleep
-stages and workout activities are enums both platforms map to (Apple's
-"core" sleep is Health Connect's light; an activity neither names is
-`other`). The types read through `HealthStore`, an interface the
-integration implements, so they need not import it. Its answers are numbers
-and the app's own words, so it is `trusted`.
-
-HealthKit never says whether reading was allowed: a refused type reads as
-empty, and access is granted once its sheet has been shown. Health Connect
-says, and a read it refused is the model's error. The skill tells the model
-that no data is not proof of none.
+The types, entries and both stores:
+`packages/entoli_core/lib/agent/integrations/health/AGENTS.md` — read it when
+changing a health type or an entry.
 
 ## External Files
 
-`ExternalFilesIntegration` is the domain: its one field is the folders, and
-it is `unset` until one is picked. The agent names a file by its folder's
-name and the path inside it, `iCloud Drive/Notes/todo.md`; a path with `.`
-or `..` is refused, and a folder that no longer opens is not there at all.
-A platform implements the picker and four calls on a path — `opens`,
-`list`, `copyOut` and `copyIn` — and throws `NothingAt` where a path names
-nothing. Reading, searching and writing text are built here over those, so
-both phones mean the same by each tool.
-
-The tools: `external_files_list`, `external_files_search` (by name, a
-breadth-first walk that stops after 500 folders, since a provider lists one
-folder per call and may be slow), `external_files_read` (text up to 256 KB),
-`external_files_write`, and `external_files_fetch` and `external_files_put`,
-which copy a file between a shared folder and the turn's workspaces. Neither
-phone's shell can see a picked folder, so a copy in the workspace is how
-`bash` and the file tools work on one; and a copy goes only to and from the
-workspaces, so nothing else on the device reaches a shared folder. Writing and
-putting are gated; fetching only writes the workspace, which is the agent's
-already. Read and write go through a temporary file, so a platform copies
-files and never hands their bytes over its channel.
-
-A copy goes where `realPath` says, so a link the agent made in its workspace
-cannot point one elsewhere, and a fetch to a folder lands inside it.
-
-Those tools need the turn's paths, which is what `IntegrationTurnTool` is:
-the call tool's template with the turn handed to its work. Every other
-integration tool is an `IntegrationCallTool`, which needs nothing of the
-turn.
+The path, the platform calls and the tools over them:
+`packages/entoli_core/lib/agent/integrations/files/AGENTS.md` — read it when
+changing the files integration or its tools.
 
 ## Per agent
 

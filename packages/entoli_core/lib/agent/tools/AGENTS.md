@@ -235,126 +235,15 @@ parity-honest.
 
 ## Background jobs
 
-`bash` with `background: true` answers as soon as the command has started
-and leaves it running: a server, a watcher, anything that does not exit on
-its own. It was added because `&` could not do this: a child backgrounded
-inside `toolbox run` inherits `podman exec`'s output, which is the app's
-pipe, so the call never came back. A job is a one-shot run, gated and
-sandboxed like any call, whose script first points its output at
-`.entoli-jobs/<id>.log` in the chat workspace and its input at `/dev/null`
-(`backgroundScript`), so nothing it leaves behind holds a pipe of the app's.
-The log is named by the call that started the job (`backgroundLog`), not by
-the job's number: the number starts again with the app, and a reused one
-would write over a log the chat still points at.
-The answer gives the job's number, which the `stop` tool takes (the app ends
-it: under the sandbox one command cannot signal what another started), and the
-log, by the absolute path the shell sees (`shellPath`, as a saved result's), which the model reads
-with `tail` or `read`; the number also rides the result as
-`ToolResult.jobId`, which is how the chat tells a job's call from a call.
-
-A job starts in the directory the chat's commands stand in
-(`Shell.standingIn`), its log opened first so it still lands in the
-workspace. It used to start in the workspace, so a `flutter run` after a
-`cd` into a checkout found no `pubspec.yaml`.
-
-`BackgroundJobs` holds them per chat on the backend, so a job outlives its
-turn. How one ended is a `JobReport` posted to the chat's inbox, with the last
-lines of the log (`jobTail`: ten lines, cut from the top to a kilobyte): the
-agent hears it as every background report is heard (see "Hearing what was left running" in `packages/entoli_core/lib/agent/subagents.md`), and the room keeps it on the log as a `jobEnded` call event.
-It is posted before the job leaves `jobs`, so the chat never sees a job
-neither running nor ended. A job the app killed on its way out has no end;
-that absence is what "ended with the app" reads. Each is killed after
-`timeout`; deleting the chat or quitting the app kills them, and ids are never
-reused while the app runs, since the model stops a job by its id.
-
-**A command the chat waits on is a job too.** `ChatJobs.start` is the one path
-a foreground and a background command take; `blocking` is the only difference.
-A blocking job's output is copied to its log from the run's chunks as it
-prints, so moving it to the background leaves the whole of it there. Its end is
-the call's own result (its whole output, exit code, violations and wording), no
-`JobReport` is posted, and the copy in the log goes. `background()` answers the
-call at once with the started answer (`backgrounded: true`, as a sub-agent's
-is) and the job then reports as any background one does. The call's own
-`timeout` is the job's while it waits; in the background the cap is
-`BackgroundJobs.timeout` again. `ShellJob.blocking` says which is which: a
-blocking job is drawn in the reply, not as a pill.
-
-Offered where `Shell.canRunInBackground` (the machine's shell, a guest under
-proot included), never to a sub-agent: nobody would hear how its job ended. The
-chat page draws them as pills and in the reply; see "What is running, on screen"
-in `packages/entoli_app/lib/ui/chat/widgets/AGENTS.md`.
+`background: true`, the job's log, the blocking job and how one ends:
+`packages/entoli_core/lib/agent/tools/background-jobs.md` — read it when
+changing them.
 
 ## Questions
 
-`ask_user` is the one tool that runs nothing: the model puts questions to the
-user and the turn waits. Offered with or without a shell — a turn with none
-cannot run a command, but it can still ask — which is why the tools are offered
-per turn and `unknownTool` is told what was on offer rather than assuming
-`bash`.
-
-The call and its answers are an ordinary call/result pair, so `conv.jsonl` keeps
-them with no new part type in it, a rewind carries them like anything else, and
-the chat draws an answered question back out of what was persisted. `AskUI`
-is that: the question on a label, the answers behind the drawer, parsed once and
-kept — every visible message is rebuilt on every streamed delta. What it draws
-is decided by what parsed, not by the name that got it there: a call named
-`ask_user` with nothing askable in it falls back to the generic run label, which
-shows the rejection the model was sent.
-
-Every call is reported and every call is answered, which is the invariant that
-keeps the next turn from being rejected — but nothing here answers one. A turn
-reports its result and the projection words it, so the report is the answer;
-`toolRan` is only the ShellResult a command hands back, said as the result of
-the call that asked for it. See "One accumulation" in `packages/entoli_core/lib/model/projection.md`.
-
-`packages/entoli_core/lib/model/ask.dart` holds both directions of the format,
-`askAnswers` beside `askAnswersFrom`, so the round trip is one file.
-`askQuestionsFrom` is deliberately liberal: the arguments are the model's
-writing, not ours, so it may batch under `questions` or write one question out
-at the top level, and it reaches for whichever word its prompt left in its head
-— `angles`, `choices`, `query` for a value. A question with no options is the
-one thing rejected, because the panel answers by clicking and there would be
-nothing to click. Every question comes back to the model whether or not it was
-answered: one that asked three and got two needs to know which one it is still
-missing. A skip comes back as agreeing to none of the options: worded as "carry
-on with what you have", it had a model pick one itself and rename an event the
-user wanted declined.
-
-**Every question also takes a typed answer.** The panel ends each question's
-options with a field, and what is typed there is the answer, as text, the
-same string slot an option's value travels in — so the result, the label and
-a sync peer's `questionsRespond` carry it with no change. The composer is gone
-while the panel is up, so without the field a user whose answer is not on
-the list could only pick a wrong one or skip. The tool's description tells
-the model this, and not to add an "other" option of its own.
-
-`QuestionPanel` takes the composer's place while a request is up — including its
-stop button, which is why the panel carries the only way out of it. The rest
-mirrors approvals exactly: turn-scoped view state, `_clearQuestions` beside
-`_clearApprovals` so an abandoned turn answers its own questions, the completer
-created when the event is forwarded rather than when it is awaited.
-
-**Nothing is sent until the user says so.** Picking the last option used to
-submit the batch, which made the panel a form with no review: an answer given
-two questions ago could only be reached by pressing Back through the ones after
-it, and reaching it at all was impossible once the last one was picked, because
-picking it was the send. `PromptIndicator` is the fix and the whole of the
-navigation — one bar per question, tappable, so any of them is one press away.
-Which one you are on and which have been answered are on two channels, height
-and colour, so neither is read out of the other.
-
-There is **one button, because there is one action**: send what has been picked.
-It reads `Skip` while nothing has been and `Send` after, since those are the two
-things the same action amounts to. Two buttons would be two promises, and the
-turn cannot be left any other way — `askAnswers` already words an empty set for
-the model.
-
-Picking still moves on to the next question, which is the fast path through a
-batch; it stops at the last rather than submitting there. Back and Next go dead
-at the ends rather than wrapping, the way the thread arrows under a message do
-— and asked one question, none of that is drawn at all: `Question 1 of 1` over
-a single segment with two arrows that can only be dead is the `1/1` the thread
-counter leaves out, for the same reason.
+`ask_user`, the typed answer and the panel:
+`packages/entoli_core/lib/agent/tools/questions.md` — read it when changing
+them.
 
 ## Web search (the `websearch` / `webfetch` tools)
 
@@ -402,124 +291,10 @@ write. See "The room and its participants" in
 
 ## The plan (PLAN.md)
 
-The plan is a `PLAN.md` in the chat's own workspace — the directory the model
-works in, so the model can read it and edit it around the tools, and the
-project workspace stays work another conversation picks up. The file is also
-the model's own writing: the tools are line edits over it, never a
-re-serialization, and its parser (`PlanDocument` in
-`packages/entoli_core/lib/model/plan.dart`) is deliberately liberal — a bare
-bullet is a pending task — so a plan the model wrote by hand still reads.
-
-**A task is a title and a plan.** The title is a bullet at the start of a
-line; its details are the lines indented under it, a markdown list item's
-continuation. That is why a task must start at column 0: a list inside a
-task's details is part of the details, not tasks of their own. One-line tasks
-were what the user was asked to approve before, and a list of titles said too
-little to approve or to work from.
-
-Four tools. `plan_add` records a task (creating the file when there is none),
-one call per task, and refuses a call without `details`; `plan_done` ticks
-one, by number or by enough of its text to identify it (ambiguous is refused
-with the candidates, not guessed), and **takes the next** — marks it in
-progress and answers its details — so working through a plan is one call per
-task. Go on `present_plan` takes the first the same way, so the work starts
-from what the user approved with no call spent asking for it, and yields a
-`PlanEvent(activated)` so the room records the plan's start after the reply.
-The last `plan_done` yields `PlanEvent(done)`. `plan_next` remains for picking
-a plan back up. The trio rides the floor beside the file tools — no shell
-needed, so a turn without one has them — and is dropped for a sub-agent through
-the `oneShot` flag.
-
-**The plan's lifecycle is the log's** — active, paused, done, cleared — and
-`PlanStop.read` is how a stop reads it for the tasks-left note: only an active
-plan (or one with no record and a task in progress) carries on. A turn not
-handed the plan's tools gets no note, and an active goal takes the stop over
-from the plan's: the note is asked only while none is, a chat holding
-one tracked work at a time. The user's verbs land mid-turn like `/goal`'s. See
-"Plans" in `packages/entoli_core/lib/model/goals.md`.
-
-`present_plan` is the end of planning, and it is the ask tool with a fixed
-question: it raises `QuestionRequestEvent` with Go, or changes typed into the
-panel's own answer field (see "Questions"), on the
-`answer` completer. It publishes nothing. The call carries the plan as a
-`PlanCard` snapshot of `PLAN.md` taken before the question is raised (see "The
-plan, on screen" in `packages/entoli_core/lib/view/chat/AGENTS.md`), so the
-plan is on screen above the panel without a page to open. It used to render the
-plan into an artifact, which made a card of every plan whether a page helped or
-not; a diagram is now the model's call, made with `artifact`. The panel takes
-the composer's place exactly as for
-`ask_user`, and a sync mirror renders it the same way — the questions travel
-as the request's document (`planApprovalQuestionsJson`), since the call's own
-arguments name a title, not a question. The verdict is the tool's result, so
-the projection words it with zero changes. The tool is offered where `ask`
-is: a headless turn and a sub-agent fold `ask` out of their takes (a Go/Deny
-nobody answers would park it on a completer). Nothing answered reads as
-"finish the turn", never as "start".
-
-The workflow is the coding skill's ("When to plan", "Plan first"), not the
-system prompt's — the prompt carries only the one tool-fragment line, the
-skill carries when a plan is wanted at all, what a task's details hold, and
-the do-not-execute-before-Go rule. **A plan is for work the user asked to be
-done**: a question, research, or a conversation about what the change should
-be is answered in prose. The skill used to say "any coding task", and a
-"so what's the plan?" asked while still deciding became plan tools and an
-approval panel in front of a user who wanted an answer. An unanswered panel
-reads "end the turn, the plan is waiting for Go", never "start".
+The `PLAN.md` file, its tools, `present_plan` and the lifecycle:
+`packages/entoli_core/lib/agent/tools/plan.md` — read it when changing them.
 
 ## The task list (the `todo` tool)
 
-`todo` is the plan's light half: a checklist for work of several steps that
-nobody needs to approve. Claude Code's `TodoWrite` is the model — the same
-`{content, status}` items and wire names, the shape models are trained on.
-The plan is for work the user asked to agree to first (see "When to plan" in
-the coding skill), and before this a turn too small for one showed nothing
-of how far it was.
-
-**Every call is the whole list, and the newest call is the list.** Nothing is
-kept beside the conversation: `TodoList.latestIn` reads it back off the log,
-so a rewind takes it away with its message, a mirror has it with the reply,
-and there is no file for a command to rewrite behind the tool's back. A call
-that was refused wrote nothing.
-
-**The list belongs to the chat, not to the turn.** A reply that stops with
-tasks left leaves them on screen for the next one, and the newest call anywhere
-in the log is the list until a newer call replaces it or an empty one clears it.
-Clearing is the model's to do, never a turn boundary's, and the tool's
-description is what tells it to: without that a finished list never goes. In an Omada room the strip shows the newest list whoever wrote it.
-
-**The result reads the list back** — what is in progress and what is left —
-rather than "ok". That is half of what the tool is for: each call puts what
-is left in the newest part of the context, where a long turn's original
-request is far behind under command output. One task in progress at a time
-is the one rule enforced, the call refused otherwise, since it is what keeps
-a step from being passed over unmarked.
-
-**A turn that stops with its own list unfinished is told so once**, through
-`beforeStop`, after the plan's tasks-left note. Its own: `Turn.todos` is what
-this turn's calls wrote, so a one-line question is not sent back to a job an
-earlier reply left. Once, because the loop keeps a budget per tool
-(`stopNudges`: the list's one) inside its own, so a stop after the reminder is
-taken as meant. The reminder names the ways out — drop a task, clear the list,
-or say which are left and why — and the description asks for the same. It is
-the model's own report and nothing checks it; the reminder and the open tasks
-still on screen are what keep it honest.
-
-**Compaction carries an open list.** Where the newest list is behind the
-marker, has nothing written after it and still has tasks open, the summary
-message ends with it as `TodoList.carried` words it (`_carriedTodos` in the
-projection, through the summary's generic `carried` text), since the
-summarizer's prose would only paraphrase it. Only the viewer's own replies'
-lists, as a peer's tool calls are never projected.
-
-**A later turn is reminded of an open list, off the log.** `TodoReminder`
-(`model/todo_reminder.dart`) is both what a stop is told and this. Where a
-fresh turn finds the viewer's list unfinished and `TodoReminder.gap` messages
-since it was written or last reminded of, the turn opens with the list as a
-system-role `<system-notification>`, logged ahead of the prompt. Nothing is
-counted beside the log, the last reminder on it being the mark. A prompt
-already on the log (a queued say, a mention list's later member), a
-regenerated branch and a command that runs no model get none.
-
-Under an approved plan the description points at `plan_done` instead, so the
-two never track the same work. Offered where the plan is: not to a
-sub-agent.
+`todo`, the list on the log, the stop nudge and the reminder:
+`packages/entoli_core/lib/agent/tools/todo.md` — read it when changing them.

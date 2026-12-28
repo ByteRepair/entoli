@@ -229,9 +229,9 @@ The categories and their pages:
 
 - `packages/entoli_app/lib/ui/settings/categories.md` — the settings page's
   categories, their order and groups, and each one's settings (General,
-  Terminal, Voice, Triggers, Sync, LLMs, Memory and the rest), and how the list
-  becomes the whole page when narrow; read when editing a category's page or
-  the settings list.
+  Terminal, Voice, Triggers, Sync, LLMs, Memory and the rest), the trigger
+  editor, and how the list becomes the whole page when narrow; read when
+  editing a category's page, the settings list or the trigger editor.
 - `packages/entoli_app/lib/ui/settings/welcome.md` — the welcome tour, the
   first-run gate and `SetupPage`'s setup plan; read when touching
   `WelcomePage`, `SetupPage`, a setup step or `CliSignInDialog`.
@@ -242,195 +242,35 @@ The categories and their pages:
   Agents settings pages, their rows, editors and import/export; read when
   editing `skills_settings.dart`, `agents_settings.dart` or
   `project_prompts_page.dart`.
+- `packages/entoli_app/lib/ui/settings/about.md` — the About page, the version
+  and the licence registry; read when touching `about_settings.dart`.
+- `packages/entoli_app/lib/ui/settings/project-folders.md` — the project
+  settings page's Work folders and Project folder, and what a turn does with
+  them; read when touching `work_folders.dart`, `project_folder.dart`,
+  `worktree.dart` or the project settings page.
 
 ## Work folders
 
-A project's settings page has a **Work folders** section: the folders outside
-the workspaces that every turn in the project may write to, granted before
-any turn so nobody has to be there to answer for them. It is what Claude
-Code gets from being opened in a folder. A chat working in a repository
-elsewhere on the machine otherwise left the sandbox once a command and
-waited on a banner each time, and a turn left running while the user was away
-was refused outright.
-
-It is no new store. The rows are the project's `writableDirs` in
-`project.json`, the list an `add_directory` "always for this project"
-answer already extends. So a folder granted on a banner shows here, one removed
-here is gone from the next call (the policy is read per call), and the
-sandbox, the approval gate and the file tools all read it through the policy
-as they always have. The list stays in `project.json` although it holds this
-machine's paths, unlike `instruction_files.json`. The field was already there,
-moving it would cost a migration, and a path that reaches another machine by
-backup or sync names a folder that is not there, which grants nothing (below).
-
-A folder comes from the platform's picker (`FilePicker.folder`, in
-`entoli_files`) and is never typed. It is refused, with a notice, by
-`refuseFolder` in `packages/entoli_core/lib/model/work_folders.dart`, the one
-test any grant takes, `add_directory`'s banner included. It refuses a path that
-is not a directory, the root, the home or anything holding it, the app's own
-data tree (the data directory, anything under it, or anything holding it), and
-anything holding the project's workspace. A row whose folder that test now
-refuses says why under its path (`FolderRefusal.row`). The commonest case is
-"Missing on this device", a folder that has disappeared or arrived by sync from
-another machine. The turn drops such a folder from its policy as well, so it
-grants nothing and a command cannot recreate it under the grant. Rows are the
-shared `EditableRow`, with no tap, since a folder is only added and removed.
-
-The folders the sandbox grants by default — the temp folders, the caches, the
-toolchains' stores, a repository's `.git` — are not rows here. They are the
-app's, not the user's additions, so each is a toggle beside the Sandbox
-switch (a `SandboxGrant`; see "Approvals" in
-`packages/entoli_core/lib/agent/approvals.md`), on unless turned off.
-
-It is drawn only where the paths are this device's and the sandbox is what
-they open. It is not drawn for a paired device's project, whose folders a
-picker here cannot name. Nor is it drawn where the picked driver's
-`Confinement` does not enforce the sandbox: a Windows build whose host has no
-MXC support (`Confinement.none`), phones, and a Linux guest.
+`packages/entoli_app/lib/ui/settings/project-folders.md` — the project settings
+page's **Work folders**: what they are, how a folder is picked and refused, and
+where the section is drawn.
 
 ## Project folder
 
-A project's settings page has a **Project folder**: the one folder on this
-machine the project's work is in, usually the user's own checkout. Where a work
-folder only grants writes, this says where the work is. It is
-`projectFolder` in `project.json`, picked and refused the way a work folder
-is, and a project's own: the default project's is not inherited. A turn reads
-it as a `ProjectFolder` (`packages/entoli_core/lib/model/project_folder.dart`),
-sealed: a `RepositoryFolder` or a `PlainFolder`, or none where this machine has
-no directory at that path, as with one synced or restored from another. That
-one object rides on `TurnSettings`, and the grant, the prompt and the AGENTS.md
-all ask it. It replaced writing "the project lives in ~/x" into the project's
-AGENTS.md.
-
-**Each place has one owner.** The folder is the user's, and changes to the
-project are the result. The chat workspace is the chat's: scratch, downloads,
-reports, and its worktree. The project workspace holds what outlives a chat.
-The shell still starts in the chat workspace, so a relative scratch write
-cannot land in the user's repository.
-
-What it does to a turn:
-
-- **It is granted** like a work folder, added to the policy's `writableDirs`
-  rather than copied into the stored list, so clearing it takes the grant
-  away. Where the folder is itself a worktree, the repository's git directory
-  outside it is granted too, read from its `.git` file
-  (`repositoryGitDir`).
-- **It is named** in a "Project folder" section of the turn prompt, beside Work
-  folders and whether or not anything is confined. For a git repository the
-  agent is told to make a worktree in its chat workspace
-  (`<workspace>/worktree`, branch `entoli/<first 8 of the chat id>`) and work
-  there, and to work in the checkout only when the user asks. That is guidance,
-  not enforcement: the checkout stays writable, since "edit it in place" is a
-  request the user is free to make. A folder that is not a repository is worked
-  on in place.
-- **Its root AGENTS.md is read up front**, after the project's own, labelled as
-  the nested walk would label it (see "Workspace instructions" in
-  `packages/entoli_core/lib/agent/memory/AGENTS.md`).
-
-**The agent makes the worktree and the app removes it.** One per chat, so two
-chats running at once do not collide. Making one up front would cost every
-chat a checkout, and only the agent knows what to branch from. `Worktree`
-(`packages/entoli_core/lib/model/worktree.dart`) finds them from the
-workspace side: a directory under it whose `.git` is a file naming an entry in
-some repository's `worktrees/` is one, and that file is the only record of
-which chat made it. So a path the agent chose is caught, and so is a worktree
-of a folder the project has since changed or cleared. Going by the setting
-would miss both.
-
-- **On delete** (`ChatRepository.deleteChat`, which the expiry sweep and
-  delete-all go through, and `deleteProject`) each is repaired and then
-  force-removed before the workspace goes. Uncommitted work goes with it, with
-  no warning, as in Claude Code. The branch is kept. Where git refuses, that
-  worktree's own entry is deleted, a prune of one: a full `git worktree prune`
-  would also take the user's own stale worktrees.
-- **On a move** (`moveChat`) each is repaired where it went. Left alone, git
-  takes a moved worktree for stale, and a prune or a `git gc` would drop it.
-
-Every failure is logged and none holds up the move or the delete.
-
-**Whether there is a folder at all is the shell driver's answer**, per
-project, since a project's driver is. `Shell.projectFolders` serves the
-`ProjectFolders` port (`project_folder.dart`), `none()` unless the driver
-supplies one, and only the desktops' host driver does: `HostProjectFolders` in
-`entoli_shell`, Windows included. A guest or a phone gets no settings row, no
-grant, no prompt section, no AGENTS.md and no git run.
+`packages/entoli_app/lib/ui/settings/project-folders.md` — the project settings
+page's **Project folder**, what it does to a turn, and how worktrees are made
+and removed.
 
 ## The trigger editor
 
-`TriggerEditorPage` (`trigger_settings.dart`), over a `TriggerDraft`
-(`packages/entoli_app/lib/app/settings/triggers.dart`), which holds what is
-edited, says why it cannot be saved (`refusal`, shown on the page with Save off)
-and builds what is saved (`build`): the name, the prompt, and one row of "When"
-— a segmented choice over the three sources, each kind bringing its own fields
-under it: a schedule its date and time and repeat, a timer its countdown
-minutes, a file watch its paths, added one at a time, and its kinds of change.
-Beside them "Address to": the member the fire names, from the trigger's
-project's library, or nothing for the whole room — one field for both targets,
-since addressing is not a property of where the fire lands. A stored member the
-library has since lost keeps its place in the list marked `(deleted)` with the
-line saying a fire will reach the whole room, and is kept or exchanged rather
-than silently cleared. Each kind keeps its own answers while another is showing,
-so switching to Countdown and back loses nothing; a project deleted since is
-saved as the default. A `trigger_set` the agent registered is shown and not
-saved: the page has no Save, and the list's switch and the bar's delete are the
-whole of what is editable, since the prompt is its conversation's and an edit
-would be a conversation rewrite from a settings page.
-
-**The prompt is a `PromptField`**: what the trigger will send, rendered the way
-the chat will render it, over the button that opens its page, shared with an
-agent's system prompt and the instructions (see "Shared UI" in
-`packages/entoli_app/lib/ui/widgets/AGENTS.md`). A trigger is written once and
-read many times afterwards, so the page it is read on shows the message. It is
-written in `PromptEditor`, completing `/skills` and `@agents` from the trigger's
-project's library, since a trigger's prompt is dispatched through it. Leaving
-with something typed asks first (`TriggerDraft.edited`, under `DiscardGuard`),
-in the prompt's editor and on the trigger's page under it alike.
-
-**Temporary chat names its Default** as the chat settings page's combobox
-does: the new chat a trigger makes is a chat, so Default is the project's or
-the app's answer, and the pick is written onto `meta.json` as it is.
+See "The trigger editor" in `categories.md` — `TriggerEditorPage`, its
+`TriggerDraft`, the prompt editor and temporary chat's Default.
 
 ## What the app is
 
-About is five tiles: the icon the app is wearing beside its name and version,
-who made it, a link to the repository, the privacy policy, and the libraries.
-It is `about_settings.dart`, beside the keyboard shortcuts.
-
-The version is read out of the bundle rather than written into Dart, so
-pubspec's number stays the only one. `tool/prepare.sh` writes `version.json`
-from pubspec's `version:` and it is declared as an asset, so every platform's
-bundle carries it; Flutter writes its own `version.json` for Linux, which
-overrides ours there, and on every other platform ours is the only copy.
-`platform.appVersion` reads it, and composing the string is shared. It is awaited into the container in `main` beside the ABI,
-so nothing in the UI waits on a future for a string; where it could not be
-read the line is simply not drawn, since a version nothing depends on is not
-worth failing a startup over.
-
-The build number is not reported. It comes from the build rather than from
-pubspec — which deliberately carries none, since the Android version code is
-derived from the three numbers and a second one to bump is a second one to
-forget. CI passes `--build-number` to every build it makes, the APKs and the
-AppImage alike, and it stays in the version code and the attestation rather
-than on the About page.
-
-`package_info_plus` answers the same question and was the first version of this.
-It drags `win32` into the build graph of every platform, forks `stat` on Linux
-for an install time nothing shows — for one field of a file this reads
-directly.
-
-The libraries are Flutter's own `showLicensePage`, not a list kept here. The
-registry already holds every package that ships, and the app adds its own
-AGPL (`registerAppLicence`, the entry the welcome tour shows), the bundled
-media libraries' notices (FFmpeg's LGPL text and source offer among them) and
-the bundled font and voice licences to it — see "How a reply is set" in
-`packages/entoli_core/lib/view/chat/widgets/AGENTS.md` and "What listens and
-what speaks" in `packages/entoli_voice/lib/AGENTS.md`, both of which were written against a licence page that did not
-exist yet. The bundled skills join them one entry per skill that carries its
-own `LICENSE.txt`, named after the skill and read from the embedded data —
-`registerBundledSkillLicences` — so the notice travels with the skill wherever
-the skill is redistributed, which is what a licence like skill-creator's
-Apache asks. The provider marks join them as one notice
-(`registerProviderMarkNotice`).
+`packages/entoli_app/lib/ui/settings/about.md` — the About page's tiles, the
+version and the build number, and the licence registry; read when touching
+`about_settings.dart`, `version.json` or the licence page.
 
 ## Backing it all up
 

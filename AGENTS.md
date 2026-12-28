@@ -8,12 +8,8 @@ Everything the user sees is named Entoli: the data directory is
 `ENTOLI_CONFIG` and `ENTOLI_CACHE`. Both were `agent-chat` until just before
 the first release, renamed with no migration since nobody outside had data.
 What still says `agent_chat` deliberately names a string nobody sees: the Dart
-package, the method channels, the binary.
-
-The application id, `io.byterepair.entoli`, is the Android `applicationId` and
-`namespace` and the Linux `APPLICATION_ID` — one string. Changing it changes
-the app's identity to Android, free only before a release; that is why the
-Kotlin package moved with it.
+package, the method channels, the binary. The app's id, `io.byterepair.entoli`,
+is in `packages/entoli_app/AGENTS.md`.
 
 ## Where the rest of this is
 
@@ -21,7 +17,7 @@ Notes live beside the code they describe, loading when that code is read
 instead of every session. A section named in a cross-reference is listed below.
 
 - `packages/AGENTS.md` — The adapters, The two front ends
-- `packages/entoli_core/AGENTS.md` — The core, its layers
+- `packages/entoli_core/AGENTS.md` — The core, its layers, Dependency note
 - `packages/entoli_core/lib/model/AGENTS.md` — The conversation log, Starting a
   chat, and naming it, Skills and agents, Resending a message, Reactions,
   Attachments, Triggers, On-disk layout, Read-only directories, Migrations,
@@ -214,7 +210,8 @@ instead of every session. A section named in a cross-reference is listed below.
   What is absent and honestly so, Self-update, and nothing Windows runs on
   this host
 - `.github/workflows/AGENTS.md` — Releasing
-- `tool/linux/AGENTS.md` — The Linux AppImage
+- `tool/linux/AGENTS.md` — The Linux AppImage, Building and testing
+- `tool/android/AGENTS.md` — Bundled tools, The NPU
 - `tool/media/AGENTS.md` — Where the binaries come from, The shim, Building
   and testing, Licences
 - `docs/AGENTS.md` — how the user-facing docs in `docs/` are written
@@ -300,46 +297,6 @@ code, and keep what is left direct rather than verbose.
 
 ## Development
 
-- Build/test Linux desktop inside the `flutter-dev` toolbox (host lacks
-  cmake/ninja/clang++): `toolbox run --container flutter-dev flutter build linux --debug`.
-- UI runs forwarded to host: `toolbox run --container flutter-dev flutter run -d linux --debug`.
-- Voice mode on Linux needs a recorder on `PATH` — see "Hearing and speaking"
-  in `packages/entoli_voice/lib/AGENTS.md`.
-- Package the Linux build:
-  `tool/linux/make-appimage.sh build/linux/x64/release/bundle dist/entoli.AppImage`.
-  No toolbox needed; it downloads `appimagetool`.
-- macOS builds on this host natively: `flutter build macos`, packaged by
-  `tool/macos/make-dmg.sh build/macos/Build/Products/Release/Entoli.app dist/entoli.dmg`.
-  See `macos/AGENTS.md` for the entitlements and signing.
-- Windows: `windows/AGENTS.md` has the build and MSI; test the chain by
-  dispatching `release-build.yml` with no tag.
-- Bundled tools (Android's proot and llama.cpp):
-  `ANDROID_NDK_ROOT=$HOME/.android/ndk/<version>`
-  `tool/android/build.sh arm64-v8a`,
-  then `tool/android/stage.sh`. None is run by the app build; without them an
-  APK cannot run Linux or serve a model. The llama.cpp half needs cmake and
-  ninja (the `flutter-dev` toolbox) and builds arm64 only. `$HOME`, not `~`: a
-  tilde is not expanded by `env` or inside quotes, and the build fails on a
-  literal `~`.
-- iSH (iOS's emulator): `tool/ios/ish/build.sh`. It inits the submodule at
-  `tool/ios/ish/src/` and its `deps/` submodules, then compiles the core
-  (libarchive included), the FFI bridge and the guest's vdso into an
-  XCFramework. Needs macOS and Xcode; see "Bring-up status" in `ios/AGENTS.md`
-  for why the app build never runs it. `git submodule update --init --recursive`
-  fetches the source — a clone without it has an empty `src/`.
-- MLX for iOS and macOS: `tool/apple/mlx/build.sh`. See "The MLX models" in
-  `ios/AGENTS.md`.
-- The Linux model server: `tool/linux/build-llama.sh`, native (host cmake,
-  ninja, glslc), pinned by `tool/android/versions.sh`. See "The Linux AppImage"
-  in `tool/linux/AGENTS.md` for staging and install.
-- git is no longer bundled — see "Bundled tools" in
-  `packages/entoli_shell/lib/AGENTS.md`.
-- The NPU needs Qualcomm's SDK: `tool/android/setup.sh` fetches it to
-  `tool/android/toolchains/` against a pinned SHA-256 for `build.sh` and CI.
-  Only the NPU is gated on it: the build always carries the CPU and Vulkan GPU
-  backends, so a device without the SDK still accelerates most phones, and
-  Settings reports no accelerator only with neither NPU nor Vulkan-1.1 — see
-  "What the NPU actually is".
 - Setup: `tool/prepare.sh` — packages plus codegen (build_runner, embedded
   prompts, Pigeon for the menu bar). Generated sources are not committed, so a
   fresh clone does not compile until it runs, and it wants running again
@@ -353,6 +310,13 @@ code, and keep what is left direct rather than verbose.
   packages like `collection` and `meta` per Flutter release, so another
   Flutter's `pub get` rewrites the lock and CI refuses it. A dependency change
   is a `pubspec.yaml` edit plus the `pubspec.lock` it makes, one commit.
+- Each platform and tool builds where its notes are: Linux (the `flutter-dev`
+  toolbox, the AppImage, the model server, a recorder for voice mode) in
+  `tool/linux/AGENTS.md`; macOS in `macos/AGENTS.md`; Windows in
+  `windows/AGENTS.md`; Android's bundled tools and NPU SDK in
+  `tool/android/AGENTS.md`; iSH and MLX in `ios/AGENTS.md`.
+- git is no longer bundled — see "Bundled tools" in
+  `packages/entoli_shell/lib/AGENTS.md`.
 - Analyze: `flutter analyze`. Tests: `flutter test` in `packages/entoli_app/`
   for the app (see its `test/AGENTS.md`), and at the root for what reads across
   the workspace: its structure, translations, tools and iOS bridge.
@@ -362,10 +326,3 @@ code, and keep what is left direct rather than verbose.
 - Every commit subject and PR title starts with `fix:`, `add:`, `remove:`,
   `refactor:` or `docs:` — e.g. `fix: keep a chat's draft on rename`. Pick the
   one that says what the change mostly is.
-
-## Dependency note
-
-Freezed 3.x requires `abstract class Foo with _$Foo` (not just `class`).
-Build runner capped at `^2.15.1` to stay compatible with freezed 3.2.5's
-analyzer constraint. riverpod_generator dropped due to analyzer conflict with
-freezed; we use manual Riverpod providers.
