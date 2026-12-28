@@ -9,6 +9,7 @@ class TutorialStep {
     required this.title,
     required this.content,
     this.anchor,
+    this.interactive = false,
   });
 
   /// A step whose content is markdown, drawn the way a reply is.
@@ -17,10 +18,12 @@ class TutorialStep {
     required String title,
     required String markdown,
     String? anchor,
+    bool interactive = false,
   }) => TutorialStep(
     id: id,
     title: title,
     anchor: anchor,
+    interactive: interactive,
     content: (context) => TutorialMarkdown(markdown),
   );
 
@@ -36,4 +39,10 @@ class TutorialStep {
   /// The [TutorialAnchor] the guide window sits beside. A step with no anchor,
   /// or one whose anchor is not on screen, centres the window.
   final String? anchor;
+
+  /// Whether the user works the anchored widget while this step is up: the
+  /// anchor stays lit, takes taps and typing, and everything else on the page
+  /// stays blocked. A step with no anchor on screen blocks the page whatever
+  /// this says.
+  final bool interactive;
 }

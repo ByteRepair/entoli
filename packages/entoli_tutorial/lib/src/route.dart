@@ -8,8 +8,9 @@ import "step.dart";
 /// Runs [steps] over the app as a route the user can leave only by finishing
 /// or skipping. Returns how it ended, or null where there were no steps.
 ///
-/// The route is transparent and lays its own [ModalBarrier] under the guide
-/// window, so the rest of the window is dimmed and cannot be touched.
+/// The route is transparent and lays no barrier of its own: the guide draws
+/// the barrier under its window, with a hole over an interactive step's
+/// anchor that taps fall through.
 Future<TutorialOutcome?> showTutorial(
   BuildContext context, {
   required List<TutorialStep> steps,
@@ -46,6 +47,11 @@ class _TutorialRoute extends PageRouteBuilder<TutorialOutcome> {
        );
 
   bool _active = false;
+
+  /// The guide is the barrier: a [ModalBarrier] here would take the taps an
+  /// interactive step means for the page under it.
+  @override
+  Widget buildModalBarrier() => const SizedBox.shrink();
 
   @override
   TickerFuture didPush() {

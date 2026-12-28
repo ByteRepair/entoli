@@ -58,18 +58,97 @@ class _HostState extends State<_Host> {
   );
 }
 
-TutorialStep _textStep(String id, String title, {String? anchor}) =>
-    TutorialStep(
-      id: id,
-      title: title,
-      anchor: anchor,
-      content: (_) => Text("$title body"),
-    );
+TutorialStep _textStep(
+  String id,
+  String title, {
+  String? anchor,
+  bool interactive = false,
+}) => TutorialStep(
+  id: id,
+  title: title,
+  anchor: anchor,
+  interactive: interactive,
+  content: (_) => Text("$title body"),
+);
 
 List<TutorialStep> _twoSteps() => [
   _textStep("one", "First"),
   _textStep("two", "Second"),
 ];
+
+/// A page with a field to point at and a field the page keeps for itself.
+class _FieldHost extends StatefulWidget {
+  const _FieldHost({required this.steps});
+
+  final List<TutorialStep> steps;
+
+  @override
+  State<_FieldHost> createState() => _FieldHostState();
+}
+
+class _FieldHostState extends State<_FieldHost> {
+  final focus = FocusNode();
+  final other = FocusNode();
+  final controller = TextEditingController();
+  int taps = 0;
+
+  @override
+  void dispose() {
+    focus.dispose();
+    other.dispose();
+    controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _start() => showTutorial(context, steps: widget.steps);
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: Stack(
+      children: [
+        Positioned(
+          left: 40,
+          top: 40,
+          child: TutorialAnchor(
+            id: "field",
+            child: SizedBox(
+              width: 200,
+              height: 40,
+              child: TextField(
+                key: const ValueKey("anchor-field"),
+                focusNode: focus,
+                controller: controller,
+              ),
+            ),
+          ),
+        ),
+        Positioned(
+          left: 40,
+          bottom: 40,
+          child: SizedBox(
+            width: 200,
+            height: 40,
+            child: TextField(
+              key: const ValueKey("page-field"),
+              focusNode: other,
+            ),
+          ),
+        ),
+        Center(
+          child: TextButton(onPressed: _start, child: const Text("Start")),
+        ),
+        Positioned(
+          right: 20,
+          bottom: 20,
+          child: TextButton(
+            onPressed: () => setState(() => taps++),
+            child: const Text("Under"),
+          ),
+        ),
+      ],
+    ),
+  );
+}
 
 void main() {
   Future<_HostState> start(
@@ -270,5 +349,123 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, "Next"));
     await tester.pumpAndSettle();
     expect(TutorialSession.active, isFalse);
+  });
+
+  group("an interactive step", () {
+    Future<_FieldHostState> start(
+      WidgetTester tester,
+      List<TutorialStep> steps,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: entoliTheme(Brightness.light),
+          home: _FieldHost(steps: steps),
+        ),
+      );
+      await tester.tap(find.text("Start"));
+      await tester.pumpAndSettle();
+      return tester.state<_FieldHostState>(find.byType(_FieldHost));
+    }
+
+    Finder field() => find.byKey(const ValueKey("anchor-field"));
+
+    List<TutorialStep> one({required bool interactive}) => [
+      _textStep("field", "Field", anchor: "field", interactive: interactive),
+    ];
+
+    testWidgets("leaves its anchor live and still blocks the rest", (
+      tester,
+    ) async {
+      final host = await start(tester, one(interactive: true));
+
+      // The guide is the barrier here, with a hole where the anchor is.
+      expect(
+        find.descendant(
+          of: find.byType(TutorialGuide),
+          matching: find.byType(ModalBarrier),
+        ),
+        findsNothing,
+      );
+
+      await tester.tapAt(tester.getCenter(field()));
+      await tester.pump();
+      expect(host.focus.hasFocus, isTrue);
+
+      tester.testTextInput.enterText("hello");
+      await tester.pump();
+      expect(host.controller.text, "hello");
+
+      await tester.tapAt(tester.getCenter(find.text("Under")));
+      await tester.pump();
+      expect(host.taps, 0);
+    });
+
+    testWidgets("a tap away from the anchor leaves the field alone", (
+      tester,
+    ) async {
+      final host = await start(tester, one(interactive: true));
+
+      await tester.tapAt(const Offset(400, 300));
+      await tester.pump();
+      expect(host.focus.hasFocus, isFalse);
+      expect(host.controller.text, isEmpty);
+    });
+
+    testWidgets("is blocked when the step is not interactive", (tester) async {
+      final host = await start(tester, one(interactive: false));
+
+      await tester.tapAt(tester.getCenter(field()));
+      await tester.pump();
+      expect(host.focus.hasFocus, isFalse);
+
+      await tester.tapAt(tester.getCenter(find.text("Under")));
+      await tester.pump();
+      expect(host.taps, 0);
+    });
+
+    testWidgets("hands the focus on when the step turns", (tester) async {
+      final host = await start(tester, [
+        _textStep("field", "Field", anchor: "field", interactive: true),
+        _textStep("done", "Done"),
+      ]);
+
+      await tester.tapAt(tester.getCenter(field()));
+      await tester.pump();
+      expect(host.focus.hasFocus, isTrue);
+
+      await tester.tap(find.widgetWithText(FilledButton, "Next"));
+      await tester.pumpAndSettle();
+      expect(find.text("Done"), findsOneWidget);
+      expect(host.focus.hasFocus, isFalse);
+    });
+
+    testWidgets("keeps the focus off the page", (tester) async {
+      final host = await start(tester, [
+        _textStep("field", "Field", anchor: "field", interactive: true),
+      ]);
+
+      // The anchor may take the focus, the page's own field may not.
+      host.other.requestFocus();
+      await tester.pump();
+      expect(host.other.hasFocus, isFalse);
+
+      host.focus.requestFocus();
+      await tester.pump();
+      expect(host.focus.hasFocus, isTrue);
+    });
+
+    testWidgets("keeps the focus off the page on a step without one", (
+      tester,
+    ) async {
+      final host = await start(tester, [_textStep("plain", "Plain")]);
+
+      host.other.requestFocus();
+      await tester.pump();
+      expect(host.other.hasFocus, isFalse);
+
+      host.focus.requestFocus();
+      await tester.pump();
+      expect(host.focus.hasFocus, isFalse);
+    });
   });
 }

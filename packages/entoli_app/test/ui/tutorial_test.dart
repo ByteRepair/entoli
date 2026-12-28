@@ -1,10 +1,15 @@
 import "package:entoli_core/model/app_settings.dart";
-import "package:entoli_tutorial/entoli_tutorial.dart" show TutorialGuide;
+import "package:entoli_tutorial/entoli_tutorial.dart"
+    show TutorialGuide, TutorialStep;
 import "package:flutter/material.dart";
+import "package:flutter/services.dart";
 import "package:flutter_test/flutter_test.dart";
 
 import "package:entoli_app/providers.dart" show appSettingsProvider;
 import "package:entoli_app/ui/app_shell.dart";
+import "package:entoli_app/ui/selection.dart";
+import "package:entoli_app/ui/tutorial.dart"
+    show tutorialComposerAnchor, tutorialStepsProvider;
 
 import "../harness.dart";
 
@@ -64,5 +69,97 @@ void main() {
     await settleIo(tester);
     expect(find.byType(TutorialGuide), findsNothing);
     expect(settings().tutorialFinished, isTrue);
+  });
+
+  group("an interactive step", () {
+    // The composer's own step: the field stays live under the scrim, the rest
+    // of the page does not.
+    Future<void> pumpInteractive(WidgetTester tester) async {
+      app.dispose();
+      app = TestApp.create(
+        overrides: [
+          tutorialStepsProvider.overrideWithValue([
+            TutorialStep(
+              id: "composer",
+              title: "Say something",
+              anchor: tutorialComposerAnchor,
+              interactive: true,
+              content: (_) => const Text("Type into the composer."),
+            ),
+          ]),
+        ],
+      );
+      useWindow(tester, const Size(1200, 800));
+      await io(
+        tester,
+        () => app.seedSettings(
+          AppSettings(licenceAccepted: true, tutorialFinished: false),
+        ),
+      );
+      await app.pump(tester, const AppShell());
+      await settleIo(tester);
+      await io(tester, () => app.openSomeChat());
+      await settleIo(tester);
+    }
+
+    Finder composer() => find.byType(TextField).last;
+
+    bool composerFocused(WidgetTester tester) => tester
+        .widget<EditableText>(
+          find
+              .descendant(of: composer(), matching: find.byType(EditableText))
+              .first,
+        )
+        .focusNode
+        .hasFocus;
+
+    Future<void> chord(WidgetTester tester, LogicalKeyboardKey key) async {
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(key);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await settleIo(tester);
+    }
+
+    testWidgets("the anchor takes taps and typing while the page is blocked", (
+      tester,
+    ) async {
+      await pumpInteractive(tester);
+      expect(find.byType(TutorialGuide), findsOneWidget);
+      final chat = app.container.read(selectedChatIdProvider);
+
+      await tester.tapAt(tester.getCenter(find.byTooltip("New chat")));
+      await settleIo(tester);
+      expect(app.container.read(selectedChatIdProvider), chat);
+      expect(composerFocused(tester), isFalse);
+
+      await tester.tapAt(tester.getCenter(composer()));
+      await settleIo(tester);
+      expect(composerFocused(tester), isTrue);
+
+      tester.testTextInput.enterText("half a thought");
+      await tester.pump();
+      expect(find.text("half a thought"), findsOneWidget);
+    });
+
+    testWidgets("the app's shortcuts stay off", (tester) async {
+      await pumpInteractive(tester);
+      final chat = app.container.read(selectedChatIdProvider);
+
+      await chord(tester, LogicalKeyboardKey.keyN);
+
+      expect(app.container.read(selectedChatIdProvider), chat);
+    });
+
+    testWidgets("finishing the step hands the page back", (tester) async {
+      await pumpInteractive(tester);
+
+      await tester.tap(find.widgetWithText(FilledButton, "Next"));
+      await settleIo(tester);
+      expect(find.byType(TutorialGuide), findsNothing);
+
+      await tester.tapAt(tester.getCenter(find.byTooltip("New chat")));
+      await settleIo(tester);
+      expect(app.container.read(selectedChatIdProvider), isNull);
+    });
   });
 }

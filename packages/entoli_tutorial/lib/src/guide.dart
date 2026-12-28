@@ -14,8 +14,10 @@ enum TutorialOutcome { finished, skipped }
 /// The tutorial on screen: a dimmed barrier over the whole window and, above
 /// it, the current step's guide window anchored to its [TutorialAnchor].
 ///
-/// Nothing behind the guide window can be tapped while it is up, and the app's
-/// shortcut handler stands down while [TutorialSession.active].
+/// Nothing behind the guide window can be tapped while it is up, bar an
+/// interactive step's anchor, which stays lit and live; the focus is held to
+/// the guide and that anchor so no other widget on the page can be reached,
+/// and the app's shortcut handler stands down while [TutorialSession.active].
 class TutorialGuide extends StatefulWidget {
   const TutorialGuide({
     super.key,
@@ -36,6 +38,8 @@ class TutorialGuide extends StatefulWidget {
 
 class _TutorialGuideState extends State<TutorialGuide> {
   final _layoutKey = GlobalKey();
+  final _guideKey = GlobalKey();
+  final _focus = FocusScopeNode(debugLabel: "TutorialGuide");
 
   int _index = 0;
 
@@ -45,10 +49,13 @@ class _TutorialGuideState extends State<TutorialGuide> {
 
   bool _askingSkip = false;
 
+  TutorialStep get _step => widget.steps[_index];
+
   @override
   void initState() {
     super.initState();
     TutorialAnchors.addListener(_scheduleMeasure);
+    FocusManager.instance.addListener(_holdFocus);
     WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
   }
 
@@ -63,7 +70,9 @@ class _TutorialGuideState extends State<TutorialGuide> {
 
   @override
   void dispose() {
+    FocusManager.instance.removeListener(_holdFocus);
     TutorialAnchors.removeListener(_scheduleMeasure);
+    _focus.dispose();
     super.dispose();
   }
 
@@ -72,21 +81,56 @@ class _TutorialGuideState extends State<TutorialGuide> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
   }
 
+  Rect? _anchorOf(TutorialStep step) {
+    final id = step.anchor;
+    if (id == null) return null;
+    final global = TutorialAnchors.globalRectOf(id);
+    final box = _layoutKey.currentContext?.findRenderObject();
+    if (global == null || box is! RenderBox || !box.hasSize) return null;
+    return Rect.fromPoints(
+      box.globalToLocal(global.topLeft),
+      box.globalToLocal(global.bottomRight),
+    );
+  }
+
   void _measure() {
     if (!mounted) return;
-    final step = widget.steps[_index];
-    final global = step.anchor == null
-        ? null
-        : TutorialAnchors.globalRectOf(step.anchor!);
-    Rect? local;
-    final box = _layoutKey.currentContext?.findRenderObject();
-    if (global != null && box is RenderBox && box.hasSize) {
-      local = Rect.fromPoints(
-        box.globalToLocal(global.topLeft),
-        box.globalToLocal(global.bottomRight),
-      );
-    }
+    final local = _anchorOf(_step);
     if (local != _anchor) setState(() => _anchor = local);
+  }
+
+  /// Keeps the focus to the tutorial: the page is out of reach, so the only
+  /// widget there that may hold the focus is an interactive step's anchor.
+  /// Anything else that asks for it — a field the app focuses on its own, or
+  /// the next stop after a Tab out of the anchor — hands it back.
+  void _holdFocus() {
+    if (!mounted || _askingSkip) return;
+    final focused = FocusManager.instance.primaryFocus;
+    if (focused == null || identical(focused, _focus)) return;
+    final context = focused.context;
+    if (context == null) return;
+    if (_within(_guideKey.currentContext, context)) return;
+    if (_step.interactive && _within(_anchorContext, context)) return;
+    _focus.requestFocus();
+  }
+
+  BuildContext? get _anchorContext {
+    final id = _step.anchor;
+    return id == null ? null : TutorialAnchors.contextOf(id);
+  }
+
+  static bool _within(BuildContext? ancestor, BuildContext node) {
+    if (ancestor == null) return false;
+    if (identical(ancestor, node)) return true;
+    var found = false;
+    node.visitAncestorElements((element) {
+      if (identical(element, ancestor)) {
+        found = true;
+        return false;
+      }
+      return true;
+    });
+    return found;
   }
 
   void _next() {
@@ -94,13 +138,22 @@ class _TutorialGuideState extends State<TutorialGuide> {
       widget.onFinished();
       return;
     }
-    setState(() => _index++);
-    _scheduleMeasure();
+    _showStep(_index + 1);
   }
 
   void _previous() {
     if (_index == 0) return;
-    setState(() => _index--);
+    _showStep(_index - 1);
+  }
+
+  /// Turns to another step, taking the focus back from whatever the last one
+  /// let the user into.
+  void _showStep(int index) {
+    setState(() {
+      _index = index;
+      _anchor = _anchorOf(widget.steps[index]);
+    });
+    _focus.requestFocus();
     _scheduleMeasure();
   }
 
@@ -145,21 +198,32 @@ class _TutorialGuideState extends State<TutorialGuide> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final step = widget.steps[_index];
+    final step = _step;
+    final dim = theme.colorScheme.scrim.withValues(alpha: 0.45);
     // A build can follow a layout change — a resize, or the anchor appearing —
     // so ask again where the anchor is once this frame has laid out.
     _scheduleMeasure();
+    // An interactive step stays live where its anchor is, and only there: the
+    // dimming and the barrier leave a hole over it.
+    final hole = step.interactive ? _anchor : null;
     return PopScope(
       canPop: false,
       child: FocusScope(
+        key: _guideKey,
+        node: _focus,
         autofocus: true,
         child: Stack(
           children: [
             Positioned.fill(
-              child: ModalBarrier(
-                dismissible: false,
-                color: theme.colorScheme.scrim.withValues(alpha: 0.45),
-              ),
+              child: hole == null
+                  ? ModalBarrier(dismissible: false, color: dim)
+                  : MouseRegion(
+                      // The dimmed area keeps its plain cursor and the page's
+                      // hover; the anchor keeps its own.
+                      cursor: SystemMouseCursors.basic,
+                      hitTestBehavior: HitTestBehavior.deferToChild,
+                      child: _GuideScrim(color: dim, hole: hole),
+                    ),
             ),
             Positioned.fill(
               child: CustomSingleChildLayout(
@@ -180,6 +244,73 @@ class _TutorialGuideState extends State<TutorialGuide> {
       ),
     );
   }
+}
+
+/// Dims the window but for [hole], and takes every hit outside it, so only the
+/// step's anchor and the guide window above stay live.
+class _GuideScrim extends LeafRenderObjectWidget {
+  const _GuideScrim({required this.color, required this.hole});
+
+  final Color color;
+  final Rect hole;
+
+  @override
+  _RenderGuideScrim createRenderObject(BuildContext context) =>
+      _RenderGuideScrim(color, hole);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    covariant _RenderGuideScrim renderObject,
+  ) {
+    renderObject
+      ..color = color
+      ..hole = hole;
+  }
+}
+
+class _RenderGuideScrim extends RenderBox {
+  _RenderGuideScrim(this._color, this._hole);
+
+  Color _color;
+  set color(Color value) {
+    if (value == _color) return;
+    _color = value;
+    markNeedsPaint();
+  }
+
+  Rect _hole;
+  set hole(Rect value) {
+    if (value == _hole) return;
+    _hole = value;
+    markNeedsPaint();
+  }
+
+  @override
+  void performLayout() {
+    size = constraints.biggest;
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final paint = Paint()..color = _color;
+    final rect = offset & size;
+    final hole = _hole.shift(offset).intersect(rect);
+    if (hole.isEmpty) {
+      context.canvas.drawRect(rect, paint);
+      return;
+    }
+    context.canvas.drawPath(
+      Path()
+        ..fillType = PathFillType.evenOdd
+        ..addRect(rect)
+        ..addRect(hole),
+      paint,
+    );
+  }
+
+  @override
+  bool hitTestSelf(Offset position) => !_hole.contains(position);
 }
 
 class _GuideWindow extends StatelessWidget {

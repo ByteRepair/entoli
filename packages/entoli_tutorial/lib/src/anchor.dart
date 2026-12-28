@@ -14,6 +14,10 @@ abstract final class TutorialAnchors {
     return box.localToGlobal(Offset.zero) & box.size;
   }
 
+  /// The id's element, or null while no such anchor is mounted; the guide asks
+  /// it whether a focused widget sits inside the anchor.
+  static BuildContext? contextOf(String id) => _keys[id]?.currentContext;
+
   /// Called when an anchor arrives or leaves, so a guide waiting for one can
   /// place itself.
   static void addListener(void Function() listener) => _listeners.add(listener);

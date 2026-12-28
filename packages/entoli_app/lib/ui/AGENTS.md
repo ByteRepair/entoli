@@ -317,8 +317,9 @@ the same taken at a key or a click, which `run` acts on.
 `availability` is the one answer to whether a command can run now, and why
 not — the keys, the menus and Shortcuts all ask it, the menus reading only
 whether. While a tutorial is on screen (`TutorialSession.active`) every command
-is unavailable and `runKey` leaves the keyboard alone; the menu bar listens to
-the session so it greys alongside. A command is not `anywhere` unless it opens one of the
+is unavailable, and `runKey` swallows only the app's own shortcuts, so plain
+typing still reaches a field a tutorial step lets the user into; the menu bar
+listens to the session so it greys alongside. A command is not `anywhere` unless it opens one of the
 app's own pages, and the rest only run with the chat pane in front: they act
 on what it shows, and a page pushed over it is hiding that. Settings over
 Settings replaces it rather than stacking a second.
