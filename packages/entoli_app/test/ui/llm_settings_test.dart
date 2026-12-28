@@ -34,8 +34,8 @@ void main() {
   bool sliderLive(WidgetTester tester, String label) =>
       tester.widget<Slider>(sliderIn(label)).onChanged != null;
 
-  Future<void> typeTotalContext(WidgetTester tester, String text) async {
-    final shown = find.text("${inK(SettingKeys.defaultTotalContext)} tokens");
+  /// Type [text] into the prompt that the row [shown] opens, and save it.
+  Future<void> typeInto(WidgetTester tester, Finder shown, String text) async {
     await scrollTo(tester, shown);
     await tester.tap(shown);
     await tester.pumpAndSettle();
@@ -49,6 +49,12 @@ void main() {
     await tester.tap(find.text("Save"));
     await settleIo(tester);
   }
+
+  Future<void> typeTotalContext(WidgetTester tester, String text) => typeInto(
+    tester,
+    find.text("${inK(SettingKeys.defaultTotalContext)} tokens"),
+    text,
+  );
 
   testWidgets("retrying is a switch, and off writes no retries", (
     tester,
@@ -126,5 +132,69 @@ void main() {
 
     expect(settings().totalContext, SettingKeys.defaultTotalContext);
     expect(find.text("\"lots\" is not a number."), findsOneWidget);
+  });
+
+  testWidgets("compaction has a section of its own", (tester) async {
+    await pumpTurns(tester);
+    await scrollTo(tester, find.text("Elide old tool results"));
+
+    expect(find.text("Compaction"), findsOneWidget);
+    expect(find.text("Total Context"), findsOneWidget);
+    expect(find.text("Auto-compact"), findsOneWidget);
+    expect(find.text("Recent user messages kept"), findsOneWidget);
+    // The response length stays where it was, under Turns.
+    expect(find.text("Maximum response length"), findsOneWidget);
+    // Auto-compact starts at ninety percent.
+    expect(settings().autoCompactPercent, 90);
+  });
+
+  testWidgets("the recent user messages budget is typed, and zero is Off", (
+    tester,
+  ) async {
+    await pumpTurns(tester);
+    expect(settings().userTailTokens, SettingKeys.defaultUserTailTokens);
+
+    await typeInto(tester, find.text("${inK(20000)} tokens"), "0");
+
+    expect(settings().userTailTokens, 0);
+    expect(
+      find.text("Off, a summary stands for all of your messages."),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets("old tool results are dropped by a switch and a count", (
+    tester,
+  ) async {
+    await pumpTurns(tester);
+    await scrollTo(tester, find.text("Drop old tool results"));
+
+    expect(settings().elideToolResults, isFalse);
+    expect(settings().toolResultsKept, isNull);
+    // The count does nothing while the switch is off, so it is dead.
+    ListTile kept() => tester.widget<ListTile>(
+      find.widgetWithText(
+        ListTile,
+        "${SettingKeys.defaultElideToolResultsKeep}",
+      ),
+    );
+    expect(kept().enabled, isFalse);
+
+    await tester.tap(find.text("Drop old tool results"));
+    await settleIo(tester);
+
+    expect(settings().elideToolResults, isTrue);
+    expect(settings().toolResultsKept, SettingKeys.defaultElideToolResultsKeep);
+    expect(kept().enabled, isTrue);
+
+    // Zero is a value: every result is elided.
+    await typeInto(
+      tester,
+      find.text("${SettingKeys.defaultElideToolResultsKeep}"),
+      "0",
+    );
+
+    expect(settings().elideToolResultsKeep, 0);
+    expect(settings().toolResultsKept, 0);
   });
 }

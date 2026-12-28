@@ -94,6 +94,7 @@ class SharedChatPage extends ConsumerWidget {
           latest: row.last,
           reactions: row.reactions,
           steerKey: steerKey,
+          cut: row.cut,
         ),
       ),
     );

@@ -102,6 +102,12 @@ Every settings page is a plain widget. The layers under them:
 The default and title model pickers are functions (`newChatModelField`,
 `titleModelField` in `llm_settings.dart`), which the welcome tour draws too.
 
+The context's own settings are a section of their own on the LLMs page
+(`llms.compaction`): Total Context, Auto-compact with its share, the budget of
+the user's own recent messages a summary keeps, and whether old tool results
+are elided and how many are kept. Maximum response length is not one of them
+and stays under Turns.
+
 The welcome tour is not settings: it is a widget page (`WelcomePage`,
 `welcome_page.dart`), and Settings' Welcome opens it by `welcomeRoute`.
 
@@ -147,11 +153,11 @@ A row is never left live while it does nothing. Disabled is `EnabledRows`
 (`packages/entoli_app/lib/ui/widgets/enabled_rows.dart`) around the rows a
 switch governs: the shared controls under it — the scoped widgets, the
 `Resettable` switch, dropdown and slider, `ProjectDropdown`, the model picker,
-`InstalledPicker`, the thinking slider — read it and draw themselves disabled,
-so a page wraps the rows rather than threading a flag. A control put under one
-for the first time reads `EnabledRows.of` the same way; `EditableRow` and
-`PromptField` do not yet. The advanced settings are apart from both: hidden
-because the user chose not to see them.
+`InstalledPicker`, `PromptedRow`, the thinking slider — read it and draw
+themselves disabled, so a page wraps the rows rather than threading a flag. A
+control put under one for the first time reads `EnabledRows.of` the same way;
+`EditableRow` and `PromptField` do not yet. The advanced settings are apart
+from both: hidden because the user chose not to see them.
 
 ## Advanced settings
 

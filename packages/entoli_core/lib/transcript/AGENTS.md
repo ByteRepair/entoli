@@ -55,14 +55,17 @@ knowing only the one below:
   what was said, what trails it — the spinner with its line, a running
   command's output, Retry), an `ActivityBlock`, an `ActivityRunBlock` of two or
   more unimportant activities behind one toggle, a reply's file, a `!` run, a
-  steer. The caret-or-spinner rule, what breaks a run, and who the message
-  says spoke (`Speaker`) are all here.
+  steer, and a `CompactionBlock` where a compaction cut the reply
+  (`MessageLayout.cut`). The caret-or-spinner rule, what breaks a run, and who
+  the message says spoke (`Speaker`) are all here.
 - **The rows** (`transcript.dart`). `Transcript.of` walks the thread into
   `MessageRow`s and the lines between them — the mode flips, a compaction's
   divider (which opens the summary it stands for, and whose failed row carries
   the retry), a mark on the chat's tracked work (`GoalRow`, `PlanRow`, a
   `WorkRow` whose label and detail are the core's too) — each under a `key`
-  stable across a streamed delta.
+  stable across a streamed delta. A compaction that cut the reply it names sets
+  `MessageRow.cut` instead of adding a row: the divider is then the reply's own,
+  standing after whatever the reply has said so far until it writes past it.
   `MessageActions` is what can be done to a message and does it: the
   threads and the steps between them, delete and its question, edit,
   regenerate, react — every rule of when each is on offer.
@@ -98,7 +101,7 @@ a skill, the agent's browser, the page a message is edited on (`editMessage`)
 and the retry of a failed compaction (`retryCompaction`), so a bubble's Edit
 shows exactly where `MessageActions.canEdit` says. `MessageBubble` keeps its
 public shape and lays its message out through
-`MessageLayout`, re-laid only when it is handed another message.
+`MessageLayout`, re-laid only when it is handed another message or another cut.
 
 ## Background jobs, in the reply
 

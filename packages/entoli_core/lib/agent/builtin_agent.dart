@@ -82,6 +82,12 @@ class BuiltinSession {
 
   bool get isFresh => messages.isEmpty;
 
+  /// The system block that opens [messages]: rewritten every turn, so the
+  /// conversation below it is what a turn compares and what a request carries
+  /// as it stands.
+  List<LlmMessage> get system =>
+      messages.takeWhile((m) => m.role == LlmRole.system).toList();
+
   /// The conversation behind the system block: what [projectionOf] builds and
   /// what parity compares, the system block above being rewritten per turn.
   List<LlmMessage> get conversation =>
@@ -120,16 +126,29 @@ class BuiltinSession {
     covered = [...covered, ...ids];
   }
 
+  /// The user's own messages of [messages], in order, as the projection worded
+  /// them: what a compaction inside a turn keeps word for word above its
+  /// summary, the session having no log to word them out of again. The same
+  /// instances sit in [messages], so one a compaction dropped is no longer
+  /// found here either.
+  final List<LlmMessage> mail = [];
+
   /// Put the conversation back into a session that does not have it — one
   /// rewound, resumed, or belonging to a chat opened after a restart.
   ///
   /// [readFiles] stays: a resume after the step limit or a stop rebuilds the
   /// session, and clearing the stamps there refused edits to files the model
   /// had read a step before.
-  void replaceWith(Iterable<LlmMessage> conversation) {
+  void replaceWith(
+    Iterable<LlmMessage> conversation, {
+    List<LlmMessage> mail = const [],
+  }) {
     messages
       ..clear()
       ..addAll(conversation);
+    this.mail
+      ..clear()
+      ..addAll(mail);
   }
 
   /// The files the model has read, by resolved path, as they stood when it
@@ -250,6 +269,8 @@ class BuiltinAgent implements Turn {
     Iterable<InstructionRef> largeInstructions = const [],
     this.context,
     this.summarize,
+    this.userTailTokens = 0,
+    this.toolResultsKept,
     this.todosBefore,
     this.recall = "",
     this.pinned = "",
@@ -1297,6 +1318,7 @@ class BuiltinAgent implements Turn {
         load: loadResource,
         resourcesDir: attachmentsDir,
         library: library,
+        mail: session.mail,
       ),
     );
   }
@@ -1365,9 +1387,7 @@ class BuiltinAgent implements Turn {
       ),
       LlmMessage(role: LlmRole.system, text: turn),
     ];
-    final replacing = session.messages
-        .takeWhile((m) => m.role == LlmRole.system)
-        .length;
+    final replacing = session.system.length;
     session.messages.replaceRange(0, replacing, head);
   }
 
@@ -1533,6 +1553,14 @@ class BuiltinAgent implements Turn {
   /// leaves the turn to send what it holds.
   final Summarize? summarize;
 
+  /// How many tokens of the user's own recent messages a summary this turn
+  /// takes keeps word for word above itself. Zero keeps none.
+  final int userTailTokens;
+
+  /// How many of the newest tool results a request keeps whole, off where
+  /// null: the rest are sent as a note that they were dropped.
+  final int? toolResultsKept;
+
   /// The chat's newest task list as the turn began: what a compaction the turn
   /// takes carries where the turn wrote none of its own, the way the
   /// projection words one its summary swallowed.
@@ -1549,9 +1577,16 @@ class BuiltinAgent implements Turn {
   /// every step below it.
   bool _compactionFailed = false;
 
-  int get _systemTokens => estimateTokens(
-    session.messages.takeWhile((m) => m.role == LlmRole.system).toList(),
-  );
+  int get _systemTokens => estimateTokens(session.system);
+
+  /// The conversation as a request sends it: the session's, with the old tool
+  /// results elided. The session keeps every result, so a change to the
+  /// setting lands on the next step.
+  List<LlmMessage> get _wireConversation =>
+      ToolResultElision.applyTo(session.conversation, toolResultsKept);
+
+  /// The whole request: the system prompt above [_wireConversation].
+  List<LlmMessage> get _wire => [...session.system, ..._wireConversation];
 
   /// Why the instruction files leave the conversation no room in this model, or
   /// null where they do not: compacting cannot help, since they are sent whole
@@ -1584,7 +1619,7 @@ class BuiltinAgent implements Turn {
         _compactionFailed) {
       return false;
     }
-    final delta = estimateTokens(session.conversation) - counted.at;
+    final delta = estimateTokens(_wireConversation) - counted.at;
     return budget.crosses(
       counted.reported + (delta < 0 ? 0 : delta),
       reserve: outputLimit.tokens,
@@ -1595,6 +1630,15 @@ class BuiltinAgent implements Turn {
   /// swallowed: this turn's own where it wrote one, the chat's from before the
   /// turn otherwise, and only while tasks are open.
   String? _carriedTodos() => (todos ?? todosBefore)?.carriedIfOpen;
+
+  /// The user's own recent messages [session] still holds, within
+  /// [userTailTokens]. The rule the projection keeps them by, so a reload of
+  /// the marker this compaction writes words the same conversation.
+  List<LlmMessage> _keptMail() {
+    if (userTailTokens <= 0) return const [];
+    final held = Set<LlmMessage>.identity()..addAll(session.messages);
+    return keptMailWithin(session.mail.where(held.contains), userTailTokens);
+  }
 
   /// Replace the conversation by a summary of itself before the next request
   /// goes out, and leave the marker for the turn to write. A summarizer that
@@ -1614,13 +1658,12 @@ class BuiltinAgent implements Turn {
         logFailure("compact", "a turn's compaction failed: $reason");
         yield CompactionEvent.failed(reason);
       case Summarized(:final text):
-        final system = session.messages
-            .takeWhile((m) => m.role == LlmRole.system)
-            .toList();
+        final kept = _keptMail();
         session.replaceWith([
-          ...system,
+          ...session.system,
+          ...kept,
           summaryTurn(text, carried: _carriedTodos()),
-        ]);
+        ], mail: kept);
         session.opensWithSummary = true;
         // The summary turn stands for every message through the cut; the parts
         // the marker leaves after it are the turn's next ones.
@@ -1628,7 +1671,7 @@ class BuiltinAgent implements Turn {
         _counted = null;
         yield CompactionEvent(
           summary: text,
-          chatTokens: estimateTokens(session.conversation),
+          chatTokens: estimateTokens(_wireConversation),
         );
     }
   }
@@ -1642,7 +1685,7 @@ class BuiltinAgent implements Turn {
       profile: _profileTokens,
       instructions: _instructionTokens,
       largeInstructions: [..._largeInstructions],
-      chat: estimateTokens([...session.conversation, completion.message]),
+      chat: estimateTokens([..._wireConversation, completion.message]),
       reported: completion.usage?.contextTokens,
     );
   }
@@ -1669,7 +1712,7 @@ class BuiltinAgent implements Turn {
       try {
         await for (final chunk in _untilStoppedStream(
           client.stream(
-            session.messages,
+            _wire,
             model: model,
             tools: _definitions,
             temperature: temperature,

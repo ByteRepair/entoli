@@ -1,3 +1,5 @@
+import "package:flutter/material.dart";
+import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/model/l10n/translation.dart"
     show Verbatim, englishWords;
@@ -5,11 +7,17 @@ import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/room/room_state.dart"
     show CompactionFailed, CompactionRefused;
 import "package:entoli_core/transcript/activity.dart" show TranscriptHandOff;
+import "package:entoli_core/transcript/message.dart" show CompactionCut;
 import "package:entoli_core/transcript/transcript.dart";
 import "package:entoli_core/view/chat/activity/card.dart" show ActivityCard;
+import "package:entoli_core/view/chat/widgets/compaction_divider.dart"
+    show CompactionDivider;
+import "package:entoli_core/view/chat/widgets/message_bubble.dart";
 import "package:entoli_core/view/chat/widgets/message_text.dart"
     show MarkdownMessageText;
 import "package:entoli_core/view/chat/widgets/retry_button.dart";
+import "package:entoli_core/view/transcript_bindings.dart"
+    show transcriptOverrides;
 
 import "../harness.dart" show makeState, pumpTranscriptRow;
 
@@ -23,6 +31,30 @@ class _RecordingHandOff implements TranscriptHandOff {
   @override
   dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError();
 }
+
+/// The reply [message] in a bubble, [cut] where a marker cut inside it.
+Future<void> showBubble(
+  WidgetTester tester,
+  Message message, {
+  CompactionCut? cut,
+}) => tester.pumpWidget(
+  ProviderScope(
+    overrides: transcriptOverrides,
+    child: MaterialApp(
+      home: Scaffold(
+        body: MessageBubble(chatId: "c1", message: message, cut: cut),
+      ),
+    ),
+  ),
+);
+
+/// How far down the bubble the text holding [text] sits.
+double dy(WidgetTester tester, String text) =>
+    tester.getTopLeft(find.textContaining(text, findRichText: true)).dy;
+
+/// How far down the bubble its compaction divider sits.
+double dividerAt(WidgetTester tester) =>
+    tester.getTopLeft(find.text(CompactionRow.text.english)).dy;
 
 void main() {
   testWidgets("the divider keeps the summary behind it, in the drawer", (
@@ -74,6 +106,55 @@ void main() {
 
     expect(find.text(reason), findsOneWidget);
     expect(find.byType(RetryButton), findsNothing);
+  });
+
+  testWidgets("a reply that was cut in the middle draws the divider where "
+      "the cut fell", (tester) async {
+    const summary = "The **handover** so far.";
+    final message = Message(
+      id: "m1",
+      role: MessageRole.assistant,
+      createdAt: DateTime(2026),
+      parts: const [
+        TextPart(text: "First part."),
+        TextPart(text: "Second part."),
+      ],
+    );
+    await showBubble(
+      tester,
+      message,
+      cut: const CompactionCut(summary: summary, covered: 1),
+    );
+
+    expect(dy(tester, "First part."), lessThan(dividerAt(tester)));
+    expect(dividerAt(tester), lessThan(dy(tester, "Second part.")));
+    expect(
+      tester.widget<CompactionDivider>(find.byType(CompactionDivider)).summary,
+      summary,
+    );
+    expect(find.textContaining("handover", findRichText: true), findsNothing);
+  });
+
+  testWidgets("a cut the reply has not written past is held at its end, and "
+      "the next part lands below it", (tester) async {
+    Message reply(List<String> parts) => Message(
+      id: "m1",
+      role: MessageRole.assistant,
+      createdAt: DateTime(2026),
+      parts: [for (final text in parts) TextPart(text: text)],
+    );
+    Future<void> show(Message message) => showBubble(
+      tester,
+      message,
+      cut: const CompactionCut(summary: "The handover so far.", covered: 2),
+    );
+
+    await show(reply(["First part.", "Second part."]));
+    expect(dy(tester, "Second part."), lessThan(dividerAt(tester)));
+
+    await show(reply(["First part.", "Second part.", "Third part."]));
+    expect(dy(tester, "Second part."), lessThan(dividerAt(tester)));
+    expect(dividerAt(tester), lessThan(dy(tester, "Third part.")));
   });
 
   testWidgets("a refused /compact offers nothing to retry", (tester) async {

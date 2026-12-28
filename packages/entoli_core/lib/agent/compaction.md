@@ -70,11 +70,35 @@ any turn after a restart and follows a model change.
 ("Total Context" under Settings > LLMs, 400k default) is the most any chat is
 let grow to: the window the threshold is a share of is the model's or it,
 whichever is smaller, and it where the catalog does not know the model. A
-share of a million-token window is a context no model reads well — 80% of
-1M is 838k, and a chat that long has gone wrong well before. The context page
-draws the same capped window, so its 80% mark is where compaction fires. The
+share of a million-token window is a context no model reads well — 90% of
+1M is 900k, and a chat that long has gone wrong well before. The context page
+draws the same capped window, so its 90% mark is where compaction fires. The
 summarizer is not held to it: its budget is half the model's real window where
-that is known, since a bigger ask is fewer pieces.
+that is known, since a bigger ask is fewer pieces. The share is 90% by default
+(`defaultAutoCompactPercent`), which is what a 400k Total Context leaves room
+for: the summary itself and the turn that follows still fit above it.
+
+**A summary keeps the user's own recent words above it.** `userTailTokens`
+(20k by default) is the budget the projection keeps the viewer's own recent
+messages word for word in, above the summary turn and in the order they were
+said — whole messages, newest first while they fit, and none at 0, which is
+the summary standing for all of it. Codex does the same, and the reason is
+that the user's own asks are what a summary is likeliest to hand back
+re-worded. The summarizer reads them too, they being in the conversation it is
+handed; the summary stays the last thing before what follows the cut. A
+compaction inside a turn keeps them as the session worded them
+(`BuiltinSession.mail`), so a reload of the marker words the same conversation.
+
+**Old tool results may be elided on the way out.** `elideToolResults` with
+`elideToolResultsKeep` (off by default, the last 3) is not the log's business:
+the request sends every tool result but the newest N as a note that it was
+dropped, the images one carried with it, so a long turn's old output stops
+filling the context. `BuiltinAgent` applies it per step to the request it is
+about to send (`_wire`) and measures the budget on the same elided
+conversation, so the trigger, the context meter and the size a compaction
+records all count what is actually sent. The session, the log and the summarizer
+keep every result whole, so a change to the setting lands on the next step. An
+`ask_user` result is the user's own words and is never elided.
 
 **The turn compacts itself when the next request would cross the line.** A
 chat's auto-compaction runs when a turn settles (`Compactions.ifFull`), which
@@ -96,7 +120,8 @@ guess, the rule `ifFull` keeps, and neither is a chat with auto-compact off.
 being no help against what is sent whole every time.
 
 On that, `_compactSession` asks the summarizer bound on the agent for a summary
-of `session.conversation` and replaces the session with the system messages and
+of `session.conversation` and replaces the session with the system messages, the
+recent user messages `userTailTokens` keeps word for word above the summary, and
 the summary turn `summarizedTurnText` words — carrying the open task list, from
 the turn's own `todos` or the chat's list from before it, as the projection
 words one its summary swallowed, and only the list written before the cut. What
@@ -115,10 +140,15 @@ being written, `coveredParts` counting the reply's parts the summary covered —
 and writes it through the turn's own recorder, behind the parts it names, and
 updates the chat it shows. Not through `ChatRepository.appendCompaction`, whose
 re-thread resets the backend's session — the one the running turn is holding.
-The divider is the one every marker gets, drawn after the message it names, so
-a cut inside a reply shows under the reply rather than between the parts it
-covered. The projection keeps what the cut left: `coveredParts` says how many
-of the boundary reply's parts are summarized, the rest is read verbatim, so
+The divider is the one every marker gets, drawn where the cut fell: under the
+message it names where the marker carries no `coveredParts` (a compaction taken
+between turns), and inside the reply where it does — `Transcript.of` hands the
+cut to `MessageRow.cut`, and `MessageLayout` draws the divider after the parts
+it covered, so what the turn went on to say reads below it. Until the reply
+writes past the cut the divider stands at the end of what it has said, the next
+part landing below the bar as the reply grows. The projection keeps what the
+cut left: `coveredParts` says how many of the boundary reply's parts are
+summarized, the rest is read verbatim, so
 what the turn continued with is what a reload rebuilds. `coveredEntries` is set
 to where the summary turn now ends and the covered ids are not extended
 mid-turn — the reply is still being written — so the next turn's `_syncSession`
