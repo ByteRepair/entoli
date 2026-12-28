@@ -68,3 +68,6 @@ const projectSettingsButtonAnchor = "project-settings-button";
 /// The project settings page's body and its Delete Project button.
 const projectSettingsPanelAnchor = "project-settings-panel";
 const deleteProjectAnchor = "delete-project";
+
+/// The confirm button of the dialog Delete Project opens.
+const dialogConfirmAnchor = "dialog-confirm";

@@ -138,13 +138,10 @@ class _WelcomeTourState extends ConsumerState<WelcomeTour> {
     final overlayContext = replay ? navigator.overlay?.context : null;
     return whileBusy(context, _finishing, () async {
       await finishWelcomeTour(app);
-      if (replay) {
-        // Replaying the tour replays the tutorial after it too.
-        await app.read(appSettingsProvider.notifier).setTutorialFinished(false);
-      }
       navigator.popUntil((route) => route.isFirst);
       if (overlayContext != null && overlayContext.mounted) {
-        await openTutorialIfNeeded(overlayContext);
+        // Replaying the tour replays the tutorial after it too.
+        await openTutorialIfNeeded(overlayContext, force: replay);
       }
     });
   }

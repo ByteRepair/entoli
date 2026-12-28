@@ -33,13 +33,19 @@ abstract final class TutorialAnchors {
     Rect? whole;
     var radius = 0.0;
     for (final mark in marks) {
-      final box = mark.context.findRenderObject();
-      if (box is! RenderBox || !box.hasSize || !box.attached) continue;
-      final rect = box.localToGlobal(Offset.zero) & box.size;
+      final rect = _rectOf(mark.context);
+      if (rect == null) continue;
       whole = whole == null ? rect : whole.expandToInclude(rect);
       radius = math.max(radius, mark.radius);
     }
     return whole == null ? null : (rect: whole, radius: radius);
+  }
+
+  /// The element's box in global coordinates, or null while it has none.
+  static Rect? _rectOf(BuildContext context) {
+    final box = context.findRenderObject();
+    if (box is! RenderBox || !box.hasSize || !box.attached) return null;
+    return box.localToGlobal(Offset.zero) & box.size;
   }
 
   /// The id's element, or null while no such anchor is mounted; the guide asks
@@ -125,12 +131,9 @@ class _TutorialAnchorState extends State<TutorialAnchor> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.id != widget.id) {
       TutorialAnchors._unregister(oldWidget.id, context);
-      TutorialAnchors._register(widget.id, context, widget.radius);
-    } else if (oldWidget.radius != widget.radius) {
-      TutorialAnchors._register(widget.id, context, widget.radius);
-    } else {
-      _check();
     }
+    TutorialAnchors._register(widget.id, context, widget.radius);
+    _check();
   }
 
   @override
@@ -146,10 +149,8 @@ class _TutorialAnchorState extends State<TutorialAnchor> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _checking = false;
       if (!mounted) return;
-      final box = context.findRenderObject();
-      if (box is! RenderBox || !box.hasSize || !box.attached) return;
-      final rect = box.localToGlobal(Offset.zero) & box.size;
-      if (rect == _box) return;
+      final rect = TutorialAnchors._rectOf(context);
+      if (rect == null || rect == _box) return;
       _box = rect;
       TutorialAnchors._notify();
     });

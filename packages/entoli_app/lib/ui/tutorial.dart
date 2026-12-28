@@ -2,28 +2,25 @@ import "dart:async";
 
 import "package:entoli_core/model/builtin_project.dart"
     show AnonymousProject, omadaBaseProject;
-import "package:entoli_core/model/chat_log.dart"
-    show ChatRecord, MessageRecord, recordsOf, TurnEnd;
+import "package:entoli_core/model/chat_log.dart" show MessageRecord;
 import "package:entoli_core/model/chat_repository.dart"
     show Appended, RepoEvent;
 import "package:entoli_core/model/l10n/translation.dart" show Translations;
 import "package:entoli_core/model/log.dart" show logFailure;
-import "package:entoli_core/model/models.dart"
-    show ChatState, CompletionKind, Message, MessagePart, MessageRole;
+import "package:entoli_core/model/models.dart" show CompletionKind, MessageRole;
 import "package:entoli_core/model/project.dart"
-    show ProjectRef, localProject, projectNameFrom;
+    show ProjectRef, projectNameFrom;
 import "package:entoli_core/transcript/translation.dart"
     show translationProvider;
-import "package:entoli_core/view/widgets/dialogs.dart" show dialogConfirmAnchor;
 import "package:entoli_core/view/widgets/side_panel_frame.dart"
     show SidePanelFrame;
 import "package:entoli_tutorial/entoli_tutorial.dart";
 import "package:flutter/widgets.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
-import "package:uuid/uuid.dart";
 
 import "../app/composer.dart" show ComposerAction;
 import "../app/devices/project.dart" show projectProvider;
+import "../app/first_run.dart" show openWelcomeChat, seedAnsweredChat;
 import "../core/l10n/translation.dart";
 import "../providers.dart";
 import "anchor_ids.dart";
@@ -350,10 +347,14 @@ TutorialCopy tutorialCopyOf(Translations tr) => TutorialCopy(
 /// Runs the tutorial when it has not been finished, and records that it was
 /// once the user leaves it by finishing or skipping it. Finishing it opens the
 /// welcome chat the tour left behind, so the hand-off ends where it began.
-Future<void> openTutorialIfNeeded(BuildContext context) async {
+/// [force] runs it regardless, for a replay of the welcome tour.
+Future<void> openTutorialIfNeeded(
+  BuildContext context, {
+  bool force = false,
+}) async {
   if (!context.mounted) return;
   final container = ProviderScope.containerOf(context, listen: false);
-  if (container.read(appSettingsProvider).tutorialFinished) return;
+  if (!force && container.read(appSettingsProvider).tutorialFinished) return;
   final steps = container.read(tutorialStepsProvider);
   if (steps.isEmpty) return;
   final copy = tutorialCopyOf(container.read(translationProvider));
@@ -372,28 +373,13 @@ Future<void> openTutorialIfNeeded(BuildContext context) async {
   try {
     // And the settings and project steps left pages open over the chat.
     await _conversationShown();
-    if (outcome == TutorialOutcome.finished) await _openWelcomeChat(container);
+    if (outcome == TutorialOutcome.finished) await openWelcomeChat(container);
     await container
         .read(appSettingsProvider.notifier)
         .setTutorialFinished(true);
   } catch (e) {
     logFailure("tutorial", "could not finish the tutorial", e);
   }
-}
-
-/// The chat the welcome tour made in the default project, with its greeting in
-/// it: the newest of that name, since a replay of the tour makes a new one.
-Future<void> _openWelcomeChat(ProviderContainer container) async {
-  final repo = container.read(chatRepositoryProvider);
-  final title = container.read(translationProvider).devices.welcomeToEntoli;
-  ChatState? found;
-  for (final chat in await repo.listChats()) {
-    if (chat.project != null || chat.title != title) continue;
-    if (found == null || chat.updatedAt.isAfter(found.updatedAt)) found = chat;
-  }
-  if (found == null) return;
-  container.read(selectedProjectProvider.notifier).select(localProject(null));
-  container.read(selectedChatIdProvider.notifier).select(found.id);
 }
 
 /// The composer on screen, through the field it anchors.
@@ -423,12 +409,17 @@ void _chatShown([VoidCallback? then]) {
 }
 
 /// Closes the page in front if it is one the tutorial opened over the chat.
-void _closePageOverChat() => _popCurrent([
-  newProjectNameAnchor,
-  newProjectAnchor,
-  settingsCategoryAnchor(SettingsCategory.profile),
-  ...const [chatWorkspaceAnchor, projectSettingsPanelAnchor],
-]);
+/// Only the route in front can match, so the drawers are asked after it.
+void _closePageOverChat() {
+  if (_popCurrent([
+    newProjectNameAnchor,
+    newProjectAnchor,
+    settingsCategoryAnchor(SettingsCategory.profile),
+  ])) {
+    return;
+  }
+  _closeDrawerOverChat();
+}
 
 /// The chat's own pages — its settings and a project's — open as drawers over
 /// the chat, so a step on the chat closes the one in front first.
@@ -466,10 +457,7 @@ Future<void> _conversationShown() async {
 /// The project switcher sits in the sidebar, so the step brings it back out
 /// where the user put it away: docked again, or the drawer opened where the
 /// window is too narrow to keep it beside the chat.
-void _projectSwitcherShown() {
-  _chatShown();
-  _revealSidebar();
-}
+void _projectSwitcherShown() => _chatShown(_revealSidebar);
 
 /// The sidebar back on screen where the user put it away: docked again, or the
 /// drawer opened where the window is too narrow to keep it beside the chat.
@@ -586,13 +574,16 @@ class _ProjectDetailsWatch {
 
   TextEditingController? _name;
   BuildContext? _anchor;
+  bool _pending = false;
   bool _closed = false;
 
   /// An anchor announces itself as it is mounted, before the frame that gives
   /// it a context, so look for the field once that frame has been laid out.
   void _refresh() {
-    if (_closed) return;
+    if (_closed || _pending) return;
+    _pending = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      _pending = false;
       if (_closed) return;
       final anchor = TutorialAnchors.contextOf(newProjectNameAnchor);
       if (anchor == null || identical(anchor, _anchor)) return;
@@ -662,6 +653,8 @@ class _ProjectWatch {
   /// else — a link, an intent — is not the tutorial's to write a chat into.
   bool _seenPage = false;
 
+  bool _pending = false;
+
   bool _closed = false;
 
   /// Whether the new-project page is up.
@@ -681,8 +674,10 @@ class _ProjectWatch {
   }
 
   void _check() {
-    if (_closed) return;
+    if (_closed || _pending) return;
+    _pending = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      _pending = false;
       if (_closed) return;
       if (_pageOpen) {
         _seenPage = true;
@@ -727,28 +722,13 @@ class _ProjectWatch {
 /// Writes the plan chat into [project]: a new chat titled for the plan, with
 /// the prompt that asks for a document and Athena's reply already in its log.
 /// No turn runs for either. Returns its id.
-Future<String> _seedPlanChat(
-  ProviderContainer container,
-  String project,
-) async {
-  final repo = container.read(chatRepositoryProvider);
+Future<String> _seedPlanChat(ProviderContainer container, String project) {
   final tr = container.read(translationProvider);
-  final chat = await repo.createChat(
+  return seedAnsweredChat(
+    container,
     project: project,
     title: tr.tutorial.planTitle,
+    prompt: tr.tutorial.planPrompt,
+    reply: tr.tutorial.planReply,
   );
-  final reply = Message(
-    id: const Uuid().v4(),
-    role: MessageRole.assistant,
-    createdAt: DateTime.now(),
-    parts: [MessagePart.text(text: tr.tutorial.planReply)],
-  );
-  await repo.append(chat.state.id, [
-    ...recordsOf([
-      repo.composeUserPrompt(tr.tutorial.planPrompt, project: project),
-      reply,
-    ]),
-    ChatRecord.turnEnd(messageId: reply.id, reason: TurnEnd.done),
-  ]);
-  return chat.state.id;
 }

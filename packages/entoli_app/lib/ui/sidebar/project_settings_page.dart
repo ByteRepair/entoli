@@ -22,7 +22,7 @@ import "../../app/settings/scope.dart";
 import "../../core/l10n/translation.dart";
 import "../../providers.dart";
 import "../anchor_ids.dart"
-    show deleteProjectAnchor, projectSettingsPanelAnchor;
+    show deleteProjectAnchor, dialogConfirmAnchor, projectSettingsPanelAnchor;
 import "../chat/widgets/view_only_bar.dart" show DeviceNotice;
 import "../memory/memory_page.dart";
 import "../profile/profile_page.dart";
@@ -245,6 +245,7 @@ class ProjectSettingsPage extends ConsumerWidget {
               message: deleteProjectMessage(project, await on.countChats(), tr),
               confirmLabel: tr.common.delete,
             ),
+            confirmAnchor: dialogConfirmAnchor,
             onConfirmed: () => _delete(context, on),
           ),
         ),

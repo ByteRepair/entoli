@@ -199,36 +199,26 @@ Future<void> tell(
   ),
 );
 
-/// The anchor on the confirm button a confirmation dialog draws.
-const dialogConfirmAnchor = "dialog-confirm";
-
 /// Ask before doing something irreversible. A null [confirmLabel] leaves only
-/// a way out, for when there is nothing to confirm.
+/// a way out, for when there is nothing to confirm. [confirmAnchor] marks the
+/// confirm button under that id, where the caller wants it pointed at.
 Future<bool> confirm(
   BuildContext context, {
   required String title,
   required String message,
   String? confirmLabel,
   String? cancelLabel,
+  String? confirmAnchor,
   bool destructive = false,
   bool dismissible = true,
 }) async {
   final answer = await showDialog<bool>(
     context: context,
     barrierDismissible: dismissible,
-    builder: (context) => AlertDialog(
-      title: Text(title),
-      content: Text(message),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context, false),
-          child: Text(cancelLabel ?? context.tr.common.cancel),
-        ),
-        if (confirmLabel != null)
-          TutorialAnchor(
-            id: dialogConfirmAnchor,
-            radius: Corners.control,
-            child: TextButton(
+    builder: (context) {
+      final button = confirmLabel == null
+          ? null
+          : TextButton(
               onPressed: () => Navigator.pop(context, true),
               style: destructive
                   ? TextButton.styleFrom(
@@ -236,10 +226,26 @@ Future<bool> confirm(
                     )
                   : null,
               child: Text(confirmLabel),
-            ),
+            );
+      return AlertDialog(
+        title: Text(title),
+        content: Text(message),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(cancelLabel ?? context.tr.common.cancel),
           ),
-      ],
-    ),
+          if (button != null)
+            confirmAnchor == null
+                ? button
+                : TutorialAnchor(
+                    id: confirmAnchor,
+                    radius: Corners.control,
+                    child: button,
+                  ),
+        ],
+      );
+    },
   );
   return answer ?? false;
 }

@@ -100,19 +100,16 @@ class _Choice extends _Item {
   const _Choice({
     required this.build,
     required this.action,
-    this.anchor,
-    this.area,
+    this.anchors = const [],
   });
 
   /// The row, told whether it is the one the arrow keys are on.
   final Widget Function(bool active) build;
   final PaletteAction action;
 
-  /// The id the row is marked with, where it is a project.
-  final String? anchor;
-
-  /// The id every project row carries, so their whole list is one box.
-  final String? area;
+  /// The ids the row carries, innermost first: a project row's own and then
+  /// the one every project row shares, so their whole list is one box.
+  final List<String> anchors;
 }
 
 class ProjectPalette extends ConsumerStatefulWidget {
@@ -186,8 +183,7 @@ class _ProjectPaletteState extends ConsumerState<ProjectPalette> {
         _Choice grouped(ProjectGroup g) {
           final project = data.project(g);
           return _Choice(
-            anchor: projectRowAnchor(g.name),
-            area: projectsAreaAnchor,
+            anchors: [projectRowAnchor(g.name), projectsAreaAnchor],
             build: (active) => _Row(
               active: active,
               current: g.holds(selected),
@@ -312,10 +308,7 @@ class _ProjectPaletteState extends ConsumerState<ProjectPalette> {
             );
             // The row's own corner radius, so a hole over either reads as
             // the row it marks.
-            if (item.anchor case final id?) {
-              row = TutorialAnchor(id: id, radius: Corners.sheet, child: row);
-            }
-            if (item.area case final id?) {
+            for (final id in item.anchors) {
               row = TutorialAnchor(id: id, radius: Corners.sheet, child: row);
             }
             return row;

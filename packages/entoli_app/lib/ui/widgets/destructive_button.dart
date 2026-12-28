@@ -19,6 +19,7 @@ class DestructiveButton extends StatelessWidget {
     required this.confirmTitle,
     required this.confirmMessage,
     this.confirmOf,
+    this.confirmAnchor,
     required this.onConfirmed,
   });
 
@@ -26,6 +27,9 @@ class DestructiveButton extends StatelessWidget {
   final String label;
   final String confirmTitle;
   final String confirmMessage;
+
+  /// The id the dialog's confirm button carries, where the page marks it.
+  final String? confirmAnchor;
 
   /// In place of [confirmMessage], asked for when
   /// pressed: a count read then rather than when the button was drawn.
@@ -60,6 +64,7 @@ class DestructiveButton extends StatelessWidget {
             title: confirmTitle,
             message: words.message,
             confirmLabel: words.confirmLabel,
+            confirmAnchor: confirmAnchor,
             destructive: true,
           );
           if (!confirmed) return;

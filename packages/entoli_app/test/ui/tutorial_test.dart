@@ -1,7 +1,6 @@
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/builtin_project.dart"
     show AnonymousProject, omadaBaseProject;
-import "package:entoli_core/view/widgets/dialogs.dart" show dialogConfirmAnchor;
 import "package:entoli_tutorial/entoli_tutorial.dart"
     show TutorialAnchors, TutorialGuide, TutorialStep, TutorialStepMode;
 import "package:flutter/material.dart";
@@ -19,6 +18,7 @@ import "package:entoli_app/ui/anchor_ids.dart"
         composerMenuAnchor,
         composerSendAnchor,
         deleteProjectAnchor,
+        dialogConfirmAnchor,
         newProjectAnchor,
         newProjectCreateAnchor,
         newProjectDescriptionAnchor,

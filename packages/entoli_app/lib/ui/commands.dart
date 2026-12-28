@@ -102,9 +102,12 @@ class Commands {
   /// What the menus are greyed and labelled by.
   final AppFacts facts;
 
-  Availability availability(AppItem item) => TutorialSession.active
-      ? Unavailable(Phrase((tr) => tr.shell.tutorialInProgress))
-      : availabilityOf(item, facts);
+  static final _tutorialRunning = Unavailable(
+    Phrase((tr) => tr.shell.tutorialInProgress),
+  );
+
+  Availability availability(AppItem item) =>
+      TutorialSession.active ? _tutorialRunning : availabilityOf(item, facts);
 
   /// [item]'s title, saying which way a toggle goes.
   String label(AppItem item) => titleOf(item, facts).said(context.tr);

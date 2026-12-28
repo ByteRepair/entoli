@@ -5,6 +5,7 @@ import "package:entoli_core/view/widgets/paper.dart";
 import "package:entoli_core/view/widgets/tutorial_anchor.dart";
 import "package:flutter/foundation.dart" show listEquals;
 import "package:flutter/material.dart";
+import "package:flutter/scheduler.dart" show SchedulerBinding, SchedulerPhase;
 
 import "copy.dart";
 import "session.dart";
@@ -120,7 +121,6 @@ class _TutorialGuideState extends State<TutorialGuide>
     if (widget.steps.isNotEmpty && _index >= widget.steps.length) {
       _index = widget.steps.length - 1;
     }
-    _scheduleMeasure();
   }
 
   @override
@@ -148,8 +148,12 @@ class _TutorialGuideState extends State<TutorialGuide>
       _measure();
     });
     // An anchor that moved says so once its frame has drawn, and nothing else
-    // may be asking for a frame after that.
-    if (!WidgetsBinding.instance.hasScheduledFrame) {
+    // may be asking for a frame after that. A measure asked for while a frame
+    // is building runs at the end of it, so it needs no frame of its own.
+    final building =
+        SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks;
+    if (!building && !WidgetsBinding.instance.hasScheduledFrame) {
       WidgetsBinding.instance.scheduleFrame();
     }
   }
@@ -311,7 +315,6 @@ class _TutorialGuideState extends State<TutorialGuide>
     });
     _reveal(step);
     _focus.requestFocus();
-    _scheduleMeasure();
     step.onShown?.call();
   }
 
@@ -657,54 +660,39 @@ class _GuideLayout extends SingleChildLayoutDelegate {
 
   @override
   Offset getPositionForChild(Size size, Size childSize) {
-    final anchor = this.anchor;
     final maxX = size.width - childSize.width - _margin;
     final maxY = size.height - childSize.height - _margin;
+    Offset place(double x, double y) =>
+        Offset(_clamp(x, _margin, maxX), _clamp(y, _margin, maxY));
+
+    final anchor = this.anchor;
     if (anchor == null) {
-      return Offset(
-        _clamp((size.width - childSize.width) / 2, _margin, maxX),
-        _clamp((size.height - childSize.height) / 2, _margin, maxY),
+      return place(
+        (size.width - childSize.width) / 2,
+        (size.height - childSize.height) / 2,
       );
     }
 
     final centredX = anchor.center.dx - childSize.width / 2;
-    final below = anchor.bottom + _gap;
-    if (below + childSize.height <= size.height - _margin) {
-      return Offset(
-        _clamp(centredX, _margin, maxX),
-        _clamp(below, _margin, maxY),
-      );
+    final below = place(centredX, anchor.bottom + _gap);
+    if (anchor.bottom + _gap + childSize.height <= size.height - _margin) {
+      return below;
     }
 
     final above = anchor.top - _gap - childSize.height;
-    if (above >= _margin) {
-      return Offset(
-        _clamp(centredX, _margin, maxX),
-        _clamp(above, _margin, maxY),
-      );
-    }
+    if (above >= _margin) return place(centredX, above);
 
     final centredY = anchor.center.dy - childSize.height / 2;
     final right = anchor.right + _gap;
     if (right + childSize.width <= size.width - _margin) {
-      return Offset(
-        _clamp(right, _margin, maxX),
-        _clamp(centredY, _margin, maxY),
-      );
+      return place(right, centredY);
     }
 
     final left = anchor.left - _gap - childSize.width;
-    if (left >= _margin) {
-      return Offset(
-        _clamp(left, _margin, maxX),
-        _clamp(centredY, _margin, maxY),
-      );
-    }
+    if (left >= _margin) return place(left, centredY);
 
-    return Offset(
-      _clamp(centredX, _margin, maxX),
-      _clamp(below, _margin, maxY),
-    );
+    // Nowhere else fits, so sit below anyway, clamped inside the window.
+    return below;
   }
 
   @override

@@ -50,7 +50,8 @@ The settings rows, each the one of its look:
   optional, and no cross where the list is read-only.
 - `ProjectDropdown` — the field over every project, the default included.
 - `DestructiveButton` — the danger-coloured button that confirms first; its
-  `confirmOf` words the dialog when pressed, for a count read then.
+  `confirmOf` words the dialog when pressed, for a count read then, and
+  `confirmAnchor` marks the dialog's confirm button under an id.
 - `SectionHeader` and `Footnote` — the caption over a section and the muted
   paragraph under a control, `mutedParagraph` being the text of both.
 - `FolderSection` and `ProjectFolderField` — the editable folder list under a
