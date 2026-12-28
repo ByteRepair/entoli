@@ -1,0 +1,385 @@
+import "dart:convert";
+
+import "package:entoli_core/model/app_data.dart";
+import "package:entoli_core/model/app_theme.dart";
+import "package:entoli_core/model/config.dart";
+import "package:entoli_core/model/permission.dart";
+import "package:entoli_core/model/settings/address.dart";
+import "package:entoli_core/model/settings/keys.dart";
+import "package:entoli_core/model/settings/origin.dart";
+import "package:entoli_core/model/settings/setting.dart";
+import "package:entoli_core/model/settings/settings_repo.dart";
+import "package:entoli_core/model/tone.dart";
+import "package:flutter_test/flutter_test.dart";
+import "package:path/path.dart" as p;
+
+import "../harness.dart" show memoryConfig;
+
+class _Writer implements RemoteWriter {
+  final calls = <(SettingAddress, Setting, Object?)>[];
+
+  String? answer;
+
+  @override
+  Future<String?> writeRemote(
+    SettingAddress at,
+    Setting setting,
+    Object? value,
+  ) async {
+    calls.add((at, setting, value));
+    return answer;
+  }
+}
+
+const _home = SettingsOrigin.device("home");
+
+String _replicaFile(
+  AppConfig config,
+  String device, [
+  List<String> rest = const [],
+]) => p.joinAll([config.syncDir, device, ...rest]);
+
+void main() {
+  late AppConfig config;
+  late AppData data;
+  late SettingsRepo repo;
+  late _Writer writer;
+
+  setUp(() {
+    config = memoryConfig();
+    writer = _Writer();
+    data = AppData(config, deviceId: "here", remoteWriter: writer);
+    repo = SettingsRepo(data);
+  });
+
+  test("a chat reads its project, then the app, inside its origin", () async {
+    await repo.write(
+      SettingKeys.tone,
+      Tone.kind,
+      const SettingAddress.app(SettingsOrigin.here),
+    );
+    expect(
+      repo.resolve(
+        SettingKeys.tone,
+        SettingAddress.chat(SettingsOrigin.here, "c1"),
+      ),
+      Tone.kind,
+    );
+    await repo.write(
+      SettingKeys.tone,
+      Tone.formal,
+      SettingAddress.project(SettingsOrigin.here, project: "p"),
+    );
+    expect(
+      repo.resolve(
+        SettingKeys.tone,
+        SettingAddress.chat(SettingsOrigin.here, "c1", project: "p"),
+      ),
+      Tone.formal,
+    );
+  });
+
+  test("a key only projects hold follows the default project", () async {
+    await repo.write(
+      SettingKeys.description,
+      "the default one",
+      SettingAddress.project(SettingsOrigin.here),
+    );
+    expect(
+      repo.resolve(
+        SettingKeys.description,
+        SettingAddress.project(SettingsOrigin.here, project: "other"),
+      ),
+      "the default one",
+    );
+    expect(
+      repo.resolve(
+        SettingKeys.description,
+        const SettingAddress.app(SettingsOrigin.here),
+      ),
+      isNull,
+    );
+  });
+
+  test("a paired device's own slot answers, not this device's", () async {
+    data.connect("home");
+    await repo.write(
+      SettingKeys.appTheme,
+      AppTheme.light,
+      const SettingAddress.app(SettingsOrigin.here),
+    );
+    data.document(_home, DataNamespaces.settings)
+      ..set(SettingKeys.appTheme, AppTheme.dark)
+      ..set(SettingKeys.approveMode, ApproveMode.ask);
+    await data.persist(_home, DataNamespaces.settings);
+
+    expect(
+      repo.resolve(SettingKeys.appTheme, const SettingAddress.app(_home)),
+      AppTheme.dark,
+    );
+    expect(
+      repo.resolve(
+        SettingKeys.appTheme,
+        const SettingAddress.app(SettingsOrigin.here),
+      ),
+      AppTheme.light,
+    );
+    // A chat's own `thisDevice` slot is its home device's, not ours.
+    data
+        .document(_home, DataNamespaces.chatMeta, project: "p", chat: "c1")
+        .set(SettingKeys.approveMode, ApproveMode.ask);
+    data
+        .document(
+          SettingsOrigin.here,
+          DataNamespaces.chatMeta,
+          project: "p",
+          chat: "c1",
+        )
+        .set(SettingKeys.approveMode, ApproveMode.never);
+    expect(
+      repo.resolve(
+        SettingKeys.approveMode,
+        const SettingAddress.chat(_home, "c1", project: "p"),
+      ),
+      ApproveMode.ask,
+    );
+    expect(
+      repo.resolve(
+        SettingKeys.approveMode,
+        SettingAddress.chat(SettingsOrigin.here, "c1", project: "p"),
+      ),
+      ApproveMode.never,
+    );
+  });
+
+  test("a chat's total context is its home device's", () async {
+    await repo.write(
+      SettingKeys.totalContext,
+      400000,
+      const SettingAddress.app(SettingsOrigin.here),
+    );
+    data
+        .document(_home, DataNamespaces.settings)
+        .set(SettingKeys.totalContext, 1000000);
+    await data.persist(_home, DataNamespaces.settings);
+
+    expect(
+      repo.resolve(
+        SettingKeys.totalContext,
+        const SettingAddress.chat(_home, "c1"),
+      ),
+      1000000,
+    );
+    expect(
+      repo.resolve(
+        SettingKeys.totalContext,
+        SettingAddress.chat(SettingsOrigin.here, "c1"),
+      ),
+      400000,
+    );
+    expect(repo.appAt(_home).totalContext, 1000000);
+    expect(repo.appAt(SettingsOrigin.here).totalContext, 400000);
+  });
+
+  test("away, the cached replica answers", () async {
+    data
+        .document(_home, DataNamespaces.settings)
+        .set(SettingKeys.totalContext, 1000000);
+    await data.persist(_home, DataNamespaces.settings);
+
+    data.disconnect("home");
+    expect(
+      repo.resolve(SettingKeys.totalContext, const SettingAddress.app(_home)),
+      1000000,
+    );
+  });
+
+  test("away, a defaulted key falls back to the schema's own", () async {
+    data.connect("home");
+    data
+        .document(_home, DataNamespaces.settings)
+        .set(SettingKeys.approveMode, ApproveMode.ask);
+    await data.persist(_home, DataNamespaces.settings);
+    expect(
+      repo.resolve(SettingKeys.approveMode, const SettingAddress.app(_home)),
+      ApproveMode.ask,
+    );
+
+    data.disconnect("home");
+    expect(
+      repo.resolve(SettingKeys.approveMode, const SettingAddress.app(_home)),
+      ApproveMode.auto,
+    );
+  });
+
+  test(
+    "away, a local key answers from this device at the same address",
+    () async {
+      const setting = Setting<String>(
+        "awayLocal",
+        StringCodec(),
+        reach: SettingReach.everyDevice,
+        away: SettingAway.local,
+      );
+      await config.documents.write(
+        config.settingsFile,
+        jsonEncode({"awayLocal": "here"}),
+      );
+      await data.putReplica(_home, DataNamespaces.settings, {
+        "awayLocal": "there",
+      });
+
+      data.connect("home");
+      expect(repo.resolve(setting, const SettingAddress.app(_home)), "there");
+      data.disconnect("home");
+      expect(repo.resolve(setting, const SettingAddress.app(_home)), "here");
+    },
+  );
+
+  test("a paired device's shared key is sent to its owner", () async {
+    data.connect("home");
+    data
+        .document(_home, DataNamespaces.settings)
+        .set(SettingKeys.syncMcpServers, true);
+    await data.persist(_home, DataNamespaces.settings);
+
+    final result = await repo.write(
+      SettingKeys.totalContext,
+      1000000,
+      const SettingAddress.app(_home),
+    );
+    expect(result.ok, isTrue);
+    expect(writer.calls, hasLength(1));
+    final (at, setting, value) = writer.calls.single;
+    expect(at, const SettingAddress.app(_home));
+    expect(setting, SettingKeys.totalContext);
+    expect(value, 1000000);
+
+    writer.answer = "no room";
+    final refused = await repo.write(
+      SettingKeys.totalContext,
+      900000,
+      const SettingAddress.app(_home),
+    );
+    expect(refused.ok, isFalse);
+    expect(refused.refused, "no room");
+  });
+
+  test("what is its own, unsynced or not shared is refused", () async {
+    data.connect("home");
+    final own = await repo.write(
+      SettingKeys.appTheme,
+      AppTheme.dark,
+      const SettingAddress.app(_home),
+    );
+    expect(own.ok, isFalse);
+    expect(own.refused, contains("own"));
+
+    final unsynced = await repo.write(
+      SettingKeys.deviceName,
+      "renamed",
+      const SettingAddress.app(_home),
+    );
+    expect(unsynced.ok, isFalse);
+
+    const gated = Setting<String>(
+      "gated",
+      StringCodec(),
+      reach: SettingReach.everyDevice,
+      publish: When(SettingKeys.syncMcpServers),
+    );
+    final notShared = await repo.write(
+      gated,
+      "x",
+      const SettingAddress.app(_home),
+    );
+    expect(notShared.ok, isFalse);
+    expect(notShared.refused, contains("does not share"));
+    expect(writer.calls, isEmpty);
+  });
+
+  test("an away device is not written to", () async {
+    final result = await repo.write(
+      SettingKeys.totalContext,
+      1000000,
+      const SettingAddress.app(_home),
+    );
+    expect(result.ok, isFalse);
+    expect(result.refused, contains("not connected"));
+    expect(writer.calls, isEmpty);
+  });
+
+  test("a local write persists at once and tells the address", () async {
+    var notified = 0;
+    data.watch(
+      SettingsOrigin.here,
+      DataNamespaces.settings,
+      onChange: () => notified++,
+    );
+    await repo.write(
+      SettingKeys.totalContext,
+      500000,
+      const SettingAddress.app(SettingsOrigin.here),
+    );
+    expect(notified, 1);
+    final json =
+        jsonDecode(config.documents.read(config.settingsFile)!)
+            as Map<String, Object?>;
+    expect(json["totalContext"], 500000);
+    expect((json["modified"]! as Map)["totalContext"], {
+      "at": isA<int>(),
+      "by": "here",
+    });
+
+    final chat = repo.chatAt(SettingsOrigin.here, project: "p", chat: "c1");
+    chat.model = "m";
+    await data.persist(
+      SettingsOrigin.here,
+      DataNamespaces.chatMeta,
+      project: "p",
+      chat: "c1",
+    );
+    expect(
+      config.fs.file(config.metaFile("c1", project: "p")).existsSync(),
+      isTrue,
+    );
+  });
+
+  test(
+    "a replica round-trips through its file, stamps and unknown keys with it",
+    () async {
+      final json = <String, Object?>{
+        "totalContext": 1000000,
+        "futureKey": {
+          "nested": [1, 2],
+        },
+        "modified": {
+          "totalContext": {"at": 123, "by": "home"},
+        },
+      };
+      await data.putReplica(_home, DataNamespaces.settings, json);
+      final file = config.fs.file(
+        _replicaFile(config, "home", ["settings.json"]),
+      );
+      expect(file.existsSync(), isTrue);
+      expect(jsonDecode(file.readAsStringSync()), json);
+
+      final fresh = SettingsRepo(AppData(config));
+      expect(
+        fresh.resolve(
+          SettingKeys.totalContext,
+          const SettingAddress.app(_home),
+        ),
+        1000000,
+      );
+      final doc = fresh.data.document(_home, DataNamespaces.settings);
+      expect(doc.toJson()["futureKey"], {
+        "nested": [1, 2],
+      });
+      expect((doc.toJson()["modified"]! as Map)["totalContext"], {
+        "at": 123,
+        "by": "home",
+      });
+    },
+  );
+}

@@ -1,0 +1,191 @@
+import "../app_data.dart";
+import "../app_settings.dart";
+import "../chat_meta.dart";
+import "../project_settings.dart";
+import "address.dart";
+import "origin.dart";
+import "setting.dart";
+
+/// A write's answer: [refused] says why it did not land, null when it did.
+final class SettingWrite {
+  const SettingWrite.ok() : refused = null;
+
+  const SettingWrite.refused(String this.refused);
+
+  final String? refused;
+
+  bool get ok => refused == null;
+
+  @override
+  String toString() =>
+      refused == null ? "SettingWrite(ok)" : "SettingWrite($refused)";
+}
+
+/// The typed face of [AppData]: each value read and written through its
+/// declaration in the schema, at the origin its address names.
+///
+/// A read walks chat → project → default project → app inside one origin,
+/// starting at the address's level and ending at the setting's fallback. A
+/// paired device's replica answers as its device's own document; when the
+/// device is away, the setting's `away` policy decides what an answer is:
+/// the last replica kept here, the schema fallback, or this device's value at
+/// the same address.
+///
+/// A write lands here at this device's origin. A write aimed at a paired
+/// device is its owner's to apply: `thisDevice` keys and keys it does not
+/// sync are refused here, and a shared key is sent through [AppData.remoteWriter].
+class SettingsRepo {
+  SettingsRepo(this.data);
+
+  final AppData data;
+
+  /// The app's settings at [origin].
+  AppSettings appAt(SettingsOrigin origin) =>
+      AppSettings.of(data.document(origin, DataNamespaces.settings));
+
+  /// A project's settings at [origin]; null [project] is the default.
+  ProjectSettings projectAt(SettingsOrigin origin, {String? project}) =>
+      ProjectSettings.of(
+        data.document(origin, DataNamespaces.projectSettings, project: project),
+      );
+
+  /// A chat's settings at [origin].
+  ChatMeta chatAt(
+    SettingsOrigin origin, {
+    String? project,
+    required String chat,
+  }) => ChatMeta.of(
+    data.document(
+      origin,
+      DataNamespaces.chatMeta,
+      project: project,
+      chat: chat,
+    ),
+  );
+
+  /// What [at]'s own document alone holds for [setting], the chain not
+  /// walked.
+  T? own<T extends Object>(Setting<T> setting, SettingAddress at) {
+    if (!data.isConnected(at.origin)) {
+      switch (setting.away) {
+        case SettingAway.defaulted:
+          return null;
+        case SettingAway.local:
+          return _read(setting, _local(at));
+        case SettingAway.cached:
+          break;
+      }
+    }
+    return _read(setting, at);
+  }
+
+  /// [setting]'s value at [at], walking the chain inside its origin.
+  T? resolve<T extends Object>(Setting<T> setting, SettingAddress at) {
+    if (!data.isConnected(at.origin)) {
+      switch (setting.away) {
+        case SettingAway.defaulted:
+          return _fallback(setting);
+        case SettingAway.local:
+          return resolve(setting, _local(at));
+        case SettingAway.cached:
+          break;
+      }
+    }
+    for (final level in _chain(setting, at)) {
+      final value = _read(setting, level);
+      if (value != null) return value;
+    }
+    return _fallback(setting);
+  }
+
+  /// Sets [setting] to [value] at [at]. At this device's origin the
+  /// document is written and persisted; at a paired device's the owner is
+  /// asked, if the key may be changed from here at all.
+  Future<SettingWrite> write<T extends Object>(
+    Setting<T> setting,
+    T? value,
+    SettingAddress at,
+  ) async {
+    if (at.origin.isHere) {
+      await data.write(
+        at.origin,
+        DataNamespaces.of(at.scope),
+        setting,
+        value,
+        project: at.project,
+        chat: at.chat,
+      );
+      return const SettingWrite.ok();
+    }
+    final device = at.origin.deviceId!;
+    if (setting.reach == SettingReach.thisDevice) {
+      return SettingWrite.refused(
+        "${setting.key} is $device's own; it can only be changed there",
+      );
+    }
+    if (!setting.sync) {
+      return SettingWrite.refused("${setting.key} stays on $device");
+    }
+    final owner = data.document(at.origin, DataNamespaces.settings);
+    if (!setting.publishedBy(owner)) {
+      return SettingWrite.refused("$device does not share ${setting.key}");
+    }
+    if (!data.isConnected(at.origin)) {
+      return SettingWrite.refused("$device is not connected");
+    }
+    final writer = data.remoteWriter;
+    if (writer == null) {
+      return SettingWrite.refused("$device cannot be written to");
+    }
+    final refused = await writer.writeRemote(at, setting, value);
+    return refused == null
+        ? const SettingWrite.ok()
+        : SettingWrite.refused(refused);
+  }
+
+  /// The levels [at]'s chain walks, from the address up to the app's,
+  /// inside [at]'s origin. A key only projects and chats hold follows the
+  /// default project instead of the app's.
+  List<SettingAddress> _chain(Setting setting, SettingAddress at) {
+    final origin = at.origin;
+    final app = SettingAddress.app(origin);
+    final holdsAtApp = setting.scopes.contains(SettingScope.app);
+    switch (at.scope) {
+      case SettingScope.app:
+        return [app];
+      case SettingScope.project:
+        return [
+          at,
+          if (holdsAtApp) app,
+          if (!holdsAtApp && at.project != null) SettingAddress.project(origin),
+        ];
+      case SettingScope.chat:
+        return [
+          at,
+          SettingAddress.project(origin, project: at.project),
+          if (holdsAtApp) app,
+          if (!holdsAtApp && at.project != null) SettingAddress.project(origin),
+        ];
+    }
+  }
+
+  T? _read<T extends Object>(Setting<T> setting, SettingAddress at) =>
+      _documentFor(at).read(setting);
+
+  SettingsDocument _documentFor(SettingAddress at) => data.document(
+    at.origin,
+    DataNamespaces.of(at.scope),
+    project: at.project,
+    chat: at.chat,
+  );
+
+  SettingAddress _local(SettingAddress at) => SettingAddress(
+    at.origin.isHere ? at.origin : SettingsOrigin.here,
+    at.scope,
+    project: at.project,
+    chat: at.chat,
+  );
+
+  T? _fallback<T extends Object>(Setting<T> setting) =>
+      setting is DefaultedSetting<T> ? setting.fallback : null;
+}
