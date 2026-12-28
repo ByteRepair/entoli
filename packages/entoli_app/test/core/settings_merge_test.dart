@@ -1,7 +1,9 @@
-import "package:entoli_core/model/sync/settings_merge.dart";
+import "package:entoli_core/model/settings/settings_merge.dart";
 import "package:flutter_test/flutter_test.dart";
 
 void main() {
+  const profile = "profile";
+
   MergedSettings mergeBoth(
     SyncedItems local,
     SyncedItems remote, {
@@ -125,74 +127,62 @@ void main() {
 
     test("takes an item both have whole from the winner", () {
       final local = {
-        SyncedProfile.item: {"name": "Ann", "profession": "nurse"},
+        profile: {"name": "Ann", "profession": "nurse"},
       };
       final remote = {
-        SyncedProfile.item: {"name": "Bob", "religion": "none"},
+        profile: {"name": "Bob", "religion": "none"},
       };
-      expect(
-        merge(local, remote)[SyncedProfile.item],
-        local[SyncedProfile.item],
-      );
-      expect(
-        merge(local, remote, localWins: false)[SyncedProfile.item],
-        remote[SyncedProfile.item],
-      );
+      expect(merge(local, remote)[profile], local[profile]);
+      expect(merge(local, remote, localWins: false)[profile], remote[profile]);
     });
   });
 
   group("after agreeing", () {
     final agreed = {
-      SyncedProfile.item: {"name": "Ann", "profession": "nurse"},
+      profile: {"name": "Ann", "profession": "nurse"},
       "provider:a": {"name": "A", "key": "k1"},
     };
 
     test("keeps the one side's edit of a field", () {
       final merged = merge(
         {
-          SyncedProfile.item: {"name": "Ann", "profession": "doctor"},
+          profile: {"name": "Ann", "profession": "doctor"},
           "provider:a": {"name": "A", "key": "k1"},
         },
         agreed,
         agreed: agreed,
         localWins: false,
       );
-      expect(merged[SyncedProfile.item], {
-        "name": "Ann",
-        "profession": "doctor",
-      });
+      expect(merged[profile], {"name": "Ann", "profession": "doctor"});
     });
 
     test("merges edits of different fields", () {
       final merged = merge(
         {
-          SyncedProfile.item: {"name": "Ann", "profession": "doctor"},
+          profile: {"name": "Ann", "profession": "doctor"},
           "provider:a": {"name": "A", "key": "k1"},
         },
         {
-          SyncedProfile.item: {"name": "Anna", "profession": "nurse"},
+          profile: {"name": "Anna", "profession": "nurse"},
           "provider:a": {"name": "A", "key": "k2"},
         },
         agreed: agreed,
       );
-      expect(merged[SyncedProfile.item], {
-        "name": "Anna",
-        "profession": "doctor",
-      });
+      expect(merged[profile], {"name": "Anna", "profession": "doctor"});
       expect(merged["provider:a"], {"name": "A", "key": "k2"});
     });
 
     test("gives a field both changed to the winner", () {
       final local = {
         ...agreed,
-        SyncedProfile.item: {"name": "Ann", "profession": "doctor"},
+        profile: {"name": "Ann", "profession": "doctor"},
       };
       final remote = {
         ...agreed,
-        SyncedProfile.item: {"name": "Ann", "profession": "pilot"},
+        profile: {"name": "Ann", "profession": "pilot"},
       };
       expect(
-        merge(local, remote, agreed: agreed)[SyncedProfile.item]!["profession"],
+        merge(local, remote, agreed: agreed)[profile]!["profession"],
         "doctor",
       );
       expect(
@@ -201,7 +191,7 @@ void main() {
           remote,
           agreed: agreed,
           localWins: false,
-        )[SyncedProfile.item]!["profession"],
+        )[profile]!["profession"],
         "pilot",
       );
     });
@@ -210,17 +200,17 @@ void main() {
       final merged = merge(
         {
           ...agreed,
-          SyncedProfile.item: {"name": "Ann"},
+          profile: {"name": "Ann"},
         },
         agreed,
         agreed: agreed,
       );
-      expect(merged[SyncedProfile.item], {"name": "Ann"});
+      expect(merged[profile], {"name": "Ann"});
     });
 
     test("drops an item one side removed and the other left alone", () {
       final merged = merge(
-        {SyncedProfile.item: agreed[SyncedProfile.item]!},
+        {profile: agreed[profile]!},
         agreed,
         agreed: agreed,
         localWins: false,
@@ -233,7 +223,7 @@ void main() {
         ...agreed,
         "provider:a": {"name": "A", "key": "k2"},
       };
-      final removed = {SyncedProfile.item: agreed[SyncedProfile.item]!};
+      final removed = {profile: agreed[profile]!};
       expect(
         merge(edited, removed, agreed: agreed)["provider:a"],
         edited["provider:a"],

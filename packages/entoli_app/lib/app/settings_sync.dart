@@ -10,7 +10,7 @@ import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/mcp_server_config.dart";
 import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/settings/setting.dart" show SettingMerge;
-import "package:entoli_core/model/sync/settings_merge.dart";
+import "package:entoli_core/model/settings/settings_merge.dart";
 
 import "../data/sync/settings_sync.dart";
 import "../data/sync/sync_hub.dart";

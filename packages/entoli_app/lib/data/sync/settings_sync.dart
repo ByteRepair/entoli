@@ -15,9 +15,9 @@ import "package:entoli_core/model/settings/address.dart";
 import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/settings/origin.dart";
 import "package:entoli_core/model/settings/setting.dart";
+import "package:entoli_core/model/settings/settings_merge.dart";
 import "package:entoli_core/model/sync/data_merge.dart";
 import "package:entoli_core/model/sync/protocol.dart";
-import "package:entoli_core/model/sync/settings_merge.dart";
 
 const _deep = DeepCollectionEquality();
 
@@ -231,24 +231,10 @@ class SettingsSync {
 
   static String _keyOf(SettingMerge merge) => _nodeKeyOf[merge]!;
 
-  static SyncedKind _kindOf(SettingMerge merge) => switch (merge) {
-    SettingMerge.providers => const SyncedProviders(),
-    SettingMerge.mcpServers => const SyncedMcpServers(),
-    SettingMerge.later => const SyncedProfile(),
+  static SyncedItems _itemsOf(SyncedItems items, SettingMerge merge) => {
+    for (final MapEntry(:key, :value) in items.entries)
+      if (merge.kind.owns(key)) key: value,
   };
-
-  static SyncedItems _itemsOf(SyncedItems items, SettingMerge merge) {
-    bool mine(String key) => switch (merge) {
-      SettingMerge.providers => SyncedProviders.idOf(key) != null,
-      SettingMerge.mcpServers =>
-        key == SyncedMcpServers.optedIn || SyncedMcpServers.idOf(key) != null,
-      SettingMerge.later => false,
-    };
-    return {
-      for (final MapEntry(:key, :value) in items.entries)
-        if (mine(key)) key: value,
-    };
-  }
 
   static SyncedItems _itemFields(Object? value) => value is Map
       ? {
@@ -779,14 +765,15 @@ class SettingsSync {
     // not sync it says nothing of it.
     final shared = {
       for (final merge in _nodeMerges)
-        merge: _kindOf(
-          merge,
-        ).sharedBy(localByMerge[merge]!, _itemsOf(remoteItems, merge)),
+        merge: merge.kind.sharedBy(
+          localByMerge[merge]!,
+          _itemsOf(remoteItems, merge),
+        ),
     };
     final renewed = <SettingMerge>[];
     if (base case final agreed?) {
       for (final merge in _nodeMerges) {
-        if (!_kindOf(merge).agreedIn(agreed) && shared[merge]!) {
+        if (!merge.kind.agreedIn(agreed) && shared[merge]!) {
           renewed.add(merge);
         }
       }

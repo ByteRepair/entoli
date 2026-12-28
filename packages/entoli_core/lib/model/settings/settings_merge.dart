@@ -4,19 +4,24 @@ import "package:collection/collection.dart";
 import "package:crypto/crypto.dart";
 
 import "../llm_provider.dart" show customModelsKey, providerNameKey;
+import "setting.dart";
 
 /// What two paired devices keep in step, item by item, each of one
 /// [SyncedKind]; an item the device does not have is not in the map.
 typedef SyncedItems = Map<String, Map<String, Object?>>;
 
+/// What a merge settles on, and the providers it dropped for another of the
+/// same name: a removed id to the kept one.
+typedef MergedSettings = ({SyncedItems items, Map<String, String> replaced});
+
+/// How a [SettingMerge] settles two devices' values: as a whole, or an item
+/// at a time. A setting names the kind in its declaration
+/// ([Setting.merge]); this is what the kind does.
 sealed class SyncedKind {
   const SyncedKind();
 
-  static const all = <SyncedKind>[
-    SyncedProfile(),
-    SyncedProviders(),
-    SyncedMcpServers(),
-  ];
+  /// Every kind, one per [SettingMerge].
+  static final all = [for (final merge in SettingMerge.values) merge.kind];
 
   /// Whether both devices keep this kind in step. Where one does not, its
   /// items stay out of the merge on both sides, so neither reads as the other
@@ -26,6 +31,9 @@ sealed class SyncedKind {
   /// Whether this kind is in what the pair last agreed, [agreed]. Where it is
   /// not, the pair shares it again after one device left it out.
   bool agreedIn(MergeBase agreed) => true;
+
+  /// Whether [item] is one of this kind's.
+  bool owns(String item) => false;
 
   SyncedItems without(SyncedItems items) => items;
 
@@ -45,10 +53,19 @@ sealed class SyncedKind {
       (items: items, replaced: const {});
 }
 
-class SyncedProfile extends SyncedKind {
-  const SyncedProfile();
+extension SettingMergeKind on SettingMerge {
+  /// What settles this kind of value.
+  SyncedKind get kind => switch (this) {
+    SettingMerge.later => const WholeValue(),
+    SettingMerge.providers => const SyncedProviders(),
+    SettingMerge.mcpServers => const SyncedMcpServers(),
+  };
+}
 
-  static const item = "profile";
+/// Each value whole: the later change wins, and nothing of one device's is
+/// kept beside the other's.
+class WholeValue extends SyncedKind {
+  const WholeValue();
 }
 
 /// The providers, an item each; two left sharing a name are one too many, and
@@ -65,6 +82,9 @@ class SyncedProviders extends SyncedKind {
       item.startsWith(_prefix) ? item.substring(_prefix.length) : null;
 
   static const _modelPrefix = "$customModelsKey:";
+
+  @override
+  bool owns(String item) => idOf(item) != null;
 
   @override
   SyncedItems split(SyncedItems items) => _eachProvider(items, (provider) {
@@ -108,7 +128,7 @@ class SyncedProviders extends SyncedKind {
   @override
   MergedSettings settle(SyncedItems items, {required SyncedItems winner}) {
     final byName = items.keys
-        .where((key) => idOf(key) != null)
+        .where(owns)
         .groupListsBy((key) => _nameOf(key, items[key]!));
     final replaced = <String, String>{
       for (final MapEntry(key: name, value: keys) in byName.entries)
@@ -157,7 +177,8 @@ class SyncedMcpServers extends SyncedKind {
   static String? idOf(String item) =>
       item.startsWith(_prefix) ? item.substring(_prefix.length) : null;
 
-  bool _ours(String item) => item == optedIn || idOf(item) != null;
+  @override
+  bool owns(String item) => item == optedIn || idOf(item) != null;
 
   @override
   bool sharedBy(SyncedItems local, SyncedItems remote) =>
@@ -169,7 +190,7 @@ class SyncedMcpServers extends SyncedKind {
   @override
   SyncedItems without(SyncedItems items) => {
     for (final MapEntry(:key, :value) in items.entries)
-      if (!_ours(key)) key: value,
+      if (!owns(key)) key: value,
   };
 
   /// Of two servers sharing a name, the [winner]'s stays, or the first by
@@ -273,8 +294,9 @@ class MergeBase {
 
   /// One value's hash, over its JSON with keys in order, so two maps built
   /// differently hash the same.
-  static String hashOf(Object? value) =>
-      "${sha256.convert(utf8.encode(jsonEncode(_canonical(value))))}";
+  static String hashOf(Object? value) {
+    return "${sha256.convert(utf8.encode(jsonEncode(_canonical(value))))}";
+  }
 
   static Object? _canonical(Object? value) => switch (value) {
     final Map<dynamic, dynamic> map => {
@@ -284,8 +306,6 @@ class MergeBase {
     final List<dynamic> list => [for (final v in list) _canonical(v)],
     _ => value,
   };
-
-  bool agrees(SyncedItems items) => _deep.equals(this.items, of(items).items);
 
   Map<String, Object?> toJson() => items;
 
@@ -339,10 +359,6 @@ MergedSettings mergeSettings({
   }
   return merged;
 }
-
-/// What a merge settles on, and the providers it dropped for another of the
-/// same name: a removed id to the kept one.
-typedef MergedSettings = ({SyncedItems items, Map<String, String> replaced});
 
 Map<String, Object?>? _mergeItem(
   Map<String, Object?>? mine,

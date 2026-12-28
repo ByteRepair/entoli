@@ -5,7 +5,7 @@ import "package:file/local.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:path/path.dart" as p;
 import "package:entoli_core/model/migrations.dart";
-import "package:entoli_core/model/sync/settings_merge.dart";
+import "package:entoli_core/model/settings/settings_merge.dart";
 
 import "../harness.dart";
 

@@ -15,9 +15,12 @@ time it was made, and the later of the two devices' choices is both's
 Nothing but the question travels until one has been made.
 
 The pieces are three, each a class. `mergeSettings`
-(`packages/entoli_core/lib/model/sync/settings_merge.dart`) is the pure merge:
-items are `profile` and `provider:<id>`, each a map of fields and each of a
-`SyncedKind`, which says what else must hold of its own. The merge is three-way
+(`packages/entoli_core/lib/model/settings/settings_merge.dart`) is the pure
+merge: items are a map of fields each, of a `SyncedKind` — `WholeValue` for
+`later` (the profile), `SyncedProviders` (`provider:<id>`) and
+`SyncedMcpServers` (`mcp:<id>`) — which a declaration names by its
+`Setting.merge` (`SettingMerge.kind`) and which says what else must hold of its
+own. The merge is three-way
 against what the two last agreed. A field only one side changed since keeps that
 edit, so the latest edit wins wherever there is no conflict; one both changed
 differently is the winner's; an item one side removed and the other left alone
@@ -37,7 +40,7 @@ a renamed one carries its grant across; one switched off syncs as off and is
 not granted. Switching MCP sync off and on while the two are connected grants
 the servers it syncs on that device, and the peer, which saw the kind left out
 and so has lost it from its base, is sent it as shared anew
-(`SyncedSettings.renewed`): that is how a device that synced before there was a
+(`SyncedNodes.renewed`): that is how a device that synced before there was a
 grant to make gets them, with no server touched. The merge is
 symmetric, which the tests hold: either side
 reaches the same items. `SettingsSync`

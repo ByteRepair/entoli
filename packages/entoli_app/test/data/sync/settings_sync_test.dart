@@ -8,9 +8,9 @@ import "package:entoli_core/model/profile.dart";
 import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/settings/origin.dart";
 import "package:entoli_core/model/settings/setting.dart";
+import "package:entoli_core/model/settings/settings_merge.dart";
 import "package:entoli_core/model/tone.dart";
 import "package:entoli_core/model/sync/protocol.dart";
-import "package:entoli_core/model/sync/settings_merge.dart";
 import "package:flutter_test/flutter_test.dart";
 
 import "../../harness.dart" show memoryConfig;
@@ -24,17 +24,10 @@ class _Nodes implements SyncedNodes {
   final writes = <SettingMerge>[];
   final renewals = <SettingMerge>[];
 
-  static bool ofKind(SettingMerge merge, String key) => switch (merge) {
-    SettingMerge.providers => SyncedProviders.idOf(key) != null,
-    SettingMerge.mcpServers =>
-      key == SyncedMcpServers.optedIn || SyncedMcpServers.idOf(key) != null,
-    SettingMerge.later => false,
-  };
-
   @override
   SyncedItems read(SettingMerge merge) => {
     for (final MapEntry(:key, :value) in items.entries)
-      if (ofKind(merge, key)) key: value,
+      if (merge.kind.owns(key)) key: value,
   };
 
   @override
@@ -51,7 +44,7 @@ class _Nodes implements SyncedNodes {
     }
     items = {
       for (final MapEntry(:key, :value) in items.entries)
-        if (!ofKind(merge, key)) key: value,
+        if (!merge.kind.owns(key)) key: value,
       ...incoming,
     };
   }

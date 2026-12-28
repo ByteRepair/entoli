@@ -64,7 +64,8 @@ Everything the store, the pages and the sync layer know about a key is on its
   `publishWhile` (`mcpServers` unless `syncMcpServers`).
 - `away` — what a query for an absent device answers from.
 - `merge` — `later`, or an item-by-item merge (`providers`, `mcpServers`) that
-  the app's `SettingsSyncDriver` carries out.
+  the app's `SettingsSyncDriver` carries out; `SettingMerge.kind` is what
+  `settings_merge.dart` settles that kind with (`SyncedKind`).
 - `portable` — the wire codec where it differs from `codec`: `llmProviders`
   without this machine's `id`, `command` and `env`.
 - `advancedAt` — the levels where Settings draws the row only under Advanced

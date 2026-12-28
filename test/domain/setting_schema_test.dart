@@ -1,9 +1,9 @@
 import "package:entoli_core/model/llm_provider.dart";
 import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/settings/setting.dart";
-import "package:entoli_core/model/sync/data_merge.dart";
-import "package:entoli_core/model/sync/settings_merge.dart"
+import "package:entoli_core/model/settings/settings_merge.dart"
     show SyncedProviders;
+import "package:entoli_core/model/sync/data_merge.dart";
 import "package:flutter_test/flutter_test.dart";
 
 /// The schema's policy is what publication, merging and portability read:

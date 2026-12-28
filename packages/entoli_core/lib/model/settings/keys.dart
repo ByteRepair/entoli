@@ -13,12 +13,12 @@ import "../model_options.dart";
 import "../omada_ordering.dart";
 import "../permission.dart";
 import "../profile.dart";
-import "../sync/settings_merge.dart" show SyncedProviders;
 import "../voice_style.dart";
 import "../temp_chat_ttl.dart";
 import "../tone.dart";
 import "../tristate.dart";
 import "setting.dart";
+import "settings_merge.dart" show SyncedProviders;
 
 // A name this build does not know asks, the cautious answer.
 ApproveMode? _decodeApproveMode(Object? raw) => raw is String
