@@ -3501,7 +3501,13 @@ void main() {
       // result, the prompt behind them.
       expect(read.single.last.role, LlmRole.tool);
       // The next request is the system prompt and the summary, nothing of the
-      // exchange the summary stands in for.
+      // exchange the summary stands in for. The prompt is the one the turn
+      // started with, so a rule held there outlives the cut.
+      List<String> systemOf(List<LlmMessage> sent) => [
+        for (final m in sent.takeWhile((m) => m.role == LlmRole.system)) m.text,
+      ];
+      expect(systemOf(client.sent[1]), hasLength(2));
+      expect(systemOf(client.sent[1]), systemOf(client.sent[0]));
       expect(
         client.sent[1]
             .where((m) => m.role != LlmRole.system)

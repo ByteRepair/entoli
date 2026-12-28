@@ -1441,37 +1441,6 @@ void main() {
 
         expect(client.sent.first[1].text, isNot(contains(entoliCreditTrailer)));
       });
-
-      // The rule the coding skill carried lived below the system block, so a
-      // compaction took it away before the commit was written.
-      test("outlives a compaction of the conversation", () async {
-        final backend = backendOver([
-          [finish],
-        ]);
-        await send(
-          backend,
-          "again",
-          history: [
-            userMessage("hi", at: sentAt),
-            Message(
-              id: "reply-1",
-              role: MessageRole.assistant,
-              createdAt: sentAt,
-              parts: const [MessagePart.text(text: "done")],
-            ),
-          ],
-          compactions: const [
-            ConversationCompaction(
-              upToMessageId: "reply-1",
-              summary: "said hi",
-            ),
-          ],
-        );
-
-        final sent = client.sent.single;
-        expect(sent.map((m) => m.text).join("\n"), contains("said hi"));
-        expect(sent[1].text, contains(entoliCreditTrailer));
-      });
     });
 
     test("a command with no placeholder gets its arguments appended", () async {
