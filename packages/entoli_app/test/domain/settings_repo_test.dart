@@ -346,6 +346,89 @@ void main() {
   });
 
   test(
+    "a change made while a persist on the document is on its way is kept",
+    () async {
+      // The chat's directory is there already, so the write starts at once.
+      config.fs
+          .directory(p.dirname(config.metaFile("c1")))
+          .createSync(recursive: true);
+      final chat = repo.chatAt(SettingsOrigin.here, chat: "c1");
+      chat.doc.putRaw(
+        "contextWindows",
+        <String, int>{},
+        stamp: const Stamp(at: 1, by: "here"),
+      );
+      final published = data.persist(
+        SettingsOrigin.here,
+        DataNamespaces.chatMeta,
+        chat: "c1",
+      );
+      final saved = data.write(
+        SettingsOrigin.here,
+        DataNamespaces.chatMeta,
+        SettingKeys.model,
+        "m",
+        chat: "c1",
+      );
+      await Future.wait([published, saved]);
+
+      final doc = data.document(
+        SettingsOrigin.here,
+        DataNamespaces.chatMeta,
+        chat: "c1",
+      );
+      expect(doc.read(SettingKeys.model), "m");
+      expect(doc.raw["contextWindows"], isEmpty);
+      final file =
+          jsonDecode(config.documents.read(config.metaFile("c1"))!)
+              as Map<String, Object?>;
+      expect(file["model"], "m");
+      expect(file["contextWindows"], isEmpty);
+    },
+  );
+
+  test(
+    "a persist of a document changing while the last write is on its way",
+    () async {
+      config.fs
+          .directory(p.dirname(config.metaFile("c1")))
+          .createSync(recursive: true);
+      final saved = data.write(
+        SettingsOrigin.here,
+        DataNamespaces.chatMeta,
+        SettingKeys.model,
+        "m",
+        chat: "c1",
+      );
+      final doc = data.document(
+        SettingsOrigin.here,
+        DataNamespaces.chatMeta,
+        chat: "c1",
+      );
+      expect(doc.read(SettingKeys.model), "m");
+      doc.putRaw(
+        "contextWindows",
+        <String, int>{},
+        stamp: const Stamp(at: 2, by: "here"),
+      );
+      final published = data.persist(
+        SettingsOrigin.here,
+        DataNamespaces.chatMeta,
+        chat: "c1",
+      );
+      await Future.wait([saved, published]);
+
+      expect(doc.read(SettingKeys.model), "m");
+      expect(doc.raw["contextWindows"], isEmpty);
+      final file =
+          jsonDecode(config.documents.read(config.metaFile("c1"))!)
+              as Map<String, Object?>;
+      expect(file["model"], "m");
+      expect(file["contextWindows"], isEmpty);
+    },
+  );
+
+  test(
     "a replica round-trips through its file, stamps and unknown keys with it",
     () async {
       final json = <String, Object?>{

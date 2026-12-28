@@ -192,17 +192,13 @@ class AppData {
     T? value, {
     String? project,
     String? chat,
-  }) async {
-    final doc = document(origin, namespace, project: project, chat: chat);
-    final before = doc.copy();
-    doc.set(setting, value);
-    try {
-      await persist(origin, namespace, project: project, chat: chat);
-    } catch (_) {
-      doc.restore(before);
-      rethrow;
-    }
-  }
+  }) => _change(
+    origin,
+    namespace,
+    project: project,
+    chat: chat,
+    change: (doc) => doc.set(setting, value),
+  );
 
   /// Sets each of [values] in [origin]'s [namespace] document and persists it
   /// once, so a page saving many settings writes the file once and a write
@@ -213,16 +209,36 @@ class AppData {
     Map<Setting, Object?> values, {
     String? project,
     String? chat,
-  }) async {
-    final doc = document(origin, namespace, project: project, chat: chat);
-    final before = doc.copy();
-    doc.setAll(values);
-    try {
-      await persist(origin, namespace, project: project, chat: chat);
-    } catch (_) {
-      doc.restore(before);
-      rethrow;
-    }
+  }) => _change(
+    origin,
+    namespace,
+    project: project,
+    chat: chat,
+    change: (doc) => doc.setAll(values),
+  );
+
+  /// [change] on the document and its write as one turn: a change made while
+  /// another write to the same document is on its way lands after it, on the
+  /// document the two share.
+  Future<void> _change(
+    SettingsOrigin origin,
+    DataNamespace namespace, {
+    String? project,
+    String? chat,
+    required void Function(SettingsDocument doc) change,
+  }) {
+    final key = _key(origin, namespace, project, chat);
+    return _persisting.run(_queueKey(key), () async {
+      final doc = document(origin, namespace, project: project, chat: chat);
+      final before = doc.copy();
+      change(doc);
+      try {
+        await _writeHeld(key, origin, namespace, project: project, chat: chat);
+      } catch (_) {
+        doc.restore(before);
+        rethrow;
+      }
+    });
   }
 
   /// Writes the held document at [origin]'s address back to its file and
@@ -235,17 +251,38 @@ class AppData {
     String? chat,
   }) {
     final key = _key(origin, namespace, project, chat);
-    return _persisting.run(_queueKey(key), () async {
-      final doc = document(origin, namespace, project: project, chat: chat);
-      final path = _path(origin, namespace, project, chat);
-      final text = jsonEncode(doc.toJson());
-      final dir = config.fs.directory(p.dirname(path));
-      if (!dir.existsSync()) await dir.create(recursive: true);
+    return _persisting.run(
+      _queueKey(key),
+      () => _writeHeld(key, origin, namespace, project: project, chat: chat),
+    );
+  }
+
+  /// [persist] for a caller already inside the document's turn.
+  Future<void> _writeHeld(
+    _DocumentKey key,
+    SettingsOrigin origin,
+    DataNamespace namespace, {
+    String? project,
+    String? chat,
+  }) async {
+    final doc = document(origin, namespace, project: project, chat: chat);
+    final path = _path(origin, namespace, project, chat);
+    final text = jsonEncode(doc.toJson());
+    final dir = config.fs.directory(p.dirname(path));
+    if (!dir.existsSync()) await dir.create(recursive: true);
+    // Held against the document as its write starts, the moment the cached
+    // text changes with it: a reader in between must not load a second
+    // document for the key, whose changes this one's would then overwrite.
+    final previous = _documents[key];
+    _documents[key] = (doc: doc, text: text);
+    try {
       await config.documents.write(path, text);
-      // After the write: a write that failed is not what the file holds.
-      _documents[key] = (doc: doc, text: text);
-      _notify(key);
-    });
+    } catch (_) {
+      // A write that failed is not what the file holds.
+      previous != null ? _documents[key] = previous : _documents.remove(key);
+      rethrow;
+    }
+    _notify(key);
   }
 
   /// Waits for every write started here to land: a closing hub calls it so
@@ -276,8 +313,14 @@ class AppData {
       );
       final dir = config.fs.directory(p.dirname(path));
       if (!dir.existsSync()) await dir.create(recursive: true);
-      await config.documents.write(path, text);
+      final previous = _documents[key];
       _documents[key] = (doc: doc, text: text);
+      try {
+        await config.documents.write(path, text);
+      } catch (_) {
+        previous != null ? _documents[key] = previous : _documents.remove(key);
+        rethrow;
+      }
       _notify(key);
     });
   }
