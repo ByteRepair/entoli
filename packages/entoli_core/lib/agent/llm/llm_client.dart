@@ -281,8 +281,10 @@ class LlmCompletion extends LlmChunk {
   final LlmUsage? usage;
 }
 
-/// What a provider said one request and its answer cost; input counts the whole
-/// conversation sent, and cache is the part not re-read.
+/// What a provider said one request and its answer cost. The cached parts ride
+/// apart from [inputTokens] and are added back in [totalInputTokens], so a host
+/// counting them inside its prompt (OpenAI's shape) subtracts them first and
+/// one naming them on their own (Anthropic) does not.
 class LlmUsage {
   const LlmUsage({
     required this.inputTokens,
