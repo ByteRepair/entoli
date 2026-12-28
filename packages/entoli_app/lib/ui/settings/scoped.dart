@@ -34,7 +34,7 @@ export "scope_of.dart";
 /// Whether [setting] may be changed at [scope]: a paired device's own value
 /// is drawn here, and only that device can change it.
 bool changeableAt(SettingsScope scope, Setting setting) =>
-    scope.origin.isHere || setting.reach != SettingReach.thisDevice;
+    scope.writable(setting);
 
 /// Whose setting a lower level follows.
 Owner whoseSetting(SettingsScope level) => switch (level) {
@@ -281,6 +281,8 @@ class ScopedRadios<T extends Object> extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final scope = scopeOf(ref, at);
+    // Read here, above the [EnabledRows] this control adds for its own key.
+    final live = EnabledRows.of(context) && changeableAt(scope, setting);
     void set(T? value) => guarded(context, () => scope.write(setting, value));
     return _changeable(
       scope,
@@ -294,13 +296,16 @@ class ScopedRadios<T extends Object> extends ConsumerWidget {
         ),
         child: RadioGroup<T>(
           groupValue: scope.shown(setting),
-          onChanged: set,
+          onChanged: (value) {
+            if (live) set(value);
+          },
           child: Column(
             children: [
               for (final MapEntry(key: value, value: (:name, :about))
                   in options.entries)
                 RadioListTile<T>(
                   value: value,
+                  enabled: live,
                   title: Text(name),
                   subtitle: Text(about),
                 ),
@@ -530,7 +535,8 @@ class ScopedEnvironment extends ConsumerWidget {
       setting,
       EnvironmentRows(
         env: scope.own(setting) ?? const {},
-        onSaved: (entries) => scope.write(setting, entries),
+        onSaved: (entries) =>
+            guarded(context, () => scope.write(setting, entries)),
       ),
     );
   }

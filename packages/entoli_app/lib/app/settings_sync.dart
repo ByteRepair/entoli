@@ -2,6 +2,7 @@ import "dart:async";
 
 import "package:collection/collection.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
+import "package:entoli_core/model/app_data.dart";
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/app_secrets.dart";
 import "package:entoli_core/model/llm_provider.dart";
@@ -28,11 +29,27 @@ abstract class _Node {
   SyncedItems read();
 
   Future<void> write(SyncedItems items, Map<String, String> replaced);
+
+  /// [items] as the other device's own document keeps this kind of setting,
+  /// for the replica of it: what that device shares, in the shape a reader
+  /// here knows. Empty for a kind that is that device's own.
+  Map<String, Object?> replicaFields(SyncedItems items);
 }
 
 /// The providers, each one's key in the secret store and its fields here.
 class _ProviderNode extends _Node {
   const _ProviderNode(super.ref);
+
+  @override
+  Map<String, Object?> replicaFields(SyncedItems items) {
+    final providers = SettingKeys.llmProviders.portable?.decode(items);
+    if (providers == null) return const {};
+    return {
+      SettingKeys.llmProviders.key: SettingKeys.llmProviders.codec.encode(
+        providers,
+      ),
+    };
+  }
 
   @override
   SyncedItems read() {
@@ -93,6 +110,10 @@ class _McpNode extends _Node {
   static const _clientSecret = "clientSecret";
 
   AppSecrets get _store => _ref.read(appSecretsProvider);
+
+  /// A server is this device's own: nothing of it is read from a replica.
+  @override
+  Map<String, Object?> replicaFields(SyncedItems items) => const {};
 
   @override
   SyncedItems read() {
@@ -200,11 +221,14 @@ class _McpNode extends _Node {
 class SettingsSyncDriver implements SyncedNodes {
   SettingsSyncDriver(this._ref, this._sync) {
     _sync.nodes = this;
-    _sync.data = _ref.read(appDataProvider);
+    _sync.data = _data = _ref.read(appDataProvider);
     _watch = _ref.listen<AppSettings>(appSettingsProvider, (before, now) {
-      if (_writing) return;
       if (before?.syncMcpServers == false && now.syncMcpServers) {
         unawaited(_mcp.grantHeld());
+      }
+      if (_writing > 0) {
+        _dirty = true;
+        return;
       }
       _sync.changed();
     });
@@ -213,11 +237,14 @@ class SettingsSyncDriver implements SyncedNodes {
   final Ref _ref;
   final SettingsSync _sync;
   late final ProviderSubscription<AppSettings> _watch;
+  late final AppData _data;
   late final _providers = _ProviderNode(_ref);
   late final _mcp = _McpNode(_ref);
 
-  /// A merge landing, which the peer it came from already holds.
-  var _writing = false;
+  /// A merge landing, which the peer it came from already holds; a change
+  /// made while one lands is told once it has.
+  var _writing = 0;
+  var _dirty = false;
 
   @override
   SyncedItems read(SettingMerge merge) => switch (merge) {
@@ -225,6 +252,14 @@ class SettingsSyncDriver implements SyncedNodes {
     SettingMerge.mcpServers => _mcp.read(),
     SettingMerge.later => const {},
   };
+
+  @override
+  Map<String, Object?> replicaFields(SettingMerge merge, SyncedItems items) =>
+      switch (merge) {
+        SettingMerge.providers => _providers.replicaFields(items),
+        SettingMerge.mcpServers => const {},
+        SettingMerge.later => const {},
+      };
 
   @override
   Future<void> write(
@@ -238,11 +273,15 @@ class SettingsSyncDriver implements SyncedNodes {
       SettingMerge.later => null,
     };
     if (node == null) return;
-    _writing = true;
+    _writing++;
     try {
       await node.write(items, replaced);
     } finally {
-      _writing = false;
+      _writing--;
+      if (_writing == 0 && _dirty) {
+        _dirty = false;
+        _sync.changed();
+      }
     }
   }
 
@@ -254,6 +293,7 @@ class SettingsSyncDriver implements SyncedNodes {
   void dispose() {
     _watch.close();
     if (identical(_sync.nodes, this)) _sync.nodes = null;
+    if (identical(_sync.data, _data)) _sync.data = null;
   }
 }
 

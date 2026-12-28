@@ -100,13 +100,29 @@ under `v` and the stamp it last changed at, `at` and the device `by` — and a
 project's or a chat's is offered to a peer when it is followed and on every
 change while it is. The receiver merges the offer into the copy it keeps of
 the sender's document, under `sync/<deviceId>/`, so an absent device is still
-answered from its last one. A change written from elsewhere is a `dataWrite`,
-answered by the owner: it lands on the owner's own document, stamped with the
-writer and the owner's clock, and the owner offers the document back before it
-replies `ok`; a key the owner will not have changed — its own `thisDevice` one,
-one it does not sync — comes back refused with the reason. `mergeIntoReplica`,
-`mergeEveryDevice` and `applyWrite` (`model/sync/data_merge.dart`) are the
-whole of the merge; nothing in a namespace's name picks any of it.
+answered from its last one. A peer names the file its offer is filed under, so
+a namespace that is not a settings document, a level that does not match, or a
+project or chat that is not a document name is dropped unread. A node kind
+arrives as its items: the replica of an app document keeps those the owner
+shares in the shape its own document keeps them (`SyncedNodes.replicaFields`),
+so the paired device's page reads its providers; MCP servers are that device's
+own and are not kept. A change written from elsewhere is a `dataWrite`,
+answered by the owner: it lands on the owner's own document with the writer's
+clock as the stamp and the writer as `by`, the owner reports the document
+(chat meta or project settings) and re-anchors its chats where the key was
+`tempChatTtl`, and it offers the document back to the writer and to whoever
+follows it before it replies `ok`; a key the owner will not have changed — its
+own `thisDevice` one, one it does not sync — comes back refused with the
+reason. `mergeIntoReplica`, `mergeEveryDevice` and `applyWrite`
+(`model/sync/data_merge.dart`) are the whole of the merge; nothing in a
+namespace's name picks any of it.
+
+A merge landing here is the pair's, so it does not offer itself back; a change
+made while one is landing goes out once it has. A settings page saving a
+paired device's document (`SettingsRepo.writeAll` at a remote origin) sends the
+keys its draft changed since it was read: a key that moved on the owner
+meanwhile keeps what the owner has, and one the draft never held is not the
+draft's to clear.
 
 `dataOffer` and `dataWrite` are protocol 18's: the settings fields of
 `settingsOffer` and of the project and chat arms are gone, so an older build
@@ -134,9 +150,10 @@ writer, so it reads each once and keeps it, and the offer awaiting a reply
 lives in memory, meaning nothing past the connection. It holds a
 hash of each field, not the field, so the keys are not on disk outside the
 secret store; a hash is enough to tell which side changed a field. Unpairing
-deletes it, and the next pair asks again: a choice the peer still holds from
-before the pairing (`PairedDevice.addedAt`) is not adopted, the peer having
-forgotten nothing if only this side unpaired.
+deletes it with the replica under `sync/<deviceId>/` and forgets what was held
+of that device, and the next pair asks again: a choice the peer still holds
+from before the pairing (`PairedDevice.addedAt`) is not adopted, the peer
+having forgotten nothing if only this side unpaired.
 
 ## Secrets at rest
 

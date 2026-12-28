@@ -210,21 +210,14 @@ class ChatRepository {
 
   /// [origin]'s app settings: the store's document where there is one, else
   /// what [_settings] binds, as a test without a store does.
-  AppSettings _appAt(SettingsOrigin origin) => _data == null
-      ? _settings()
-      : AppSettings.of(_data.document(origin, DataNamespaces.settings));
+  AppSettings _appAt(SettingsOrigin origin) =>
+      _data == null ? _settings() : SettingsRepo(_data).appAt(origin);
 
   /// [project]'s settings at [origin], null [project] being the default.
   ProjectSettings _projectAt(SettingsOrigin origin, String? project) =>
       _data == null
       ? ProjectSettings.load(_config, project: project)
-      : ProjectSettings.of(
-          _data.document(
-            origin,
-            DataNamespaces.projectSettings,
-            project: project,
-          ),
-        );
+      : SettingsRepo(_data).projectAt(origin, project: project);
 
   Stream<RepoEvent> get changes => _changes.stream;
 
@@ -234,10 +227,7 @@ class ChatRepository {
   List<String> omadaProjects(Iterable<ChatState> chats) => [
     for (final project in {for (final c in chats) c.project})
       if (project != null &&
-          omadaFor(
-            project,
-            projectOmada: ProjectSettings.load(_config, project: project).omada,
-          ))
+          omadaFor(project, projectOmada: projectSettings(project).omada))
         project,
   ];
 
@@ -706,6 +696,12 @@ class ChatRepository {
     _changes.add(MetaChanged(chatId, await loadMeta(chatId)));
   }
 
+  /// Reports a project's settings written here by a paired device, the way
+  /// [saveProjectSettings] does, so everything following [changes] sees it.
+  Future<void> reportProjectSettings(String? project) async {
+    _changes.add(ProjectSettingsChanged(project));
+  }
+
   /// [chatId]'s settings as they cross to another device: this device's
   /// document at the chat's origin, key by key with the stamp each last
   /// changed at, less what does not sync. What a copy is told and tells.
@@ -729,6 +725,7 @@ class ChatRepository {
       if (!mergeEveryDevice(
         meta.doc,
         fields,
+        scope: SettingScope.chat,
         app: _appDoc,
         localWins: localWins,
       )) {
@@ -744,7 +741,13 @@ class ChatRepository {
       project: project,
       chat: chatId,
     );
-    if (!mergeEveryDevice(doc, fields, app: _appDoc, localWins: localWins)) {
+    if (!mergeEveryDevice(
+      doc,
+      fields,
+      scope: SettingScope.chat,
+      app: _appDoc,
+      localWins: localWins,
+    )) {
       return false;
     }
     await data.persist(
@@ -773,6 +776,7 @@ class ChatRepository {
       if (!mergeEveryDevice(
         settings.doc,
         fields,
+        scope: SettingScope.project,
         app: _appDoc,
         localWins: localWins,
       )) {
@@ -786,7 +790,13 @@ class ChatRepository {
       DataNamespaces.projectSettings,
       project: project,
     );
-    if (!mergeEveryDevice(doc, fields, app: _appDoc, localWins: localWins)) {
+    if (!mergeEveryDevice(
+      doc,
+      fields,
+      scope: SettingScope.project,
+      app: _appDoc,
+      localWins: localWins,
+    )) {
       return false;
     }
     await data.persist(
@@ -1008,28 +1018,30 @@ class ChatRepository {
       );
       if (window != null) windows[participant ?? _ownWindow] = window;
     }
-    final doc = data.document(
+    // Through the document's turn, as a settings write is: the chat's
+    // settings page may be writing it at the same time. The same windows
+    // already there make no change, so nothing is written.
+    await data.update(
       SettingsOrigin.here,
       DataNamespaces.chatMeta,
       project: project,
       chat: chatId,
-    );
-    final held = doc.raw[_windowsKey];
-    if (held is Map &&
-        held.length == windows.length &&
-        windows.entries.every((e) => held[e.key] == e.value)) {
-      return;
-    }
-    doc.putRaw(
-      _windowsKey,
-      windows,
-      stamp: Stamp(at: clock.now().millisecondsSinceEpoch, by: data.deviceId),
-    );
-    await data.persist(
-      SettingsOrigin.here,
-      DataNamespaces.chatMeta,
-      project: project,
-      chat: chatId,
+      change: (doc) {
+        final held = doc.raw[_windowsKey];
+        if (held is Map &&
+            held.length == windows.length &&
+            windows.entries.every((e) => held[e.key] == e.value)) {
+          return;
+        }
+        doc.putRaw(
+          _windowsKey,
+          windows,
+          stamp: Stamp(
+            at: clock.now().millisecondsSinceEpoch,
+            by: data.deviceId,
+          ),
+        );
+      },
     );
   }
 
@@ -1505,7 +1517,7 @@ class ChatRepository {
           }
         } else {
           final project = await projectOf(chatId);
-          final settings = ProjectSettings.load(_config, project: project);
+          final settings = projectSettings(project);
           final grant = _grant(
             settings.permissions,
             settings.writableDirs,
@@ -1513,10 +1525,12 @@ class ChatRepository {
             dirs,
           );
           if (grant != null) {
-            await (settings
-                  ..permissions = grant.rules
-                  ..writableDirs = grant.dirs)
-                .save(_config, project: project);
+            await saveProjectSettings(
+              project,
+              settings
+                ..permissions = grant.rules
+                ..writableDirs = grant.dirs,
+            );
           }
         }
       }

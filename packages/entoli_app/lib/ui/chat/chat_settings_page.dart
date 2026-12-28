@@ -359,7 +359,7 @@ class ChatSettingsFields extends ConsumerWidget {
             title: tr.chat.llm,
             inherited: modelRoles
                 .slotOf(defaultRole)
-                .of(ref.watch(resolvedSettingsProvider)),
+                .of(ref.watch(resolvedSettingsAtProvider(origin))),
           ),
           ScopedLevels(
             setting: SettingKeys.reasoningEffort,
@@ -427,6 +427,7 @@ class ChatSettingsFields extends ConsumerWidget {
             label: tr.chat.deleteAfter,
             value: scope.own(SettingKeys.tempChatTtl),
             project: draft.project,
+            at: at,
             onChanged: (ttl) => scope.write(SettingKeys.tempChatTtl, ttl),
           ),
         ),

@@ -85,7 +85,8 @@ void main() {
   }) async {
     useWindow(tester, const Size(1000, 4000));
     // The device's project settings document, as its replica holds them here.
-    await tester.runAsync(
+    await io(
+      tester,
       () => app.container.read(appDataProvider).writeAll(
         SettingsOrigin.device("device-1"),
         DataNamespaces.projectSettings,
@@ -159,7 +160,9 @@ void main() {
       await open(tester, "work");
       expect(sandbox, findsNothing);
       expect(find.text("System temp folders"), findsNothing);
-      expect(find.text("Add rule"), findsOneWidget);
+      // Its commands section is still there; its rules are its own to add.
+      expect(find.text("Commands"), findsOneWidget);
+      expect(find.text("Add rule"), findsNothing);
     });
 
     testWidgets("one too old to say keeps it", (tester) async {

@@ -58,6 +58,20 @@ class _Nodes implements SyncedNodes {
 
   @override
   Future<void> renewed(SettingMerge merge) async => renewals.add(merge);
+
+  /// The providers as the other device's document keeps them: the list its
+  /// reader decodes, each item back under its id.
+  @override
+  Map<String, Object?> replicaFields(SettingMerge merge, SyncedItems items) =>
+      merge == SettingMerge.providers
+      ? {
+          SettingKeys.llmProviders.key: [
+            for (final MapEntry(:key, :value) in items.entries)
+              if (SyncedProviders.idOf(key) case final id?)
+                {...value, "id": id},
+          ],
+        }
+      : const {};
 }
 
 class _Device {
@@ -282,6 +296,19 @@ void main() {
     expect(offers.last.fields, contains("totalContext"));
     expect(b.read(SettingKeys.totalContext), 1000000);
     expect(b.read(SettingKeys.deviceName), isNull);
+  });
+
+  test("a replica keeps the node items its device shares", () async {
+    await connect();
+    await a.sync.choose("B", "A");
+    await settle();
+    final replica = b.data.document(
+      SettingsOrigin.device("A"),
+      DataNamespaces.settings,
+    );
+    expect(replica.raw[SettingKeys.llmProviders.key], [
+      {"name": "X", "key": "kx", "id": "x"},
+    ]);
   });
 
   test("a peer's write to this device's own key is refused", () async {

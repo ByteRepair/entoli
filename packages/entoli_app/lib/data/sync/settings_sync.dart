@@ -1,6 +1,7 @@
 import "dart:async";
 import "dart:convert";
 
+import "package:collection/collection.dart";
 import "package:file/file.dart";
 import "package:flutter/foundation.dart";
 import "package:path/path.dart" as p;
@@ -17,6 +18,8 @@ import "package:entoli_core/model/settings/setting.dart";
 import "package:entoli_core/model/sync/data_merge.dart";
 import "package:entoli_core/model/sync/protocol.dart";
 import "package:entoli_core/model/sync/settings_merge.dart";
+
+const _deep = DeepCollectionEquality();
 
 /// The settings a device merges a node at a time rather than wholesale: the
 /// providers, each with its stored key; the remote MCP servers, each with its
@@ -37,6 +40,11 @@ abstract interface class SyncedNodes {
   /// [merge]'s kind is shared anew after one device left it out: grant what
   /// it holds anew.
   Future<void> renewed(SettingMerge merge);
+
+  /// [merge]'s [items] as a replica of the other device's document keeps
+  /// them, by setting key: what that device shares, in the shape its reader
+  /// knows. Empty where the kind is that device's own and not read here.
+  Map<String, Object?> replicaFields(SettingMerge merge, SyncedItems items);
 }
 
 /// What one pair has settled about its settings, kept per peer: who wins a
@@ -148,9 +156,10 @@ class SettingsSync {
   /// Whether a document a peer writes to is one of this device's own.
   final Future<bool> Function(SettingAddress at)? owns;
 
-  /// A document here that [peerId]'s write changed: the owner reports it and
-  /// tells the other devices it is shared with.
-  final Future<void> Function(String peerId, SettingAddress at)? written;
+  /// A document here that [peerId]'s write of [key] changed: the owner reports
+  /// it and tells the other devices it is shared with.
+  final Future<void> Function(String peerId, SettingAddress at, String key)?
+  written;
 
   AppData? _data;
   void Function()? _unwatch;
@@ -195,8 +204,10 @@ class SettingsSync {
   final _queue = KeyedQueue();
 
   /// A merge from a peer landing here: its outcome is already the peer's, so
-  /// the document's listeners are not told to offer it back.
-  var _merging = false;
+  /// the document's listeners are not told to offer it back. A change made
+  /// while one lands is offered once it has.
+  var _merging = 0;
+  var _dirty = false;
 
   /// The keys the node replicators encode themselves.
   static final _nodeKeys = {
@@ -323,7 +334,11 @@ class SettingsSync {
   });
 
   void changed() {
-    if (_merging || (_data == null && nodes == null)) return;
+    if (_data == null && nodes == null) return;
+    if (_merging > 0) {
+      _dirty = true;
+      return;
+    }
     for (final peerId in _live) {
       unawaited(
         _serial(peerId, () async {
@@ -332,6 +347,20 @@ class SettingsSync {
           await _offer(peerId);
         }),
       );
+    }
+  }
+
+  /// [work] is a peer's merge landing here, which the pair already holds.
+  Future<void> _landing(Future<void> Function() work) async {
+    _merging++;
+    try {
+      await work();
+    } finally {
+      _merging--;
+      if (_merging == 0 && _dirty) {
+        _dirty = false;
+        changed();
+      }
     }
   }
 
@@ -426,7 +455,9 @@ class SettingsSync {
       _serial(peerId, () async {
         final state = await _state(peerId);
         final isApp = offer.namespace == DataNamespaces.settings.name;
-        final offered = offer.reply ? _sent.remove(peerId) : null;
+        // Only an app-level reply answers an offer of this device's; the
+        // document offers go the other way.
+        final offered = offer.reply && isApp ? _sent.remove(peerId) : null;
         final theirs = await _fresh(peerId, offer.precedence);
         if (_decide(
           peerId,
@@ -441,12 +472,7 @@ class SettingsSync {
           // A project's or a chat's settings are its home device's: they
           // travel from the pairing on, whatever the pair chose about
           // conflicting edits to the app's own.
-          _merging = true;
-          try {
-            await _receiveDocument(offer);
-          } finally {
-            _merging = false;
-          }
+          await _landing(() => _receiveDocument(offer));
           return;
         }
         if (!state.syncs || (data == null && nodes == null)) {
@@ -459,17 +485,12 @@ class SettingsSync {
           if (!offer.reply) await _offer(peerId);
           return;
         }
-        _merging = true;
-        try {
-          final origin = _originOf(offer.origin);
-          if (offer.reply) {
-            await _replied(peerId, state, origin, offer, offered);
-          } else {
-            await _answer(peerId, state, origin, offer);
-          }
-        } finally {
-          _merging = false;
-        }
+        final origin = _originOf(offer.origin);
+        await _landing(
+          () => offer.reply
+              ? _replied(peerId, state, origin, offer, offered)
+              : _answer(peerId, state, origin, offer),
+        );
       });
 
   /// A project's settings or a chat's meta, as the device it belongs to sent
@@ -480,21 +501,68 @@ class SettingsSync {
     if (data == null || namespace == null) return;
     final origin = _originOf(offer.origin);
     if (origin.isHere) return;
+    final project = offer.project;
+    final chat = offer.chat;
+    // A peer names the file's own path, so it must name a document this
+    // build has and one whose path stays where it is filed.
+    if (!_documentAt(namespace, project: project, chat: chat)) return;
     final target = data.document(
       origin,
       namespace,
-      project: offer.project,
-      chat: offer.chat,
+      project: project,
+      chat: chat,
     );
-    final changed = mergeIntoReplica(target, offer.fields, localWins: false);
+    final changed = mergeIntoReplica(
+      target,
+      offer.fields,
+      scope: namespace.scope!,
+      localWins: false,
+    );
     if (changed) {
-      await data.persist(
-        origin,
-        namespace,
-        project: offer.project,
-        chat: offer.chat,
-      );
+      await data.persist(origin, namespace, project: project, chat: chat);
     }
+  }
+
+  /// Whether [namespace] at [project] and [chat] names a document that can
+  /// exist: the level it is must be the one those name.
+  static bool _documentAt(
+    DataNamespace namespace, {
+    String? project,
+    String? chat,
+  }) {
+    if (project != null && !AppData.isDocumentName(project)) return false;
+    if (chat != null && !AppData.isDocumentName(chat)) return false;
+    return switch (namespace) {
+      DataNamespaces.settings => project == null && chat == null,
+      DataNamespaces.projectSettings => chat == null,
+      DataNamespaces.chatMeta => chat != null,
+      _ => false,
+    };
+  }
+
+  /// The node kinds [fields] carry written into the replica of the device
+  /// they came from, in the shape that device's own document keeps them, so a
+  /// replica answers what its owner shares. Whether the replica changed.
+  bool _mergeReplicaNodes(SettingsDocument replica, WireFields fields) {
+    final bound = nodes;
+    if (bound == null) return false;
+    var changed = false;
+    for (final merge in _nodeMerges) {
+      final field = fields[_keyOf(merge)];
+      if (field == null) continue;
+      final stamp = wireStamp(field);
+      for (final MapEntry(:key, :value)
+          in bound.replicaFields(merge, _itemFields(field["v"])).entries) {
+        final mine = replica.stampOf(key);
+        // An older stamp is not this replica's to take, nor an untimed one
+        // over a timed.
+        if (mine != null && (stamp == null || mine.at > stamp.at)) continue;
+        if (stamp == mine && _deep.equals(replica.raw[key], value)) continue;
+        replica.putRaw(key, value, stamp: stamp);
+        changed = true;
+      }
+    }
+    return changed;
   }
 
   /// Tells [peerId] what this device holds of the document [at] names — a
@@ -553,6 +621,7 @@ class SettingsSync {
       var changed = mergeIntoReplica(
         replica,
         fields,
+        scope: SettingScope.app,
         localWins: origin.isHere && localWins,
         handled: _nodeKeys,
       );
@@ -560,6 +629,7 @@ class SettingsSync {
         final ownChanged = mergeEveryDevice(
           own,
           fields,
+          scope: SettingScope.app,
           app: own,
           localWins: localWins,
           handled: _nodeKeys,
@@ -573,10 +643,12 @@ class SettingsSync {
         changed |= mergeEveryDevice(
           replica,
           mine,
+          scope: SettingScope.app,
           app: own,
           localWins: ownerWins,
           handled: _nodeKeys,
         );
+        changed |= _mergeReplicaNodes(replica, fields);
       }
       if (changed) {
         await data.persist(
@@ -637,14 +709,16 @@ class SettingsSync {
       final target = origin.isHere
           ? _ownDoc(data)
           : data.document(origin, DataNamespaces.settings);
-      final changed = mergeIntoReplica(
+      var changed = mergeIntoReplica(
         target,
         offer.fields,
+        scope: SettingScope.app,
         localWins: origin.isHere
             ? localWins
             : state.precedence!.winner == offer.origin,
         handled: _nodeKeys,
       );
+      if (!origin.isHere) changed |= _mergeReplicaNodes(target, offer.fields);
       if (changed) {
         await data.persist(
           origin.isHere ? SettingsOrigin.here : origin,
@@ -725,24 +799,24 @@ class SettingsSync {
     return agreed;
   }
 
-  Future<void> receivedWrite(String peerId, SyncDataWrite write) => _serial(
-    peerId,
-    () async {
-      final state = await _state(peerId);
-      final refused = await _applyWrite(state, peerId, write);
-      await send(
-        peerId,
-        SyncMessage.reply(
-          requestId: write.requestId,
-          ok: refused == null,
-          reason: refused,
-        ),
-      );
-      if (refused == null && write.namespace == DataNamespaces.settings.name) {
-        changed();
-      }
-    },
-  );
+  Future<void> receivedWrite(String peerId, SyncDataWrite write) =>
+      _serial(peerId, () async {
+        final state = await _state(peerId);
+        // The write landing here is the peer's own: its notification must not
+        // offer it back, but whatever changed while it landed still goes out.
+        late final String? refused;
+        await _landing(() async {
+          refused = await _applyWrite(state, peerId, write);
+        });
+        await send(
+          peerId,
+          SyncMessage.reply(
+            requestId: write.requestId,
+            ok: refused == null,
+            reason: refused,
+          ),
+        );
+      });
 
   /// Applies a peer's write to this device's own document. Null where it
   /// landed, or the reason it was refused.
@@ -783,6 +857,9 @@ class SettingsSync {
         )) {
       return "${project ?? "the default project"} is not a project here";
     }
+    if (!_documentAt(namespace, project: project, chat: chat)) {
+      return "not a document here";
+    }
     final own = _ownDoc(data);
     final setting = SettingKeys.byKey[write.key];
     if (isApp && setting != null && setting.merge != SettingMerge.later) {
@@ -812,6 +889,7 @@ class SettingsSync {
     );
     final reason = applyWrite(
       target,
+      scope: namespace.scope!,
       app: own,
       key: write.key,
       value: write.value,
@@ -834,6 +912,7 @@ class SettingsSync {
           project: project,
           chat: chat,
         ),
+        write.key,
       );
     }
     return null;

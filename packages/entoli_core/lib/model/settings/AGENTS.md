@@ -33,7 +33,10 @@ save failed reads what was there before.
 `SettingsRepo` (`settings_repo.dart`) is the typed face: `appAt`, `projectAt`
 and `chatAt` give `AppSettings`, `ProjectSettings` or `ChatMeta` over a
 document at an origin, and `resolve`/`own`/`write`/`putAll`/`writeAll` go
-through the declarations in `keys.dart`.
+through the declarations in `keys.dart`. `readable` is the whole-document read
+those three views take: away from the device, the `away: defaulted` keys are
+left out of a copy so a view reads the schema's fallback rather than what the
+replica last held.
 
 ## Origins and addresses
 
@@ -72,8 +75,8 @@ to any of them takes all of them.
 
 ## Away
 
-`SettingAway` is what `resolve` and `own` answer for an origin whose device is
-not connected:
+`SettingAway` is what `resolve`, `own` and `readable` answer for an origin
+whose device is not connected:
 
 - `cached` (the default) — the replica last kept here, else the fallback;
 - `defaulted` — the fallback, never a stale machine-bound value (the sandbox,
@@ -88,6 +91,12 @@ wire value under `v` and the stamp it last changed at), `everyDeviceFields`
 (its `everyDevice` keys alone, for a kept copy's meta), `mergeIntoReplica` (a
 peer's offer into the replica kept of its document), `mergeEveryDevice` (one
 shared value, the later change's) and `applyWrite` (a write sent to the owner,
-refused for a `thisDevice` key or one it does not publish). A `Stamp` is
-`(at, by)`; a bare number in `modified` is read as `(at, null)` — the shape
-written before the device rode along.
+refused for a `thisDevice` key or one it does not publish). Each takes the
+`SettingScope` of the document it writes into: a key that only belongs to
+another level is not written there, and an unknown key is kept as it came.
+
+An offer carries a value only where it has one: a group (a model and its
+provider) says nothing where the offer names none of it, and where neither
+side timed a change the offer fills a document that does not hold the key and
+leaves one that does. A `Stamp` is `(at, by)`; a bare number in `modified` is
+read as `(at, null)` — the shape written before the device rode along.

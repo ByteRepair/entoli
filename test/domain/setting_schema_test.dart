@@ -114,6 +114,7 @@ void main() {
       mergeEveryDevice(
         here,
         everyDeviceFields(there, app: here),
+        scope: SettingScope.app,
         app: here,
         localWins: true,
       ),

@@ -46,12 +46,12 @@ class SettingsRepo {
 
   /// The app's settings at [origin].
   AppSettings appAt(SettingsOrigin origin) =>
-      AppSettings.of(data.document(origin, DataNamespaces.settings));
+      AppSettings.of(readable(origin, DataNamespaces.settings));
 
   /// A project's settings at [origin]; null [project] is the default.
   ProjectSettings projectAt(SettingsOrigin origin, {String? project}) =>
       ProjectSettings.of(
-        data.document(origin, DataNamespaces.projectSettings, project: project),
+        readable(origin, DataNamespaces.projectSettings, project: project),
       );
 
   /// A chat's settings at [origin].
@@ -60,13 +60,32 @@ class SettingsRepo {
     String? project,
     required String chat,
   }) => ChatMeta.of(
-    data.document(
-      origin,
-      DataNamespaces.chatMeta,
-      project: project,
-      chat: chat,
-    ),
+    readable(origin, DataNamespaces.chatMeta, project: project, chat: chat),
   );
+
+  /// [origin]'s [namespace] document at [project]/[chat] as a whole-value
+  /// reader sees it: away from its device, a key whose [Setting.away] is
+  /// [SettingAway.defaulted] is left out, so it reads as the schema's own
+  /// rather than as the last copy kept of it.
+  SettingsDocument readable(
+    SettingsOrigin origin,
+    DataNamespace namespace, {
+    String? project,
+    String? chat,
+  }) {
+    final doc = data.document(origin, namespace, project: project, chat: chat);
+    if (data.isConnected(origin)) return doc;
+    final away = {
+      for (final key in {...doc.raw.keys, ...doc.stampedKeys})
+        if (SettingKeys.byKey[key]?.away == SettingAway.defaulted) key,
+    };
+    if (away.isEmpty) return doc;
+    final copy = doc.copy();
+    for (final key in away) {
+      copy.putRaw(key, null);
+    }
+    return copy;
+  }
 
   /// What [at]'s own document alone holds for [setting], the chain not
   /// walked.
@@ -196,7 +215,14 @@ class SettingsRepo {
         if (setting == null || !setting.scopes.contains(at.scope)) continue;
         final next = desired.raw[key];
         if (_deep.equals(next, held.raw[key])) continue;
-        changes[setting] = next == null ? null : setting.codec.decode(next);
+        if (next == null) {
+          changes[setting] = null;
+          continue;
+        }
+        // A value this build cannot read is a later build's: it is not a
+        // clearing of the key, and writing null would hide it.
+        final value = setting.codec.decode(next);
+        if (value != null) changes[setting] = value;
       }
       if (changes.isEmpty) return null;
       await data.writeAll(
@@ -213,6 +239,12 @@ class SettingsRepo {
       if (setting == null || !setting.scopes.contains(at.scope)) continue;
       final next = desired.raw[key];
       if (_deep.equals(next, held.raw[key])) continue;
+      // A remote document is its owner's to bring in step: a key that moved
+      // there since this draft was read keeps what the owner has, and one the
+      // draft never held is not the draft's to clear.
+      final draft = desired.stampOf(key);
+      final live = held.stampOf(key);
+      if (live != null && (draft == null || draft.at <= live.at)) continue;
       final refused = (await writeWire(setting, next, at)).refused;
       if (refused != null) return refused;
     }
@@ -262,8 +294,10 @@ class SettingsRepo {
     chat: at.chat,
   );
 
+  /// [at] on this device: what `away: local` answers from. Only an absent
+  /// device reaches here, so the origin is always this one.
   SettingAddress _local(SettingAddress at) => SettingAddress(
-    at.origin.isHere ? at.origin : SettingsOrigin.here,
+    SettingsOrigin.here,
     at.scope,
     project: at.project,
     chat: at.chat,

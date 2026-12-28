@@ -412,6 +412,10 @@ class SettingsDocument {
   /// Every key held, unknown ones included, without the stamps.
   Map<String, Object?> get raw => Map.unmodifiable(_json);
 
+  /// Whether this document holds [key] at all, a set-to-nothing key being
+  /// absent and only stamped.
+  bool has(String key) => _json.containsKey(key);
+
   /// Every key that has a stamp, including one cleared to nothing.
   Iterable<String> get stampedKeys => _modified.keys;
 

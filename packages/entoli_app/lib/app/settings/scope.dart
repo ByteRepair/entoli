@@ -55,12 +55,16 @@ final class ProjectAddress extends ScopeAddress {
 final class ChatAddress extends ScopeAddress {
   const ChatAddress(
     this.document, {
+    this.chat,
     this.project,
     SettingsOrigin origin = SettingsOrigin.here,
     required this.onChange,
   }) : super(origin);
 
   final SettingsDocument document;
+
+  /// The chat's id, where it has one: a chat not made yet has none.
+  final String? chat;
   final String? project;
   final void Function() onChange;
 
@@ -70,6 +74,7 @@ final class ChatAddress extends ScopeAddress {
   @override
   ChatAddress withOrigin(SettingsOrigin origin) => ChatAddress(
     document,
+    chat: chat,
     project: project,
     origin: origin,
     onChange: onChange,
@@ -89,7 +94,19 @@ sealed class SettingsScope {
 
   SettingsDocument get document;
 
-  T? own<T extends Object>(Setting<T> setting) => document.read(setting);
+  /// The store this level reads through, which carries the device's `away`
+  /// policy and its chain inside one origin.
+  SettingsRepo get repo;
+
+  /// Whether [setting] may be changed here: a paired device's own value is
+  /// drawn, and only that device can change it.
+  bool writable(Setting setting) =>
+      origin.isHere || setting.reach != SettingReach.thisDevice;
+
+  /// What this level's own document holds for [setting], where the device the
+  /// level is on is reachable or the setting's `away` policy says a kept
+  /// copy answers.
+  T? own<T extends Object>(Setting<T> setting);
 
   /// The level this one follows for [setting] while it holds nothing, null
   /// at the top for it, where nothing held means the built-in default.
@@ -117,8 +134,10 @@ sealed class SettingsScope {
   /// Whether a reset here would change anything: the level holds a value
   /// and, at the top for [setting], one other than the default. Below the
   /// top a value equal to the level above's is still offered one, since it
-  /// stops following that level.
+  /// stops following that level. A value only its own device changes has
+  /// none here, as nothing is offered for it.
   bool offersReset(Setting setting) {
+    if (!writable(setting)) return false;
     final held = own(setting);
     if (held == null) return false;
     if (above(setting) != null) return true;
@@ -148,6 +167,9 @@ final class AppScope extends SettingsScope {
   final SettingsOrigin origin;
 
   @override
+  SettingsRepo get repo => _repo;
+
+  @override
   SettingScope get level => SettingScope.app;
 
   @override
@@ -159,6 +181,14 @@ final class AppScope extends SettingsScope {
   @override
   SettingsDocument get document =>
       _repo.data.document(origin, DataNamespaces.settings);
+
+  @override
+  T? own<T extends Object>(Setting<T> setting) =>
+      _repo.own(setting, SettingAddress.app(origin));
+
+  @override
+  T? resolve<T extends Object>(Setting<T> setting) =>
+      _repo.resolve(setting, SettingAddress.app(origin));
 
   @override
   Future<void> writeAll(Map<Setting, Object?> values) async =>
@@ -188,6 +218,19 @@ final class ProjectScope extends SettingsScope {
   final SettingsOrigin origin;
 
   final AppScope _parent;
+
+  @override
+  SettingsRepo get repo => _repo;
+
+  SettingAddress get _address =>
+      SettingAddress.project(origin, project: project);
+
+  @override
+  T? own<T extends Object>(Setting<T> setting) => _repo.own(setting, _address);
+
+  @override
+  T? resolve<T extends Object>(Setting<T> setting) =>
+      _repo.resolve(setting, _address);
 
   /// A key only projects hold follows the default project's, which is the
   /// top for it.
@@ -223,12 +266,18 @@ final class ProjectScope extends SettingsScope {
 /// A chat's `meta.json` as it is being edited: written here as the page
 /// changes it, and saved whole by the page's Save.
 final class ChatScope extends SettingsScope {
-  ChatScope(this._document, this._parent, {required this.onChange});
+  ChatScope(this._document, this._parent, {this.chat, required this.onChange});
 
   final SettingsDocument _document;
   final ProjectScope _parent;
 
+  /// The chat's id, where it has one: a draft of a chat not made yet has none.
+  final String? chat;
+
   final void Function() onChange;
+
+  @override
+  SettingsRepo get repo => _parent.repo;
 
   @override
   SettingScope get level => SettingScope.chat;
@@ -244,6 +293,58 @@ final class ChatScope extends SettingsScope {
 
   @override
   SettingsDocument get document => _document;
+
+  /// The draft's own values, which are this page's unsaved edits; what the
+  /// device being away means is the declaration's, as at every level.
+  @override
+  T? own<T extends Object>(Setting<T> setting) {
+    if (!repo.data.isConnected(origin)) {
+      switch (setting.away) {
+        case SettingAway.defaulted:
+          return null;
+        case SettingAway.local:
+          return switch (chat) {
+            final id? => repo.own(
+              setting,
+              SettingAddress.chat(
+                SettingsOrigin.here,
+                id,
+                project: parent.project,
+              ),
+            ),
+            null => null,
+          };
+        case SettingAway.cached:
+          break;
+      }
+    }
+    return _document.read(setting);
+  }
+
+  @override
+  T? resolve<T extends Object>(Setting<T> setting) {
+    if (!repo.data.isConnected(origin)) {
+      switch (setting.away) {
+        case SettingAway.defaulted:
+          return setting is DefaultedSetting<T> ? setting.fallback : null;
+        case SettingAway.local:
+          if (chat case final id?) {
+            return repo.resolve(
+              setting,
+              SettingAddress.chat(
+                SettingsOrigin.here,
+                id,
+                project: parent.project,
+              ),
+            );
+          }
+          return setting is DefaultedSetting<T> ? setting.fallback : null;
+        case SettingAway.cached:
+          break;
+      }
+    }
+    return own(setting) ?? inherited(setting);
+  }
 
   @override
   Future<void> writeAll(Map<Setting, Object?> values) {
@@ -299,6 +400,7 @@ SettingsScope _scopeAt(SettingReader reader, ScopeAddress address) =>
       final ChatAddress at => ChatScope(
         at.document,
         projectScopeAt(reader, ProjectAddress(at.project, origin: at.origin)),
+        chat: at.chat,
         onChange: at.onChange,
       ),
     };

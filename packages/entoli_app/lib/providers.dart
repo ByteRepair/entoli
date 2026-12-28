@@ -560,10 +560,19 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
       ];
   }
 
+  /// A commit of this notifier's on its way to the document: the document is
+  /// not read back under it, which would put the state before the write.
+  var _committing = 0;
+  var _missedReload = false;
+
   /// The document changed under this notifier: a merge from a peer, or a
   /// scope's write of its own.
   void _reloaded() {
     if (!ref.mounted) return;
+    if (_committing > 0) {
+      _missedReload = true;
+      return;
+    }
     state = _current(ref.read(settingsRepoProvider));
   }
 
@@ -871,9 +880,22 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
   @protected
   Future<void> commit(AppSettings next) async {
     state = next;
-    await ref
-        .read(settingsRepoProvider)
-        .writeAll(next.doc, SettingAddress.app(SettingsOrigin.here));
+    _committing++;
+    try {
+      await ref
+          .read(settingsRepoProvider)
+          .writeAll(next.doc, SettingAddress.app(SettingsOrigin.here));
+    } catch (_) {
+      // The document put back what it held: so does this.
+      if (ref.mounted) state = _current(ref.read(settingsRepoProvider));
+      rethrow;
+    } finally {
+      _committing--;
+      if (_committing == 0 && _missedReload) {
+        _missedReload = false;
+        _reloaded();
+      }
+    }
   }
 }
 
@@ -954,6 +976,11 @@ final appSettingsAtProvider = Provider.autoDispose
 final deviceModelsAtProvider = Provider.autoDispose
     .family<DeviceModels, SettingsOrigin>((ref, origin) {
       if (origin.isHere) return ref.watch(deviceModelsProvider);
+      // The replica holds the providers the device last offered, which is
+      // what its model settings name; the catalog says what serves what.
+      void catalogChanged() => ref.invalidateSelf();
+      ModelCatalog.notifier.addListener(catalogChanged);
+      ref.onDispose(() => ModelCatalog.notifier.removeListener(catalogChanged));
       final settings = ref.watch(appSettingsAtProvider(origin));
       return DeviceModels(
         serving: [
@@ -1025,10 +1052,9 @@ final deviceAppSettingsProvider = Provider.autoDispose
 
 /// A token that changes whenever the document its address names does: what a
 /// scope at a paired device's origin watches, since no notifier holds it.
-final documentChangedProvider =
-    NotifierProvider.family<DocumentWatch, Object, SettingAddress>(
-      DocumentWatch.new,
-    );
+/// Auto-disposed with its last watcher: a chat's address is one of its own.
+final documentChangedProvider = NotifierProvider.autoDispose
+    .family<DocumentWatch, Object, SettingAddress>(DocumentWatch.new);
 
 class DocumentWatch extends Notifier<Object> {
   DocumentWatch(this.at);
@@ -1907,10 +1933,19 @@ class ProjectSettingsNotifier extends Notifier<ProjectSettings> {
     return repo.projectAt(SettingsOrigin.here, project: project).copy();
   }
 
+  /// A commit of this notifier's on its way to the document: the document is
+  /// not read back under it, which would put the state before the write.
+  var _committing = 0;
+  var _missedReload = false;
+
   /// The document changed under this notifier: a peer's merge, or a write
   /// from elsewhere.
   void _reloaded() {
     if (!ref.mounted) return;
+    if (_committing > 0) {
+      _missedReload = true;
+      return;
+    }
     state = ref
         .read(settingsRepoProvider)
         .projectAt(SettingsOrigin.here, project: project)
@@ -2002,7 +2037,25 @@ class ProjectSettingsNotifier extends Notifier<ProjectSettings> {
   @protected
   Future<void> commit(ProjectSettings next) async {
     state = next;
-    await ref.read(chatRepositoryProvider).saveProjectSettings(project, next);
+    _committing++;
+    try {
+      await ref.read(chatRepositoryProvider).saveProjectSettings(project, next);
+    } catch (_) {
+      // The document put back what it held: so does this.
+      if (ref.mounted) {
+        state = ref
+            .read(settingsRepoProvider)
+            .projectAt(SettingsOrigin.here, project: project)
+            .copy();
+      }
+      rethrow;
+    } finally {
+      _committing--;
+      if (_committing == 0 && _missedReload) {
+        _missedReload = false;
+        _reloaded();
+      }
+    }
   }
 }
 

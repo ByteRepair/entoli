@@ -1397,13 +1397,22 @@ void main() {
     await pair(links.$1, links.$2);
     away.hub.followChat(state.id);
     await waitForSync(() => away.hub.mirror(state.id) != null);
+    // The copy kept of the device's settings goes with the rest of it.
+    final homeId = home.identity.id;
+    final replica = "${away.config.syncDir}/$homeId";
+    await waitForSync(() => away.config.fs.directory(replica).existsSync());
 
-    await away.hub.revoke(home.identity.id);
+    await away.hub.revoke(homeId);
 
     expect(away.hub.mirror(state.id), isNull);
     expect(away.hub.remotes.value, isEmpty);
     expect(away.hub.peers.value, isEmpty);
     expect(await away.registry.list(), isEmpty);
+    expect(away.config.fs.directory(replica).existsSync(), isFalse);
+    expect(
+      away.data.has(SettingsOrigin.device(homeId), DataNamespaces.settings),
+      isFalse,
+    );
   });
 
   /// Driving a chat from the other end: what a following device sends runs on

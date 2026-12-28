@@ -89,14 +89,21 @@ SettingsDocument documentOf(WireFields fields, {bool root = false}) {
   return doc;
 }
 
+/// Whether [setting] is one [scope]'s document may hold: a key this build does
+/// not know is a later build's, and kept as it came.
+bool _itsOwn(Setting? setting, SettingScope scope) =>
+    setting == null || setting.scopes.contains(scope);
+
 /// Merges [offered] into [target] key by key, for a replica of the document
 /// they came from: the later stamp wins, and on the same instant [localWins]
-/// decides. Keys in [handled] are the node replicators', a key this build
-/// knows is unsynced stays out, and a key this build does not know is kept as
-/// it came. Whether [target] changed.
+/// decides. [scope] is the level [target] is, so a key that only belongs to
+/// another is not written into it. Keys in [handled] are the node replicators',
+/// a key this build knows is unsynced stays out, and a key this build does not
+/// know is kept as it came. Whether [target] changed.
 bool mergeIntoReplica(
   SettingsDocument target,
   WireFields offered, {
+  required SettingScope scope,
   required bool localWins,
   Set<String> handled = const {},
 }) => _mergeFields(
@@ -104,15 +111,17 @@ bool mergeIntoReplica(
   offered,
   localWins: localWins,
   handled: handled,
-  allowed: (setting) => setting?.sync ?? true,
+  allowed: (setting) => (setting?.sync ?? true) && _itsOwn(setting, scope),
 );
 
 /// Merges the `everyDevice` keys of [offered] into [target], this device's own
-/// document: one shared value, the later change's. [app] is the app document
-/// this device's gates read. Whether [target] changed.
+/// document: one shared value, the later change's. [scope] is the level
+/// [target] is. [app] is the app document this device's gates read. Whether
+/// [target] changed.
 bool mergeEveryDevice(
   SettingsDocument target,
   WireFields offered, {
+  required SettingScope scope,
   required SettingsDocument app,
   required bool localWins,
   Set<String> handled = const {},
@@ -124,7 +133,8 @@ bool mergeEveryDevice(
   allowed: (setting) =>
       setting != null &&
       setting.reach == SettingReach.everyDevice &&
-      setting.publishedBy(app),
+      setting.publishedBy(app) &&
+      _itsOwn(setting, scope),
 );
 
 bool _mergeFields(
@@ -169,17 +179,26 @@ bool _mergeGroup(
   required bool localWins,
 }) {
   int? mine, theirs;
+  var offeredAny = false;
+  var holdsAny = false;
   for (final setting in group) {
     final key = setting.key;
+    if (target.has(key)) holdsAny = true;
     final here = target.stampOf(key)?.at;
     if (here != null && (mine == null || here > mine)) mine = here;
     final field = offered[key];
-    final there = field == null ? null : wireStamp(field)?.at;
+    if (field == null) continue;
+    offeredAny = true;
+    final there = wireStamp(field)?.at;
     if (there != null && (theirs == null || there > theirs)) theirs = there;
   }
+  // An offer with none of the group says nothing of it, not that it went.
+  if (!offeredAny) return false;
   final bool take;
   if (mine == null && theirs == null) {
-    take = !localWins;
+    // Neither side timed a change: fill a document holding none of it, and
+    // keep what this one holds.
+    take = !localWins || !holdsAny;
   } else {
     final here = mine ?? 0, there = theirs ?? 0;
     take = there > here || (there == here && !localWins);
@@ -213,7 +232,9 @@ bool _mergeOne(
   if (_deep.equals(held, value) && mine == theirs) return false;
   final bool take;
   if (mine == null && theirs == null) {
-    take = !localWins;
+    // Neither side timed a change: fill a document that does not hold it,
+    // and keep what this one holds.
+    take = !localWins || !target.has(key);
   } else {
     final here = mine?.at ?? 0, there = theirs?.at ?? 0;
     take = there > here || (there == here && !localWins);
@@ -228,6 +249,7 @@ bool _mergeOne(
 /// read. Null where it landed, or the reason it was refused.
 String? applyWrite(
   SettingsDocument target, {
+  required SettingScope scope,
   required SettingsDocument app,
   required String key,
   required Object? value,
@@ -236,6 +258,7 @@ String? applyWrite(
 }) {
   final setting = SettingKeys.byKey[key];
   if (setting != null) {
+    if (!setting.scopes.contains(scope)) return "$key is not a setting here";
     if (setting.reach == SettingReach.thisDevice) {
       return "$key is this device's own; it can only be changed here";
     }

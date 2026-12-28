@@ -236,6 +236,55 @@ void main() {
     },
   );
 
+  test("away, a whole view leaves a defaulted key at the schema's", () async {
+    data.connect("home");
+    data.document(_home, DataNamespaces.settings)
+      ..set(SettingKeys.approveMode, ApproveMode.ask)
+      ..set(SettingKeys.totalContext, 1000000);
+    await data.persist(_home, DataNamespaces.settings);
+    expect(repo.appAt(_home).approveMode, ApproveMode.ask);
+
+    data.disconnect("home");
+    expect(repo.appAt(_home).approveMode, ApproveMode.auto);
+    expect(repo.appAt(_home).totalContext, 1000000);
+  });
+
+  test("a remote save sends only the keys its draft changed", () async {
+    data.connect("home");
+    const at = SettingAddress.chat(_home, "c1", project: "p");
+    final held = data.document(
+      _home,
+      DataNamespaces.chatMeta,
+      project: "p",
+      chat: "c1",
+    );
+    held
+      ..putRaw("model", "m1", stamp: const Stamp(at: 10, by: "home"))
+      ..putRaw("keepOffline", true, stamp: const Stamp(at: 10, by: "home"));
+    await data.persist(
+      _home,
+      DataNamespaces.chatMeta,
+      project: "p",
+      chat: "c1",
+    );
+
+    final draft = repo.chatAt(_home, project: "p", chat: "c1").copy();
+    // The owner moved `model` on since the draft was read, and the draft never
+    // held `keepOffline`.
+    held.putRaw("model", "m2", stamp: const Stamp(at: 20, by: "home"));
+    await data.persist(
+      _home,
+      DataNamespaces.chatMeta,
+      project: "p",
+      chat: "c1",
+    );
+    draft.doc.putRaw("keepOffline", null);
+    draft.headless = true;
+
+    expect(await repo.writeAll(draft.doc, at), isNull);
+    expect([for (final (_, key, _) in writer.calls) key], ["headless"]);
+  });
+
   test("a paired device's shared key is sent to its owner", () async {
     data.connect("home");
     data

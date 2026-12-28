@@ -289,9 +289,11 @@ class PeerProject extends Project {
   ProviderListenable<AppSettings> get appSettings =>
       deviceAppSettingsProvider(deviceId);
 
-  /// Its device's switch, which this one cannot read.
+  /// Its device's switch, as the replica of its app settings last said.
   @override
-  late final keepsMemories = constant(true);
+  late final ProviderListenable<bool> keepsMemories = deviceAppSettingsProvider(
+    deviceId,
+  ).select((s) => s.autoMemory);
 
   @override
   ProviderListenable<PromptLibrary> get library => remoteProjectProvider(

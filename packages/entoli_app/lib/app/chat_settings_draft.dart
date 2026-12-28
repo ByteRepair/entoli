@@ -47,6 +47,7 @@ class ChatSettingsDraft extends ChangeNotifier {
   /// Where the page's rows read and write the draft.
   late final ChatAddress at = ChatAddress(
     meta.doc,
+    chat: chatId,
     project: project,
     origin: origin,
     onChange: () {

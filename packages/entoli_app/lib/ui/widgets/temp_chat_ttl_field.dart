@@ -9,15 +9,16 @@ import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/transcript/reader.dart" show WidgetReader;
 import "package:entoli_core/view/translation.dart";
 
-import "../../app/settings/scope.dart" show ScopeAddress, scopeAt;
+import "../../app/settings/scope.dart"
+    show ProjectAddress, ScopeAddress, scopeAt;
 import "../../core/l10n/translation.dart";
 import "../../providers.dart";
 import "resettable_field.dart";
 
 /// How long a new chat lives; null inherits the project's Temporary chat, a
 /// built-in project's own, then the app's, named in the Default entry. With
-/// [projectAt], it is the project's own field, at that address, inheriting
-/// past the project.
+/// [at], it is the field at that level: a project's or a chat's, inheriting
+/// past it on the device that level is on.
 class TempChatTtlField extends ConsumerWidget {
   const TempChatTtlField({
     super.key,
@@ -25,32 +26,46 @@ class TempChatTtlField extends ConsumerWidget {
     required this.onChanged,
     required this.project,
     this.label,
-    this.projectAt,
+    this.at,
   });
 
   final TempChatTtl? value;
   final ValueChanged<TempChatTtl?> onChanged;
   final String? project;
   final String? label;
-  final ScopeAddress? projectAt;
+
+  /// The level this field sits at; null reads this device's own app and
+  /// project, as a trigger's editor does.
+  final ScopeAddress? at;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final at = projectAt;
     // What `ChatRepository._resolveTempTtl` falls to below this level.
-    final inherited = at == null
-        ? inheritedTempTtl(
-            project,
-            own: ref.watch(projectSettingsProvider(project)).tempChatTtl,
-            app: ref.watch(appSettingsProvider).tempChatTtl,
-          )
-        : inheritedTempTtl(
-            project,
-            app: scopeAt(
-              WidgetReader(ref),
-              at,
-            ).inherited(SettingKeys.tempChatTtl)!,
-          );
+    final inherited = switch (at) {
+      null => inheritedTempTtl(
+        project,
+        own: ref.watch(projectSettingsProvider(project)).tempChatTtl,
+        app: ref.watch(appSettingsProvider).tempChatTtl,
+      ),
+      ProjectAddress() => inheritedTempTtl(
+        project,
+        app: scopeAt(
+          WidgetReader(ref),
+          at!,
+        ).root.resolve(SettingKeys.tempChatTtl)!,
+      ),
+      final address => () {
+        final scope = scopeAt(WidgetReader(ref), address);
+        return inheritedTempTtl(
+          project,
+          // At a chat's level the project's own comes between the two.
+          own: scope
+              .above(SettingKeys.tempChatTtl)
+              ?.own(SettingKeys.tempChatTtl),
+          app: scope.root.resolve(SettingKeys.tempChatTtl)!,
+        );
+      }(),
+    };
     final held = value;
     final label = this.label ?? context.tr.chat.temporaryChat;
     return ResettableDropdown<TempChatTtl>(
@@ -65,7 +80,7 @@ class TempChatTtlField extends ConsumerWidget {
               title: label,
               // A project's page follows the app; a chat follows its project.
               to: TheLevelAbove(
-                projectAt == null ? Owner.project : Owner.app,
+                at is ProjectAddress ? Owner.app : Owner.project,
                 inherited.label.said(context.tr),
               ),
               restore: () => onChanged(null),

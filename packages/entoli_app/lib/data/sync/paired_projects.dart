@@ -92,7 +92,14 @@ class PairedProjects implements SyncFeature {
 
   /// [project] as its device last said, or as it is kept here while that
   /// device is away; null until either.
-  RemoteProject? of(ProjectRef project) => _held[project];
+  RemoteProject? of(ProjectRef project) {
+    if (_held[project] case final held?) return held;
+    final device = project.device!;
+    if (_host.peers.hasLive(device)) return null;
+    // Kept here while its device is away: its settings are the copy's own,
+    // which the project's page reads where a chat of it is kept.
+    return _offline().settingsOf(project) == null ? null : RemoteProject();
+  }
 
   /// Read from now until [unfollow]; a device away now is asked when it is
   /// back.

@@ -1,5 +1,6 @@
 import "dart:convert";
 
+import "package:collection/collection.dart";
 import "package:path/path.dart" as p;
 
 import "config.dart";
@@ -217,6 +218,17 @@ class AppData {
     change: (doc) => doc.setAll(values),
   );
 
+  /// [change] on the document and its write as one turn, for a change that is
+  /// not one setting's: the model windows a chat publishes.
+  Future<void> update(
+    SettingsOrigin origin,
+    DataNamespace namespace, {
+    String? project,
+    String? chat,
+    required void Function(SettingsDocument doc) change,
+  }) =>
+      _change(origin, namespace, project: project, chat: chat, change: change);
+
   /// [change] on the document and its write as one turn: a change made while
   /// another write to the same document is on its way lands after it, on the
   /// document the two share.
@@ -232,6 +244,8 @@ class AppData {
       final doc = document(origin, namespace, project: project, chat: chat);
       final before = doc.copy();
       change(doc);
+      // A change that made none is no write and no telling.
+      if (_deep.equals(doc.toJson(), before.toJson())) return;
       try {
         await _writeHeld(key, origin, namespace, project: project, chat: chat);
       } catch (_) {
@@ -337,9 +351,19 @@ class AppData {
     final key = _key(origin, namespace, project, chat);
     final list = _listeners.putIfAbsent(key, () => [])..add(onChange);
     return () {
+      // Called twice, or after the device's copies went: only the list this
+      // listener joined is the one to prune, never a newer one for the key.
+      if (!identical(_listeners[key], list)) return;
       list.remove(onChange);
       if (list.isEmpty) _listeners.remove(key);
     };
+  }
+
+  /// Drops what is held of [deviceId]'s documents, as unpairing does: its
+  /// replica files are gone and nothing of it is left to read.
+  void forget(String deviceId) {
+    _documents.removeWhere((key, _) => key.deviceId == deviceId);
+    _listeners.removeWhere((key, _) => key.deviceId == deviceId);
   }
 
   _DocumentKey _key(
@@ -354,6 +378,23 @@ class AppData {
     chat: chat,
   );
 
+  /// Whether [name] is one path segment a document may be filed under, as a
+  /// device, project or chat names it: a peer's offer names all three, and
+  /// none of them may lead out of the directory it is written in.
+  static bool isDocumentName(String name) =>
+      name.isNotEmpty &&
+      name != "." &&
+      name != ".." &&
+      !name.contains("/") &&
+      !name.contains("\\") &&
+      !name.contains("\u0000");
+
+  static void _checkName(String value, String what) {
+    if (!isDocumentName(value)) {
+      throw ArgumentError.value(value, what, "not a document name");
+    }
+  }
+
   String _path(
     SettingsOrigin origin,
     DataNamespace namespace,
@@ -361,6 +402,9 @@ class AppData {
     String? chat,
   ) {
     final name = namespace.name;
+    if (!origin.isHere) _checkName(origin.deviceId!, "device id");
+    if (project != null) _checkName(project, "project");
+    if (chat != null) _checkName(chat, "chat");
     if (origin.isHere) {
       if (name == DataNamespaces.settings.name) return config.settingsFile;
       if (name == DataNamespaces.projectSettings.name) {
@@ -420,8 +464,19 @@ class AppData {
       try {
         final decoded = jsonDecode(text);
         if (decoded is Map) json = Map<String, Object?>.from(decoded);
+      } on FormatException catch (e) {
+        // The message alone: the exception's text is the file's contents.
+        logFailure(
+          "data",
+          "a ${namespace.name} document did not parse",
+          e.message,
+        );
       } catch (e) {
-        logFailure("data", "a ${namespace.name} document did not parse", e);
+        logFailure(
+          "data",
+          "a ${namespace.name} document could not be read",
+          e.runtimeType,
+        );
       }
     }
     return SettingsDocument(
@@ -450,3 +505,5 @@ typedef _DocumentKey = ({
 });
 
 typedef _Held = ({SettingsDocument doc, String? text});
+
+const _deep = DeepCollectionEquality();

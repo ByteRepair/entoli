@@ -157,9 +157,26 @@ class ProjectSettingsPage extends ConsumerWidget {
       if (!sharedOnly) ...[
         const Divider(),
         SectionHeader(tr.shell.commands),
-        ScopedEnvironment(setting: SettingKeys.environment, at: address),
-        PermissionRulesSection(at: address),
-        SandboxSettings(at: address),
+        // The environment is a program's on this machine: it never leaves
+        // it, so a paired device's page does not draw it.
+        if (device == null)
+          ScopedEnvironment(setting: SettingKeys.environment, at: address),
+        // What commands may touch and the approval mode are the device's
+        // own: shown as it has them, changed only there.
+        EnabledRows(
+          enabled: device == null,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              PermissionRulesSection(
+                at: address,
+                readOnly: device != null,
+                description: tr.settings.standingRulesConsultedBeforeThe,
+              ),
+              SandboxSettings(at: address),
+            ],
+          ),
+        ),
       ],
       // A path on this machine, offered where its commands reach one: what
       // it tells the turn holds where nothing is confined, Windows included.
@@ -227,7 +244,7 @@ class ProjectSettingsPage extends ConsumerWidget {
         label: tr.shell.deleteChatsAfter,
         value: settings.tempChatTtl,
         project: project,
-        projectAt: address,
+        at: address,
         // The notifier's, which a remote project's sends to its device.
         onChanged: (ttl) => guarded(
           context,

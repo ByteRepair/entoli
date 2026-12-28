@@ -2,6 +2,7 @@ import "dart:async";
 
 import "package:flutter/foundation.dart";
 import "package:http/http.dart" as http;
+import "package:path/path.dart" as p;
 
 import "package:entoli_core/agent/memory/store.dart" show Memories;
 import "package:entoli_core/model/app_data.dart";
@@ -9,12 +10,14 @@ import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/chat_meta.dart";
 import "package:entoli_core/model/chat_log.dart" show ChatRecord;
 import "package:entoli_core/model/chat_repository.dart";
+import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/models.dart"
     show Attachment, Chat, ChatState, ToolApproval;
 import "package:entoli_core/model/offline_project.dart" show isOfflineProject;
 import "package:entoli_core/model/project.dart" show ProjectRef;
 import "package:entoli_core/model/project_settings.dart";
 import "package:entoli_core/model/settings/address.dart";
+import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/settings/setting.dart" show SettingScope;
 import "package:entoli_core/model/sub_agent_log.dart" show SubAgentAppend;
 import "package:entoli_core/model/sub_agents.dart" show RunningSubAgent;
@@ -403,31 +406,52 @@ class SyncHub implements ArtifactBytes, RemoteWriter {
   /// A peer's write to one of this device's documents landed: the change is
   /// reported to whatever follows the repository and told to the devices the
   /// document is shared with.
-  Future<void> _documentWritten(String peerId, SettingAddress at) async {
+  Future<void> _documentWritten(
+    String peerId,
+    SettingAddress at,
+    String key,
+  ) async {
+    final repo = _host.repo;
+    final ttl = key == SettingKeys.tempChatTtl.key;
     switch (at.scope) {
+      case SettingScope.app:
+        // Every peer is told by [SettingsSync.changed], which the watch on
+        // the settings document calls.
+        if (ttl) await repo?.reanchorAllTtl();
+      case SettingScope.project:
+        if (ttl) await repo?.reanchorProjectTtl(at.project);
+        await repo?.reportProjectSettings(at.project);
+        await _shareDocument(
+          peerId,
+          at,
+          (peer) => peer.projectSubscriptions.contains(at.project),
+        );
       case SettingScope.chat:
         final chatId = at.chat;
         if (chatId == null) return;
-        await _host.repo?.reportMeta(chatId);
-        // Told before the reply that answers the write: what the writer reads
-        // next is the settings it just changed.
-        for (final peer in _peers.live) {
-          if (peer.subscriptions.contains(chatId)) {
-            await settingsSync.shareNow(peer.deviceId, at);
-          }
-        }
-      case SettingScope.project:
-        for (final peer in _peers.live) {
-          if (peer.projectSubscriptions.contains(at.project)) {
-            await settingsSync.shareNow(peer.deviceId, at);
-          }
-        }
-      case SettingScope.app:
-        // Every peer is told by [SettingsSync.changed].
-        break;
+        await repo?.reportMeta(chatId);
+        if (ttl) await repo?.reanchorTtl(chatId);
+        await _shareDocument(
+          peerId,
+          at,
+          (peer) => peer.subscriptions.contains(chatId),
+        );
     }
-    await settingsSync.shareNow(peerId, at);
   }
+
+  /// Tells [writer] and every live peer [subscribed] to the document [at]
+  /// names what it now holds: [writer] before the reply that answers its
+  /// write, so what it reads next is the settings it just changed.
+  Future<void> _shareDocument(
+    String writer,
+    SettingAddress at,
+    bool Function(LivePeer peer) subscribed,
+  ) => Future.wait([
+    settingsSync.shareNow(writer, at),
+    for (final peer in _peers.live)
+      if (peer.deviceId != writer && subscribed(peer))
+        settingsSync.offer(peer.deviceId, at),
+  ]);
 
   /// A live connection ended; its mirrors stay as stale snapshots, which a
   /// reconnect replaces with fresh data.
@@ -661,6 +685,21 @@ class SyncHub implements ArtifactBytes, RemoteWriter {
     await _peers.remove(deviceId)?.close();
     await _signaling.forgetDevice(deviceId);
     await settingsSync.forget(deviceId);
+    // The replica of its settings is a file like the mirrors: gone with it,
+    // and nothing of it left in memory to read.
+    if (settingsSync.data case final data?) {
+      final replica = data.config.fs.directory(
+        p.join(data.config.syncDir, deviceId),
+      );
+      if (replica.existsSync()) {
+        try {
+          await replica.delete(recursive: true);
+        } catch (e) {
+          logFailure("sync", "the settings replica of $deviceId stayed", e);
+        }
+      }
+      data.forget(deviceId);
+    }
     await _offline.forget(deviceId);
     // By hand, both of them: a registry read only fills gaps, so the row and
     // the mirrors would stay listed, and online, until a restart.
