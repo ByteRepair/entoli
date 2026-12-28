@@ -64,6 +64,7 @@ final tutorialStepsProvider = Provider<List<TutorialStep>>((ref) {
       anchors: const [composerFieldAnchor, composerSendAnchor],
       mode: TutorialStepMode.interactive,
       passesOn: tutorialMessageSent,
+      advance: true,
       onShown: _chatShown,
       content: (_) => TutorialMarkdown(tr.tutorial.talkingBody),
     ),

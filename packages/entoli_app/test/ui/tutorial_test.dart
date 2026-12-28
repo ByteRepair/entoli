@@ -76,7 +76,7 @@ void main() {
   });
 
   testWidgets(
-    "an unfinished tutorial opens on launch and a message opens Next",
+    "an unfinished tutorial opens on launch and a message moves it on",
     (tester) async {
       await pumpAt(tester, finished: false);
       expect(find.byType(TutorialGuide), findsOneWidget);
@@ -91,9 +91,6 @@ void main() {
       expect(nextEnabled(tester), isFalse);
 
       await sendMessage(tester, "Hello, I'm testing this");
-      expect(nextEnabled(tester), isTrue);
-
-      await next(tester);
       expect(find.text("The Chat"), findsOneWidget);
       expect(
         find.textContaining("The response is shown in the chat."),
@@ -108,17 +105,22 @@ void main() {
     await io(tester, () => app.openSomeChat());
     await settleIo(tester);
 
-    // 1 → 2: welcome to talking, and the message unlocks Next.
+    // 1 → 2: welcome to talking, and sending moves it on to the chat.
     await next(tester);
     expect(find.text("Talking to the Model"), findsOneWidget);
     expect(nextEnabled(tester), isFalse);
     await sendMessage(tester, "Hello, I'm testing this");
-    expect(nextEnabled(tester), isTrue);
 
     // 2 → 3: the chat is highlighted.
-    await next(tester);
     expect(find.text("The Chat"), findsOneWidget);
     expect(nextEnabled(tester), isTrue);
+    // Walking back to it keeps Next open: the message is already sent.
+    await tester.tap(find.widgetWithText(TextButton, "Previous"));
+    await settleIo(tester);
+    expect(find.text("Talking to the Model"), findsOneWidget);
+    expect(nextEnabled(tester), isTrue);
+    await next(tester);
+    expect(find.text("The Chat"), findsOneWidget);
 
     // 3 → 4: the `+` button is clicked and its menu highlighted, blocked.
     await next(tester);
