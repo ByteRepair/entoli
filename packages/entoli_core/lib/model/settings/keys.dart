@@ -986,6 +986,14 @@ abstract final class SettingKeys {
     fallback: true,
   );
 
+  /// Whether the update's progress notice is shown while a newer release is
+  /// downloaded. Written only when off, like [autoUpdate].
+  static const updateIndicators = DefaultedSetting<bool>(
+    "updateIndicators",
+    BoolCodec(),
+    fallback: true,
+  );
+
   /// Whether Settings draws the settings marked [Setting.advancedAt] even
   /// where they hold their default. Only what is drawn changes.
   static const showAdvanced = DefaultedSetting<bool>(

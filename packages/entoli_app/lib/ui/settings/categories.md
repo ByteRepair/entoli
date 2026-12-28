@@ -22,14 +22,16 @@ Auto, and the switch that puts the new-chat screen's command chips on it, and
 the one that puts the chapter rail's button in a narrow chat's title bar; the
 palette is the design rather than a setting (see "What the settings page can
 change about it") — the environment, and deleting every chat. **Update** is the
-app keeping itself current: one switch, shown exactly where the platform half
-exists — Linux, Windows, macOS — and absent everywhere else without a word,
-since a phone reaches its newest build by means the row would only stand in
-front of. What the check then does is the platform side's (see "Putting the
-update in place" in `packages/entoli_app/lib/core/platform/AGENTS.md`), so the
-row's own
-story is one line: newer release,
-downloaded and put in place of this build. **Terminal** is where commands run —
+app keeping itself current: shown exactly where the platform half exists —
+Linux, Windows, macOS — and absent everywhere else without a word, since a
+phone reaches its newest build by means the row would only stand in front of.
+Two switches: Automatically update, which does the check, and Update
+indicators, which shows its progress notice at the top of the app and is dead
+while Automatically update is off. What the check then does is the platform
+side's (see "Putting the update in place" in
+`packages/entoli_app/lib/core/platform/AGENTS.md`), so the rows' own story is
+one line: newer release, downloaded and put in place of this build.
+**Terminal** is where commands run —
 Android itself, or a Linux downloaded from the catalog under it; a category of
 its own for the reason Voice is one, and drawn on every platform, where it says
 that installing one is Android's. Its sections are the **Driver** picker, a
