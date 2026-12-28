@@ -30,6 +30,7 @@ List<FindMatch> _find(Chat chat, String query) => findInChat(
   query,
   catalog: const TranscriptActivities(),
   reader: NoSettings(),
+  drawn: DrawnMarkdown(),
   tr: _tr,
 );
 

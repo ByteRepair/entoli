@@ -93,6 +93,7 @@ void main() {
         "needle",
         catalog: app.container.read(activityCatalogProvider),
         reader: ContainerReader(app.container),
+        drawn: DrawnMarkdown(),
         tr: Translations(),
       );
       final expected = matches.indexWhere(

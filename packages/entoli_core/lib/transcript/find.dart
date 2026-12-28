@@ -64,12 +64,15 @@ class FindMatch {
 /// What a message says, and which bubble it is in, comes from [MessageLayout],
 /// the layout the reply is drawn from, so a match is numbered the way the
 /// screen numbers it: [catalog] and [reader] are what laying a message out
-/// needs, and [tr] words what an error is drawn as.
+/// needs, and [tr] words what an error is drawn as. [drawn] remembers what
+/// each reply was drawn as, since a keystroke on the query walks every reply
+/// again.
 List<FindMatch> findInChat(
   Chat chat,
   String query, {
   required ActivityCatalog catalog,
   required SettingReader reader,
+  required DrawnMarkdown drawn,
   required Translations tr,
 }) {
   final needle = findNeedle(query);
@@ -83,77 +86,68 @@ List<FindMatch> findInChat(
       catalog: catalog,
       cut: cutOfMessage(chat, message),
     ).blocks(reader, MessageMoment.still);
-    // Counted as `MessageBubble` counts them: one bubble per bubble drawn,
-    // the reply's own or a steer's, including a steer that says nothing.
-    var bubble = 0;
     for (final block in blocks) {
-      final List<Said> said;
-      final String? within;
-      switch (block) {
-        case BubbleBlock(said: final texts):
-          said = texts;
-          within = null;
-        case SteerBlock(message: final steer):
-          said = block.bubble.said;
-          within = steer.id;
-        default:
-          continue;
-      }
+      // Only what is drawn as a bubble is searched: a reply's own, or a steer's.
+      if (block is! BubbleBlock) continue;
+      final within = block is SteerBlock ? block.message.id : null;
       var ordinal = 0;
-      for (final s in said) {
-        for (final _ in findOccurrences(_saidText(s, tr), needle)) {
+      for (final s in block.said) {
+        for (final _ in findOccurrences(_saidText(s, tr, drawn), needle)) {
           matches.add(
             FindMatch(
               messageId: message.id,
               within: within,
-              bubble: bubble,
+              bubble: block.number,
               ordinal: ordinal++,
             ),
           );
         }
       }
-      bubble++;
     }
   }
   return matches;
 }
 
 /// [said] as the reader sees it, which is what the query is matched against.
-String _saidText(Said said, Translations tr) => switch (said) {
-  ProseSaid(:final markdown) => _rendered(markdown),
-  NoticeSaid(:final text) => text,
-  ErrorSaid() => said.text(tr),
-  CommandSaid(:final command) => command,
-};
+String _saidText(Said said, Translations tr, DrawnMarkdown drawn) =>
+    switch (said) {
+      ProseSaid(:final markdown) => drawn.draw(markdown),
+      NoticeSaid(:final text) => text,
+      ErrorSaid() => said.text(tr),
+      CommandSaid(:final command) => command,
+    };
 
-/// Markdown already drawn, kept because a keystroke in find lays every reply
-/// out again. Held to a budget of source characters rather than a count, so a
-/// chat of many replies still finds what it drew last time, and evicted
-/// oldest-first.
-final _drawn = <String, String>{};
-var _drawnChars = 0;
-const _drawnCharLimit = 256 * 1024;
+/// Markdown find has drawn, kept by its source so a keystroke on the query
+/// lays out only the replies that changed. Held to a budget of source
+/// characters rather than a count, so a chat of many replies still has what it
+/// drew last time, and evicted oldest-first. One belongs to one chat and goes
+/// when the chat's find does.
+class DrawnMarkdown {
+  final _drawn = <String, String>{};
+  var _chars = 0;
+  static const _limit = 256 * 1024;
 
-/// [markdown] as it reads once drawn.
-String _rendered(String markdown) {
-  final cached = _drawn[markdown];
-  if (cached != null) return cached;
-  final drawn = const ReplyMarkdown()
-      .parse(markdown)
-      .map(RenderedOutline.drawn)
-      .join("\n");
-  // One reply bigger than the whole budget is drawn and not kept, so that it
-  // does not empty the cache on its way through.
-  if (markdown.length <= _drawnCharLimit) {
-    while (_drawnChars + markdown.length > _drawnCharLimit) {
-      final oldest = _drawn.keys.first;
-      _drawnChars -= oldest.length;
-      _drawn.remove(oldest);
+  /// [markdown] as it reads once drawn.
+  String draw(String markdown) {
+    final cached = _drawn[markdown];
+    if (cached != null) return cached;
+    final drawn = const ReplyMarkdown()
+        .parse(markdown)
+        .map(RenderedOutline.drawn)
+        .join("\n");
+    // One reply bigger than the whole budget is drawn and not kept, so that it
+    // does not empty the cache on its way through.
+    if (markdown.length <= _limit) {
+      while (_chars + markdown.length > _limit) {
+        final oldest = _drawn.keys.first;
+        _chars -= oldest.length;
+        _drawn.remove(oldest);
+      }
+      _chars += markdown.length;
+      _drawn[markdown] = drawn;
     }
-    _drawnChars += markdown.length;
-    _drawn[markdown] = drawn;
+    return drawn;
   }
-  return drawn;
 }
 
 /// [query] as it is matched: lower case, and null where it is blank and so

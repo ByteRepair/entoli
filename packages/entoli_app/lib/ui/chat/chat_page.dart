@@ -750,6 +750,7 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
       query,
       catalog: ref.read(activityCatalogProvider),
       reader: _reader,
+      drawn: _session.find.drawn,
       tr: context.tr,
     );
     if (_session.find.open && sameQuery && previous != null) {

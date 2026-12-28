@@ -306,9 +306,10 @@ Every occurrence is `primary` at 0.16,
 the picked one at 0.38. The count and the step are `findInChat`'s, off the chat
 (`ChatFind` on the page), while the emphasis is found again here, where the
 words actually landed: a bubble is told its picked ordinal and counts its own
-occurrences in paint order. `MessageBubble` numbers its bubbles off
-`MessageLayout.blocks`, the same blocks `findInChat` walks, so a match's bubble
-number and the bubble it is painted in come from one layout. `FindExcluded` marks the chrome inside a bubble that
+occurrences in paint order. `MessageBubble` and `findInChat` both take a bubble's number from the block
+itself, which `MessageLayout` assigns (`BubbleBlock.number`; a steer is a
+`BubbleBlock` with a heading over it), so a match's bubble number and the
+bubble it is painted in cannot disagree. `FindExcluded` marks the chrome inside a bubble that
 must not be searched — the bullets and a code block's bar, the two things
 already `SelectionContainer.disabled` — and a formula is skipped, its paragraph
 being TeX's placeholder rather than what it reads as. The rects last measured

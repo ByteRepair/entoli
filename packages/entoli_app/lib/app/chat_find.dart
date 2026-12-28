@@ -1,9 +1,15 @@
 import "package:flutter/foundation.dart" show ChangeNotifier;
+import "package:entoli_core/transcript/find.dart" show DrawnMarkdown;
 
 /// One chat's find: whether the bar is up, what was typed in it and which
 /// match is picked out. The matches themselves are the conversation's to
-/// answer, so this holds only what the field and its buttons change.
+/// answer, so this holds only what the field and its buttons change, and the
+/// markdown find has drawn for this chat.
 class ChatFind extends ChangeNotifier {
+  /// What find has drawn of this chat's replies, kept across queries in it and
+  /// dropped with the chat's session.
+  final DrawnMarkdown drawn = DrawnMarkdown();
+
   bool _open = false;
   String _query = "";
   int _current = -1;

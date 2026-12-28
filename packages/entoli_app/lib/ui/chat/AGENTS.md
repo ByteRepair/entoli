@@ -500,12 +500,14 @@ notices, a `!` command as typed, an error worded as it is drawn (with the
 `Error:` the app puts in front of it, from the `Translations` the page hands
 in), and a steer as the bubble of its own it is. What a message says and which
 bubble it is in comes from `MessageLayout.blocks`, the layout `MessageBubble`
-draws from, so one producer decides both: every steer counts, empty or not, and
-a compaction cut inside a reply opens the next bubble (`cutOfMessage`). The
-page hands in the `ActivityCatalog` and a `SettingReader` that laying a message
-out needs, and a reply's drawn markdown is cached by its source, held to a
-budget of characters and evicted oldest-first, since a keystroke lays every
-reply out again. Matching is literal, case-insensitive and left to right, and
+draws from, and the number is the block's own (`BubbleBlock.number`),
+numbered by the layout: every steer counts, empty or not, and a compaction cut
+inside a reply opens the next bubble (`cutOfMessage`). The page hands in the
+`ActivityCatalog` and a `SettingReader` that laying a message out needs, and
+the `DrawnMarkdown` on the chat's `ChatFind`, which keeps each reply's drawn
+markdown by its source under a budget of characters, evicted oldest-first, so
+a keystroke lays out only what changed and switching chats drops the cache
+with the session. Matching is literal, case-insensitive and left to right, and
 never the markdown source — a query of `**` matches nothing. `findNeedle` and
 `findOccurrences` are the whole rule, and the painter counts its boxes with
 them too, so what the model picked and what is drawn cannot drift apart. Tool
@@ -515,7 +517,9 @@ drawn as raw text while its count is from before the turn, so a query that
 matches only the raw markdown can be painted there before its turn ends.
 
 **State is one `ChatFind` per chat, on `ChatSession`** (`app/chat_find.dart`),
-so switching chats closes find and a chat reopened has its last query. The page
+so switching chats closes find and a chat reopened has its last query; what
+find has drawn of the chat's replies lives there too, so it goes with the
+session. The page
 memoizes the matches against the chat object and the query, and while a turn is
 writing, only against the message count and the last message's id: a reply
 still arriving is searched again when it ends rather than on every token, and a

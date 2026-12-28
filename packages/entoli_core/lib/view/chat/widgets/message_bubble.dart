@@ -465,13 +465,9 @@ class _MessageBubbleState extends ConsumerState<MessageBubble> {
   List<Widget> _rows(BuildContext context, Color? bg) {
     final theme = Theme.of(context);
     final blocks = _layout.blocks(WidgetReader(ref), widget.moment);
-    // Numbered from `MessageLayout`'s blocks, which is how `findInChat`
-    // numbers them: the reply's own bubbles and its steers, in draw order.
-    var bubble = -1;
     return [
       for (final block in blocks)
         switch (block) {
-          BubbleBlock() => _bubble(context, bg, block, bubble: ++bubble),
           ActivityBlock(:final node) => _label(ActivityNodeView(node)),
           ActivityRunBlock(:final start, :final nodes) => ActivityGroup(
             key: ValueKey(start),
@@ -499,15 +495,12 @@ class _MessageBubbleState extends ConsumerState<MessageBubble> {
                   padding: const EdgeInsets.only(top: 4, right: 4, bottom: 2),
                   child: Text(block.heading(context.tr), style: _muted(theme)),
                 ),
-                _bubble(
-                  context,
-                  _fillOf(theme, block.bubble.tint),
-                  block.bubble,
-                  bubble: ++bubble,
-                ),
+                _bubble(context, _fillOf(theme, block.tint), block),
               ],
             ),
           ),
+          // After the steer, which is a bubble with a heading over it.
+          BubbleBlock() => _bubble(context, bg, block),
         },
     ];
   }
@@ -559,14 +552,9 @@ class _MessageBubbleState extends ConsumerState<MessageBubble> {
     };
   }
 
-  Widget _bubble(
-    BuildContext context,
-    Color? bg,
-    BubbleBlock block, {
-    required int bubble,
-  }) {
+  Widget _bubble(BuildContext context, Color? bg, BubbleBlock block) {
     final said = _found(
-      bubble,
+      block.number,
       Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
