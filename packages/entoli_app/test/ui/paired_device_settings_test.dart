@@ -6,6 +6,7 @@ import "package:entoli_app/ui/settings/settings_category.dart";
 import "package:entoli_core/model/app_data.dart";
 import "package:entoli_core/model/permission.dart" show ApproveMode;
 import "package:entoli_core/model/settings/keys.dart";
+import "package:entoli_core/model/settings/address.dart";
 import "package:entoli_core/model/settings/origin.dart";
 import "package:entoli_core/model/settings/setting.dart";
 import "package:flutter/material.dart";
@@ -144,4 +145,51 @@ void main() {
     await settleIo(tester);
     expect(app.container.read(appSettingsProvider).totalContext, 400000);
   });
+
+  testWidgets("a change on its page is sent to that device", (tester) async {
+    await openLaptop(tester, held: {SettingKeys.totalContext: 500000});
+    final data = app.container.read(appDataProvider);
+    final sent = <(SettingAddress, String, Object?)>[];
+    data
+      ..connect("d1")
+      ..remoteWriter = _Writer(sent);
+    await openLlm(tester);
+    await scrollTo(tester, find.text("Total Context"));
+    await tester.tap(find.text("500k tokens"));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(TextField),
+      ),
+      "2000000",
+    );
+    await tester.tap(find.text("Save"));
+    await settleIo(tester);
+
+    expect(sent, hasLength(1));
+    final (at, key, value) = sent.single;
+    expect(at, const SettingAddress.app(SettingsOrigin.device("d1")));
+    expect(key, SettingKeys.totalContext.key);
+    expect(value, 2000000);
+    // Nothing of this device's own settings moved.
+    expect(app.container.read(appSettingsProvider).totalContext, 400000);
+  });
+}
+
+/// The owner's answer to a write sent to it: accepted, and recorded.
+class _Writer implements RemoteWriter {
+  _Writer(this.calls);
+
+  final List<(SettingAddress, String, Object?)> calls;
+
+  @override
+  Future<String?> writeRemote(
+    SettingAddress at,
+    String key,
+    Object? value,
+  ) async {
+    calls.add((at, key, value));
+    return null;
+  }
 }

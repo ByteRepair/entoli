@@ -446,12 +446,17 @@ class SyncHub implements ArtifactBytes, RemoteWriter {
     String writer,
     SettingAddress at,
     bool Function(LivePeer peer) subscribed,
-  ) => Future.wait([
-    settingsSync.shareNow(writer, at),
-    for (final peer in _peers.live)
-      if (peer.deviceId != writer && subscribed(peer))
-        settingsSync.offer(peer.deviceId, at),
-  ]);
+  ) {
+    // Queued for each other peer rather than waited on: a peer's offer must
+    // not hold this turn, which two peers writing at once would each wait on
+    // the other's.
+    for (final peer in [..._peers.live]) {
+      if (peer.deviceId != writer && subscribed(peer)) {
+        unawaited(settingsSync.offer(peer.deviceId, at));
+      }
+    }
+    return settingsSync.shareNow(writer, at);
+  }
 
   /// A live connection ended; its mirrors stay as stale snapshots, which a
   /// reconnect replaces with fresh data.

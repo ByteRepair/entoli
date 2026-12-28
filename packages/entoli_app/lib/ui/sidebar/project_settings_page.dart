@@ -75,13 +75,15 @@ class ProjectSettingsPage extends ConsumerWidget {
     }
     final access = ref.watch(on.access);
     final sharedOnly = access == Access.sharedOnly;
-    final address = ProjectAddress(
-      project,
-      origin: switch (device) {
-        null => SettingsOrigin.here,
-        final id => SettingsOrigin.device(id),
-      },
-    );
+    final address = switch (ref.read(on.settings.notifier)) {
+      // Its device's replica, or the copy kept here while that device is
+      // away: the rows read and write where its settings live.
+      final RemoteProjectSettingsNotifier remote => ProjectAddress(
+        remote.source.project,
+        origin: remote.source.origin,
+      ),
+      _ => ProjectAddress(project, origin: SettingsOrigin.here),
+    };
     final builtIn = builtinProjectOf(project);
     final config = ref.watch(appConfigProvider);
     final settings = ref.watch(on.settings);

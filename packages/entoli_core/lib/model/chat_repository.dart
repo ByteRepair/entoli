@@ -660,7 +660,7 @@ class ChatRepository {
     if (remote?.metaOf(chatId) case final mirrored?) return mirrored;
     final data = _data;
     if (data == null) return _store.loadMeta(chatId);
-    final project = (await _store.loadState(chatId))?.project;
+    final project = await projectOf(chatId);
     return SettingsRepo(
       data,
     ).chatAt(SettingsOrigin.here, project: project, chat: chatId).copy();
@@ -677,7 +677,7 @@ class ChatRepository {
     if (remote?.metaOf(chatId) != null) return remote!.saveMeta(chatId, meta);
     final data = _data;
     if (data == null) return _store.saveMeta(chatId, meta);
-    final project = (await _store.loadState(chatId))?.project;
+    final project = await projectOf(chatId);
     final refused = await SettingsRepo(data).writeAll(
       meta.doc,
       SettingAddress.chat(SettingsOrigin.here, chatId, project: project),
@@ -734,7 +734,7 @@ class ChatRepository {
       await _store.saveMeta(chatId, meta);
       return true;
     }
-    final project = (await _store.loadState(chatId))?.project;
+    final project = await projectOf(chatId);
     final doc = data.document(
       SettingsOrigin.here,
       DataNamespaces.chatMeta,
@@ -827,7 +827,7 @@ class ChatRepository {
   Future<SettingsDocument> _localMeta(String chatId) async {
     final data = _data;
     if (data == null) return (await _store.loadMeta(chatId)).doc;
-    final project = (await _store.loadState(chatId))?.project;
+    final project = await projectOf(chatId);
     return data.document(
       SettingsOrigin.here,
       DataNamespaces.chatMeta,

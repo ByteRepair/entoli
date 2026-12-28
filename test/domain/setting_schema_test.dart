@@ -2,6 +2,8 @@ import "package:entoli_core/model/llm_provider.dart";
 import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/settings/setting.dart";
 import "package:entoli_core/model/sync/data_merge.dart";
+import "package:entoli_core/model/sync/settings_merge.dart"
+    show SyncedProviders;
 import "package:flutter_test/flutter_test.dart";
 
 /// The schema's policy is what publication, merging and portability read:
@@ -89,6 +91,29 @@ void main() {
     });
   });
 
+  test("a key this build does not know crosses to the other device", () {
+    final document = SettingsDocument(root: true, tracking: true)
+      ..putRaw("futureKey", {
+        "nested": [1, 2],
+      }, stamp: const Stamp(at: 10, by: "device-a"));
+    final offered = offeredFields(document, app: document);
+    expect(offered.keys, contains("futureKey"));
+    final replica = SettingsDocument(root: true, tracking: true);
+    expect(
+      mergeIntoReplica(
+        replica,
+        offered,
+        scope: SettingScope.app,
+        localWins: true,
+      ),
+      isTrue,
+    );
+    expect(replica.raw["futureKey"], {
+      "nested": [1, 2],
+    });
+    expect(replica.stampOf("futureKey"), const Stamp(at: 10, by: "device-a"));
+  });
+
   test("the later change wins when two documents meet", () {
     final here = SettingsDocument(
       root: true,
@@ -137,8 +162,9 @@ void main() {
     );
     final portable = SettingKeys.llmProviders.portable!;
     final encoded = portable.encode([mine]) as Map;
-    expect(encoded.keys, ["p1"]);
-    final json = encoded["p1"] as Map;
+    // One merge item each, the shape the providers exchange in.
+    expect(encoded.keys, [SyncedProviders.itemOf("p1")]);
+    final json = encoded[SyncedProviders.itemOf("p1")] as Map;
     expect(json["name"], "Work");
     expect(json["api"], "codexCli");
     expect(json.containsKey("id"), isFalse);

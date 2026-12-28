@@ -307,6 +307,9 @@ class ChatMirroring implements SyncFeature {
           chatId,
           SyncMessage.chatMoved(chatId: chatId, project: project),
         );
+        // The chat's settings document is filed under its project: a mirror
+        // reads them at the new one from now on.
+        unawaited(_shareMetaWithSubscribers(chatId));
       case Deleted(:final chatId):
         for (final peer in peers.live) {
           peer.subscriptions.remove(chatId);
@@ -343,7 +346,9 @@ class ChatMirroring implements SyncFeature {
     final state = await _host.repo?.loadState(chatId);
     if (state == null) return;
     await _publishWindows(chatId);
-    for (final peer in _host.peers.live) {
+    // One peer's sharing awaits; a peer connecting or dropping meanwhile
+    // must not move the list under it.
+    for (final peer in [..._host.peers.live]) {
       if (peer.subscriptions.contains(chatId)) {
         await _shareMeta(peer, chatId, state.project);
       }

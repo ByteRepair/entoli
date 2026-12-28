@@ -141,15 +141,28 @@ class AppData {
 
   /// Marks [deviceId]'s documents as reachable: what is in the replica is
   /// what that device says now.
-  void connect(String deviceId) => _connected.add(deviceId);
+  void connect(String deviceId) => _reach(deviceId, reachable: true);
 
   /// Marks [deviceId] as away: a query for one of its settings answers by the
   /// setting's `away` policy.
-  void disconnect(String deviceId) => _connected.remove(deviceId);
+  void disconnect(String deviceId) => _reach(deviceId, reachable: false);
 
   /// Whether [origin]'s device is reachable; this device always is.
   bool isConnected(SettingsOrigin origin) =>
       origin.isHere || _connected.contains(origin.deviceId);
+
+  /// A device coming or going changes what every document kept of it answers
+  /// (the `away` policy), though none of them was written: its readers are
+  /// told.
+  void _reach(String deviceId, {required bool reachable}) {
+    final changed = reachable
+        ? _connected.add(deviceId)
+        : _connected.remove(deviceId);
+    if (!changed) return;
+    for (final key in [..._listeners.keys]) {
+      if (key.deviceId == deviceId) _notify(key);
+    }
+  }
 
   /// [origin]'s [namespace] document at [project]/[chat], loaded from its
   /// file the first time and again whenever the file has changed under it.
@@ -252,6 +265,9 @@ class AppData {
         doc.restore(before);
         rethrow;
       }
+      // Telling is not part of the write: a listener that throws leaves what
+      // the file holds.
+      _notify(key);
     });
   }
 
@@ -265,10 +281,10 @@ class AppData {
     String? chat,
   }) {
     final key = _key(origin, namespace, project, chat);
-    return _persisting.run(
-      _queueKey(key),
-      () => _writeHeld(key, origin, namespace, project: project, chat: chat),
-    );
+    return _persisting.run(_queueKey(key), () async {
+      await _writeHeld(key, origin, namespace, project: project, chat: chat);
+      _notify(key);
+    });
   }
 
   /// [persist] for a caller already inside the document's turn.
@@ -296,7 +312,6 @@ class AppData {
       previous != null ? _documents[key] = previous : _documents.remove(key);
       rethrow;
     }
-    _notify(key);
   }
 
   /// Waits for every write started here to land: a closing hub calls it so
@@ -360,10 +375,13 @@ class AppData {
   }
 
   /// Drops what is held of [deviceId]'s documents, as unpairing does: its
-  /// replica files are gone and nothing of it is left to read.
+  /// replica files are gone and nothing of it is left to read, nor under the
+  /// files' own cached texts.
   void forget(String deviceId) {
     _documents.removeWhere((key, _) => key.deviceId == deviceId);
     _listeners.removeWhere((key, _) => key.deviceId == deviceId);
+    _connected.remove(deviceId);
+    config.documents.forgetTree(p.join(config.syncDir, deviceId));
   }
 
   _DocumentKey _key(

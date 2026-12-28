@@ -59,17 +59,16 @@ class _Nodes implements SyncedNodes {
   @override
   Future<void> renewed(SettingMerge merge) async => renewals.add(merge);
 
-  /// The providers as the other device's document keeps them: the list its
-  /// reader decodes, each item back under its id.
+  /// The providers as the other device's document keeps them, through the
+  /// same codec the driver uses: the list its reader decodes, each item back
+  /// under its id.
   @override
   Map<String, Object?> replicaFields(SettingMerge merge, SyncedItems items) =>
       merge == SettingMerge.providers
       ? {
-          SettingKeys.llmProviders.key: [
-            for (final MapEntry(:key, :value) in items.entries)
-              if (SyncedProviders.idOf(key) case final id?)
-                {...value, "id": id},
-          ],
+          SettingKeys.llmProviders.key: SettingKeys.llmProviders.codec.encode(
+            SettingKeys.llmProviders.portable!.decode(items)!,
+          ),
         }
       : const {};
 }
@@ -174,10 +173,10 @@ void main() {
     a = pair.a;
     b = pair.b;
     a.nodes.items = {
-      "provider:x": {"name": "X", "key": "kx"},
+      "provider:x": {"name": "X", "baseUrl": "https://x.example", "key": "kx"},
     };
     b.nodes.items = {
-      "provider:y": {"name": "Y", "key": "ky"},
+      "provider:y": {"name": "Y", "baseUrl": "https://y.example", "key": "ky"},
     };
   });
 
@@ -241,11 +240,15 @@ void main() {
 
     b.nodes.items = {
       ...b.nodes.items,
-      "provider:x": {"name": "X", "key": "new"},
+      "provider:x": {"name": "X", "baseUrl": "https://x.example", "key": "new"},
     };
     b.sync.changed();
     await settle();
-    expect(a.nodes.items["provider:x"], {"name": "X", "key": "new"});
+    expect(a.nodes.items["provider:x"], {
+      "name": "X",
+      "baseUrl": "https://x.example",
+      "key": "new",
+    });
     expect(sameItems(a.nodes.items, b.nodes.items), isTrue);
   });
 
@@ -306,8 +309,10 @@ void main() {
       SettingsOrigin.device("A"),
       DataNamespaces.settings,
     );
+    // The device's own document shape: a provider under its own id, not the
+    // merge's item key.
     expect(replica.raw[SettingKeys.llmProviders.key], [
-      {"name": "X", "key": "kx", "id": "x"},
+      {"id": "x", "api": "openai", "baseUrl": "https://x.example", "name": "X"},
     ]);
   });
 
@@ -459,5 +464,63 @@ void main() {
     expect(b.nodes.renewals, contains(SettingMerge.mcpServers));
     // A sent the kind, so its own offer already carried it.
     expect(a.nodes.renewals, isEmpty);
+  });
+
+  test("an offer naming another device's document is ignored", () async {
+    await connect();
+    await a.sync.choose("B", "A");
+    await settle();
+    final late = DateTime.utc(2026, 1, 9).millisecondsSinceEpoch;
+    // A peer naming this device's own document, and one naming a third
+    // device's: neither is the document it may send.
+    await b.sync.received(
+      "A",
+      SyncDataOffer(
+        namespace: DataNamespaces.settings.name,
+        origin: "B",
+        fields: {
+          SettingKeys.tone.key: {"v": "formal", "at": late, "by": "A"},
+        },
+      ),
+    );
+    await b.sync.received(
+      "A",
+      SyncDataOffer(
+        namespace: DataNamespaces.settings.name,
+        origin: "C",
+        fields: {
+          SettingKeys.tone.key: {"v": "formal", "at": late, "by": "A"},
+        },
+      ),
+    );
+    await settle();
+    expect(b.read(SettingKeys.tone), isNull);
+    expect(
+      b.data.has(SettingsOrigin.device("C"), DataNamespaces.settings),
+      isFalse,
+    );
+  });
+
+  test("a reply never writes this device's own key", () async {
+    await connect();
+    // B wins a tie, so a later stamp from B's copy of this device's document
+    // would win it.
+    await b.sync.choose("A", "B");
+    await settle();
+    await a.set(SettingKeys.autoUpdate, false);
+    final later = DateTime.utc(2026, 6, 1).millisecondsSinceEpoch;
+    await a.sync.received(
+      "B",
+      SyncDataOffer(
+        namespace: DataNamespaces.settings.name,
+        origin: "A",
+        fields: {
+          SettingKeys.autoUpdate.key: {"v": true, "at": later, "by": "A"},
+        },
+        reply: true,
+      ),
+    );
+    await settle();
+    expect(a.read(SettingKeys.autoUpdate), isFalse);
   });
 }

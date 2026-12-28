@@ -13,6 +13,7 @@ import "../model_options.dart";
 import "../omada_ordering.dart";
 import "../permission.dart";
 import "../profile.dart";
+import "../sync/settings_merge.dart" show SyncedProviders;
 import "../voice_style.dart";
 import "../temp_chat_ttl.dart";
 import "../tone.dart";
@@ -66,15 +67,17 @@ const _rulesCodec = JsonCodec<List<PermissionRule>>(
   empty: _noRules,
 );
 
-/// [LlmProviderConfig]s as another device reads them: a provider each, under
-/// its id, without what of it names this machine — the id, a CLI's program and
-/// its environment — which [here] keeps where this machine has that provider.
+/// [LlmProviderConfig]s as another device reads them: one merge item each
+/// ([SyncedProviders.itemOf]), without what of it names this machine — the
+/// id, a CLI's program and its environment — which [here] keeps where this
+/// machine has that provider. The wire's items and the merge's are one shape.
 class SynchronizedProviders extends SettingPortable<List<LlmProviderConfig>> {
   const SynchronizedProviders();
 
   @override
   Object? encode(List<LlmProviderConfig> value) => {
-    for (final provider in value) provider.id: provider.toPortableJson(),
+    for (final provider in value)
+      SyncedProviders.itemOf(provider.id): provider.toPortableJson(),
   };
 
   @override
@@ -88,13 +91,14 @@ class SynchronizedProviders extends SettingPortable<List<LlmProviderConfig>> {
         provider.id: provider,
     };
     return [
-      for (final MapEntry(key: id, value: json) in raw.entries)
-        if (id is String && json is Map)
-          ?LlmProviderConfig.fromPortable(
-            id,
-            Map<String, dynamic>.from(json),
-            here: held[id],
-          ),
+      for (final MapEntry(:key, :value) in raw.entries)
+        if (key is String && value is Map)
+          if (SyncedProviders.idOf(key) case final id?)
+            ?LlmProviderConfig.fromPortable(
+              id,
+              Map<String, dynamic>.from(value),
+              here: held[id],
+            ),
     ];
   }
 }

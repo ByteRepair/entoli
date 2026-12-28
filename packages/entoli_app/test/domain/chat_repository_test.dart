@@ -1626,6 +1626,28 @@ void main() {
       },
     );
 
+    test("compacts at its home device's threshold, not this one's", () async {
+      final app = TestApp.create();
+      addTearDown(app.dispose);
+      final data = app.container.read(appDataProvider);
+      await data.putReplica(home, DataNamespaces.chatMeta, {
+        "contextWindows": {"*": 200000},
+      }, chat: chatId);
+      await data.writeAll(home, DataNamespaces.settings, {
+        SettingKeys.totalContext: 400000,
+        SettingKeys.autoCompactPercent: 50,
+      });
+      app.repo.remote = _OnDevice("device-1", data);
+      // This device's own threshold is the default 90%.
+      await app.container
+          .read(appSettingsProvider.notifier)
+          .edit((s) => s.autoCompactPercent = 90);
+
+      // The home device's half of the 200K window it published.
+      expect(await app.repo.fillsContext(chatId, 100000), isTrue);
+      expect(await app.repo.fillsContext(chatId, 99999), isFalse);
+    });
+
     test(
       "publishes the windows it resolved with the chat's settings",
       () async {

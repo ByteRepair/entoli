@@ -2069,14 +2069,20 @@ class RemoteProjectSettingsNotifier extends ProjectSettingsNotifier {
   /// Where its settings are read: its device's replica here, or — with the
   /// device away and a chat of its kept here — the copy's own project, which
   /// is what the chat runs under until the device is back.
-  late ({SettingsOrigin origin, String? project}) _source;
+  ({SettingsOrigin origin, String? project})? _source;
+
+  /// [at] at the place its settings are read and written just now: the rows
+  /// of its page address the same document as this notifier.
+  ({SettingsOrigin origin, String? project}) get source =>
+      _source ??
+      (origin: SettingsOrigin.device(at.device!), project: at.project);
 
   @override
   ProjectSettings build() {
     final repo = ref.watch(settingsRepoProvider);
-    _source = _where();
-    final origin = _source.origin;
-    final project = _source.project;
+    final source = _source = _where();
+    final origin = source.origin;
+    final project = source.project;
     ref.watch(
       documentChangedProvider(SettingAddress.project(origin, project: project)),
     );
@@ -2118,10 +2124,11 @@ class RemoteProjectSettingsNotifier extends ProjectSettingsNotifier {
     // Refused or unanswered: back to what the device last said.
     if (!await ref.read(syncHubProvider).writeRemoteProject(at, next) &&
         ref.mounted) {
-      final origin = _source.origin;
+      final source = _source;
+      if (source == null) return;
       state = ref
           .read(settingsRepoProvider)
-          .projectAt(origin, project: _source.project)
+          .projectAt(source.origin, project: source.project)
           .copy();
     }
   }

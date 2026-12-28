@@ -514,4 +514,125 @@ void main() {
       });
     },
   );
+
+  test(
+    "a key is not written at a level its declaration does not hold",
+    () async {
+      const at = SettingAddress.chat(SettingsOrigin.here, "c1");
+      final write = await repo.write(SettingKeys.totalContext, 1000000, at);
+      expect(write.ok, isFalse);
+      expect(write.refused, "totalContext is not a setting here");
+      expect(
+        data
+            .document(SettingsOrigin.here, DataNamespaces.chatMeta, chat: "c1")
+            .raw,
+        isEmpty,
+      );
+      expect(
+        await repo.putAll({SettingKeys.totalContext: 1000000}, at),
+        "totalContext is not a setting here",
+      );
+      expect(repo.own(SettingKeys.totalContext, at), isNull);
+    },
+  );
+
+  test("a value at a level a key does not hold is not read", () async {
+    const at = SettingAddress.chat(SettingsOrigin.here, "c1");
+    data
+        .document(SettingsOrigin.here, DataNamespaces.chatMeta, chat: "c1")
+        .putRaw("totalContext", 1000000, stamp: const Stamp(at: 5, by: "here"));
+    await data.persist(
+      SettingsOrigin.here,
+      DataNamespaces.chatMeta,
+      chat: "c1",
+    );
+    expect(repo.own(SettingKeys.totalContext, at), isNull);
+    expect(
+      repo.resolve(SettingKeys.totalContext, at),
+      SettingKeys.totalContext.fallback,
+    );
+  });
+
+  test(
+    "an untimed key the draft never held is not the draft's to clear",
+    () async {
+      data.connect("home");
+      const at = SettingAddress.chat(_home, "c1", project: "p");
+      final held = data.document(
+        _home,
+        DataNamespaces.chatMeta,
+        project: "p",
+        chat: "c1",
+      );
+      final draft = repo.chatAt(_home, project: "p", chat: "c1").copy();
+      // The owner's copy gains it untimed, after the draft was read.
+      held.putRaw("headless", true);
+      await data.persist(
+        _home,
+        DataNamespaces.chatMeta,
+        project: "p",
+        chat: "c1",
+      );
+      draft.model = "m1";
+      expect(await repo.writeAll(draft.doc, at), isNull);
+      expect([for (final (_, key, _) in writer.calls) key], ["model"]);
+    },
+  );
+
+  test("a device coming or going tells its documents' watchers", () async {
+    var told = 0;
+    final stop = data.watch(
+      _home,
+      DataNamespaces.settings,
+      onChange: () => told++,
+    );
+    data.connect("home");
+    expect(told, 1);
+    data.connect("home");
+    expect(told, 1);
+    data.disconnect("home");
+    expect(told, 2);
+    stop();
+  });
+
+  test("forgetting a device drops its replica from the cache", () async {
+    await data.putReplica(_home, DataNamespaces.settings, {
+      "totalContext": 1000000,
+    });
+    data.forget("home");
+    config.fs
+        .directory(p.join(config.syncDir, "home"))
+        .deleteSync(recursive: true);
+    expect(data.has(_home, DataNamespaces.settings), isFalse);
+    expect(repo.appAt(_home).totalContext, isNot(1000000));
+  });
+
+  test("a project's and a chat's replicas keep to their files", () async {
+    await data.putReplica(_home, DataNamespaces.projectSettings, {
+      "turnMaxSteps": 20,
+    }, project: "work");
+    await data.putReplica(
+      _home,
+      DataNamespaces.chatMeta,
+      {"keepOffline": true},
+      project: "work",
+      chat: "c1",
+    );
+    for (final rest in [
+      ["projects", "work", "project.json"],
+      ["chats", "work", "c1", "meta.json"],
+    ]) {
+      expect(
+        config.fs.file(_replicaFile(config, "home", rest)).existsSync(),
+        isTrue,
+        reason: rest.join("/"),
+      );
+    }
+    final fresh = SettingsRepo(AppData(config));
+    expect(fresh.projectAt(_home, project: "work").turnMaxSteps, 20);
+    expect(
+      fresh.chatAt(_home, project: "work", chat: "c1").keepOffline,
+      isTrue,
+    );
+  });
 }

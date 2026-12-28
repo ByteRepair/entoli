@@ -96,7 +96,12 @@ class FileSettingsLedger implements SettingsLedger {
       if (!e.isNotFound) rethrow;
       return SettingsPairState();
     } on FormatException catch (e) {
-      logFailure("sync", "settings state for $peerId would not parse", e);
+      // The message alone: the exception's text is the file's contents.
+      logFailure(
+        "sync",
+        "settings state for $peerId would not parse",
+        e.message,
+      );
       return SettingsPairState();
     }
   }
@@ -199,6 +204,10 @@ class SettingsSync {
   /// merged against; one offer is out per pair at a time.
   final _sent = <String, WireFields>{};
 
+  /// Peers whose offer was still out when something here changed: told once
+  /// the reply to it is in, since a change while it is out is not sent.
+  final _missed = <String>{};
+
   /// Every message of a pair is handled in turn, so one merge's write is in
   /// before the next reads.
   final _queue = KeyedQueue();
@@ -273,9 +282,12 @@ class SettingsSync {
       _states[peerId] ??= await ledger.read(peerId);
 
   void _show(String peerId) {
-    final precedence = _states[peerId]?.precedence;
-    if (!precedences.value.containsKey(peerId) ||
-        precedences.value[peerId] != precedence) {
+    final state = _states[peerId];
+    final precedence = state?.precedence;
+    // A peer forgotten here is not put back by its own leaving.
+    if (state != null &&
+        (!precedences.value.containsKey(peerId) ||
+            precedences.value[peerId] != precedence)) {
       precedences.value = {...precedences.value, peerId: precedence};
     }
     final waiting = {
@@ -308,6 +320,7 @@ class SettingsSync {
   void gone(String peerId) {
     _live.remove(peerId);
     _sent.remove(peerId);
+    _missed.remove(peerId);
     _show(peerId);
   }
 
@@ -343,7 +356,12 @@ class SettingsSync {
       unawaited(
         _serial(peerId, () async {
           final state = await _state(peerId);
-          if (!state.syncs || _sent.containsKey(peerId)) return;
+          if (!state.syncs) return;
+          if (_sent.containsKey(peerId)) {
+            // An offer is out: what changed since goes when its reply is in.
+            _missed.add(peerId);
+            return;
+          }
           await _offer(peerId);
         }),
       );
@@ -372,6 +390,7 @@ class SettingsSync {
       ..precedence = to
       ..base = null;
     _sent.remove(peerId);
+    _missed.remove(peerId);
     return true;
   }
 
@@ -436,7 +455,8 @@ class SettingsSync {
     peerId,
     SyncMessage.dataOffer(
       namespace: DataNamespaces.settings.name,
-      origin: selfId,
+      // An offer names this device's document; a reply the one it answers.
+      origin: reply ? peerId : selfId,
       fields: const {},
       precedence: state.precedence?.toJson(),
       reply: reply,
@@ -453,6 +473,17 @@ class SettingsSync {
 
   Future<void> received(String peerId, SyncDataOffer offer) =>
       _serial(peerId, () async {
+        // An offer carries the document of the device it names: a sender's
+        // own, and a reply the device it answers — never a third device's,
+        // nor this device's unasked for.
+        final named = offer.reply ? selfId : peerId;
+        if (offer.origin != named) {
+          logFailure(
+            "sync",
+            "an offer from $peerId named ${offer.origin}'s document, ignored",
+          );
+          return;
+        }
         final state = await _state(peerId);
         final isApp = offer.namespace == DataNamespaces.settings.name;
         // Only an app-level reply answers an offer of this device's; the
@@ -488,7 +519,7 @@ class SettingsSync {
         final origin = _originOf(offer.origin);
         await _landing(
           () => offer.reply
-              ? _replied(peerId, state, origin, offer, offered)
+              ? _replied(peerId, state, offer, offered)
               : _answer(peerId, state, origin, offer),
         );
       });
@@ -499,8 +530,7 @@ class SettingsSync {
     final data = _data;
     final namespace = DataNamespaces.named(offer.namespace);
     if (data == null || namespace == null) return;
-    final origin = _originOf(offer.origin);
-    if (origin.isHere) return;
+    final origin = SettingsOrigin.device(offer.origin);
     final project = offer.project;
     final chat = offer.chat;
     // A peer names the file's own path, so it must name a document this
@@ -593,7 +623,9 @@ class SettingsSync {
         project: at.project,
         chat: at.chat,
         origin: selfId,
-        fields: offeredFields(doc, app: _ownDoc(data)),
+        // A node key is the node replicators': a project's local MCP servers
+        // are a program on this machine and do not travel in its document.
+        fields: offeredFields(doc, app: _ownDoc(data), handled: _nodeKeys),
         precedence: state.precedence?.toJson(),
       ),
     );
@@ -613,49 +645,40 @@ class SettingsSync {
     // tie where this device won the precedence.
     final ownerWins = state.precedence!.winner == offer.origin;
     final fields = offer.fields;
-    if (data != null) {
+    final replica = data?.document(origin, DataNamespaces.settings);
+    if (data != null && replica != null) {
       final own = _ownDoc(data);
-      final replica = origin.isHere
-          ? own
-          : data.document(origin, DataNamespaces.settings);
       var changed = mergeIntoReplica(
         replica,
         fields,
         scope: SettingScope.app,
-        localWins: origin.isHere && localWins,
+        localWins: false,
         handled: _nodeKeys,
       );
-      if (!origin.isHere) {
-        final ownChanged = mergeEveryDevice(
-          own,
-          fields,
-          scope: SettingScope.app,
-          app: own,
-          localWins: localWins,
-          handled: _nodeKeys,
-        );
-        if (ownChanged) {
-          await data.persist(SettingsOrigin.here, DataNamespaces.settings);
-        }
-        // This device's newer every-device values go back for the owner to
-        // take from the reply.
-        final mine = offeredFields(own, app: own, handled: _nodeKeys);
-        changed |= mergeEveryDevice(
-          replica,
-          mine,
-          scope: SettingScope.app,
-          app: own,
-          localWins: ownerWins,
-          handled: _nodeKeys,
-        );
-        changed |= _mergeReplicaNodes(replica, fields);
+      final ownChanged = mergeEveryDevice(
+        own,
+        fields,
+        scope: SettingScope.app,
+        app: own,
+        localWins: localWins,
+        handled: _nodeKeys,
+      );
+      if (ownChanged) {
+        await data.persist(SettingsOrigin.here, DataNamespaces.settings);
       }
-      if (changed) {
-        await data.persist(
-          origin.isHere ? SettingsOrigin.here : origin,
-          DataNamespaces.settings,
-        );
-      }
+      // This device's newer every-device values go back for the owner to
+      // take from the reply.
+      final mine = offeredFields(own, app: own, handled: _nodeKeys);
+      changed |= mergeEveryDevice(
+        replica,
+        mine,
+        scope: SettingScope.app,
+        app: own,
+        localWins: ownerWins,
+        handled: _nodeKeys,
+      );
+      changed |= _mergeReplicaNodes(replica, fields);
+      if (changed) await data.persist(origin, DataNamespaces.settings);
     }
     final nodesNow = await _mergeNodes(
       state,
@@ -673,14 +696,9 @@ class SettingsSync {
         nodeItems: _allNodes(),
       );
     }
-    final ownerDoc = data == null
-        ? null
-        : origin.isHere
-        ? _ownDoc(data)
-        : data.document(origin, DataNamespaces.settings);
-    final replyFields = ownerDoc == null
+    final replyFields = replica == null
         ? <String, Map<String, Object?>>{}
-        : _fieldsOf(ownerDoc, app: ownerDoc, nodeItems: nodesNow);
+        : _fieldsOf(replica, app: replica, nodeItems: nodesNow);
     await send(
       peerId,
       SyncMessage.dataOffer(
@@ -699,33 +717,29 @@ class SettingsSync {
   Future<void> _replied(
     String peerId,
     SettingsPairState state,
-    SettingsOrigin origin,
     SyncDataOffer offer,
     WireFields? offered,
   ) async {
     final data = _data;
     final localWins = state.precedence!.winner == selfId;
     if (data != null) {
-      final target = origin.isHere
-          ? _ownDoc(data)
-          : data.document(origin, DataNamespaces.settings);
-      var changed = mergeIntoReplica(
-        target,
+      final own = _ownDoc(data);
+      // The reply is this device's document as the pair settled it: only
+      // what two devices share is taken from the peer's copy of it, since
+      // this device's own keys are its own to write.
+      final changed = mergeEveryDevice(
+        own,
         offer.fields,
         scope: SettingScope.app,
-        localWins: origin.isHere
-            ? localWins
-            : state.precedence!.winner == offer.origin,
+        app: own,
+        localWins: localWins,
         handled: _nodeKeys,
       );
-      if (!origin.isHere) changed |= _mergeReplicaNodes(target, offer.fields);
       if (changed) {
-        await data.persist(
-          origin.isHere ? SettingsOrigin.here : origin,
-          DataNamespaces.settings,
-        );
+        await data.persist(SettingsOrigin.here, DataNamespaces.settings);
       }
     }
+    final missed = _missed.remove(peerId);
     await _mergeNodes(
       state,
       offer.fields,
@@ -739,8 +753,9 @@ class SettingsSync {
     final mineNow = _fieldsOf(own, app: own, nodeItems: _allNodes());
     // The node kinds are settled item by item above and reach the peer
     // through the reply, so only a document value changed since the offer
-    // went out is worth sending again.
-    if (!sameFields(_withoutNodes(mineNow), _withoutNodes(offer.fields))) {
+    // went out — or a change made while it was out — is worth sending again.
+    if (missed ||
+        !sameFields(_withoutNodes(mineNow), _withoutNodes(offer.fields))) {
       await _offer(peerId);
     }
   }

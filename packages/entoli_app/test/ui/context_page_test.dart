@@ -185,6 +185,31 @@ void main() {
 
       expect(find.textContaining("Auto-compact"), findsNothing);
     });
+
+    testWidgets(
+      "a home device that is away still answers with its last value",
+      (tester) async {
+        app.dispose();
+        app = mirrored();
+        runsOnHome();
+        await io(tester, () async {
+          await homeHolds({
+            SettingKeys.totalContext: 1000000,
+            SettingKeys.autoCompactPercent: 50,
+          });
+          // It was here, and then it was not.
+          final data = app.container.read(appDataProvider);
+          data.connect("device-1");
+          data.disconnect("device-1");
+        });
+        await app.pump(tester, const ContextPage(chatId: chatId));
+        await pumpUntil(tester, find.byType(Card));
+
+        expect(find.textContaining("/ 1M"), findsOneWidget);
+        expect(find.textContaining("Auto-compact 50%"), findsOneWidget);
+        expect(find.textContaining("/ 400K"), findsNothing);
+      },
+    );
   });
 
   testWidgets("a card warns about a large instruction file", (tester) async {

@@ -88,8 +88,9 @@ class SettingsRepo {
   }
 
   /// What [at]'s own document alone holds for [setting], the chain not
-  /// walked.
+  /// walked. Null where the declaration does not put the key at that level.
   T? own<T extends Object>(Setting<T> setting, SettingAddress at) {
+    if (!setting.scopes.contains(at.scope)) return null;
     if (!data.isConnected(at.origin)) {
       switch (setting.away) {
         case SettingAway.defaulted:
@@ -130,6 +131,9 @@ class SettingsRepo {
     T? value,
     SettingAddress at,
   ) async {
+    if (!setting.scopes.contains(at.scope)) {
+      return SettingWrite.refused("${setting.key} is not a setting here");
+    }
     if (at.origin.isHere) {
       await data.write(
         at.origin,
@@ -180,6 +184,11 @@ class SettingsRepo {
   ) async {
     if (values.isEmpty) return null;
     if (at.origin.isHere) {
+      for (final setting in values.keys) {
+        if (!setting.scopes.contains(at.scope)) {
+          return "${setting.key} is not a setting here";
+        }
+      }
       await data.writeAll(
         at.origin,
         DataNamespaces.of(at.scope),
@@ -241,10 +250,14 @@ class SettingsRepo {
       if (_deep.equals(next, held.raw[key])) continue;
       // A remote document is its owner's to bring in step: a key that moved
       // there since this draft was read keeps what the owner has, and one the
-      // draft never held is not the draft's to clear.
+      // draft never held (or an untimed key the draft gave no time to) is not
+      // the draft's to clear.
       final draft = desired.stampOf(key);
       final live = held.stampOf(key);
-      if (live != null && (draft == null || draft.at <= live.at)) continue;
+      final stale = live == null
+          ? draft == null
+          : draft == null || draft.at <= live.at;
+      if (stale) continue;
       final refused = (await writeWire(setting, next, at)).refused;
       if (refused != null) return refused;
     }
@@ -259,27 +272,36 @@ class SettingsRepo {
   ) => write(setting, wire == null ? null : setting.codec.decode(wire), at);
 
   /// The levels [at]'s chain walks, from the address up to the app's,
-  /// inside [at]'s origin. A key only projects and chats hold follows the
-  /// default project instead of the app's.
+  /// inside [at]'s origin: only the levels the declaration puts the key at.
+  /// A key only projects and chats hold follows the default project instead
+  /// of the app's.
   List<SettingAddress> _chain(Setting setting, SettingAddress at) {
     final origin = at.origin;
+    final holds = setting.scopes.contains;
     final app = SettingAddress.app(origin);
-    final holdsAtApp = setting.scopes.contains(SettingScope.app);
+    final project = SettingAddress.project(origin, project: at.project);
+    final defaultProject = SettingAddress.project(origin);
     switch (at.scope) {
       case SettingScope.app:
-        return [app];
+        return [if (holds(SettingScope.app)) app];
       case SettingScope.project:
         return [
-          at,
-          if (holdsAtApp) app,
-          if (!holdsAtApp && at.project != null) SettingAddress.project(origin),
+          if (holds(SettingScope.project)) at,
+          if (holds(SettingScope.app)) app,
+          if (!holds(SettingScope.app) &&
+              holds(SettingScope.project) &&
+              at.project != null)
+            defaultProject,
         ];
       case SettingScope.chat:
         return [
-          at,
-          SettingAddress.project(origin, project: at.project),
-          if (holdsAtApp) app,
-          if (!holdsAtApp && at.project != null) SettingAddress.project(origin),
+          if (holds(SettingScope.chat)) at,
+          if (holds(SettingScope.project)) project,
+          if (holds(SettingScope.app)) app,
+          if (!holds(SettingScope.app) &&
+              holds(SettingScope.project) &&
+              at.project != null)
+            defaultProject,
         ];
     }
   }

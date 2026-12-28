@@ -54,6 +54,8 @@ mixin SettingsRowPart on SettingsPart {
   AdvancedSight sight(SettingReader reader) => AdvancedSight.of(
     values,
     scopeAt(reader, at),
+    // Whether Advanced Settings stands is the reader's own display choice,
+    // whichever device's settings the page is of.
     showAll: reader.watch(showAdvancedProvider),
   );
 

@@ -189,6 +189,8 @@ class ScopedChoice<T extends Object> extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final scope = scopeOf(ref, at);
+    // Read here, above the [EnabledRows] this control adds for its own key.
+    final live = EnabledRows.of(context) && changeableAt(scope, setting);
     return _changeable(
       scope,
       setting,
@@ -197,12 +199,12 @@ class ScopedChoice<T extends Object> extends ConsumerWidget {
         scope: scope,
         at: at,
         title: title,
-        control: _control(context, scope),
+        control: _control(context, scope, live),
       ),
     );
   }
 
-  Widget _control(BuildContext context, SettingsScope scope) {
+  Widget _control(BuildContext context, SettingsScope scope, bool live) {
     void set(T? value) => guarded(
       context,
       () => write?.call(value) ?? scope.write(setting, value),
@@ -238,9 +240,7 @@ class ScopedChoice<T extends Object> extends ConsumerWidget {
             ],
             selected: {?value},
             emptySelectionAllowed: value == null,
-            onSelectionChanged: EnabledRows.of(context)
-                ? (picked) => set(picked.first)
-                : null,
+            onSelectionChanged: live ? (picked) => set(picked.first) : null,
           ),
         ),
       );
