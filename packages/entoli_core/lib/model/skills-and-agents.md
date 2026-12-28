@@ -132,10 +132,12 @@ turn's library — the project's as it stood when the turn began
 editing a skill rewords every turn begun after it — a provider's prompt cache
 misses once — and a skill since deleted leaves the turn reading as the `/name`
 the user typed; a turn already running keeps the library it started with.
-Flipping "Made using Entoli" does the same to every turn begun after it whose
-skill has a `{{#signed}}` block: the turn's `TurnSettings.madeUsingEntoli`
-carries the answer, and `PromptLibrary.withAttribution` resolves the skill's
-body by it.
+Flipping "Made using Entoli" does the same to every turn begun after it: the
+turn's `TurnSettings.madeUsingEntoli` carries the answer, and
+`PromptLibrary.withAttribution` resolves a skill body's `{{#signed}}` block by
+it. The co-author trailer itself is the turn prompt's rather than a skill's: a
+compaction rewrites the conversation below the two system messages, so a rule
+a skill carried was gone by the time the commit was written.
 
 `mentionedAgents` reads the same list for the `@agent` half, which is why a
 resumed turn is still handed to the agents its message named. Only the names:

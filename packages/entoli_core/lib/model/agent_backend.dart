@@ -462,8 +462,8 @@ class TurnSettings {
   /// end of the reply. The project's answer over the app's.
   final bool citations;
 
-  /// Whether this turn credits Entoli in the commits its coding skill makes.
-  /// The app's alone: a project has no answer for it.
+  /// Whether this turn credits Entoli in the commits it writes. The app's
+  /// alone: a project has no answer for it.
   final bool madeUsingEntoli;
 
   /// Whether the project's workspace is shared between its chats. When false,

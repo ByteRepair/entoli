@@ -729,6 +729,7 @@ class BuiltinBackend implements AgentBackend {
         profile: seat.ifAttended(() => settings.profile),
         tone: settings.tone,
         citations: settings.citations,
+        madeUsingEntoli: settings.madeUsingEntoli,
         rateLimitGate: rateLimitGate,
         // Where a bundled note is the whole instruction half, the nested walk
         // on a read — the one memory answer the agent itself consults — is

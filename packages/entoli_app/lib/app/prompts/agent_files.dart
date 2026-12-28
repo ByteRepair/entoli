@@ -6,6 +6,7 @@ import "package:path/path.dart" as p;
 import "package:entoli_core/model/agent_definition.dart";
 import "package:entoli_core/model/config.dart";
 import "package:entoli_core/model/agent_face.dart";
+import "package:entoli_core/model/documents.dart" show writeThroughRename;
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/prompt_library.dart";
 import "package:entoli_core/store/prompts/skill_import.dart"
@@ -45,7 +46,7 @@ class AgentFiles {
   bool has(String name) =>
       File(agentFilePath(config, name, project: project)).existsSync();
 
-  /// The create is load-bearing: `writeAsString` does not make parents.
+  /// The create is load-bearing: the rename's write does not make parents.
   Future<void> write(
     String name,
     String source, {
@@ -54,9 +55,9 @@ class AgentFiles {
   }) {
     final renames = removes != null && removes != name;
     return platform.readOnlyDirs.of(_dir).write(() async {
-      final file = File(agentFilePath(config, name, project: project));
-      await file.create(recursive: true);
-      await file.writeAsString(source);
+      final path = agentFilePath(config, name, project: project);
+      await config.fs.file(path).parent.create(recursive: true);
+      await writeThroughRename(config.fs, path, utf8.encode(source));
       if (renames) {
         await File(agentFilePath(config, removes, project: project)).delete();
         await writeAgentFace(config, removes, null, project: project);
@@ -98,7 +99,9 @@ class AgentFiles {
           .toSource();
       await platform.readOnlyDirs
           .of(_dir)
-          .write(() => file.writeAsString(source));
+          .write(
+            () => writeThroughRename(config.fs, file.path, utf8.encode(source)),
+          );
       changed = true;
     }
     return changed;

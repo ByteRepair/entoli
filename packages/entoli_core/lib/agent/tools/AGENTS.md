@@ -48,8 +48,9 @@ warm prefix; the skill's text is not resolved for tools, so it names only tools
 every turn with the scope has, and the rest say their own part in their
 descriptions. Its one block is `{{#signed}}` (and `{{^signed}}`), kept or
 dropped per turn by `PromptLibrary.withAttribution` from the turn's
-`TurnSettings.madeUsingEntoli` (Settings > Profile's "Made using Entoli"); the
-coding skill's co-author trailer is the one user.
+`TurnSettings.madeUsingEntoli` (Settings > Profile's "Made using Entoli"). No
+bundled skill uses it: the co-author trailer is in the turn prompt, where a
+compaction cannot drop it.
 `SkillTool` leaves out a skill whose scope holds nothing this turn may have. The
 integrations' scopes come from their kinds (see "Behind a skill" in
 `packages/entoli_core/lib/agent/integrations/AGENTS.md`). To add another: the

@@ -37,6 +37,7 @@ import "package:entoli_core/model/permission.dart";
 import "package:entoli_core/model/prompt_library.dart";
 import "package:entoli_core/model/shell.dart";
 import "package:entoli_core/agent/builtin_options.dart";
+import "package:entoli_core/agent/templates.dart" show entoliCreditTrailer;
 
 import "../../fakes.dart";
 import "../../harness.dart";
@@ -1419,6 +1420,26 @@ void main() {
             (jsonDecode(client.sent[1].last.text) as Map)["output"] as String;
         expect(result, contains("Commit.\nPush."));
         expect(result, isNot(contains(trailer)));
+      });
+    });
+
+    group("the turn prompt's credit trailer", () {
+      test("rides the turn prompt, not a skill", () async {
+        final backend = backendOver([
+          [finish],
+        ]);
+        await send(backend, "hi");
+
+        expect(client.sent.first[1].text, contains(entoliCreditTrailer));
+      });
+
+      test("is left out with Made using Entoli off", () async {
+        final backend = backendOver([
+          [finish],
+        ]);
+        await send(backend, "hi", madeUsingEntoli: false);
+
+        expect(client.sent.first[1].text, isNot(contains(entoliCreditTrailer)));
       });
     });
 
