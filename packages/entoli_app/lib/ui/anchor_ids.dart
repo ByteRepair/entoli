@@ -1,0 +1,29 @@
+/// The ids the app's [TutorialAnchor]s carry, named for what they mark rather
+/// than for what asks, so a widget needs nothing of a step's setup.
+library;
+
+import "package:entoli_core/model/models.dart" show CompletionKind;
+
+import "../app/composer.dart" show ComposerAction;
+
+/// The conversation: every message in the chat and the composer under them.
+const chatAnchor = "chat";
+
+/// The composer bar as a whole.
+const composerAnchor = "composer";
+
+/// The composer's message box and its send button.
+const composerFieldAnchor = "composer-field";
+const composerSendAnchor = "composer-send";
+
+/// The menu the composer's `+` button opens. Every entry carries it, so the
+/// box it names is the whole menu.
+const composerMenuAnchor = "composer-menu";
+
+/// One entry of that menu.
+String composerItemAnchor(ComposerAction action) =>
+    "composer-item-${action.name}";
+
+/// The list a `/` or `@` menu opens, by the kind of trigger that opened it.
+String completionMenuAnchor(CompletionKind kind) =>
+    "completion-menu-${kind.name}";

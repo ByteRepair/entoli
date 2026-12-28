@@ -319,10 +319,12 @@ not — the keys, the menus and Shortcuts all ask it, the menus reading only
 whether. While a tutorial is on screen (`TutorialSession.active`) every command
 is unavailable, and `runKey` swallows only the app's own shortcuts, so plain
 typing still reaches a field a tutorial step lets the user into; the menu bar
-listens to the session so it greys alongside. The tutorial's steps and the app
-events they wait on are `ui/tutorial.dart`'s, and the anchor ids they point at
-are `ui/tutorial_anchors.dart`'s, so a widget carrying one needs nothing of the
-steps. A command is not `anywhere` unless it opens one of the
+listens to the session so it greys alongside. The tutorial's steps, the copy
+and the app events they wait on are `ui/tutorial.dart`'s, and the anchor ids
+they point at are `ui/anchor_ids.dart`'s, named for the widget they mark, so a
+widget carrying one needs nothing of the steps. Each composer menu entry
+carries two: its own and the whole menu's, whose box is the one covering them
+all. A command is not `anywhere` unless it opens one of the
 app's own pages, and the rest only run with the chat pane in front: they act
 on what it shows, and a page pushed over it is hiding that. Settings over
 Settings replaces it rather than stacking a second.

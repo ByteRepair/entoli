@@ -1,31 +1,47 @@
+import "dart:math" as math;
+
 import "package:flutter/widgets.dart";
 
 /// An anchor's box and the radius of its corners, in whatever coordinates the
-/// caller asks for: what the guide places itself off and what an interactive
-/// step leaves lit.
+/// caller asks for: what the guide places itself off and what a step leaves
+/// lit.
 typedef TutorialBox = ({Rect rect, double radius});
+
+class _Mark {
+  const _Mark(this.key, this.radius);
+
+  final GlobalKey key;
+  final double radius;
+}
 
 /// The [TutorialAnchor]s currently on screen, by id. The guide asks it where
 /// the widget a step points at is.
 abstract final class TutorialAnchors {
-  static final _keys = <String, GlobalKey>{};
-  static final _radii = <String, double>{};
+  static final _marks = <String, List<_Mark>>{};
   static final _listeners = <void Function()>{};
 
   /// The id's box in global coordinates, or null while no such anchor is
-  /// mounted.
+  /// mounted. Several anchors may carry one id — the entries of the composer's
+  /// menu do — and the box is the one that covers them all.
   static TutorialBox? boxOf(String id) {
-    final box = _keys[id]?.currentContext?.findRenderObject();
-    if (box is! RenderBox || !box.hasSize || !box.attached) return null;
-    return (
-      rect: box.localToGlobal(Offset.zero) & box.size,
-      radius: _radii[id] ?? 0,
-    );
+    final marks = _marks[id];
+    if (marks == null) return null;
+    Rect? whole;
+    var radius = 0.0;
+    for (final mark in marks) {
+      final box = mark.key.currentContext?.findRenderObject();
+      if (box is! RenderBox || !box.hasSize || !box.attached) continue;
+      final rect = box.localToGlobal(Offset.zero) & box.size;
+      whole = whole == null ? rect : whole.expandToInclude(rect);
+      radius = math.max(radius, mark.radius);
+    }
+    return whole == null ? null : (rect: whole, radius: radius);
   }
 
   /// The id's element, or null while no such anchor is mounted; the guide asks
   /// it whether a focused widget sits inside the anchor.
-  static BuildContext? contextOf(String id) => _keys[id]?.currentContext;
+  static BuildContext? contextOf(String id) =>
+      _marks[id]?.firstOrNull?.key.currentContext;
 
   /// Called when an anchor arrives or leaves, so a guide waiting for one can
   /// place itself.
@@ -35,15 +51,24 @@ abstract final class TutorialAnchors {
       _listeners.remove(listener);
 
   static void _register(String id, GlobalKey key, double radius) {
-    _keys[id] = key;
-    _radii[id] = radius;
+    final marks = _marks.putIfAbsent(id, () => []);
+    final at = marks.indexWhere((mark) => mark.key == key);
+    if (at != -1) {
+      if (marks[at].radius == radius) return;
+      marks[at] = _Mark(key, radius);
+    } else {
+      marks.add(_Mark(key, radius));
+    }
     _notify();
   }
 
   static void _unregister(String id, GlobalKey key) {
-    if (_keys[id] != key) return;
-    _keys.remove(id);
-    _radii.remove(id);
+    final marks = _marks[id];
+    if (marks == null) return;
+    final before = marks.length;
+    marks.removeWhere((mark) => mark.key == key);
+    if (marks.length == before) return;
+    if (marks.isEmpty) _marks.remove(id);
     _notify();
   }
 
@@ -54,7 +79,11 @@ abstract final class TutorialAnchors {
   }
 }
 
-/// Marks [child] as the widget a tutorial step can anchor its guide window to.
+/// Marks [child] as a widget a step can anchor its guide window to.
+///
+/// An id may be carried by more than one anchor: its box is then the box that
+/// covers them all, which is how a step points at a whole menu rather than one
+/// of its entries.
 class TutorialAnchor extends StatefulWidget {
   const TutorialAnchor({
     super.key,

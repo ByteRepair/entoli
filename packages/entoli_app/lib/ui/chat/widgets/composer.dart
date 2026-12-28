@@ -17,8 +17,12 @@ import "package:entoli_tutorial/entoli_tutorial.dart" show TutorialAnchor;
 
 import "../../../core/l10n/translation.dart";
 import "../../../providers.dart";
-import "../../tutorial_anchors.dart"
-    show tutorialComposerFieldAnchor, tutorialComposerSendAnchor;
+import "../../anchor_ids.dart"
+    show
+        composerFieldAnchor,
+        composerItemAnchor,
+        composerMenuAnchor,
+        composerSendAnchor;
 import "../../widgets/completion_field.dart";
 import "../../../app/composer.dart";
 import "composer_controller.dart";
@@ -131,6 +135,8 @@ class Composer extends ConsumerStatefulWidget {
 class ComposerState extends ConsumerState<Composer> {
   final GlobalKey<CompletionFieldState> _field = GlobalKey();
 
+  final GlobalKey<PopupMenuButtonState<ComposerAction>> _menu = GlobalKey();
+
   final FocusNode _focus = FocusNode();
 
   /// This build follows the model's shape, leaving Send's flips to the buttons'
@@ -215,6 +221,15 @@ class ComposerState extends ConsumerState<Composer> {
 
   void _submit({bool queue = false}) => _model.submit(queue: queue);
 
+  /// Opens the `+` menu, as tapping the button does.
+  void openMenu() => _menu.currentState?.showButtonMenu();
+
+  /// Empties what is composed, attachments included.
+  void clearDraft() {
+    _model.field.clear();
+    _model.unattachAll();
+  }
+
   /// How many lines the field grows to before it scrolls: two more per embed,
   /// each taller than a line, up to four of them.
   int get _maxLines => 6 + 2 * _model.embeds.clamp(0, 4);
@@ -250,26 +265,42 @@ class ComposerState extends ConsumerState<Composer> {
     _Plus entry,
   ) => PopupMenuItem(
     value: action,
-    child: Row(
-      mainAxisAlignment: entry.hint == null
-          ? MainAxisAlignment.start
-          : MainAxisAlignment.spaceBetween,
-      children: [
-        if (entry.icon case final icon?) ...[
-          Icon(icon, size: 18),
-          const SizedBox(width: 12),
-        ],
-        Text(entry.label.said(context.tr)),
-        if (entry.hint case final hint?) ...[
-          const SizedBox(width: 24),
-          Text(
-            hint,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
+    // The item's own padding sits inside the anchors, so one entry's box is
+    // its whole row and every entry's together are the whole menu.
+    padding: EdgeInsets.zero,
+    child: TutorialAnchor(
+      id: composerMenuAnchor,
+      radius: Corners.control,
+      child: TutorialAnchor(
+        id: composerItemAnchor(action),
+        child: SizedBox(
+          height: kMinInteractiveDimension,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Row(
+              mainAxisAlignment: entry.hint == null
+                  ? MainAxisAlignment.start
+                  : MainAxisAlignment.spaceBetween,
+              children: [
+                if (entry.icon case final icon?) ...[
+                  Icon(icon, size: 18),
+                  const SizedBox(width: 12),
+                ],
+                Text(entry.label.said(context.tr)),
+                if (entry.hint case final hint?) ...[
+                  const SizedBox(width: 24),
+                  Text(
+                    hint,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ],
             ),
           ),
-        ],
-      ],
+        ),
+      ),
     ),
   );
 
@@ -365,15 +396,18 @@ class ComposerState extends ConsumerState<Composer> {
                         // Each entry carries its action as its value, so it
                         // runs once the menu has closed rather than under it.
                         child: PopupMenuButton<ComposerAction>(
+                          key: _menu,
                           icon: const Icon(Icons.add),
                           tooltip: context.tr.chat.attachOrInsert,
+                          // Flush with its entries, whose boxes are anchored.
+                          menuPadding: EdgeInsets.zero,
                           onSelected: _run,
                           itemBuilder: _plusMenu,
                         ),
                       ),
                       Expanded(
                         child: TutorialAnchor(
-                          id: tutorialComposerFieldAnchor,
+                          id: composerFieldAnchor,
                           // Sits 6 inside the composer's own 16, so concentric.
                           radius: Corners.row,
                           child: field,
@@ -422,7 +456,7 @@ class ComposerState extends ConsumerState<Composer> {
                       // typed is Send, which the turn reads at its next step.
                       // The rule is the controller's.
                       TutorialAnchor(
-                        id: tutorialComposerSendAnchor,
+                        id: composerSendAnchor,
                         radius: double.infinity,
                         child: ListenableBuilder(
                           listenable: _sendState,

@@ -4,17 +4,20 @@ import "package:entoli_core/model/chat_log.dart" show MessageRecord;
 import "package:entoli_core/model/chat_repository.dart"
     show Appended, RepoEvent;
 import "package:entoli_core/model/l10n/translation.dart" show Translations;
-import "package:entoli_core/model/models.dart" show MessageRole;
+import "package:entoli_core/model/models.dart" show CompletionKind, MessageRole;
 import "package:entoli_core/transcript/translation.dart"
     show translationProvider;
 import "package:entoli_tutorial/entoli_tutorial.dart";
 import "package:flutter/widgets.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
+import "../app/composer.dart" show ComposerAction;
+import "../app/devices/project.dart" show completionsProvider;
 import "../core/l10n/translation.dart";
 import "../providers.dart";
+import "anchor_ids.dart";
+import "chat/widgets/composer.dart" show ComposerState;
 import "selection.dart";
-import "tutorial_anchors.dart";
 
 /// A message the user sent to the chat on screen. The chat log reports one as
 /// an append; the guide's step waits on this.
@@ -23,20 +26,97 @@ const tutorialMessageSent = TutorialSignal("message-sent");
 /// The tutorial's steps.
 final tutorialStepsProvider = Provider<List<TutorialStep>>((ref) {
   final tr = ref.watch(translationProvider);
+  final project = ref.watch(selectedProjectProvider);
+  // With nothing to offer, clicking the entry opens no menu to point the next
+  // step at, so the step waits on nothing.
+  bool offers(CompletionKind kind) =>
+      ref.read(completionsProvider((project: project, kind: kind))).isNotEmpty;
+
   return [
     TutorialStep(
       id: "welcome",
       title: tr.devices.welcomeToEntoli,
-      anchors: const [tutorialComposerAnchor],
+      anchors: const [composerAnchor],
       content: (_) => TutorialMarkdown(tr.tutorial.welcomeBody),
     ),
     TutorialStep(
       id: "talking",
       title: tr.tutorial.talkingTitle,
-      anchors: const [tutorialComposerFieldAnchor, tutorialComposerSendAnchor],
-      interactive: true,
+      anchors: const [composerFieldAnchor, composerSendAnchor],
+      mode: TutorialStepMode.interactive,
       passesOn: tutorialMessageSent,
       content: (_) => TutorialMarkdown(tr.tutorial.talkingBody),
+    ),
+    TutorialStep(
+      id: "chat",
+      title: tr.tutorial.chatTitle,
+      anchors: const [chatAnchor],
+      mode: TutorialStepMode.highlighted,
+      content: (_) => TutorialMarkdown(tr.tutorial.chatBody),
+    ),
+    TutorialStep(
+      id: "composer-menu",
+      title: tr.tutorial.composerMenuTitle,
+      anchors: const [composerMenuAnchor],
+      mode: TutorialStepMode.highlighted,
+      onShown: _openComposerMenu,
+      content: (_) => TutorialMarkdown(tr.tutorial.composerMenuBody),
+    ),
+    TutorialStep(
+      id: "attachments",
+      title: tr.tutorial.attachmentsTitle,
+      anchors: [
+        for (final action in const [
+          ComposerAction.attachImage,
+          ComposerAction.takePhoto,
+          ComposerAction.attachFile,
+        ])
+          composerItemAnchor(action),
+      ],
+      mode: TutorialStepMode.highlighted,
+      content: (_) => TutorialMarkdown(tr.tutorial.attachmentsBody),
+    ),
+    TutorialStep(
+      id: "goal",
+      title: tr.tutorial.goalTitle,
+      anchors: [composerItemAnchor(ComposerAction.newGoal)],
+      mode: TutorialStepMode.highlighted,
+      content: (_) => TutorialMarkdown(tr.tutorial.goalBody),
+    ),
+    TutorialStep(
+      id: "agents",
+      title: tr.tutorial.agentsTitle,
+      anchors: [composerItemAnchor(ComposerAction.insertAgent)],
+      mode: TutorialStepMode.interactive,
+      awaits: offers(CompletionKind.agent)
+          ? completionMenuAnchor(CompletionKind.agent)
+          : null,
+      content: (_) => TutorialMarkdown(tr.tutorial.agentsBody),
+    ),
+    TutorialStep(
+      id: "agents-menu",
+      title: tr.tutorial.agentsMenuTitle,
+      anchors: [completionMenuAnchor(CompletionKind.agent)],
+      mode: TutorialStepMode.highlighted,
+      content: (_) => TutorialMarkdown(tr.tutorial.agentsMenuBody),
+    ),
+    TutorialStep(
+      id: "skills",
+      title: tr.tutorial.skillsTitle,
+      anchors: [composerItemAnchor(ComposerAction.insertSkill)],
+      mode: TutorialStepMode.interactive,
+      awaits: offers(CompletionKind.skill)
+          ? completionMenuAnchor(CompletionKind.skill)
+          : null,
+      onShown: _reopenComposerMenu,
+      content: (_) => TutorialMarkdown(tr.tutorial.skillsBody),
+    ),
+    TutorialStep(
+      id: "skills-menu",
+      title: tr.tutorial.skillsMenuTitle,
+      anchors: [completionMenuAnchor(CompletionKind.skill)],
+      mode: TutorialStepMode.highlighted,
+      content: (_) => TutorialMarkdown(tr.tutorial.skillsMenuBody),
     ),
   ];
 });
@@ -68,11 +148,37 @@ Future<void> openTutorialIfNeeded(BuildContext context) async {
   } finally {
     await sent.cancel();
   }
-  if (outcome != null) {
-    await container
-        .read(appSettingsProvider.notifier)
-        .setTutorialFinished(true);
-  }
+  if (outcome == null) return;
+  // The last steps pick a trigger into the composer; leave it as it was.
+  if (outcome == TutorialOutcome.finished) _composerOnScreen()?.clearDraft();
+  await container.read(appSettingsProvider.notifier).setTutorialFinished(true);
+}
+
+/// The composer on screen, through the field it anchors.
+ComposerState? _composerOnScreen() {
+  final field = TutorialAnchors.contextOf(composerFieldAnchor);
+  return field?.findAncestorStateOfType<ComposerState>();
+}
+
+/// Whether the `+` menu is up, read off one of its entries.
+bool get _composerMenuOpen =>
+    TutorialAnchors.boxOf(composerItemAnchor(ComposerAction.attachImage)) !=
+    null;
+
+/// The composer menu step comes next, so the menu it points into is opened.
+void _openComposerMenu() {
+  if (_composerMenuOpen) return;
+  _composerOnScreen()?.openMenu();
+}
+
+/// The skills step comes after the agents menu: the composer is emptied, which
+/// closes that menu, and the `+` menu opened again with the skills entry.
+void _reopenComposerMenu() {
+  final composer = _composerOnScreen();
+  if (composer == null) return;
+  composer.clearDraft();
+  if (_composerMenuOpen) return;
+  composer.openMenu();
 }
 
 /// The chat log's own appends, told to the guide as [tutorialMessageSent] while

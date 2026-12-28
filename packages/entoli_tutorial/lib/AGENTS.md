@@ -1,21 +1,29 @@
 # The tutorial
 
 `entoli_tutorial` is the guided tutorial's floating guide windows. `showTutorial`
-pushes a transparent route over the app; the route owns the session count
-(`TutorialSession`), so the app's key handler and menus stand down while it is
-up. `TutorialGuide` draws the current `TutorialStep`: its title, content
+puts the guide in the root `Overlay` and returns how the run ended. An entry,
+not a route: the navigator keeps a route it does not own above every route the
+app pushes after it, and what a step points at — the composer's menu, a dialog
+— is one of those. `TutorialGuide` owns the session count (`TutorialSession`),
+so the app's key handler and menus stand down while it is up; a follower is
+told once the frame is over, since the guide mounts and unmounts inside the
+overlay's build.
+
+`TutorialGuide` draws the current `TutorialStep`: its title, content
 (`TutorialStep.content`, with `TutorialStep.markdown` and `TutorialMarkdown`
 using the core's `MarkdownText`), Previous and Next, and the top-right close
-that confirms before skipping.
+that asks before skipping. The question is the guide's own, over its own
+barrier: a dialog on a route would sit under the guide.
 
-The guide is the barrier, not the route: the route lays none of its own, so a
-`ModalBarrier` cannot swallow the taps an interactive step means for the page
-under it. A plain step dims the window with one and blocks everything. A step
-with `interactive: true` dims it around a hole per anchor instead: each anchor
-takes taps and typing, and everything else still takes the hit — the gap
-between two anchors included. A hole is as round as the widget behind it says
-it is (`TutorialAnchor.radius`, taken from `Corners`; past half the box, a pill
-or a circle), and the hit test follows the same shape as the paint.
+What the page may do is the step's `TutorialStepMode`. `blocked` dims the whole
+window and takes every hit, the anchors only placing the window beside them.
+`highlighted` leaves each anchor undimmed — a hole in the scrim — but taps stay
+blocked, so the user sees what the step is about without being able to work it.
+`interactive` cuts the hole and lets taps through it: each anchor takes taps
+and typing, and everything else still takes the hit — the gap between two
+anchors included. A hole is as round as the widget behind it says it is
+(`TutorialAnchor.radius`, taken from `Corners`; past half the box, a pill or a
+circle), and the hit test follows the same shape as the paint.
 
 The focus is held the same way. `TutorialGuide` listens to the focus manager
 and takes the focus back whenever it lands anywhere but the guide or an
@@ -25,12 +33,18 @@ clicking or by tabbing, and turning a step returns the focus to the guide.
 A step anchors to widgets by id (`TutorialStep.anchors`): `TutorialAnchor`
 registers its key in `TutorialAnchors`, and the guide measures them after
 layout and sits below, above, or beside the box they make together, clamped
-inside the window; a step with no anchor on screen centres the guide, and an
-interactive step with none blocks the page like a plain one.
+inside the window; a step with no anchor on screen centres the guide. Several
+anchors may carry one id — the entries of the composer's menu do — and its box
+is then the one that covers them all. A step never has a hole without an
+anchor, whatever its mode.
 
-A step can also wait on the app. `TutorialStep.passesOn` names a `TutorialSignal`
-and keeps Next disabled until the app calls `TutorialSignals.fire` with it while
-that step is up; once passed it stays passed, so walking back to it leaves Next
-open. The signals are the front end's to name and fire — the package knows none
-of them. The window's words come from `TutorialCopy`, supplied by the front end
-too, so the package carries no application strings.
+A step can wait on the user or on the app. `TutorialStep.passesOn` names a
+`TutorialSignal` and keeps Next disabled until the app calls
+`TutorialSignals.fire` with it while that step is up; once passed it stays
+passed, so walking back to it leaves Next open. `TutorialStep.awaits` names an
+anchor instead and keeps Next disabled until that anchor is on screen — for a
+step whose click brings up what the next step points at. `TutorialStep.onShown`
+runs when the step comes up, so the app can put the page in the state the step
+describes. The signals are the front end's to name and fire — the package knows
+none of them. The window's words come from `TutorialCopy`, supplied by the
+front end too, so the package carries no application strings.

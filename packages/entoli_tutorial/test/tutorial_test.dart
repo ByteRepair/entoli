@@ -62,14 +62,18 @@ TutorialStep _textStep(
   String id,
   String title, {
   List<String> anchors = const [],
-  bool interactive = false,
+  TutorialStepMode mode = TutorialStepMode.blocked,
   TutorialSignal? passesOn,
+  String? awaits,
+  VoidCallback? onShown,
 }) => TutorialStep(
   id: id,
   title: title,
   anchors: anchors,
-  interactive: interactive,
+  mode: mode,
   passesOn: passesOn,
+  awaits: awaits,
+  onShown: onShown,
   content: (_) => Text("$title body"),
 );
 
@@ -211,6 +215,44 @@ class _PairHostState extends State<_PairHost> {
         Center(
           child: TextButton(onPressed: _start, child: const Text("Start")),
         ),
+      ],
+    ),
+  );
+}
+
+/// A page with a button that brings an anchored widget on screen.
+class _RevealHost extends StatefulWidget {
+  const _RevealHost({required this.steps});
+
+  final List<TutorialStep> steps;
+
+  @override
+  State<_RevealHost> createState() => _RevealHostState();
+}
+
+class _RevealHostState extends State<_RevealHost> {
+  bool _revealed = false;
+
+  void reveal() => setState(() => _revealed = true);
+
+  Future<void> _start() => showTutorial(context, steps: widget.steps);
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: Stack(
+      children: [
+        Center(
+          child: TextButton(onPressed: _start, child: const Text("Start")),
+        ),
+        if (_revealed)
+          const Positioned(
+            left: 40,
+            top: 40,
+            child: TutorialAnchor(
+              id: "later",
+              child: SizedBox(key: ValueKey("later"), width: 100, height: 40),
+            ),
+          ),
       ],
     ),
   );
@@ -440,19 +482,14 @@ void main() {
 
     Finder field() => find.byKey(const ValueKey("anchor-field"));
 
-    List<TutorialStep> one({required bool interactive}) => [
-      _textStep(
-        "field",
-        "Field",
-        anchors: const ["field"],
-        interactive: interactive,
-      ),
+    List<TutorialStep> one({required TutorialStepMode mode}) => [
+      _textStep("field", "Field", anchors: const ["field"], mode: mode),
     ];
 
     testWidgets("leaves its anchor live and still blocks the rest", (
       tester,
     ) async {
-      final host = await start(tester, one(interactive: true));
+      final host = await start(tester, one(mode: TutorialStepMode.interactive));
 
       // The guide is the barrier here, with a hole where the anchor is.
       expect(
@@ -479,7 +516,7 @@ void main() {
     testWidgets("a tap away from the anchor leaves the field alone", (
       tester,
     ) async {
-      final host = await start(tester, one(interactive: true));
+      final host = await start(tester, one(mode: TutorialStepMode.interactive));
 
       await tester.tapAt(const Offset(400, 300));
       await tester.pump();
@@ -488,8 +525,34 @@ void main() {
     });
 
     testWidgets("is blocked when the step is not interactive", (tester) async {
-      final host = await start(tester, one(interactive: false));
+      final host = await start(tester, one(mode: TutorialStepMode.blocked));
 
+      await tester.tapAt(tester.getCenter(field()));
+      await tester.pump();
+      expect(host.focus.hasFocus, isFalse);
+
+      await tester.tapAt(tester.getCenter(find.text("Under")));
+      await tester.pump();
+      expect(host.taps, 0);
+    });
+
+    testWidgets("a highlighted step shows its anchor but keeps it shut", (
+      tester,
+    ) async {
+      final host = await start(tester, one(mode: TutorialStepMode.highlighted));
+
+      // The hole is painted by the scrim rather than a plain barrier, so the
+      // anchor shows undimmed…
+      final dim = entoliTheme(
+        Brightness.light,
+      ).colorScheme.scrim.withValues(alpha: 0.45);
+      expect(
+        tester
+            .widgetList<ModalBarrier>(find.byType(ModalBarrier))
+            .where((barrier) => barrier.color == dim),
+        isEmpty,
+      );
+      // …but neither it nor the page behind it takes a tap.
       await tester.tapAt(tester.getCenter(field()));
       await tester.pump();
       expect(host.focus.hasFocus, isFalse);
@@ -505,7 +568,7 @@ void main() {
           "field",
           "Field",
           anchors: const ["field"],
-          interactive: true,
+          mode: TutorialStepMode.interactive,
         ),
         _textStep("done", "Done"),
       ]);
@@ -526,7 +589,7 @@ void main() {
           "field",
           "Field",
           anchors: const ["field"],
-          interactive: true,
+          mode: TutorialStepMode.interactive,
         ),
       ]);
 
@@ -561,7 +624,7 @@ void main() {
         MaterialApp(
           theme: entoliTheme(Brightness.light),
           home: _FieldHost(
-            steps: one(interactive: true),
+            steps: one(mode: TutorialStepMode.interactive),
             // Past half the 40-tall box, so the hole is a pill: its corners
             // are cut away.
             fieldRadius: 24,
@@ -594,7 +657,7 @@ void main() {
                 "pair",
                 "Pair",
                 anchors: const ["left", "right"],
-                interactive: true,
+                mode: TutorialStepMode.interactive,
               ),
             ],
           ),
@@ -620,6 +683,138 @@ void main() {
       await tester.pump();
       expect(host.middle, 0);
     });
+  });
+
+  group("a step that waits on an anchor", () {
+    FilledButton next(WidgetTester tester) =>
+        tester.widget<FilledButton>(find.widgetWithText(FilledButton, "Next"));
+
+    testWidgets("Next opens when the anchor shows up", (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: entoliTheme(Brightness.light),
+          home: _RevealHost(
+            steps: [_textStep("gate", "Gate", awaits: "later")],
+          ),
+        ),
+      );
+      await tester.tap(find.text("Start"));
+      await tester.pumpAndSettle();
+      expect(next(tester).onPressed, isNull);
+
+      tester.state<_RevealHostState>(find.byType(_RevealHost)).reveal();
+      await tester.pumpAndSettle();
+      expect(next(tester).onPressed, isNotNull);
+    });
+
+    testWidgets("an anchor that never shows keeps Next shut", (tester) async {
+      await start(tester, [_textStep("plain", "Plain", awaits: "missing")]);
+      expect(next(tester).onPressed, isNull);
+    });
+  });
+
+  testWidgets("one id on several anchors covers them all", (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Stack(
+            children: [
+              const Positioned(
+                left: 20,
+                top: 40,
+                child: TutorialAnchor(
+                  id: "group",
+                  child: SizedBox(width: 60, height: 40),
+                ),
+              ),
+              const Positioned(
+                left: 20,
+                top: 100,
+                child: TutorialAnchor(
+                  id: "group",
+                  child: SizedBox(width: 60, height: 40),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    expect(
+      TutorialAnchors.boxOf("group")?.rect,
+      const Rect.fromLTRB(20, 40, 80, 140),
+    );
+  });
+
+  testWidgets("a step's onShown runs as it comes up", (tester) async {
+    var shown = 0;
+    await start(tester, [
+      _textStep("one", "First"),
+      _textStep("two", "Second", onShown: () => shown++),
+    ]);
+    expect(shown, 0);
+
+    await tester.tap(find.widgetWithText(FilledButton, "Next"));
+    await tester.pumpAndSettle();
+    expect(shown, 1);
+
+    await tester.tap(find.widgetWithText(TextButton, "Previous"));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, "Next"));
+    await tester.pumpAndSettle();
+    expect(shown, 2);
+  });
+
+  testWidgets("the guide stays above a route the app opens after it", (
+    tester,
+  ) async {
+    var opened = 0;
+    late BuildContext page;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: entoliTheme(Brightness.light),
+        home: Builder(
+          builder: (context) {
+            page = context;
+            return const Scaffold(body: Center(child: Text("Page")));
+          },
+        ),
+      ),
+    );
+    unawaited(showTutorial(page, steps: [_textStep("one", "First")]));
+    await tester.pumpAndSettle();
+
+    // What the composer's menu button does: a route over the page.
+    unawaited(
+      Navigator.of(page).push(
+        MaterialPageRoute<void>(
+          builder: (_) => Scaffold(
+            body: Center(
+              child: TextButton(
+                onPressed: () => opened++,
+                child: const Text("Menu entry"),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tapAt(tester.getCenter(find.text("Menu entry")));
+    await tester.pump();
+    expect(opened, 0);
+    expect(find.byType(TutorialGuide), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.close));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, "Skip"));
+    await tester.pumpAndSettle();
+    expect(find.byType(TutorialGuide), findsNothing);
+
+    await tester.tapAt(tester.getCenter(find.text("Menu entry")));
+    await tester.pump();
+    expect(opened, 1);
   });
 
   group("a step that waits on a signal", () {

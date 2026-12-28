@@ -7,6 +7,7 @@ import "package:flutter/material.dart";
 
 import "anchor.dart";
 import "copy.dart";
+import "session.dart";
 import "signal.dart";
 import "step.dart";
 
@@ -17,11 +18,14 @@ enum TutorialOutcome { finished, skipped }
 /// it, the current step's guide window anchored to its [TutorialAnchor]s.
 ///
 /// Nothing behind the guide window can be tapped while it is up, bar an
-/// interactive step's anchors, which stay lit and live; the focus is held to
-/// the guide and those anchors so no other widget on the page can be reached,
+/// interactive step's anchors, which stay lit and live; a highlighted step's
+/// anchors are lit too but blocked. The focus is held to the guide and an
+/// interactive step's anchors so no other widget on the page can be reached,
 /// and the app's shortcut handler stands down while [TutorialSession.active].
+///
 /// A step with a [TutorialStep.passesOn] signal keeps Next disabled until it
-/// fires.
+/// fires, and one with a [TutorialStep.awaits] anchor until that anchor is on
+/// screen.
 class TutorialGuide extends StatefulWidget {
   const TutorialGuide({
     super.key,
@@ -63,20 +67,31 @@ class _TutorialGuideState extends State<TutorialGuide> {
   /// Next open.
   final _passed = <String>{};
 
-  bool _askingSkip = false;
+  /// Whether the step's [TutorialStep.awaits] anchor is on screen.
+  bool _awaited = true;
+
+  bool _confirmingSkip = false;
 
   TutorialStep get _step => widget.steps[_index];
 
-  /// Whether Next waits on a signal that has not fired.
-  bool get _awaiting => _step.passesOn != null && !_passed.contains(_step.id);
+  /// Whether Next waits on a signal that has not fired or an anchor that is
+  /// not on screen.
+  bool get _awaiting =>
+      (_step.passesOn != null && !_passed.contains(_step.id)) || !_awaited;
 
   @override
   void initState() {
     super.initState();
+    TutorialSession.enter();
     TutorialAnchors.addListener(_scheduleMeasure);
     TutorialSignals.addListener(_onSignal);
     FocusManager.instance.addListener(_holdFocus);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _focus.requestFocus();
+      _measure();
+      _step.onShown?.call();
+    });
   }
 
   @override
@@ -90,6 +105,7 @@ class _TutorialGuideState extends State<TutorialGuide> {
 
   @override
   void dispose() {
+    TutorialSession.leave();
     FocusManager.instance.removeListener(_holdFocus);
     TutorialSignals.removeListener(_onSignal);
     TutorialAnchors.removeListener(_scheduleMeasure);
@@ -127,10 +143,21 @@ class _TutorialGuideState extends State<TutorialGuide> {
     ];
   }
 
+  bool _awaitsMet(TutorialStep step) {
+    final awaits = step.awaits;
+    return awaits == null || TutorialAnchors.boxOf(awaits) != null;
+  }
+
   void _measure() {
     if (!mounted) return;
-    final holes = _anchorsOf(_step);
-    if (!listEquals(holes, _holes)) setState(() => _holes = holes);
+    final step = _step;
+    final holes = _anchorsOf(step);
+    final awaited = _awaitsMet(step);
+    if (listEquals(holes, _holes) && awaited == _awaited) return;
+    setState(() {
+      _holes = holes;
+      _awaited = awaited;
+    });
   }
 
   /// Keeps the focus to the tutorial: the page is out of reach, so the only
@@ -138,13 +165,15 @@ class _TutorialGuideState extends State<TutorialGuide> {
   /// Anything else that asks for it — a field the app focuses on its own, or
   /// the next stop after a Tab out of an anchor — hands it back.
   void _holdFocus() {
-    if (!mounted || _askingSkip) return;
+    if (!mounted || _confirmingSkip) return;
     final focused = FocusManager.instance.primaryFocus;
     if (focused == null || identical(focused, _focus)) return;
     final context = focused.context;
     if (context == null) return;
     if (_within(_guideKey.currentContext, context)) return;
-    if (_step.interactive && _inAnchors(context)) return;
+    if (_step.mode == TutorialStepMode.interactive && _inAnchors(context)) {
+      return;
+    }
     _focus.requestFocus();
   }
 
@@ -182,50 +211,31 @@ class _TutorialGuideState extends State<TutorialGuide> {
   /// Turns to another step, taking the focus back from whatever the last one
   /// let the user into.
   void _showStep(int index) {
+    final step = widget.steps[index];
     setState(() {
       _index = index;
-      _holes = _anchorsOf(widget.steps[index]);
+      _holes = _anchorsOf(step);
+      _awaited = _awaitsMet(step);
     });
     _focus.requestFocus();
     _scheduleMeasure();
+    step.onShown?.call();
   }
 
-  Future<void> _askSkip() async {
-    if (_askingSkip) return;
-    _askingSkip = true;
-    try {
-      final confirmed = await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: Text(widget.copy.skipTitle),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(widget.copy.skipBody),
-              const SizedBox(height: 16),
-              Text(
-                widget.copy.skipReplay,
-                style: const TextStyle(fontWeight: FontWeight.bold),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(false),
-              child: Text(widget.copy.cancel),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(context).pop(true),
-              child: Text(widget.copy.skipConfirm),
-            ),
-          ],
-        ),
-      );
-      if (confirmed == true && mounted) widget.onSkipped();
-    } finally {
-      _askingSkip = false;
-    }
+  void _askSkip() {
+    if (_confirmingSkip) return;
+    setState(() => _confirmingSkip = true);
+  }
+
+  void _cancelSkip() {
+    if (!_confirmingSkip) return;
+    setState(() => _confirmingSkip = false);
+    _focus.requestFocus();
+  }
+
+  void _confirmSkip() {
+    if (!_confirmingSkip) return;
+    widget.onSkipped();
   }
 
   @override
@@ -236,45 +246,86 @@ class _TutorialGuideState extends State<TutorialGuide> {
     // A build can follow a layout change — a resize, or the anchor appearing —
     // so ask again where the anchor is once this frame has laid out.
     _scheduleMeasure();
-    // An interactive step stays live where its anchors are, and only there:
-    // the dimming and the barrier leave a hole over each of them.
-    final holes = step.interactive ? _holes : const <TutorialBox>[];
-    return PopScope(
-      canPop: false,
-      child: FocusScope(
-        key: _guideKey,
-        node: _focus,
-        autofocus: true,
-        child: Stack(
-          children: [
-            Positioned.fill(
-              child: holes.isEmpty
-                  ? ModalBarrier(dismissible: false, color: dim)
-                  : MouseRegion(
-                      // The dimmed area keeps its plain cursor and the page's
-                      // hover; the anchors keep their own.
-                      cursor: SystemMouseCursors.basic,
-                      hitTestBehavior: HitTestBehavior.deferToChild,
-                      child: _GuideScrim(color: dim, holes: holes),
+    // A highlighted or interactive step leaves a hole over each anchor; only
+    // an interactive one lets taps through.
+    final holes = step.mode == TutorialStepMode.blocked
+        ? const <TutorialBox>[]
+        : _holes;
+    return FocusScope(
+      key: _guideKey,
+      node: _focus,
+      autofocus: true,
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: holes.isEmpty
+                ? ModalBarrier(dismissible: false, color: dim)
+                : MouseRegion(
+                    // The dimmed area keeps its plain cursor and the page's
+                    // hover; the anchors keep their own.
+                    cursor: SystemMouseCursors.basic,
+                    hitTestBehavior: HitTestBehavior.deferToChild,
+                    child: _GuideScrim(
+                      color: dim,
+                      holes: holes,
+                      passThrough: step.mode == TutorialStepMode.interactive,
                     ),
+                  ),
+          ),
+          Positioned.fill(
+            child: CustomSingleChildLayout(
+              key: _layoutKey,
+              delegate: _GuideLayout(anchor: _anchor),
+              child: _GuideWindow(
+                step: step,
+                copy: widget.copy,
+                canGoBack: _index > 0,
+                canGoNext: !_awaiting,
+                onPrevious: _previous,
+                onNext: _next,
+                onSkip: _askSkip,
+              ),
+            ),
+          ),
+          if (_confirmingSkip) ...[
+            Positioned.fill(
+              child: ModalBarrier(
+                dismissible: true,
+                onDismiss: _cancelSkip,
+                color: dim,
+              ),
             ),
             Positioned.fill(
-              child: CustomSingleChildLayout(
-                key: _layoutKey,
-                delegate: _GuideLayout(anchor: _anchor),
-                child: _GuideWindow(
-                  step: step,
-                  copy: widget.copy,
-                  canGoBack: _index > 0,
-                  canGoNext: !_awaiting,
-                  onPrevious: _previous,
-                  onNext: _next,
-                  onSkip: _askSkip,
+              child: Center(
+                child: AlertDialog(
+                  title: Text(widget.copy.skipTitle),
+                  content: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(widget.copy.skipBody),
+                      const SizedBox(height: 16),
+                      Text(
+                        widget.copy.skipReplay,
+                        style: const TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                    ],
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: _cancelSkip,
+                      child: Text(widget.copy.cancel),
+                    ),
+                    FilledButton(
+                      onPressed: _confirmSkip,
+                      child: Text(widget.copy.skipConfirm),
+                    ),
+                  ],
                 ),
               ),
             ),
           ],
-        ),
+        ],
       ),
     );
   }
@@ -287,17 +338,25 @@ RRect _rounded(TutorialBox box, Offset offset) {
   return RRect.fromRectAndRadius(rect, Radius.circular(radius));
 }
 
-/// Dims the window but for [holes], and takes every hit outside them, so only
-/// the step's anchors and the guide window above stay live.
+/// Dims the window but for [holes], and takes the hit outside them, so only an
+/// interactive step's anchors and the guide window above stay live.
 class _GuideScrim extends LeafRenderObjectWidget {
-  const _GuideScrim({required this.color, required this.holes});
+  const _GuideScrim({
+    required this.color,
+    required this.holes,
+    required this.passThrough,
+  });
 
   final Color color;
   final List<TutorialBox> holes;
 
+  /// Whether a tap inside [holes] reaches the page under it; a highlighted
+  /// step's holes show the page but keep it shut.
+  final bool passThrough;
+
   @override
   _RenderGuideScrim createRenderObject(BuildContext context) =>
-      _RenderGuideScrim(color, holes);
+      _RenderGuideScrim(color, holes, passThrough);
 
   @override
   void updateRenderObject(
@@ -306,12 +365,13 @@ class _GuideScrim extends LeafRenderObjectWidget {
   ) {
     renderObject
       ..color = color
-      ..holes = holes;
+      ..holes = holes
+      ..passThrough = passThrough;
   }
 }
 
 class _RenderGuideScrim extends RenderBox {
-  _RenderGuideScrim(this._color, this._holes);
+  _RenderGuideScrim(this._color, this._holes, this._passThrough);
 
   Color _color;
   set color(Color value) {
@@ -325,6 +385,12 @@ class _RenderGuideScrim extends RenderBox {
     if (listEquals(value, _holes)) return;
     _holes = value;
     markNeedsPaint();
+  }
+
+  bool _passThrough;
+  set passThrough(bool value) {
+    if (value == _passThrough) return;
+    _passThrough = value;
   }
 
   @override
@@ -363,6 +429,7 @@ class _RenderGuideScrim extends RenderBox {
 
   @override
   bool hitTestSelf(Offset position) =>
+      !_passThrough ||
       !_holes.any((hole) => _rounded(hole, Offset.zero).contains(position));
 }
 

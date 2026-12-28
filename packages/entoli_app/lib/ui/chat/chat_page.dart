@@ -15,7 +15,7 @@ import "package:entoli_core/view/edition.dart" show Corners;
 import "package:entoli_core/view/fonts.dart";
 import "package:entoli_core/view/theme.dart";
 import "../selection.dart";
-import "../tutorial_anchors.dart" show tutorialComposerAnchor;
+import "../anchor_ids.dart" show chatAnchor, composerAnchor;
 import "../voice/read_aloud.dart";
 import "../widgets/app_mark.dart";
 import "../widgets/chip_row.dart";
@@ -135,7 +135,7 @@ class _NewChatState extends ConsumerState<_NewChat> {
           const _CommandHint(),
           switch (slot) {
             ComposerReady(:final binding) => TutorialAnchor(
-              id: tutorialComposerAnchor,
+              id: composerAnchor,
               radius: Corners.composer,
               child: Composer(model: _model, binding: binding),
             ),
@@ -656,20 +656,23 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
           PlanButton(chatId: widget.chatId),
         ],
       ),
-      body: ConversationView(
-        key: _conversation,
-        chatId: widget.chatId,
-        banner: banner,
-        bottom: bottom,
-        railDrawer: _railDrawer,
-        whenEmpty: whenEmpty,
-        message: (row, steerKey) => _message(
-          row,
-          view,
-          editing,
-          steerKey,
-          speechReady: speechReady,
-          reading: reading,
+      body: TutorialAnchor(
+        id: chatAnchor,
+        child: ConversationView(
+          key: _conversation,
+          chatId: widget.chatId,
+          banner: banner,
+          bottom: bottom,
+          railDrawer: _railDrawer,
+          whenEmpty: whenEmpty,
+          message: (row, steerKey) => _message(
+            row,
+            view,
+            editing,
+            steerKey,
+            speechReady: speechReady,
+            reading: reading,
+          ),
         ),
       ),
     );
@@ -707,7 +710,7 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
       ComposerReady(:final binding) => over(
         docked(
           TutorialAnchor(
-            id: tutorialComposerAnchor,
+            id: composerAnchor,
             radius: Corners.composer,
             child: Composer(key: _composer, model: _model, binding: binding),
           ),
