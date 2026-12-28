@@ -324,10 +324,14 @@ and the app events they wait on are `ui/tutorial.dart`'s, and the anchor ids
 they point at are `ui/anchor_ids.dart`'s, named for the widget they mark, so a
 widget carrying one needs nothing of the steps. Each composer menu entry
 carries two: its own and the whole menu's, whose box is the one covering them
-all. A command is not `anywhere` unless it opens one of the
-app's own pages, and the rest only run with the chat pane in front: they act
-on what it shows, and a page pushed over it is hiding that. Settings over
-Settings replaces it rather than stacking a second.
+all. The last steps are Settings': the step that opens it pushes the route, the
+ones after point at a category in its list (the profile card for Profile) and
+are blocked, and a step on the chat closes Settings again when the guide is
+walked back to it. The guide scrolls a row below the fold into view, which is
+why the categories list lays every row out. A command is not `anywhere` unless
+it opens one of the app's own pages, and the rest only run with the chat pane
+in front: they act on what it shows, and a page pushed over it is hiding that.
+Settings over Settings replaces it rather than stacking a second.
 
 The commands that act on one chat — pin, rename, move, delete — are
 `chatCommands`, run on a given chat by `runOnChat` (`chat_actions.dart`): the

@@ -18,6 +18,7 @@ import "../providers.dart";
 import "anchor_ids.dart";
 import "chat/widgets/composer.dart" show ComposerState;
 import "selection.dart";
+import "settings/settings_category.dart" show SettingsCategory, openSettings;
 
 /// A message the user sent to the chat on screen. The chat log reports one as
 /// an append; the guide's step waits on this.
@@ -37,6 +38,7 @@ final tutorialStepsProvider = Provider<List<TutorialStep>>((ref) {
       id: "welcome",
       title: tr.devices.welcomeToEntoli,
       anchors: const [composerAnchor],
+      onShown: _chatShown,
       content: (_) => TutorialMarkdown(tr.tutorial.welcomeBody),
     ),
     TutorialStep(
@@ -45,6 +47,7 @@ final tutorialStepsProvider = Provider<List<TutorialStep>>((ref) {
       anchors: const [composerFieldAnchor, composerSendAnchor],
       mode: TutorialStepMode.interactive,
       passesOn: tutorialMessageSent,
+      onShown: _chatShown,
       content: (_) => TutorialMarkdown(tr.tutorial.talkingBody),
     ),
     TutorialStep(
@@ -52,6 +55,7 @@ final tutorialStepsProvider = Provider<List<TutorialStep>>((ref) {
       title: tr.tutorial.chatTitle,
       anchors: const [chatAnchor],
       mode: TutorialStepMode.highlighted,
+      onShown: _chatShown,
       content: (_) => TutorialMarkdown(tr.tutorial.chatBody),
     ),
     TutorialStep(
@@ -59,7 +63,7 @@ final tutorialStepsProvider = Provider<List<TutorialStep>>((ref) {
       title: tr.tutorial.composerMenuTitle,
       anchors: const [composerMenuAnchor],
       mode: TutorialStepMode.highlighted,
-      onShown: _openComposerMenu,
+      onShown: () => _chatShown(_openComposerMenu),
       content: (_) => TutorialMarkdown(tr.tutorial.composerMenuBody),
     ),
     TutorialStep(
@@ -74,6 +78,7 @@ final tutorialStepsProvider = Provider<List<TutorialStep>>((ref) {
           composerItemAnchor(action),
       ],
       mode: TutorialStepMode.highlighted,
+      onShown: _chatShown,
       content: (_) => TutorialMarkdown(tr.tutorial.attachmentsBody),
     ),
     TutorialStep(
@@ -81,6 +86,7 @@ final tutorialStepsProvider = Provider<List<TutorialStep>>((ref) {
       title: tr.tutorial.goalTitle,
       anchors: [composerItemAnchor(ComposerAction.newGoal)],
       mode: TutorialStepMode.highlighted,
+      onShown: _chatShown,
       content: (_) => TutorialMarkdown(tr.tutorial.goalBody),
     ),
     TutorialStep(
@@ -92,6 +98,7 @@ final tutorialStepsProvider = Provider<List<TutorialStep>>((ref) {
           ? completionMenuAnchor(CompletionKind.agent)
           : null,
       advance: true,
+      onShown: _chatShown,
       content: (_) => TutorialMarkdown(tr.tutorial.agentsBody),
     ),
     TutorialStep(
@@ -99,6 +106,7 @@ final tutorialStepsProvider = Provider<List<TutorialStep>>((ref) {
       title: tr.tutorial.agentsMenuTitle,
       anchors: [completionMenuAnchor(CompletionKind.agent)],
       mode: TutorialStepMode.highlighted,
+      onShown: _chatShown,
       content: (_) => TutorialMarkdown(tr.tutorial.agentsMenuBody),
     ),
     TutorialStep(
@@ -110,7 +118,7 @@ final tutorialStepsProvider = Provider<List<TutorialStep>>((ref) {
           ? completionMenuAnchor(CompletionKind.skill)
           : null,
       advance: true,
-      onShown: _reopenComposerMenu,
+      onShown: () => _chatShown(_reopenComposerMenu),
       content: (_) => TutorialMarkdown(tr.tutorial.skillsBody),
     ),
     TutorialStep(
@@ -118,7 +126,58 @@ final tutorialStepsProvider = Provider<List<TutorialStep>>((ref) {
       title: tr.tutorial.skillsMenuTitle,
       anchors: [completionMenuAnchor(CompletionKind.skill)],
       mode: TutorialStepMode.highlighted,
+      onShown: _chatShown,
       content: (_) => TutorialMarkdown(tr.tutorial.skillsMenuBody),
+    ),
+    TutorialStep(
+      id: "settings",
+      title: tr.tutorial.settingsTitle,
+      onShown: _openSettings,
+      content: (_) => TutorialMarkdown(tr.tutorial.settingsBody),
+    ),
+    TutorialStep(
+      id: "profile",
+      title: tr.tutorial.profileTitle,
+      anchors: [settingsCategoryAnchor(SettingsCategory.profile)],
+      mode: TutorialStepMode.highlighted,
+      content: (_) => TutorialMarkdown(tr.tutorial.profileBody),
+    ),
+    TutorialStep(
+      id: "agents-skills",
+      title: tr.tutorial.agentsSkillsTitle,
+      anchors: [
+        settingsCategoryAnchor(SettingsCategory.agents),
+        settingsCategoryAnchor(SettingsCategory.skills),
+      ],
+      mode: TutorialStepMode.highlighted,
+      content: (_) => TutorialMarkdown(tr.tutorial.agentsSkillsBody),
+    ),
+    TutorialStep(
+      id: "sync-menu",
+      title: tr.tutorial.syncMenuTitle,
+      anchors: [settingsCategoryAnchor(SettingsCategory.sync)],
+      mode: TutorialStepMode.highlighted,
+      content: (_) => TutorialMarkdown(tr.tutorial.syncMenuBody),
+    ),
+    TutorialStep(
+      id: "integrations",
+      title: tr.tutorial.integrationsTitle,
+      anchors: [
+        settingsCategoryAnchor(SettingsCategory.integrations),
+        settingsCategoryAnchor(SettingsCategory.mcp),
+      ],
+      mode: TutorialStepMode.highlighted,
+      content: (_) => TutorialMarkdown(tr.tutorial.integrationsBody),
+    ),
+    TutorialStep(
+      id: "image-voice",
+      title: tr.tutorial.imageVoiceTitle,
+      anchors: [
+        settingsCategoryAnchor(SettingsCategory.images),
+        settingsCategoryAnchor(SettingsCategory.voice),
+      ],
+      mode: TutorialStepMode.highlighted,
+      content: (_) => TutorialMarkdown(tr.tutorial.imageVoiceBody),
     ),
   ];
 });
@@ -153,6 +212,8 @@ Future<void> openTutorialIfNeeded(BuildContext context) async {
   if (outcome == null) return;
   // The last steps pick a trigger into the composer; leave it as it was.
   if (outcome == TutorialOutcome.finished) _composerOnScreen()?.clearDraft();
+  // And the settings steps left Settings open over the chat.
+  _chatShown();
   await container.read(appSettingsProvider.notifier).setTutorialFinished(true);
 }
 
@@ -160,6 +221,34 @@ Future<void> openTutorialIfNeeded(BuildContext context) async {
 ComposerState? _composerOnScreen() {
   final field = TutorialAnchors.contextOf(composerFieldAnchor);
   return field?.findAncestorStateOfType<ComposerState>();
+}
+
+/// Settings' profile card, which is always in its list whatever this platform
+/// offers, or null while Settings is not open.
+BuildContext? get _settingsCard =>
+    TutorialAnchors.contextOf(settingsCategoryAnchor(SettingsCategory.profile));
+
+/// Whether Settings is the page in front.
+bool get _settingsShown {
+  final card = _settingsCard;
+  return card != null && (ModalRoute.of(card)?.isCurrent ?? false);
+}
+
+/// A step on the chat points at the chat, so Settings is closed over it.
+void _chatShown([VoidCallback? then]) {
+  final card = _settingsCard;
+  if (card != null && _settingsShown) Navigator.of(card).pop();
+  then?.call();
+}
+
+/// The settings steps come next, so Settings is opened over the chat.
+void _openSettings() {
+  if (_settingsShown) return;
+  final page =
+      TutorialAnchors.contextOf(chatAnchor) ??
+      TutorialAnchors.contextOf(composerAnchor);
+  if (page == null) return;
+  openSettings(page);
 }
 
 /// Whether the `+` menu is up, read off one of its entries.

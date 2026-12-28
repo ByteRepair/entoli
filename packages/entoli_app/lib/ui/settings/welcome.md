@@ -114,5 +114,5 @@ where a migration reopened it) and on any launch where `tutorialFinished` in
 `settings.json` is false, so leaving it unfinished asks again on the next
 launch. Finished or skipped, the flag is written true. Replaying the tour from
 Settings resets it when Done is pressed, so the tutorial follows a replay too.
-Its steps are `tutorialStepsProvider` — one placeholder until they are written
-— and the composer carries the `"composer"` `TutorialAnchor`.
+Its steps are `tutorialStepsProvider`'s, and the widgets they point at carry
+the `TutorialAnchor` ids of `packages/entoli_app/lib/ui/anchor_ids.dart`.

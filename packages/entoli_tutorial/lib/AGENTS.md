@@ -33,10 +33,14 @@ clicking or by tabbing, and turning a step returns the focus to the guide.
 A step anchors to widgets by id (`TutorialStep.anchors`): `TutorialAnchor`
 registers its key in `TutorialAnchors`, and the guide measures them after
 layout and sits below, above, or beside the box they make together, clamped
-inside the window; a step with no anchor on screen centres the guide. Several
-anchors may carry one id — the entries of the composer's menu do — and its box
-is then the one that covers them all. A step never has a hole without an
-anchor, whatever its mode.
+inside the window; a step with no anchor on screen centres the guide. An
+anchor that sits past the edge of a scrollable holding it is scrolled into
+view as the step comes up (a list longer than the window runs past it, and the
+page under the guide cannot be scrolled by hand); the scrollable must lay its
+rows out, since an anchor no one has built is no anchor. Several anchors may
+carry one id — the entries of the composer's menu do — and its box is then the
+one that covers them all. A step never has a hole without an anchor, whatever
+its mode.
 
 A step can wait on the user or on the app. `TutorialStep.passesOn` names a
 `TutorialSignal` and keeps Next disabled until the app calls

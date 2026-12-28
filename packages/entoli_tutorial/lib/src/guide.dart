@@ -89,6 +89,7 @@ class _TutorialGuideState extends State<TutorialGuide> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _focus.requestFocus();
+      _reveal(_step);
       _measure();
       _step.onShown?.call();
     });
@@ -147,6 +148,31 @@ class _TutorialGuideState extends State<TutorialGuide> {
   bool _awaitsMet(TutorialStep step) {
     final awaits = step.awaits;
     return awaits == null || TutorialAnchors.boxOf(awaits) != null;
+  }
+
+  /// Brings the step's anchors into view where one sits past the edge of the
+  /// scrollable holding it, so the hole and the window point at something the
+  /// user can see: a list longer than the window runs past it.
+  void _reveal(TutorialStep step) {
+    for (final id in step.anchors) {
+      final context = TutorialAnchors.contextOf(id);
+      if (context == null) continue;
+      final scrollable = Scrollable.maybeOf(context);
+      if (scrollable == null) continue;
+      final box = context.findRenderObject();
+      final viewport = scrollable.context.findRenderObject();
+      if (box is! RenderBox || viewport is! RenderBox) continue;
+      if (!box.hasSize || !viewport.hasSize) continue;
+      final shown = viewport.localToGlobal(Offset.zero) & viewport.size;
+      final rect = box.localToGlobal(Offset.zero) & box.size;
+      final within =
+          rect.top >= shown.top &&
+          rect.bottom <= shown.bottom &&
+          rect.left >= shown.left &&
+          rect.right <= shown.right;
+      if (within) continue;
+      Scrollable.ensureVisible(context, alignment: 0.5);
+    }
   }
 
   void _measure() {
@@ -227,6 +253,7 @@ class _TutorialGuideState extends State<TutorialGuide> {
       _holes = _anchorsOf(step);
       _awaited = _awaitsMet(step);
     });
+    _reveal(step);
     _focus.requestFocus();
     _scheduleMeasure();
     step.onShown?.call();

@@ -1,12 +1,15 @@
 import "package:flutter/foundation.dart" show ValueListenable;
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
+import "package:entoli_core/view/edition.dart" show Corners;
 import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/discard_guard.dart";
 import "package:entoli_core/view/widgets/page_bar.dart";
 import "package:entoli_core/view/widgets/paper_slip.dart";
 import "package:entoli_core/view/widgets/side_panel_frame.dart";
+import "package:entoli_tutorial/entoli_tutorial.dart" show TutorialAnchor;
 
+import "../anchor_ids.dart";
 import "category_host.dart";
 import "profile_card.dart";
 import "settings_category.dart";
@@ -178,13 +181,17 @@ class _Categories extends ConsumerWidget {
       if (dividerPending) tiles.add(const Divider());
       dividerPending = false;
       tiles.add(
-        PaperSlip(
-          raised: category == selected,
-          child: ListTile(
-            selected: category == selected,
-            leading: Icon(category.icon),
-            title: Text(category.label.said(context.tr)),
-            onTap: () => onSelect(category),
+        TutorialAnchor(
+          id: settingsCategoryAnchor(category),
+          radius: Corners.row,
+          child: PaperSlip(
+            raised: category == selected,
+            child: ListTile(
+              selected: category == selected,
+              leading: Icon(category.icon),
+              title: Text(category.label.said(context.tr)),
+              onTap: () => onSelect(category),
+            ),
           ),
         ),
       );
@@ -192,15 +199,20 @@ class _Categories extends ConsumerWidget {
     return Material(
       type: MaterialType.transparency,
       child: SafeArea(
-        child: ListView(
+        // A list with a row per category and no more: every row is laid out,
+        // so one below the fold can be scrolled to.
+        child: SingleChildScrollView(
           padding: const EdgeInsets.symmetric(horizontal: 8),
-          children: [
-            ProfileCard(
-              selected: selected == SettingsCategory.profile,
-              onTap: () => onSelect(SettingsCategory.profile),
-            ),
-            ...tiles,
-          ],
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ProfileCard(
+                selected: selected == SettingsCategory.profile,
+                onTap: () => onSelect(SettingsCategory.profile),
+              ),
+              ...tiles,
+            ],
+          ),
         ),
       ),
     );

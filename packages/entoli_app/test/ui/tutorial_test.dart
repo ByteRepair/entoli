@@ -12,9 +12,13 @@ import "package:entoli_app/ui/anchor_ids.dart"
         composerFieldAnchor,
         composerItemAnchor,
         composerMenuAnchor,
-        composerSendAnchor;
+        composerSendAnchor,
+        settingsCategoryAnchor;
 import "package:entoli_app/ui/app_shell.dart";
 import "package:entoli_app/ui/selection.dart";
+import "package:entoli_app/ui/settings/profile_card.dart";
+import "package:entoli_app/ui/settings/settings_category.dart";
+import "package:entoli_app/ui/settings/settings_page.dart";
 import "package:entoli_app/ui/tutorial.dart" show tutorialStepsProvider;
 
 import "../harness.dart";
@@ -87,7 +91,7 @@ void main() {
     },
   );
 
-  testWidgets("the tutorial walks all ten steps to finished", (tester) async {
+  testWidgets("the tutorial walks every step to finished", (tester) async {
     useWindow(tester, const Size(1200, 800));
     await pumpAt(tester, finished: false);
     await io(tester, () => app.openSomeChat());
@@ -184,9 +188,100 @@ void main() {
     await settleIo(tester);
     expect(find.text("/review"), findsOneWidget);
 
-    // 10 → done.
+    // 10 → 11: Settings is opened over the chat, the page shut.
+    await next(tester);
+    expect(find.byType(SettingsPage), findsOneWidget);
+    expect(find.text("The Settings Page"), findsOneWidget);
+    expect(
+      find.textContaining(
+        "The settings page allows you to customize many aspects of Entoli.",
+      ),
+      findsOneWidget,
+    );
+
+    // 11 → 12: the profile card, highlighted and blocked.
+    await next(tester);
+    expect(find.text("Profile Page"), findsOneWidget);
+    expect(
+      TutorialAnchors.boxOf(
+        settingsCategoryAnchor(SettingsCategory.profile),
+      )?.rect,
+      tester.getRect(
+        find.descendant(
+          of: find.byType(ProfileCard),
+          matching: find.byType(InkWell),
+        ),
+      ),
+    );
+    await tester.tapAt(tester.getCenter(find.byType(ProfileCard)));
+    await settleIo(tester);
+    expect(find.text("Profile Page"), findsOneWidget);
+    expect(find.text("Appearance"), findsOneWidget);
+
+    // Walking back out of Settings returns to the chat, and forward opens it
+    // again.
+    await tester.tap(find.widgetWithText(TextButton, "Previous"));
+    await settleIo(tester);
+    expect(find.text("The Settings Page"), findsOneWidget);
+    await tester.tap(find.widgetWithText(TextButton, "Previous"));
+    await settleIo(tester);
+    expect(find.text("Skills menu"), findsOneWidget);
+    expect(find.byType(SettingsPage), findsNothing);
+    await next(tester);
+    expect(find.byType(SettingsPage), findsOneWidget);
+    await next(tester);
+    expect(find.text("Profile Page"), findsOneWidget);
+
+    // 12 → 13: agents and skills, both highlighted.
+    await next(tester);
+    expect(find.text("Agents and Skills"), findsOneWidget);
+    final window =
+        tester.view.physicalSize.height / tester.view.devicePixelRatio;
+    for (final category in [SettingsCategory.agents, SettingsCategory.skills]) {
+      final box = TutorialAnchors.boxOf(settingsCategoryAnchor(category));
+      expect(box, isNotNull, reason: "$category");
+      expect(box!.rect.bottom, lessThanOrEqualTo(window));
+    }
+
+    // 13 → 14: the sync row, which sits below the fold, is scrolled to.
+    await next(tester);
+    expect(find.text("Sync Menu"), findsOneWidget);
+    expect(
+      find.textContaining("Pair Entoli with your other devices"),
+      findsOneWidget,
+    );
+    final sync = TutorialAnchors.boxOf(
+      settingsCategoryAnchor(SettingsCategory.sync),
+    )!;
+    expect(sync.rect.top, greaterThanOrEqualTo(0));
+    expect(sync.rect.bottom, lessThanOrEqualTo(window));
+    await tester.tapAt(sync.rect.center);
+    await settleIo(tester);
+    expect(find.text("Sync Menu"), findsOneWidget);
+    expect(find.text("Appearance"), findsOneWidget);
+
+    // 14 → 15: integrations and MCP servers.
+    await next(tester);
+    expect(find.text("Integrations and MCP Servers"), findsOneWidget);
+    final mcp = TutorialAnchors.boxOf(
+      settingsCategoryAnchor(SettingsCategory.mcp),
+    );
+    expect(mcp, isNotNull);
+    expect(mcp!.rect.bottom, lessThanOrEqualTo(window));
+
+    // 15 → 16: image generation and voice.
+    await next(tester);
+    expect(find.text("Image Generation and Voice"), findsOneWidget);
+    for (final category in [SettingsCategory.images, SettingsCategory.voice]) {
+      final box = TutorialAnchors.boxOf(settingsCategoryAnchor(category));
+      expect(box, isNotNull, reason: "$category");
+      expect(box!.rect.bottom, lessThanOrEqualTo(window));
+    }
+
+    // 16 → done, back on the chat.
     await next(tester);
     expect(find.byType(TutorialGuide), findsNothing);
+    expect(find.byType(SettingsPage), findsNothing);
     expect(settings().tutorialFinished, isTrue);
     // The trigger the last step picked is not left in the composer.
     expect(

@@ -5,6 +5,7 @@ library;
 import "package:entoli_core/model/models.dart" show CompletionKind;
 
 import "../app/composer.dart" show ComposerAction;
+import "settings/settings_category.dart" show SettingsCategory;
 
 /// The conversation: every message in the chat and the composer under them.
 const chatAnchor = "chat";
@@ -27,3 +28,8 @@ String composerItemAnchor(ComposerAction action) =>
 /// The list a `/` or `@` menu opens, by the kind of trigger that opened it.
 String completionMenuAnchor(CompletionKind kind) =>
     "completion-menu-${kind.name}";
+
+/// One category in Settings' own list — the profile card for
+/// [SettingsCategory.profile].
+String settingsCategoryAnchor(SettingsCategory category) =>
+    "settings-category-${category.name}";

@@ -260,6 +260,56 @@ class _RevealHostState extends State<_RevealHost> {
   );
 }
 
+/// A page whose anchors run past the window, down a list that builds every
+/// row, as a settings page's categories do.
+class _ScrollHost extends StatefulWidget {
+  const _ScrollHost({required this.steps});
+
+  final List<TutorialStep> steps;
+
+  @override
+  State<_ScrollHost> createState() => _ScrollHostState();
+}
+
+class _ScrollHostState extends State<_ScrollHost> {
+  bool _started = false;
+
+  Future<void> _start() async {
+    setState(() => _started = true);
+    await showTutorial(context, steps: widget.steps);
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: Stack(
+      children: [
+        Positioned.fill(
+          child: SingleChildScrollView(
+            child: Column(
+              children: [
+                for (var row = 0; row < 20; row++)
+                  SizedBox(
+                    height: 60,
+                    child: row == 19
+                        ? const TutorialAnchor(
+                            id: "far",
+                            child: SizedBox(key: ValueKey("far")),
+                          )
+                        : null,
+                  ),
+              ],
+            ),
+          ),
+        ),
+        if (!_started)
+          Center(
+            child: TextButton(onPressed: _start, child: const Text("Start")),
+          ),
+      ],
+    ),
+  );
+}
+
 void main() {
   Future<_HostState> start(
     WidgetTester tester,
@@ -769,6 +819,35 @@ void main() {
       expect(find.text("Gate"), findsOneWidget);
       expect(find.text("After"), findsNothing);
     });
+  });
+
+  testWidgets("an anchor past the edge of its scrollable is scrolled to", (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: entoliTheme(Brightness.light),
+        home: _ScrollHost(
+          steps: [
+            _textStep(
+              "far",
+              "Far",
+              anchors: const ["far"],
+              mode: TutorialStepMode.highlighted,
+            ),
+          ],
+        ),
+      ),
+    );
+    await tester.tap(find.text("Start"));
+    await tester.pumpAndSettle();
+
+    final size = tester.view.physicalSize / tester.view.devicePixelRatio;
+    final anchor = tester.getRect(find.byKey(const ValueKey("far")));
+    expect(anchor.top, greaterThanOrEqualTo(0));
+    expect(anchor.bottom, lessThanOrEqualTo(size.height));
+    // And the window is beside it where it now is.
+    expect(tester.getRect(guide()).bottom, anchor.top - 16);
   });
 
   testWidgets("one id on several anchors covers them all", (tester) async {
