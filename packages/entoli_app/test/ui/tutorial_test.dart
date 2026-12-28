@@ -37,7 +37,7 @@ void main() {
     await pumpAt(tester, finished: false);
     expect(find.byType(TutorialGuide), findsOneWidget);
     expect(find.text("Welcome to Entoli"), findsWidgets);
-    expect(find.text("Let's take a quick tour of Entoli."), findsOneWidget);
+    expect(find.textContaining("The great connector."), findsOneWidget);
 
     await tester.tap(find.widgetWithText(FilledButton, "Next"));
     await settleIo(tester);
