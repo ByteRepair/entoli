@@ -12,6 +12,7 @@ import "package:entoli_core/view/widgets/page_bar.dart";
 import "../../core/l10n/translation.dart";
 import "../../data/sync/sync_hub.dart";
 import "../../providers.dart";
+import "../widgets/opener_row.dart";
 import "../widgets/paired_device_row.dart";
 import "../widgets/peer_status.dart";
 import "../widgets/section_header.dart";
@@ -184,11 +185,10 @@ class _PairedDevicePageState extends ConsumerState<PairedDevicePage> {
           describeFire(device.addedAt, DateTime.now(), context.tr),
         ),
       ),
-      ListTile(
-        leading: const Icon(Icons.tune),
-        title: Text(context.tr.common.settings),
-        subtitle: Text(context.tr.devices.settingsOf(name: name)),
-        trailing: const Icon(Icons.chevron_right),
+      OpenerRow(
+        icon: Icons.tune,
+        title: context.tr.common.settings,
+        subtitle: context.tr.devices.settingsOf(name: name),
         onTap: () => openPairedDeviceSettings(
           context,
           deviceId: widget.deviceId,

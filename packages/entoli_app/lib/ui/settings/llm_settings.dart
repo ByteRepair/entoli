@@ -513,7 +513,7 @@ class _TokenCountTile extends ConsumerWidget {
     final scope = scopeOf(ref, at);
     final value = scope.resolve(setting)!;
     return EnabledRows(
-      enabled: changeableAt(scope, setting),
+      enabled: scope.writable(setting),
       child: PromptedRow(
         label: title,
         captioned: captioned,

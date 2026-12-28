@@ -60,8 +60,8 @@ Everything the store, the pages and the sync layer know about a key is on its
   each device's own slot, published and readable at its origin and refused
   from anywhere else (`SettingsRepo.write`, `applyWrite`).
 - `sync` — whether it leaves the device at all: off for Settings > Sync's own
-  keys, `environment` and `providerAliases`, and held back conditionally by a
-  `publish` gate (`mcpServers` unless `syncMcpServers`).
+  keys, `environment` and `providerAliases`, and held back conditionally by
+  `publishWhile` (`mcpServers` unless `syncMcpServers`).
 - `away` — what a query for an absent device answers from.
 - `merge` — `later`, or an item-by-item merge (`providers`, `mcpServers`) that
   the app's `SettingsSyncDriver` carries out.

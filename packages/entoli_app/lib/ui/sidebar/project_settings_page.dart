@@ -6,7 +6,6 @@ import "package:entoli_core/model/builtin_project.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/project.dart";
 import "package:entoli_core/model/settings/keys.dart";
-import "package:entoli_core/model/settings/origin.dart";
 import "package:entoli_core/model/tristate.dart";
 import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/busy.dart";
@@ -75,15 +74,13 @@ class ProjectSettingsPage extends ConsumerWidget {
     }
     final access = ref.watch(on.access);
     final sharedOnly = access == Access.sharedOnly;
-    final address = switch (ref.read(on.settings.notifier)) {
-      // Its device's replica, or the copy kept here while that device is
-      // away: the rows read and write where its settings live.
-      final RemoteProjectSettingsNotifier remote => ProjectAddress(
-        remote.source.project,
-        origin: remote.source.origin,
-      ),
-      _ => ProjectAddress(project, origin: SettingsOrigin.here),
-    };
+    // Its device's replica, or the copy kept here while that device is away:
+    // the rows read and write where its settings live.
+    final settingsAt = ref.read(on.settings.notifier).address;
+    final address = ProjectAddress(
+      settingsAt.project,
+      origin: settingsAt.origin,
+    );
     final builtIn = builtinProjectOf(project);
     final config = ref.watch(appConfigProvider);
     final settings = ref.watch(on.settings);
@@ -170,11 +167,7 @@ class ProjectSettingsPage extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              PermissionRulesSection(
-                at: address,
-                readOnly: device != null,
-                description: tr.settings.standingRulesConsultedBeforeThe,
-              ),
+              PermissionRulesSection(at: address),
               SandboxSettings(at: address),
             ],
           ),

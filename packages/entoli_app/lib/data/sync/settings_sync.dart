@@ -200,9 +200,9 @@ class SettingsSync {
   /// writer.
   final _states = <String, SettingsPairState>{};
 
-  /// What this device's unanswered offer to each peer held, which the reply is
-  /// merged against; one offer is out per pair at a time.
-  final _sent = <String, WireFields>{};
+  /// The node items this device's unanswered offer to each peer held, which
+  /// the reply is merged against; one offer is out per pair at a time.
+  final _sent = <String, SyncedItems>{};
 
   /// Peers whose offer was still out when something here changed: told once
   /// the reply to it is in, since a change while it is out is not sent.
@@ -218,16 +218,18 @@ class SettingsSync {
   var _merging = 0;
   var _dirty = false;
 
-  /// The keys the node replicators encode themselves.
-  static final _nodeKeys = {
+  /// The key each node kind is kept under.
+  static final _nodeKeyOf = {
     for (final setting in SettingKeys.all)
-      if (setting.merge != SettingMerge.later) setting.key,
+      if (setting.merge != SettingMerge.later) setting.merge: setting.key,
   };
+
+  /// The keys the node replicators encode themselves.
+  static final _nodeKeys = _nodeKeyOf.values.toSet();
 
   static const _nodeMerges = [SettingMerge.providers, SettingMerge.mcpServers];
 
-  static String _keyOf(SettingMerge merge) =>
-      SettingKeys.all.firstWhere((s) => s.merge == merge).key;
+  static String _keyOf(SettingMerge merge) => _nodeKeyOf[merge]!;
 
   static SyncedKind _kindOf(SettingMerge merge) => switch (merge) {
     SettingMerge.providers => const SyncedProviders(),
@@ -411,12 +413,8 @@ class SettingsSync {
   /// A node kind says what it shares itself: its items are empty where this
   /// device does not share it, and a replica holds none of the gate's own
   /// key (it does not sync) for a reply to be gated on.
-  WireFields _fieldsOf(
-    SettingsDocument doc, {
-    required SettingsDocument app,
-    SyncedItems? nodeItems,
-  }) {
-    final fields = offeredFields(doc, app: app, handled: _nodeKeys);
+  WireFields _fieldsOf(SettingsDocument doc, {SyncedItems? nodeItems}) {
+    final fields = offeredFields(doc, app: doc, handled: _nodeKeys);
     if (nodeItems != null) {
       for (final merge in _nodeMerges) {
         final key = _keyOf(merge);
@@ -434,8 +432,8 @@ class SettingsSync {
     if (data == null && nodes == null) return;
     final fields = data == null
         ? <String, Map<String, Object?>>{}
-        : _fieldsOf(_ownDoc(data), app: _ownDoc(data), nodeItems: _allNodes());
-    _sent[peerId] = fields;
+        : _fieldsOf(_ownDoc(data), nodeItems: _allNodes());
+    _sent[peerId] = data == null ? const {} : _allNodes();
     await send(
       peerId,
       SyncMessage.dataOffer(
@@ -685,20 +683,15 @@ class SettingsSync {
       fields,
       localWins: localWins,
       base: state.base,
-      agree: (merged, _) => merged,
     );
     await ledger.write(peerId, state);
     // An offer of this device's still out is answered against this.
     if (_sent.containsKey(peerId) && data != null) {
-      _sent[peerId] = _fieldsOf(
-        _ownDoc(data),
-        app: _ownDoc(data),
-        nodeItems: _allNodes(),
-      );
+      _sent[peerId] = _allNodes();
     }
     final replyFields = replica == null
         ? <String, Map<String, Object?>>{}
-        : _fieldsOf(replica, app: replica, nodeItems: nodesNow);
+        : _fieldsOf(replica, nodeItems: nodesNow);
     await send(
       peerId,
       SyncMessage.dataOffer(
@@ -711,14 +704,14 @@ class SettingsSync {
     );
   }
 
-  /// The peer's answer to this device's offer, [offered] being what was sent.
-  /// What it made is agreed, and an edit made here since the offer went goes
-  /// out again.
+  /// The peer's answer to this device's offer, [offered] being the node items
+  /// it held. What it made is agreed, and an edit made here since the offer
+  /// went goes out again.
   Future<void> _replied(
     String peerId,
     SettingsPairState state,
     SyncDataOffer offer,
-    WireFields? offered,
+    SyncedItems? offered,
   ) async {
     final data = _data;
     final localWins = state.precedence!.winner == selfId;
@@ -744,18 +737,17 @@ class SettingsSync {
       state,
       offer.fields,
       localWins: localWins,
-      base: offered == null ? state.base : MergeBase.of(_itemsIn(offered)),
-      agree: (_, remote) => remote,
+      base: offered == null ? state.base : MergeBase.of(offered),
+      agreedIsTheirs: true,
     );
     await ledger.write(peerId, state);
     if (data == null) return;
     final own = _ownDoc(data);
-    final mineNow = _fieldsOf(own, app: own, nodeItems: _allNodes());
     // The node kinds are settled item by item above and reach the peer
     // through the reply, so only a document value changed since the offer
     // went out — or a change made while it was out — is worth sending again.
-    if (missed ||
-        !sameFields(_withoutNodes(mineNow), _withoutNodes(offer.fields))) {
+    final mineNow = offeredFields(own, app: own, handled: _nodeKeys);
+    if (missed || !sameFields(mineNow, _withoutNodes(offer.fields))) {
       await _offer(peerId);
     }
   }
@@ -767,14 +759,14 @@ class SettingsSync {
   };
 
   /// Merges the node kinds an offer carried with this device's and writes
-  /// what it settles here. [agree] says what the pair now agrees on, from the
-  /// merged items and the peer's. Answers the node items now held.
+  /// what it settles here. [agreedIsTheirs] is true where the peer's items
+  /// are what the pair now agrees on. Answers the node items now held.
   Future<SyncedItems> _mergeNodes(
     SettingsPairState state,
     Map<String, Map<String, dynamic>> fields, {
     required bool localWins,
     required MergeBase? base,
-    required SyncedItems Function(SyncedItems merged, SyncedItems remote) agree,
+    bool agreedIsTheirs = false,
   }) async {
     final bound = nodes;
     if (bound == null) return const {};
@@ -783,13 +775,18 @@ class SettingsSync {
     };
     final localItems = {for (final items in localByMerge.values) ...items};
     final remoteItems = _itemsIn(fields);
+    // Whether the two share this kind at all: an offer from a side that does
+    // not sync it says nothing of it.
+    final shared = {
+      for (final merge in _nodeMerges)
+        merge: _kindOf(
+          merge,
+        ).sharedBy(localByMerge[merge]!, _itemsOf(remoteItems, merge)),
+    };
     final renewed = <SettingMerge>[];
     if (base case final agreed?) {
       for (final merge in _nodeMerges) {
-        final kind = _kindOf(merge);
-        final theirs = _itemsOf(remoteItems, merge);
-        if (!kind.agreedIn(agreed) &&
-            kind.sharedBy(localByMerge[merge]!, theirs)) {
+        if (!_kindOf(merge).agreedIn(agreed) && shared[merge]!) {
           renewed.add(merge);
         }
       }
@@ -801,15 +798,13 @@ class SettingsSync {
       localWins: localWins,
     );
     for (final merge in _nodeMerges) {
-      final kind = _kindOf(merge);
-      final theirs = _itemsOf(remoteItems, merge);
-      if (!kind.sharedBy(localByMerge[merge]!, theirs)) continue;
+      if (!shared[merge]!) continue;
       await bound.write(merge, _itemsOf(items, merge), replaced: replaced);
     }
     for (final merge in renewed) {
       await bound.renewed(merge);
     }
-    final agreed = agree(items, remoteItems);
+    final agreed = agreedIsTheirs ? remoteItems : items;
     state.base = MergeBase.of(agreed);
     return agreed;
   }
@@ -856,20 +851,21 @@ class SettingsSync {
     if (namespace == DataNamespaces.chatMeta) {
       if (chat == null) return "a chat document needs its chat";
       project ??= await projectOf?.call(chat);
-      final at = SettingAddress.chat(
-        SettingsOrigin.here,
-        chat,
-        project: project,
-      );
-      if (owns != null && !await owns!(at)) {
-        return "$chat is not a chat on this device";
-      }
+    }
+    final at = SettingAddress(
+      SettingsOrigin.here,
+      namespace.scope!,
+      project: project,
+      chat: namespace == DataNamespaces.chatMeta ? chat : null,
+    );
+    if (namespace == DataNamespaces.chatMeta &&
+        owns != null &&
+        !await owns!(at)) {
+      return "$chat is not a chat on this device";
     }
     if (namespace == DataNamespaces.projectSettings &&
         owns != null &&
-        !await owns!(
-          SettingAddress.project(SettingsOrigin.here, project: project),
-        )) {
+        !await owns!(at)) {
       return "${project ?? "the default project"} is not a project here";
     }
     if (!_documentAt(namespace, project: project, chat: chat)) {
@@ -878,20 +874,15 @@ class SettingsSync {
     final own = _ownDoc(data);
     final setting = SettingKeys.byKey[write.key];
     if (isApp && setting != null && setting.merge != SettingMerge.later) {
-      if (setting.reach == SettingReach.thisDevice) {
-        return "${write.key} is this device's own; it can only be changed here";
-      }
-      if (!setting.publishedBy(own)) {
-        return "${write.key} is not shared from here";
+      if (peerWriteRefusal(setting, scope: namespace.scope!, app: own)
+          case final refusal?) {
+        return refusal;
       }
       await _mergeNodes(
         state,
-        {
-          write.key: {"v": write.value, "at": write.at, "by": peerId},
-        },
+        {write.key: wireFieldOf(write.value, Stamp(at: write.at, by: peerId))},
         localWins: true,
         base: state.base,
-        agree: (merged, _) => merged,
       );
       await ledger.write(peerId, state);
       return null;
@@ -919,16 +910,7 @@ class SettingsSync {
       chat: chat,
     );
     if (written case final written?) {
-      await written(
-        peerId,
-        SettingAddress(
-          SettingsOrigin.here,
-          namespace.scope!,
-          project: project,
-          chat: chat,
-        ),
-        write.key,
-      );
+      await written(peerId, at, write.key);
     }
     return null;
   }

@@ -25,7 +25,7 @@ as the page changes it and saved whole by Save.
 
 `atOrigin(reader, at)` swaps an address that names this device for the device
 the page being built is about (`pairedSettingsOriginProvider`, which
-`atDevice` in `packages/entoli_app/lib/ui/settings/paired_device_settings_page.dart`
+`_atDevice` in `packages/entoli_app/lib/ui/settings/paired_device_settings_page.dart`
 provides). The same pages and sections then draw at that device's origin
 unchanged. `_watch` follows this device's notifiers for a local origin and
 `documentChangedProvider` for a peer's.

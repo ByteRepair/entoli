@@ -499,7 +499,7 @@ abstract final class SettingKeys {
     scopes: {SettingScope.app, SettingScope.project},
     reach: SettingReach.thisDevice,
     away: SettingAway.defaulted,
-    publish: When(SettingKeys.syncMcpServers),
+    publishWhile: SettingKeys.syncMcpServers,
     merge: SettingMerge.mcpServers,
     fallback: <McpServerConfig>[],
   );
@@ -511,7 +511,7 @@ abstract final class SettingKeys {
     scopes: {SettingScope.project},
     reach: SettingReach.thisDevice,
     away: SettingAway.defaulted,
-    publish: When(SettingKeys.syncMcpServers),
+    publishWhile: SettingKeys.syncMcpServers,
   );
 
   /// Whether paired devices exchange the remote MCP servers, their headers

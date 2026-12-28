@@ -15,24 +15,17 @@ import "../widgets/section_header.dart";
 import "scoped.dart";
 
 class PermissionRulesSection extends ConsumerWidget {
-  const PermissionRulesSection({
-    super.key,
-    required this.at,
-    this.description,
-    this.readOnly = false,
-  });
+  const PermissionRulesSection({super.key, required this.at});
 
   final ScopeAddress at;
-  final String? description;
-
-  /// The rules as another device keeps them: shown, with nothing to add,
-  /// change or remove.
-  final bool readOnly;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final scope = scopeOf(ref, at);
     final rules = scope.own(SettingKeys.permissions) ?? const [];
+    // The rules as another device keeps them: shown, with nothing to add,
+    // change or remove.
+    final readOnly = !scope.writable(SettingKeys.permissions);
     final sandboxed = ref.watch(ref.watch(projectProvider(at.ref)).sandboxed);
     Future<void> save(List<PermissionRule> next) =>
         guarded(context, () => scope.write(SettingKeys.permissions, next));
@@ -47,16 +40,14 @@ class PermissionRulesSection extends ConsumerWidget {
       await save(next..add(edited));
     }
 
-    final description = this.description;
     if (readOnly && rules.isEmpty) return const SizedBox.shrink();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (description != null)
-          SectionHeader(
-            context.tr.settings.permissions,
-            description: description,
-          ),
+        SectionHeader(
+          context.tr.settings.permissions,
+          description: context.tr.settings.standingRulesConsultedBeforeThe,
+        ),
         for (final (index, rule) in rules.indexed)
           EditableRow(
             title: ruleTitle(context.tr, rule),

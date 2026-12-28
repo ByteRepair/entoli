@@ -31,11 +31,6 @@ export "scope_of.dart";
 /// is offered is the scope's to say (`SettingsScope.offersUnset`), and where a
 /// reset would change anything (`SettingsScope.offersReset`).
 
-/// Whether [setting] may be changed at [scope]: a paired device's own value
-/// is drawn here, and only that device can change it.
-bool changeableAt(SettingsScope scope, Setting setting) =>
-    scope.writable(setting);
-
 /// Whose setting a lower level follows.
 Owner whoseSetting(SettingsScope level) => switch (level) {
   AppScope() => Owner.app,
@@ -95,7 +90,7 @@ Widget _filtered(
 /// settings these are: a paired device's own value is read here, changed
 /// there.
 Widget _changeable(SettingsScope scope, Setting setting, Widget child) =>
-    EnabledRows(enabled: changeableAt(scope, setting), child: child);
+    EnabledRows(enabled: scope.writable(setting), child: child);
 
 /// A switch over [setting] at [at], three-way where the level inherits.
 class ScopedSwitch extends ConsumerWidget {
@@ -190,7 +185,7 @@ class ScopedChoice<T extends Object> extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final scope = scopeOf(ref, at);
     // Read here, above the [EnabledRows] this control adds for its own key.
-    final live = EnabledRows.of(context) && changeableAt(scope, setting);
+    final live = EnabledRows.of(context) && scope.writable(setting);
     return _changeable(
       scope,
       setting,
@@ -282,7 +277,7 @@ class ScopedRadios<T extends Object> extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final scope = scopeOf(ref, at);
     // Read here, above the [EnabledRows] this control adds for its own key.
-    final live = EnabledRows.of(context) && changeableAt(scope, setting);
+    final live = EnabledRows.of(context) && scope.writable(setting);
     void set(T? value) => guarded(context, () => scope.write(setting, value));
     return _changeable(
       scope,
@@ -461,7 +456,7 @@ class ScopedModel extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final scope = scopeOf(ref, at);
     final changeable =
-        changeableAt(scope, keys.provider) && changeableAt(scope, keys.model);
+        scope.writable(keys.provider) && scope.writable(keys.model);
     return EnabledRows(
       enabled: changeable,
       child: _filtered(

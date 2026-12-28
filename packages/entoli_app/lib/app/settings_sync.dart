@@ -33,7 +33,10 @@ abstract class _Node {
   /// [items] as the other device's own document keeps this kind of setting,
   /// for the replica of it: what that device shares, in the shape a reader
   /// here knows. Empty for a kind that is that device's own.
-  Map<String, Object?> replicaFields(SyncedItems items);
+  Map<String, Object?> replicaFields(SyncedItems items) => const {};
+
+  /// Grants this device's agents the servers it keeps enabled.
+  Future<void> renewed() async {}
 }
 
 /// The providers, each one's key in the secret store and its fields here.
@@ -110,10 +113,6 @@ class _McpNode extends _Node {
   static const _clientSecret = "clientSecret";
 
   AppSecrets get _store => _ref.read(appSecretsProvider);
-
-  /// A server is this device's own: nothing of it is read from a replica.
-  @override
-  Map<String, Object?> replicaFields(SyncedItems items) => const {};
 
   @override
   SyncedItems read() {
@@ -194,7 +193,8 @@ class _McpNode extends _Node {
   /// Every enabled server this device syncs granted to its agents as adding
   /// one is: what switching MCP sync on does, and a pair sharing the servers
   /// anew, for a device that synced before there was a grant to make.
-  Future<void> grantHeld() => _grant([
+  @override
+  Future<void> renewed() => _grant([
     for (final server in _settings.mcpServers.whereType<RemoteMcpServer>())
       if (server.enabled) (server: server, was: null),
   ]);
@@ -224,7 +224,7 @@ class SettingsSyncDriver implements SyncedNodes {
     _sync.data = _data = _ref.read(appDataProvider);
     _watch = _ref.listen<AppSettings>(appSettingsProvider, (before, now) {
       if (before?.syncMcpServers == false && now.syncMcpServers) {
-        unawaited(_mcp.grantHeld());
+        unawaited(_mcp.renewed());
       }
       if (_writing > 0) {
         _dirty = true;
@@ -246,20 +246,19 @@ class SettingsSyncDriver implements SyncedNodes {
   var _writing = 0;
   var _dirty = false;
 
-  @override
-  SyncedItems read(SettingMerge merge) => switch (merge) {
-    SettingMerge.providers => _providers.read(),
-    SettingMerge.mcpServers => _mcp.read(),
-    SettingMerge.later => const {},
+  /// The replicator for [merge], null for a kind merged whole.
+  _Node? _node(SettingMerge merge) => switch (merge) {
+    SettingMerge.providers => _providers,
+    SettingMerge.mcpServers => _mcp,
+    SettingMerge.later => null,
   };
 
   @override
+  SyncedItems read(SettingMerge merge) => _node(merge)?.read() ?? const {};
+
+  @override
   Map<String, Object?> replicaFields(SettingMerge merge, SyncedItems items) =>
-      switch (merge) {
-        SettingMerge.providers => _providers.replicaFields(items),
-        SettingMerge.mcpServers => const {},
-        SettingMerge.later => const {},
-      };
+      _node(merge)?.replicaFields(items) ?? const {};
 
   @override
   Future<void> write(
@@ -267,11 +266,7 @@ class SettingsSyncDriver implements SyncedNodes {
     SyncedItems items, {
     Map<String, String> replaced = const {},
   }) async {
-    final node = switch (merge) {
-      SettingMerge.providers => _providers,
-      SettingMerge.mcpServers => _mcp,
-      SettingMerge.later => null,
-    };
+    final node = _node(merge);
     if (node == null) return;
     _writing++;
     try {
@@ -286,9 +281,7 @@ class SettingsSyncDriver implements SyncedNodes {
   }
 
   @override
-  Future<void> renewed(SettingMerge merge) async {
-    if (merge == SettingMerge.mcpServers) await _mcp.grantHeld();
-  }
+  Future<void> renewed(SettingMerge merge) async => _node(merge)?.renewed();
 
   void dispose() {
     _watch.close();

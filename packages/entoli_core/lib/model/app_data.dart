@@ -1,6 +1,5 @@
 import "dart:convert";
 
-import "package:collection/collection.dart";
 import "package:path/path.dart" as p;
 
 import "config.dart";
@@ -177,7 +176,7 @@ class AppData {
     final text = config.documents.read(path);
     final held = _documents[key];
     if (held != null && held.text == text) return held.doc;
-    final doc = _load(origin, namespace, path, text);
+    final doc = _load(origin, namespace, text);
     _documents[key] = (doc: doc, text: text);
     return doc;
   }
@@ -206,12 +205,12 @@ class AppData {
     T? value, {
     String? project,
     String? chat,
-  }) => _change(
+  }) => writeAll(
     origin,
     namespace,
+    {setting: value},
     project: project,
     chat: chat,
-    change: (doc) => doc.set(setting, value),
   );
 
   /// Sets each of [values] in [origin]'s [namespace] document and persists it
@@ -258,9 +257,16 @@ class AppData {
       final before = doc.copy();
       change(doc);
       // A change that made none is no write and no telling.
-      if (_deep.equals(doc.toJson(), before.toJson())) return;
+      if (doc.sameAs(before)) return;
       try {
-        await _writeHeld(key, origin, namespace, project: project, chat: chat);
+        await _writeHeld(
+          key,
+          doc,
+          origin,
+          namespace,
+          project: project,
+          chat: chat,
+        );
       } catch (_) {
         doc.restore(before);
         rethrow;
@@ -282,7 +288,15 @@ class AppData {
   }) {
     final key = _key(origin, namespace, project, chat);
     return _persisting.run(_queueKey(key), () async {
-      await _writeHeld(key, origin, namespace, project: project, chat: chat);
+      final doc = document(origin, namespace, project: project, chat: chat);
+      await _writeHeld(
+        key,
+        doc,
+        origin,
+        namespace,
+        project: project,
+        chat: chat,
+      );
       _notify(key);
     });
   }
@@ -290,14 +304,25 @@ class AppData {
   /// [persist] for a caller already inside the document's turn.
   Future<void> _writeHeld(
     _DocumentKey key,
+    SettingsDocument doc,
     SettingsOrigin origin,
     DataNamespace namespace, {
     String? project,
     String? chat,
-  }) async {
-    final doc = document(origin, namespace, project: project, chat: chat);
-    final path = _path(origin, namespace, project, chat);
-    final text = jsonEncode(doc.toJson());
+  }) => _hold(
+    key,
+    _path(origin, namespace, project, chat),
+    doc,
+    jsonEncode(doc.toJson()),
+  );
+
+  /// Holds [doc] as the one at [path] holds [text], writing the file.
+  Future<void> _hold(
+    _DocumentKey key,
+    String path,
+    SettingsDocument doc,
+    String text,
+  ) async {
     final dir = config.fs.directory(p.dirname(path));
     if (!dir.existsSync()) await dir.create(recursive: true);
     // Held against the document as its write starts, the moment the cached
@@ -333,23 +358,17 @@ class AppData {
   }) {
     final key = _key(origin, namespace, project, chat);
     return _persisting.run(_queueKey(key), () async {
-      final path = _path(origin, namespace, project, chat);
-      final text = jsonEncode(json);
       final doc = SettingsDocument(
         json: json,
         root: namespace.name == DataNamespaces.settings.name,
         tracking: true,
       );
-      final dir = config.fs.directory(p.dirname(path));
-      if (!dir.existsSync()) await dir.create(recursive: true);
-      final previous = _documents[key];
-      _documents[key] = (doc: doc, text: text);
-      try {
-        await config.documents.write(path, text);
-      } catch (_) {
-        previous != null ? _documents[key] = previous : _documents.remove(key);
-        rethrow;
-      }
+      await _hold(
+        key,
+        _path(origin, namespace, project, chat),
+        doc,
+        jsonEncode(json),
+      );
       _notify(key);
     });
   }
@@ -423,50 +442,38 @@ class AppData {
     if (!origin.isHere) _checkName(origin.deviceId!, "device id");
     if (project != null) _checkName(project, "project");
     if (chat != null) _checkName(chat, "chat");
-    if (origin.isHere) {
-      if (name == DataNamespaces.settings.name) return config.settingsFile;
-      if (name == DataNamespaces.projectSettings.name) {
-        return config.projectSettingsFile(project: project);
-      }
-      if (name == DataNamespaces.chatMeta.name) {
-        if (chat == null) {
-          throw ArgumentError.value(
+    final base = origin.isHere
+        ? null
+        : p.join(config.syncDir, origin.deviceId!);
+    if (name == DataNamespaces.settings.name) {
+      return base == null ? config.settingsFile : p.join(base, "settings.json");
+    }
+    if (name == DataNamespaces.projectSettings.name) {
+      return base == null
+          ? config.projectSettingsFile(project: project)
+          : p.join(
+              base,
+              "projects",
+              project ?? defaultProjectDir,
+              "project.json",
+            );
+    }
+    if (name == DataNamespaces.chatMeta.name) {
+      final id =
+          chat ??
+          (throw ArgumentError.value(
             chat,
             "chat",
             "a chat document needs its chat",
-          );
-        }
-        return config.metaFile(chat, project: project);
-      }
-    } else {
-      final base = p.join(config.syncDir, origin.deviceId!);
-      if (name == DataNamespaces.settings.name) {
-        return p.join(base, "settings.json");
-      }
-      if (name == DataNamespaces.projectSettings.name) {
-        return p.join(
-          base,
-          "projects",
-          project ?? defaultProjectDir,
-          "project.json",
-        );
-      }
-      if (name == DataNamespaces.chatMeta.name) {
-        if (chat == null) {
-          throw ArgumentError.value(
-            chat,
-            "chat",
-            "a chat document needs its chat",
-          );
-        }
-        return p.join(
-          base,
-          "chats",
-          project ?? defaultProjectDir,
-          chat,
-          "meta.json",
-        );
-      }
+          ));
+      if (base == null) return config.metaFile(id, project: project);
+      return p.join(
+        base,
+        "chats",
+        project ?? defaultProjectDir,
+        id,
+        "meta.json",
+      );
     }
     throw ArgumentError.value(namespace, "namespace", "no file for it");
   }
@@ -474,7 +481,6 @@ class AppData {
   SettingsDocument _load(
     SettingsOrigin origin,
     DataNamespace namespace,
-    String path,
     String? text,
   ) {
     Map<String, Object?>? json;
@@ -523,5 +529,3 @@ typedef _DocumentKey = ({
 });
 
 typedef _Held = ({SettingsDocument doc, String? text});
-
-const _deep = DeepCollectionEquality();

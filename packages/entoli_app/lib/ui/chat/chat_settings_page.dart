@@ -329,17 +329,8 @@ class ChatSettingsFields extends ConsumerWidget {
     final memoryOff = scope.own(SettingKeys.memoryOff) == true;
     final keepsNone =
         builtinProjectOf(draft.project)?.memory == MemoryPolicy.off;
-    final autoMemory = remote
-        ? ref.watch(settingsRepoProvider).appAt(origin).autoMemory
-        : ref.watch(appSettingsProvider.select((s) => s.autoMemory));
-    final projectMemory = remote
-        ? ref
-              .watch(settingsRepoProvider)
-              .projectAt(origin, project: draft.project)
-              .memory
-        : ref.watch(
-            projectSettingsProvider(draft.project).select((s) => s.memory),
-          );
+    final autoMemory = scope.root.resolve(SettingKeys.autoMemory)!;
+    final projectMemory = scope.parent?.own(SettingKeys.memory);
     // Why the chat cannot keep memories whatever it says, if it cannot.
     final takenBy = keepsNone
         ? tr.shell.thisProjectKeepsNoMemories
@@ -380,11 +371,7 @@ class ChatSettingsFields extends ConsumerWidget {
             children: [
               ApproveModeChoice(at: at),
               SandboxSettings(at: at),
-              PermissionRulesSection(
-                at: at,
-                readOnly: remote,
-                description: tr.settings.standingRulesConsultedBeforeThe,
-              ),
+              PermissionRulesSection(at: at),
             ],
           ),
         ),

@@ -6,6 +6,7 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 
 import "../../core/l10n/translation.dart";
 import "../../providers.dart" show pairedSettingsOriginProvider;
+import "../widgets/opener_row.dart";
 import "../widgets/section_header.dart";
 import "settings_category.dart";
 import "settings_pages.dart";
@@ -37,7 +38,7 @@ class PairedDeviceSettingsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: PageBar(title: context.tr.devices.settingsOn(name: name)),
-    body: atDevice(
+    body: _atDevice(
       deviceId,
       ListView(
         padding: const EdgeInsets.only(bottom: 16),
@@ -50,15 +51,13 @@ class PairedDeviceSettingsPage extends StatelessWidget {
             ),
           ),
           for (final category in pairedCategories)
-            ListTile(
-              leading: Icon(category.icon),
-              title: Text(category.label.said(context.tr)),
-              trailing: const Icon(Icons.chevron_right),
+            OpenerRow(
+              icon: category.icon,
+              title: category.label.said(context.tr),
               onTap: () => Navigator.of(context).push(
                 MaterialPageRoute(
                   builder: (_) => PairedDeviceCategoryPage(
                     deviceId: deviceId,
-                    name: name,
                     category: category,
                   ),
                 ),
@@ -76,24 +75,22 @@ class PairedDeviceCategoryPage extends StatelessWidget {
   const PairedDeviceCategoryPage({
     super.key,
     required this.deviceId,
-    required this.name,
     required this.category,
   });
 
   final String deviceId;
-  final String name;
   final SettingsCategory category;
 
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: PageBar(title: category.label.said(context.tr)),
-    body: atDevice(deviceId, settingsPageOf(category)),
+    body: _atDevice(deviceId, settingsPageOf(category)),
   );
 }
 
 /// [child] with every settings row it builds aimed at [deviceId]'s document:
 /// what the scoped widgets and the filters read as that device's.
-Widget atDevice(String deviceId, Widget child) => ProviderScope(
+Widget _atDevice(String deviceId, Widget child) => ProviderScope(
   overrides: [
     pairedSettingsOriginProvider.overrideWithValue(
       SettingsOrigin.device(deviceId),

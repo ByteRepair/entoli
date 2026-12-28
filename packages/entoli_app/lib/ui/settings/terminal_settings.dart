@@ -83,10 +83,7 @@ class _RulesSection extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      PermissionRulesSection(
-        at: _defaultProject,
-        description: context.tr.settings.standingRulesConsultedBeforeThe,
-      ),
+      PermissionRulesSection(at: _defaultProject),
       const SandboxSettings(at: _defaultProject),
     ],
   );

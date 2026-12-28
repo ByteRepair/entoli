@@ -75,7 +75,7 @@ Every settings page is a plain widget. The layers under them:
   beyond the key — a restart to say, a re-anchor of every chat's TTL — is a
   `write` handed to the widget, through the notifier setter that does it. At
   a paired device's origin a key the device keeps to itself (`thisDevice`) is
-  drawn greyed (`changeableAt`, in `EnabledRows`), and the model pickers and
+  drawn greyed (`SettingsScope.writable`, in `EnabledRows`), and the model pickers and
   the model catalog read that device's providers and roles
   (`appSettingsAtProvider`, `deviceModelsAtProvider`, each taking an origin).
 - **Categories** (`settings_category.dart`, `settings_pages.dart`).
@@ -148,7 +148,7 @@ A paired device's app settings are drawn by `PairedDeviceSettingsPage`
 from the Settings entry on `PairedDevicePage` — a route rather than an import
 because the settings pages it builds reach back to that page. It lists the
 app-level categories (`pairedCategories`: General, LLMs, Images, Memory) and
-draws each at the device's origin, under `atDevice`'s
+draws each at the device's origin, under `_atDevice`'s
 `pairedSettingsOriginProvider` override: what the device shares is changed
 from here and sent to it, what it keeps to itself is greyed, and a key that
 never leaves it is not drawn. A change the device is away to take says so.

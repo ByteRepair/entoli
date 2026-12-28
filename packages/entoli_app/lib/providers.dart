@@ -528,36 +528,26 @@ Future<void> reloadAllPromptLibraries(
   );
 }
 
-class AppSettingsNotifier extends Notifier<AppSettings> {
-  @override
-  AppSettings build() {
-    final repo = ref.watch(settingsRepoProvider);
-    final data = ref.watch(appDataProvider);
-    // A scope's write and a peer's merge land in the one document this reads.
-    // Told rather than invalidated: invalidating would dispose this notifier
-    // and its listeners on its own write.
-    ref.onDispose(
-      data.watch(
-        SettingsOrigin.here,
-        DataNamespaces.settings,
-        onChange: _reloaded,
-      ),
-    );
-    void catalogChanged() => unawaited(_keepModelsListed());
-    ModelCatalog.notifier.addListener(catalogChanged);
-    ref.onDispose(() => ModelCatalog.notifier.removeListener(catalogChanged));
-    return _current(repo);
-  }
+/// A notifier over one of this device's settings documents: its state is what
+/// that document says, and a write of its own is not read back under it.
+abstract class DocumentNotifier<T> extends Notifier<T> {
+  /// Has [watch] tell [onChange] when this notifier's document changes here.
+  @protected
+  void watch(AppData data, void Function() onChange);
 
-  /// What the local document says, as this notifier hands it out.
-  AppSettings _current(SettingsRepo repo) {
-    final loaded = repo.appAt(SettingsOrigin.here).copy();
-    if (loaded.llmProviders.isEmpty) return loaded;
-    // The presets' current default models, unsaved: the next save writes them.
-    return loaded.copy()
-      ..llmProviders = [
-        for (final p in loaded.llmProviders) withPresetDefaults(p),
-      ];
+  /// The document as this notifier hands it out.
+  @protected
+  T current(SettingsRepo repo);
+
+  /// Writes [next] to the document.
+  @protected
+  Future<void> save(T next);
+
+  @override
+  T build() {
+    final repo = ref.watch(settingsRepoProvider);
+    watch(ref.watch(appDataProvider), _reloaded);
+    return current(repo);
   }
 
   /// A commit of this notifier's on its way to the document: the document is
@@ -573,8 +563,70 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
       _missedReload = true;
       return;
     }
-    state = _current(ref.read(settingsRepoProvider));
+    state = current(ref.read(settingsRepoProvider));
   }
+
+  /// Publishes [next] and writes it, putting back what the document holds
+  /// where the write failed.
+  @protected
+  Future<void> commit(T next) async {
+    state = next;
+    _committing++;
+    try {
+      await save(next);
+    } catch (_) {
+      // The document put back what it held: so does this.
+      if (ref.mounted) state = current(ref.read(settingsRepoProvider));
+      rethrow;
+    } finally {
+      _committing--;
+      if (_committing == 0 && _missedReload) {
+        _missedReload = false;
+        _reloaded();
+      }
+    }
+  }
+}
+
+class AppSettingsNotifier extends DocumentNotifier<AppSettings> {
+  @override
+  void watch(AppData data, void Function() onChange) {
+    // A scope's write and a peer's merge land in the one document this reads.
+    // Told rather than invalidated: invalidating would dispose this notifier
+    // and its listeners on its own write.
+    ref.onDispose(
+      data.watch(
+        SettingsOrigin.here,
+        DataNamespaces.settings,
+        onChange: onChange,
+      ),
+    );
+  }
+
+  @override
+  AppSettings build() {
+    void catalogChanged() => unawaited(_keepModelsListed());
+    ModelCatalog.notifier.addListener(catalogChanged);
+    ref.onDispose(() => ModelCatalog.notifier.removeListener(catalogChanged));
+    return super.build();
+  }
+
+  /// What the local document says, as this notifier hands it out.
+  @override
+  AppSettings current(SettingsRepo repo) {
+    final loaded = repo.appAt(SettingsOrigin.here).copy();
+    if (loaded.llmProviders.isEmpty) return loaded;
+    // The presets' current default models, unsaved: the next save writes them.
+    return loaded
+      ..llmProviders = [
+        for (final p in loaded.llmProviders) withPresetDefaults(p),
+      ];
+  }
+
+  @override
+  Future<void> save(AppSettings next) => ref
+      .read(settingsRepoProvider)
+      .writeAll(next.doc, SettingAddress.app(SettingsOrigin.here));
 
   Future<void> toggleFavourite(ModelRef model) => _update((s) {
     s.favouriteModels = s.favouriteModels.contains(model)
@@ -876,27 +928,6 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
     change(next);
     return commit(next);
   }
-
-  @protected
-  Future<void> commit(AppSettings next) async {
-    state = next;
-    _committing++;
-    try {
-      await ref
-          .read(settingsRepoProvider)
-          .writeAll(next.doc, SettingAddress.app(SettingsOrigin.here));
-    } catch (_) {
-      // The document put back what it held: so does this.
-      if (ref.mounted) state = _current(ref.read(settingsRepoProvider));
-      rethrow;
-    } finally {
-      _committing--;
-      if (_committing == 0 && _missedReload) {
-        _missedReload = false;
-        _reloaded();
-      }
-    }
-  }
 }
 
 /// The roles a device's own small model answers where it has one.
@@ -994,10 +1025,12 @@ final deviceModelsAtProvider = Provider.autoDispose
 /// what answers it there.
 final resolvedSettingsAtProvider = Provider.autoDispose
     .family<AppSettings, SettingsOrigin>(
-      (ref, origin) => modelRoles.resolve(
-        ref.watch(appSettingsAtProvider(origin)),
-        ref.watch(deviceModelsAtProvider(origin)),
-      ),
+      (ref, origin) => origin.isHere
+          ? ref.watch(resolvedSettingsProvider)
+          : modelRoles.resolve(
+              ref.watch(appSettingsAtProvider(origin)),
+              ref.watch(deviceModelsAtProvider(origin)),
+            ),
     );
 
 /// What the setting at [ModelRoleAt.keys] shows as picked at its device, see
@@ -1053,30 +1086,21 @@ final deviceAppSettingsProvider = Provider.autoDispose
 /// A token that changes whenever the document its address names does: what a
 /// scope at a paired device's origin watches, since no notifier holds it.
 /// Auto-disposed with its last watcher: a chat's address is one of its own.
-final documentChangedProvider = NotifierProvider.autoDispose
-    .family<DocumentWatch, Object, SettingAddress>(DocumentWatch.new);
-
-class DocumentWatch extends Notifier<Object> {
-  DocumentWatch(this.at);
-
-  final SettingAddress at;
-
-  @override
-  Object build() {
-    final data = ref.watch(appDataProvider);
-    ref.onDispose(
-      data.watch(
-        at.origin,
-        DataNamespaces.of(at.scope),
-        project: at.project,
-        chat: at.chat,
-        onChange: ref.invalidateSelf,
-      ),
-    );
-    // A fresh token each time, so a page is told whatever changed.
-    return Object();
-  }
-}
+final documentChangedProvider = Provider.autoDispose
+    .family<Object, SettingAddress>((ref, at) {
+      final data = ref.watch(appDataProvider);
+      ref.onDispose(
+        data.watch(
+          at.origin,
+          DataNamespaces.of(at.scope),
+          project: at.project,
+          chat: at.chat,
+          onChange: ref.invalidateSelf,
+        ),
+      );
+      // A fresh token each time, so a page is told whatever changed.
+      return Object();
+    });
 
 /// Whether Settings draws the advanced settings at their defaults too.
 final showAdvancedProvider = Provider<bool>(
@@ -1911,15 +1935,17 @@ final emptyChatQuestionProvider = Provider.family<String, String?>((
       "";
 });
 
-class ProjectSettingsNotifier extends Notifier<ProjectSettings> {
+class ProjectSettingsNotifier extends DocumentNotifier<ProjectSettings> {
   ProjectSettingsNotifier(this.project);
 
   final String? project;
 
+  /// Where this project's settings live: this device's project.
+  SettingAddress get address =>
+      SettingAddress.project(SettingsOrigin.here, project: project);
+
   @override
-  ProjectSettings build() {
-    final repo = ref.watch(settingsRepoProvider);
-    final data = ref.watch(appDataProvider);
+  void watch(AppData data, void Function() onChange) {
     // Told rather than invalidated: a write of this notifier's own would
     // otherwise dispose it.
     ref.onDispose(
@@ -1927,30 +1953,18 @@ class ProjectSettingsNotifier extends Notifier<ProjectSettings> {
         SettingsOrigin.here,
         DataNamespaces.projectSettings,
         project: project,
-        onChange: _reloaded,
+        onChange: onChange,
       ),
     );
-    return repo.projectAt(SettingsOrigin.here, project: project).copy();
   }
 
-  /// A commit of this notifier's on its way to the document: the document is
-  /// not read back under it, which would put the state before the write.
-  var _committing = 0;
-  var _missedReload = false;
+  @override
+  ProjectSettings current(SettingsRepo repo) =>
+      repo.projectAt(SettingsOrigin.here, project: project).copy();
 
-  /// The document changed under this notifier: a peer's merge, or a write
-  /// from elsewhere.
-  void _reloaded() {
-    if (!ref.mounted) return;
-    if (_committing > 0) {
-      _missedReload = true;
-      return;
-    }
-    state = ref
-        .read(settingsRepoProvider)
-        .projectAt(SettingsOrigin.here, project: project)
-        .copy();
-  }
+  @override
+  Future<void> save(ProjectSettings next) =>
+      ref.read(chatRepositoryProvider).saveProjectSettings(project, next);
 
   /// Sets [setting] here, null clearing it to inherit.
   Future<void> put<T extends Object>(Setting<T> setting, T? value) =>
@@ -2033,30 +2047,6 @@ class ProjectSettingsNotifier extends Notifier<ProjectSettings> {
     change(next);
     return commit(next);
   }
-
-  @protected
-  Future<void> commit(ProjectSettings next) async {
-    state = next;
-    _committing++;
-    try {
-      await ref.read(chatRepositoryProvider).saveProjectSettings(project, next);
-    } catch (_) {
-      // The document put back what it held: so does this.
-      if (ref.mounted) {
-        state = ref
-            .read(settingsRepoProvider)
-            .projectAt(SettingsOrigin.here, project: project)
-            .copy();
-      }
-      rethrow;
-    } finally {
-      _committing--;
-      if (_committing == 0 && _missedReload) {
-        _missedReload = false;
-        _reloaded();
-      }
-    }
-  }
 }
 
 /// The same setters over a paired device's project, each change sent there and
@@ -2076,6 +2066,12 @@ class RemoteProjectSettingsNotifier extends ProjectSettingsNotifier {
   ({SettingsOrigin origin, String? project}) get source =>
       _source ??
       (origin: SettingsOrigin.device(at.device!), project: at.project);
+
+  @override
+  SettingAddress get address {
+    final source = this.source;
+    return SettingAddress.project(source.origin, project: source.project);
+  }
 
   @override
   ProjectSettings build() {

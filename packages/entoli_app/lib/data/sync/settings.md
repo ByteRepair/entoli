@@ -89,7 +89,7 @@ what a device away answers are all fields of that declaration.
   (`applyWrite`). A chat's `approveMode` is its home device's; its `model` is
   the two devices' one.
 - **`sync: false`** never leaves the device. That is Settings > Sync's own keys
-  and `environment`, and a `publish` gate holds a key back conditionally (MCP
+  and `environment`, and `publishWhile` holds a key back conditionally (MCP
   servers, unless syncing them is on).
 - **`away`** is what a query for an absent device's setting answers: `cached`,
   the replica last kept here; `defaulted`, the schema's fallback; `local`, this

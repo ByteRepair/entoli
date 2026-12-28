@@ -335,7 +335,7 @@ void main() {
       "gated",
       StringCodec(),
       reach: SettingReach.everyDevice,
-      publish: When(SettingKeys.syncMcpServers),
+      publishWhile: SettingKeys.syncMcpServers,
     );
     final notShared = await repo.write(
       gated,

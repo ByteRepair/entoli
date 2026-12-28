@@ -14,10 +14,14 @@ Map<String, Object?> wireField(
   SettingsDocument doc,
   String key,
   Object? wireValue,
-) {
-  final stamp = doc.stampOf(key);
-  return {"v": wireValue, "at": ?stamp?.at, "by": ?stamp?.by};
-}
+) => wireFieldOf(wireValue, doc.stampOf(key));
+
+/// A wire field holding [wireValue] under the [stamp] it changed at.
+Map<String, Object?> wireFieldOf(Object? wireValue, Stamp? stamp) => {
+  "v": wireValue,
+  "at": ?stamp?.at,
+  "by": ?stamp?.by,
+};
 
 /// The stamp [field] carries, null where it carries none.
 Stamp? wireStamp(Map<String, Object?> field) {
@@ -37,26 +41,18 @@ WireFields offeredFields(
   Set<String> handled = const {},
 }) {
   final out = <String, Map<String, Object?>>{};
-  final keys = {...doc.raw.keys, ...doc.stampedKeys};
-  for (final key in keys) {
+  for (final key in doc.keys) {
     if (handled.contains(key)) continue;
     final setting = SettingKeys.byKey[key];
     if (setting != null && !setting.publishedBy(app)) continue;
-    final value = doc.raw[key];
+    final value = doc.rawOf(key);
     out[key] = wireField(
       doc,
       key,
-      value == null ? null : _wireOf(setting, value),
+      setting == null ? value : setting.wireOf(value),
     );
   }
   return out;
-}
-
-Object? _wireOf(Setting? setting, Object value) {
-  final portable = setting?.portable;
-  if (portable == null) return value;
-  final typed = setting!.codec.decode(value);
-  return typed == null ? value : portable.encode(typed);
 }
 
 /// [doc]'s published `everyDevice` values: the ones two devices holding the
@@ -194,29 +190,36 @@ bool _mergeGroup(
   }
   // An offer with none of the group says nothing of it, not that it went.
   if (!offeredAny) return false;
-  final bool take;
-  if (mine == null && theirs == null) {
-    // Neither side timed a change: fill a document holding none of it, and
-    // keep what this one holds.
-    take = !localWins || !holdsAny;
-  } else {
-    final here = mine ?? 0, there = theirs ?? 0;
-    take = there > here || (there == here && !localWins);
+  if (!_takes(mine, theirs, holds: holdsAny, localWins: localWins)) {
+    return false;
   }
-  if (!take) return false;
   var changed = false;
   for (final setting in group) {
     final key = setting.key;
     final field = offered[key];
     final value = field?["v"];
     final stamp = field == null ? null : wireStamp(field);
-    if (_deep.equals(target.raw[key], value) && target.stampOf(key) == stamp) {
+    if (_deep.equals(target.rawOf(key), value) &&
+        target.stampOf(key) == stamp) {
       continue;
     }
     target.putRaw(key, value, stamp: stamp);
     changed = true;
   }
   return changed;
+}
+
+/// Whether an offer's last change at [theirs] lands over this document's
+/// [mine]; with neither timed, only into a document not [holds] the key.
+bool _takes(
+  int? mine,
+  int? theirs, {
+  required bool holds,
+  required bool localWins,
+}) {
+  if (mine == null && theirs == null) return !localWins || !holds;
+  final here = mine ?? 0, there = theirs ?? 0;
+  return there > here || (there == here && !localWins);
 }
 
 bool _mergeOne(
@@ -228,21 +231,35 @@ bool _mergeOne(
   final value = field["v"];
   final theirs = wireStamp(field);
   final mine = target.stampOf(key);
-  final held = target.raw[key];
+  final held = target.rawOf(key);
   if (_deep.equals(held, value) && mine == theirs) return false;
-  final bool take;
-  if (mine == null && theirs == null) {
-    // Neither side timed a change: fill a document that does not hold it,
-    // and keep what this one holds.
-    take = !localWins || !target.has(key);
-  } else {
-    final here = mine?.at ?? 0, there = theirs?.at ?? 0;
-    take = there > here || (there == here && !localWins);
+  if (!_takes(
+    mine?.at,
+    theirs?.at,
+    holds: target.has(key),
+    localWins: localWins,
+  )) {
+    return false;
   }
-  if (!take) return false;
   target.putRaw(key, value, stamp: theirs);
   return true;
 }
+
+/// The sentence a write of [setting] by another device into [scope]'s
+/// document is refused with, or null where it may land. [app] is the owner's
+/// app document, which the publication gates read.
+String? peerWriteRefusal(
+  Setting setting, {
+  required SettingScope scope,
+  required SettingsDocument app,
+}) => switch (setting.refusal(scope, atOwner: false, app: app)) {
+  null => null,
+  SettingRefusal.notHere => "${setting.key} is not a setting here",
+  SettingRefusal.ownDevice =>
+    "${setting.key} is this device's own; it can only be changed here",
+  SettingRefusal.unsynced => "${setting.key} stays on this device",
+  SettingRefusal.notShared => "${setting.key} is not shared from here",
+};
 
 /// Applies a peer's write of [key] to [target], this device's own document,
 /// stamped [at] by the device [by]. [app] is the document this device's gates
@@ -258,15 +275,11 @@ String? applyWrite(
 }) {
   final setting = SettingKeys.byKey[key];
   if (setting != null) {
-    if (!setting.scopes.contains(scope)) return "$key is not a setting here";
-    if (setting.reach == SettingReach.thisDevice) {
-      return "$key is this device's own; it can only be changed here";
-    }
-    if (!setting.sync) return "$key stays on this device";
-    if (!setting.publishedBy(app)) return "$key is not shared from here";
+    final refusal = peerWriteRefusal(setting, scope: scope, app: app);
+    if (refusal != null) return refusal;
   }
   final mine = target.stampOf(key);
-  final held = target.raw[key];
+  final held = target.rawOf(key);
   if (mine != null &&
       (mine.at > at || (mine.at == at && !_deep.equals(held, value)))) {
     return "a later change is already held";

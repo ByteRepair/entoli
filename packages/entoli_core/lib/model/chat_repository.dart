@@ -735,28 +735,11 @@ class ChatRepository {
       return true;
     }
     final project = await projectOf(chatId);
-    final doc = data.document(
-      SettingsOrigin.here,
-      DataNamespaces.chatMeta,
-      project: project,
-      chat: chatId,
-    );
-    if (!mergeEveryDevice(
-      doc,
+    return _mergeStored(
+      SettingAddress.chat(SettingsOrigin.here, chatId, project: project),
       fields,
-      scope: SettingScope.chat,
-      app: _appDoc,
       localWins: localWins,
-    )) {
-      return false;
-    }
-    await data.persist(
-      SettingsOrigin.here,
-      DataNamespaces.chatMeta,
-      project: project,
-      chat: chatId,
     );
-    return true;
   }
 
   /// [project]'s settings as they cross, like [metaFields].
@@ -785,24 +768,42 @@ class ChatRepository {
       await settings.save(_config, project: project);
       return true;
     }
+    return _mergeStored(
+      SettingAddress.project(SettingsOrigin.here, project: project),
+      fields,
+      localWins: localWins,
+    );
+  }
+
+  /// Merges [fields] into this device's document at [at]: the `everyDevice`
+  /// keys only, and persisted where any moved. Whether anything changed.
+  Future<bool> _mergeStored(
+    SettingAddress at,
+    WireFields fields, {
+    required bool localWins,
+  }) async {
+    final data = _data!;
+    final namespace = DataNamespaces.of(at.scope);
     final doc = data.document(
-      SettingsOrigin.here,
-      DataNamespaces.projectSettings,
-      project: project,
+      at.origin,
+      namespace,
+      project: at.project,
+      chat: at.chat,
     );
     if (!mergeEveryDevice(
       doc,
       fields,
-      scope: SettingScope.project,
+      scope: at.scope,
       app: _appDoc,
       localWins: localWins,
     )) {
       return false;
     }
     await data.persist(
-      SettingsOrigin.here,
-      DataNamespaces.projectSettings,
-      project: project,
+      at.origin,
+      namespace,
+      project: at.project,
+      chat: at.chat,
     );
     return true;
   }

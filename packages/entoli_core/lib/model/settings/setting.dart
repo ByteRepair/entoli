@@ -45,25 +45,6 @@ enum SettingMerge {
   mcpServers,
 }
 
-/// A condition on publishing a setting besides its [Setting.sync]: a key that
-/// travels only while another setting says so.
-abstract class SettingGate {
-  const SettingGate();
-
-  /// Whether the setting leaves the device whose app document is [app].
-  bool allows(SettingsDocument app);
-}
-
-/// Published only while [setting] is on in the app document.
-class When extends SettingGate {
-  const When(this.setting);
-
-  final DefaultedSetting<bool> setting;
-
-  @override
-  bool allows(SettingsDocument app) => app.of(setting);
-}
-
 /// How a value crosses to another device where what is kept here names what
 /// is this machine's — an id, a program's path, its environment.
 abstract class SettingPortable<T extends Object> {
@@ -236,6 +217,21 @@ class JsonCodec<T extends Object> extends SettingCodec<T> {
   bool isEmpty(T value) => empty?.call(value) ?? false;
 }
 
+/// Why a write of a setting is refused, or null where it may land.
+enum SettingRefusal {
+  /// The declaration does not put the key at that level.
+  notHere,
+
+  /// A `thisDevice` key: only the device whose document it is changes it.
+  ownDevice,
+
+  /// The key does not leave its device.
+  unsynced,
+
+  /// The owner's settings say it does not travel.
+  notShared,
+}
+
 class Setting<T extends Object> {
   const Setting(
     this.key,
@@ -244,7 +240,7 @@ class Setting<T extends Object> {
     required this.reach,
     this.sync = true,
     this.away = SettingAway.cached,
-    this.publish,
+    this.publishWhile,
     this.merge = SettingMerge.later,
     this.portable,
     this.advancedAt = const {},
@@ -264,9 +260,8 @@ class Setting<T extends Object> {
   /// What a query at an unreachable origin answers from.
   final SettingAway away;
 
-  /// A further condition on [sync], where the value only travels while
-  /// another setting says so.
-  final SettingGate? publish;
+  /// The app setting that must be on for this to travel besides [sync].
+  final DefaultedSetting<bool>? publishWhile;
 
   /// How two devices' changes to this value become one.
   final SettingMerge merge;
@@ -281,19 +276,39 @@ class Setting<T extends Object> {
 
   /// Whether this value leaves the device whose app document is [app].
   bool publishedBy(SettingsDocument app) =>
-      sync && (publish?.allows(app) ?? true);
+      sync && (publishWhile == null || app.of(publishWhile!));
+
+  /// Why a write of this key into [scope]'s document is refused, or null where
+  /// it may land. [atOwner] is true for the device the document belongs to
+  /// writing it; a write from elsewhere must also clear [reach], [sync] and
+  /// the publication gates, which read the owner's app document [app].
+  SettingRefusal? refusal(
+    SettingScope scope, {
+    required bool atOwner,
+    required SettingsDocument app,
+  }) {
+    if (!scopes.contains(scope)) return SettingRefusal.notHere;
+    if (atOwner) return null;
+    if (reach == SettingReach.thisDevice) return SettingRefusal.ownDevice;
+    if (!sync) return SettingRefusal.unsynced;
+    if (!publishedBy(app)) return SettingRefusal.notShared;
+    return null;
+  }
+
+  /// [raw], as a document holds it, as another device reads it: the portable
+  /// codec's writing where the setting declares one, else [raw] itself.
+  Object? wireOf(Object? raw) {
+    if (raw == null) return null;
+    final portable = this.portable;
+    if (portable == null) return raw;
+    final typed = codec.decode(raw);
+    return typed == null ? raw : portable.encode(typed);
+  }
 
   /// [value] as another device reads it: the portable codec's writing where
   /// the setting declares one, else the setting's own; null for unset.
-  Object? wireValue(T? value) {
-    if (value == null) return null;
-    final encoded = codec.encode(value);
-    if (portable case final portable?) {
-      final typed = codec.decode(encoded);
-      if (typed != null) return portable.encode(typed);
-    }
-    return encoded;
-  }
+  Object? wireValue(T? value) =>
+      value == null ? null : wireOf(codec.encode(value));
 
   /// [SettingsDocument.set] with [value] typed by this setting, for a
   /// caller holding values of several types at once.
@@ -315,7 +330,7 @@ class DefaultedSetting<T extends Object> extends Setting<T> {
     required super.reach,
     super.sync,
     super.away,
-    super.publish,
+    super.publishWhile,
     super.merge,
     super.portable,
     super.advancedAt,
@@ -412,6 +427,12 @@ class SettingsDocument {
   /// Every key held, unknown ones included, without the stamps.
   Map<String, Object?> get raw => Map.unmodifiable(_json);
 
+  /// The value [key] holds, as written, without copying the whole document.
+  Object? rawOf(String key) => _json[key];
+
+  /// Every key this document knows of, held or only stamped.
+  Iterable<String> get keys => {..._json.keys, ..._modified.keys};
+
   /// Whether this document holds [key] at all, a set-to-nothing key being
   /// absent and only stamped.
   bool has(String key) => _json.containsKey(key);
@@ -437,7 +458,7 @@ class SettingsDocument {
     } else {
       _modified[key] = stamp;
     }
-    _cache.clear();
+    _cache.removeWhere((setting, _) => setting.key == key);
   }
 
   void set<T extends Object>(Setting<T> setting, T? value) {
@@ -483,9 +504,32 @@ class SettingsDocument {
 
   /// The same document, its decoded values kept: a change to the copy drops
   /// only what it sets.
-  SettingsDocument copy() =>
-      SettingsDocument(json: toJson(), root: root, tracking: _tracking, by: by)
-        .._cache.addAll(_cache);
+  SettingsDocument copy() => SettingsDocument._copy(this);
+
+  SettingsDocument._copy(SettingsDocument other)
+    : root = other.root,
+      by = other.by,
+      _tracking = other._tracking,
+      _json = Map.of(other._json),
+      _modified = Map.of(other._modified) {
+    _cache.addAll(other._cache);
+  }
+
+  /// Whether this and [other] hold the same values and stamps.
+  bool sameAs(SettingsDocument other) =>
+      _deep.equals(_json, other._json) &&
+      _deep.equals(_modified, other._modified);
+
+  /// The same document without [keys] or their stamps.
+  SettingsDocument without(Set<String> keys) {
+    final copy = this.copy();
+    for (final key in keys) {
+      copy._json.remove(key);
+      copy._modified.remove(key);
+    }
+    copy._cache.removeWhere((setting, _) => keys.contains(setting.key));
+    return copy;
+  }
 
   /// This document back to what [other] held, in place: every reader of this
   /// one — a page, a view — sees the rollback.
