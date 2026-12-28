@@ -16,7 +16,11 @@ import "package:entoli_core/model/read_only_dirs.dart";
 import "package:entoli_core/store/file_chat_store.dart";
 import "package:entoli_core/model/chat_log.dart";
 import "package:entoli_core/model/models.dart";
-import "package:entoli_core/model/project_settings.dart";
+import "package:entoli_core/model/app_data.dart";
+import "package:entoli_core/model/settings/address.dart";
+import "package:entoli_core/model/settings/keys.dart";
+import "package:entoli_core/model/settings/origin.dart";
+import "package:entoli_core/model/settings/settings_repo.dart";
 
 import "../harness.dart";
 
@@ -356,13 +360,24 @@ void main() {
 
     test("one made again under the name starts with no settings", () async {
       await store.createProject("work");
-      await ProjectSettings(omada: true).save(config, project: "work");
-      expect(ProjectSettings.load(config, project: "work").omada, isTrue);
+      final settings = SettingsRepo(AppData(config));
+      await settings.write(
+        SettingKeys.omada,
+        true,
+        SettingAddress.project(SettingsOrigin.here, project: "work"),
+      );
+      expect(
+        settings.projectAt(SettingsOrigin.here, project: "work").omada,
+        isTrue,
+      );
 
       await store.deleteProject("work");
       await store.createProject("work");
 
-      expect(ProjectSettings.load(config, project: "work").omada, isFalse);
+      expect(
+        settings.projectAt(SettingsOrigin.here, project: "work").omada,
+        isFalse,
+      );
     });
 
     test("a change to a chat does not outlive its project", () async {

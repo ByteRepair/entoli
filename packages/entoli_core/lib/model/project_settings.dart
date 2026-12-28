@@ -1,6 +1,3 @@
-import "dart:convert";
-
-import "config.dart";
 import "omada_ordering.dart";
 import "permission.dart";
 import "settings/keys.dart";
@@ -101,26 +98,8 @@ class ProjectSettings {
   bool? get sandbox => doc.read(SettingKeys.sandbox);
   set sandbox(bool? value) => doc.set(SettingKeys.sandbox, value);
 
-  static ProjectSettings load(AppConfig config, {String? project}) {
-    final text = config.documents.read(
-      config.projectSettingsFile(project: project),
-    );
-    if (text == null) return ProjectSettings();
-    try {
-      return ProjectSettings.fromJson(jsonDecode(text) as Map<String, dynamic>);
-    } catch (_) {
-      return ProjectSettings();
-    }
-  }
-
   factory ProjectSettings.fromJson(Map<String, dynamic> json) =>
       ProjectSettings.of(SettingsDocument(json: json));
-
-  Future<void> save(AppConfig config, {String? project}) =>
-      config.documents.write(
-        config.projectSettingsFile(project: project),
-        jsonEncode(toJson()),
-      );
 
   Map<String, dynamic> toJson() => doc.toJson();
 

@@ -9,6 +9,8 @@ import "package:entoli_core/model/confinement.dart";
 import "package:entoli_core/model/conversation_ref.dart";
 import "package:entoli_core/model/permission.dart";
 import "package:entoli_core/model/project_settings.dart";
+import "package:entoli_core/model/settings/address.dart";
+import "package:entoli_core/model/settings/origin.dart";
 import "package:entoli_core/model/tristate.dart";
 import "package:entoli_app/ui/chat/chat_settings_page.dart";
 import "package:entoli_app/ui/chat/context_page.dart";
@@ -108,9 +110,10 @@ void main() {
   ) async {
     await io(tester, () async {
       await app.repo.createProject("work");
-      await ProjectSettings(
-        memory: Tristate.off,
-      ).save(app.config, project: "work");
+      await app.stored.writeAll(
+        ProjectSettings(memory: Tristate.off).doc,
+        const SettingAddress.project(SettingsOrigin.here, project: "work"),
+      );
     });
     await open(tester, await seed(tester, project: "work"));
     expect(

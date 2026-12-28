@@ -3,7 +3,9 @@ import "dart:convert";
 import "package:entoli_app/data/pull_requests/pull_request_finder.dart";
 import "package:entoli_core/model/config.dart";
 import "package:entoli_core/model/models.dart";
-import "package:entoli_core/model/project_settings.dart";
+import "package:entoli_core/model/settings/address.dart";
+import "package:entoli_core/model/settings/keys.dart";
+import "package:entoli_core/model/settings/origin.dart";
 import "package:entoli_core/model/shell.dart"
     show ShellResult, UnavailableShell;
 import "package:entoli_shell/host_project_folders.dart";
@@ -110,7 +112,11 @@ void main() {
       repo.git(["rev-parse", "HEAD"], from: p.join(workspace, worktree));
 
   Future<List<PullRequest>> find([List<PullRequest> known = const []]) =>
-      PullRequestFinder(config, shell).find(chat.copyWith(pullRequests: known));
+      PullRequestFinder(
+        config,
+        settingsIn(config),
+        shell,
+      ).find(chat.copyWith(pullRequests: known));
 
   test("the branch of each worktree, five directories down at most", () async {
     addWorktree("worktree", "none");
@@ -168,9 +174,9 @@ void main() {
   });
 
   test("under the project's own environment", () async {
-    final settings = ProjectSettings.load(config)
-      ..environment = {"GH_TOKEN": "work"};
-    await settings.save(config);
+    await settingsIn(config).write(SettingKeys.environment, {
+      "GH_TOKEN": "work",
+    }, const SettingAddress.project(SettingsOrigin.here));
 
     await find([_pr(1, PullRequestState.open)]);
 

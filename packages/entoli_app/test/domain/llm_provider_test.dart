@@ -3,9 +3,9 @@ import "dart:convert";
 import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/agent/llm/llm_registry.dart";
 import "package:entoli_app/data/builtin/llm/providers/presets.dart";
-import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/llm_provider.dart";
 import "package:entoli_core/model/permission.dart";
+import "package:entoli_core/model/settings/origin.dart";
 
 import "../data/builtin/builtin_fakes.dart";
 import "../harness.dart";
@@ -180,7 +180,7 @@ void main() {
         jsonEncode({"defaultModelId": "gpt-x"}),
       );
 
-      final loaded = AppSettings.load(config);
+      final loaded = settingsIn(config).appAt(SettingsOrigin.here);
 
       expect(loaded.defaultModelId, "gpt-x");
       expect(loaded.llmProviders, isEmpty);
@@ -203,9 +203,12 @@ void main() {
           }),
         );
 
-        expect(AppSettings.load(config).llmProviders.map((p) => p.id), [
-          "good",
-        ]);
+        expect(
+          settingsIn(
+            config,
+          ).appAt(SettingsOrigin.here).llmProviders.map((p) => p.id),
+          ["good"],
+        );
       },
     );
   });

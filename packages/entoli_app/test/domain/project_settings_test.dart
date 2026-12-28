@@ -3,6 +3,9 @@ import "dart:io";
 import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/model/config.dart";
 import "package:entoli_core/model/project_settings.dart";
+import "package:entoli_core/model/settings/address.dart";
+import "package:entoli_core/model/settings/keys.dart";
+import "package:entoli_core/model/settings/origin.dart";
 
 import "../harness.dart";
 
@@ -16,12 +19,17 @@ void main() {
     Directory(config.projectDir(project: "work")).createSync(recursive: true);
   });
 
-  ProjectSettings load() => ProjectSettings.load(config, project: "work");
+  const at = SettingAddress.project(SettingsOrigin.here, project: "work");
+
+  ProjectSettings load() =>
+      settingsIn(config).projectAt(at.origin, project: at.project);
   String? file() =>
       config.documents.read(config.projectSettingsFile(project: "work"));
 
   test("defaults write nothing and absent keys load as inherit", () async {
-    await (ProjectSettings()..environment = {}).save(config, project: "work");
+    await settingsIn(
+      config,
+    ).writeAll((ProjectSettings()..environment = {}).doc, at);
     expect(file(), isNot(contains("/src/app")));
     expect(load().projectFolder, isNull);
     final loaded = load();
@@ -44,12 +52,9 @@ void main() {
   });
 
   test("the project folder round-trips and clears to nothing", () async {
-    await (ProjectSettings()..projectFolder = "/src/app").save(
-      config,
-      project: "work",
-    );
+    await settingsIn(config).write(SettingKeys.projectFolder, "/src/app", at);
     expect(load().projectFolder, "/src/app");
-    await (load()..projectFolder = null).save(config, project: "work");
+    await settingsIn(config).write(SettingKeys.projectFolder, null, at);
     expect(file(), isNot(contains("/src/app")));
     expect(load().projectFolder, isNull);
   });

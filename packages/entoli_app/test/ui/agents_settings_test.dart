@@ -512,7 +512,7 @@ void main() {
         final face = await readAgentPicture(
           app.config,
           "researcher",
-          promptTiers(project: "work", config: app.config),
+          promptTiers(project: "work", settings: app.stored),
         );
         expect((face! as AgentPhoto).bytes, onePixelPng);
       });

@@ -8,7 +8,10 @@ import "package:entoli_core/model/background_work.dart";
 import "package:entoli_core/model/chat_repository.dart";
 import "package:entoli_core/model/llm_provider.dart";
 import "package:entoli_core/model/mcp_server_config.dart" show mcpSignInKey;
+import "package:entoli_core/model/settings/address.dart";
 import "package:entoli_core/model/settings/keys.dart";
+import "package:entoli_core/model/settings/origin.dart";
+import "package:entoli_core/model/settings/settings_repo.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_test/flutter_test.dart";
 
@@ -78,21 +81,21 @@ void main() {
     "carries the provider keys only where asked, and restores them",
     () async {
       final config = container.read(appConfigProvider);
-      final settings = AppSettings.load(config)
-        ..llmProviders = const [
-          LlmProviderConfig(
-            id: "openai",
-            api: LlmApi.openai,
-            baseUrl: "https://api.openai.com/v1",
-          ),
-        ];
-      await settings.save(config);
+      final settings = SettingsRepo(AppData(config));
+      const at = SettingAddress.app(SettingsOrigin.here);
+      await settings.write(SettingKeys.llmProviders, const [
+        LlmProviderConfig(
+          id: "openai",
+          api: LlmApi.openai,
+          baseUrl: "https://api.openai.com/v1",
+        ),
+      ], at);
       await secrets.setProviderKey("openai", "sk-1");
       final busy = container.read(backupBusyProvider.notifier);
       await busy.run(busy.export);
       expect((await openBackup(handoff.saved.last.path)).providerKeys, isEmpty);
 
-      await (settings..backupProviderKeys = true).save(config);
+      await settings.write(SettingKeys.backupProviderKeys, true, at);
       await busy.run(busy.export);
       final backup = await openBackup(handoff.saved.last.path);
       expect(backup.providerKeys, {"openai": "sk-1"});
@@ -115,9 +118,11 @@ void main() {
       await busy.run(busy.export);
       expect((await openBackup(handoff.saved.last.path)).mcpSecrets, isEmpty);
 
-      await (AppSettings.load(
-        config,
-      )..doc.set(SettingKeys.backupMcpSecrets, true)).save(config);
+      await SettingsRepo(AppData(config)).write(
+        SettingKeys.backupMcpSecrets,
+        true,
+        SettingAddress.app(SettingsOrigin.here),
+      );
       await busy.run(busy.export);
       final backup = await openBackup(handoff.saved.last.path);
       expect(backup.mcpSecrets, {"s1.header.X-Api-Key": "sk-2"});

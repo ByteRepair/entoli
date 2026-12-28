@@ -37,6 +37,10 @@ import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/model_info.dart";
 import "package:entoli_core/model/permission.dart";
 import "package:entoli_core/model/prompt_library.dart";
+import "package:entoli_core/model/settings/address.dart";
+import "package:entoli_core/model/settings/keys.dart";
+import "package:entoli_core/model/settings/origin.dart";
+import "package:entoli_core/model/settings/settings_repo.dart";
 import "package:entoli_core/model/shell.dart";
 import "package:entoli_core/agent/builtin_options.dart";
 import "package:entoli_core/agent/templates.dart" show entoliCreditTrailer;
@@ -83,6 +87,7 @@ void main() {
     shell = FakeShell(respond ?? okEmpty);
     final backend = BuiltinBackend(
       config: config,
+      settings: SettingsRepo(AppData(config)),
       shell: shell,
       webSearch: FakeWebSearch(),
       store: FileChatStore(config),
@@ -1004,7 +1009,11 @@ void main() {
           final backend = backendOver([
             [finish],
           ]);
-          await (AppSettings.load(config)..totalContext = 32000).save(config);
+          await SettingsRepo(AppData(config)).write(
+            SettingKeys.totalContext,
+            32000,
+            SettingAddress.app(SettingsOrigin.here),
+          );
           final project = File(config.projectInstructionsFile());
           project.writeAsStringSync("p" * 120000);
 
@@ -3067,7 +3076,11 @@ void main() {
         "the next", () async {
       // A window the model's catalog does not know is the settings' guess,
       // small enough here that the two big messages cannot share an ask.
-      await (AppSettings.load(config)..totalContext = 8192).save(config);
+      await SettingsRepo(AppData(config)).write(
+        SettingKeys.totalContext,
+        8192,
+        SettingAddress.app(SettingsOrigin.here),
+      );
       final backend = backendOver([
         [saidOnly("<summary>the first half</summary>")],
         [saidOnly("<summary>all of it</summary>")],
@@ -3116,7 +3129,11 @@ void main() {
 
     test("a step too big for an ask alone keeps its ends and says what was "
         "cut", () async {
-      await (AppSettings.load(config)..totalContext = 8192).save(config);
+      await SettingsRepo(AppData(config)).write(
+        SettingKeys.totalContext,
+        8192,
+        SettingAddress.app(SettingsOrigin.here),
+      );
       final backend = backendOver([
         [saidOnly("<summary>greeted</summary>")],
         [saidOnly("<summary>done</summary>")],

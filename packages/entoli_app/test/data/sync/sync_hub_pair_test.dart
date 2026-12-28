@@ -641,7 +641,11 @@ void main() {
       await Directory(
         config.projectDir(project: project),
       ).create(recursive: true);
-      await (ProjectSettings()..omada = true).save(config, project: project);
+      await SettingsRepo(AppData(config)).write(
+        SettingKeys.omada,
+        true,
+        SettingAddress.project(SettingsOrigin.here, project: project),
+      );
     }
 
     await omadaOn(home.config, "work");

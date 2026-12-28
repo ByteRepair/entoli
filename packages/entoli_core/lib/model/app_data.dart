@@ -117,13 +117,28 @@ abstract interface class RemoteWriter {
 /// Reading and writing files is through [AppConfig.documents] and synchronous
 /// where it can be; only persisting a write is a future.
 class AppData {
-  AppData(this.config, {this.deviceId, this.remoteWriter});
+  AppData(this.config, {String? deviceId, this.remoteWriter}) {
+    this.deviceId = deviceId;
+  }
 
   final AppConfig config;
 
   /// This device's id, stamped on each change made here; null before the
   /// sync identity is known.
-  String? deviceId;
+  String? get deviceId => _deviceId;
+
+  set deviceId(String? value) {
+    if (value == _deviceId) return;
+    _deviceId = value;
+    if (value == null) return;
+    // Documents read before the id was known stamp changes with none: they are
+    // read again, so what is changed from now on says which device changed it.
+    _documents.removeWhere(
+      (key, held) => key.deviceId == null && held.doc.by == null,
+    );
+  }
+
+  String? _deviceId;
 
   /// Where a write to a paired device's document is sent; null while no hub
   /// is bound.

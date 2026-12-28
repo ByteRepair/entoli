@@ -419,6 +419,7 @@ final deviceIntegrationsProvider = Provider<DeviceIntegrations>(
 final mcpServersProvider = Provider<McpServers>(
   (ref) => McpServers(
     config: ref.watch(appConfigProvider),
+    settings: ref.watch(settingsRepoProvider),
     transports: const NoMcpTransports(),
     client: const McpClientInfo(name: "Entoli", version: "0"),
     launcher: ref.watch(linkLauncherProvider),
@@ -502,7 +503,11 @@ class PromptLibraryNotifier extends Notifier<PromptLibrary> {
   /// for the `task` tool and its skills.
   Future<void> reload() async {
     final next = await PromptLibrary.from(
-      createPromptSources(ref.read(appConfigProvider), project: project),
+      createPromptSources(
+        ref.read(appConfigProvider),
+        project: project,
+        settings: ref.read(settingsRepoProvider),
+      ),
     );
     state = next;
     final backend = ref.read(agentBackendProvider);
@@ -1861,7 +1866,10 @@ final agentPictureProvider = FutureProvider.autoDispose
       return readAgentPicture(
         config,
         key.name,
-        promptTiers(project: key.project, config: config),
+        promptTiers(
+          project: key.project,
+          settings: ref.watch(settingsRepoProvider),
+        ),
       );
     });
 

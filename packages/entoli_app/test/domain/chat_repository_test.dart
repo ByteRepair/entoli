@@ -103,7 +103,7 @@ void main() {
     String? model,
   }) async {
     Directory(config.chatDir(chatId)).createSync(recursive: true);
-    await SettingsRepo(AppData(config)).writeAll(
+    await settingsIn(config).writeAll(
       ChatMeta(provider: provider, model: model).doc,
       SettingAddress.chat(SettingsOrigin.here, chatId),
     );
@@ -265,7 +265,7 @@ void main() {
         .toList();
     expect(backend.prompts.last.settings.reasoningEffort, ReasoningEffort.low);
 
-    await SettingsRepo(AppData(config)).writeAll(
+    await settingsIn(config).writeAll(
       ChatMeta(reasoningEffort: ReasoningEffort.high).doc,
       SettingAddress.chat(SettingsOrigin.here, chat.state.id),
     );
@@ -1084,11 +1084,18 @@ void main() {
       pattern: "podman *",
       decision: PermissionDecision.allow,
     );
-    await (ProjectSettings.load(config, project: "work")
-          ..permissions = [podman]
-          ..writableDirs = ["~/.local/share"])
-        .save(config, project: "work");
-    await (ProjectSettings.load(config)..sandbox = false).save(config);
+    await settingsIn(config).writeAll(
+      ProjectSettings(
+        permissions: [podman],
+        writableDirs: ["~/.local/share"],
+      ).doc,
+      const SettingAddress.project(SettingsOrigin.here, project: "work"),
+    );
+    await settingsIn(config).write(
+      SettingKeys.sandbox,
+      false,
+      const SettingAddress.project(SettingsOrigin.here),
+    );
     await repo.saveMeta(
       chat.state.id,
       ChatMeta(approveMode: ApproveMode.never),
@@ -1121,10 +1128,10 @@ void main() {
         )
         .toList();
     final policy = backend.prompts.last.settings.policy;
-    await (ProjectSettings.load(
-      config,
-      project: "work",
-    )..writableDirs = ["/srv/repo", "/srv/data"]).save(config, project: "work");
+    await settingsIn(config).write(SettingKeys.writableDirs, [
+      "/srv/repo",
+      "/srv/data",
+    ], const SettingAddress.project(SettingsOrigin.here, project: "work"));
     await repo.saveMeta(chat.state.id, ChatMeta(writableDirs: ["/srv/repo"]));
 
     expect((await policy()).writableDirs, ["/srv/repo", "/srv/data"]);
@@ -1138,11 +1145,16 @@ void main() {
     await writeChatVia(repo, other);
     final app = tempDir().path;
     final defaults = tempDir().path;
-    await (ProjectSettings.load(
-      config,
-      project: "work",
-    )..projectFolder = app).save(config, project: "work");
-    await (ProjectSettings.load(config)..projectFolder = defaults).save(config);
+    await settingsIn(config).write(
+      SettingKeys.projectFolder,
+      app,
+      const SettingAddress.project(SettingsOrigin.here, project: "work"),
+    );
+    await settingsIn(config).write(
+      SettingKeys.projectFolder,
+      defaults,
+      const SettingAddress.project(SettingsOrigin.here),
+    );
     Future<TurnSettings> settingsOf(String id) async {
       await repo
           .sendPrompt(
@@ -1266,10 +1278,9 @@ void main() {
             argumentsText: "https://docs.example.com/guide",
           ),
         );
-        final settings = ProjectSettings.load(
+        final settings = settingsIn(
           config,
-          project: chat.state.project,
-        );
+        ).projectAt(SettingsOrigin.here, project: chat.state.project);
         expect(settings.permissions, hasLength(1));
         // The standing answer is the webfetch star, covering the tool and
         // fetcher commands alike.
@@ -1345,10 +1356,9 @@ void main() {
           ApprovalResponse.alwaysAllowProject,
           approval: asked("d-2", "/home/yiannis/Projects/y"),
         );
-        final settings = ProjectSettings.load(
+        final settings = settingsIn(
           config,
-          project: projected.state.project,
-        );
+        ).projectAt(SettingsOrigin.here, project: projected.state.project);
         expect(settings.writableDirs, ["/home/yiannis/Projects/y"]);
         expect(
           (await other.loadMeta(projected.state.id)).writableDirs,
@@ -1530,10 +1540,9 @@ void main() {
           unsandboxed: true,
         ),
       );
-      final settings = ProjectSettings.load(
+      final settings = settingsIn(
         config,
-        project: chat.state.project,
-      );
+      ).projectAt(SettingsOrigin.here, project: chat.state.project);
       final rule = settings.permissions.single;
       expect(rule.pattern, "podman version *");
       expect(rule.unconfined, isTrue);

@@ -9,6 +9,8 @@ import "package:entoli_core/model/app_data.dart";
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/chat_repository.dart";
 import "package:entoli_core/model/project_settings.dart";
+import "package:entoli_core/model/settings/address.dart";
+import "package:entoli_core/model/settings/origin.dart";
 import "package:entoli_core/model/tone.dart";
 
 import "../fakes.dart";
@@ -39,8 +41,11 @@ void main() {
   test(
     "the app-level tone and citations round-trip; defaults leave no trace",
     () async {
-      await AppSettings(tone: Tone.direct, citations: true).save(config);
-      final loaded = AppSettings.load(config);
+      const at = SettingAddress.app(SettingsOrigin.here);
+      await settingsIn(
+        config,
+      ).writeAll(AppSettings(tone: Tone.direct, citations: true).doc, at);
+      final loaded = settingsIn(config).appAt(SettingsOrigin.here);
       expect(loaded.tone, Tone.direct);
       expect(loaded.citations, isTrue);
 
@@ -49,9 +54,9 @@ void main() {
       final json =
           jsonDecode(config.documents.read(path)!) as Map<String, dynamic>;
       await config.documents.write(path, jsonEncode(json..["tone"] = "shouty"));
-      expect(AppSettings.load(config).tone, Tone.none);
+      expect(settingsIn(config).appAt(SettingsOrigin.here).tone, Tone.none);
 
-      await AppSettings().save(config);
+      await settingsIn(config).writeAll(AppSettings().doc, at);
       final written = jsonDecode(config.documents.read(path)!) as Map;
       expect(written.containsKey("tone"), isFalse);
       expect(written.containsKey("citations"), isFalse);
@@ -61,12 +66,23 @@ void main() {
   test(
     "Made using Entoli is on until turned off, and only off is written",
     () async {
-      expect(AppSettings.load(config).madeUsingEntoli, isTrue);
+      const at = SettingAddress.app(SettingsOrigin.here);
+      expect(
+        settingsIn(config).appAt(SettingsOrigin.here).madeUsingEntoli,
+        isTrue,
+      );
 
-      await AppSettings(madeUsingEntoli: false).save(config);
-      expect(AppSettings.load(config).madeUsingEntoli, isFalse);
+      await settingsIn(
+        config,
+      ).writeAll(AppSettings(madeUsingEntoli: false).doc, at);
+      expect(
+        settingsIn(config).appAt(SettingsOrigin.here).madeUsingEntoli,
+        isFalse,
+      );
 
-      await AppSettings(madeUsingEntoli: true).save(config);
+      await settingsIn(
+        config,
+      ).writeAll(AppSettings(madeUsingEntoli: true).doc, at);
       final written =
           jsonDecode(config.documents.read(config.settingsFile)!) as Map;
       expect(written.containsKey("madeUsingEntoli"), isFalse);
@@ -104,7 +120,10 @@ void main() {
 
     test("the project's answer stands over the app's", () async {
       makeProject("proj");
-      await ProjectSettings(tone: Tone.kind).save(config, project: "proj");
+      await settingsIn(config).writeAll(
+        ProjectSettings(tone: Tone.kind).doc,
+        SettingAddress.project(SettingsOrigin.here, project: "proj"),
+      );
       final settings = await settingsOf(
         AppSettings(tone: Tone.direct, citations: true),
         project: "proj",
@@ -116,7 +135,10 @@ void main() {
 
     test("a project's explicit off stands over the app's on", () async {
       makeProject("proj");
-      await ProjectSettings(citations: false).save(config, project: "proj");
+      await settingsIn(config).writeAll(
+        ProjectSettings(citations: false).doc,
+        SettingAddress.project(SettingsOrigin.here, project: "proj"),
+      );
       final settings = await settingsOf(
         AppSettings(citations: true),
         project: "proj",

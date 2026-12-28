@@ -270,7 +270,7 @@ void main() {
     await tester.pump();
     await more(tester, "Auto-correct");
     expect(
-      AppSettings.load(app.config).editor,
+      app.storedSettings.editor,
       const EditorPreferences(textScale: 2, autocorrect: true),
     );
 
@@ -359,7 +359,7 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.keyW);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
     await settleIo(tester);
-    expect(AppSettings.load(app.config).editor.wrap, isTrue);
+    expect(app.storedSettings.editor.wrap, isTrue);
     expect(editor(tester).wordWrap, isTrue);
   });
 

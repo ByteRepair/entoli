@@ -4,6 +4,8 @@ import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/agent/memory/store.dart";
 import "package:entoli_core/model/project.dart" show localProject;
 import "package:entoli_core/model/project_settings.dart";
+import "package:entoli_core/model/settings/address.dart";
+import "package:entoli_core/model/settings/origin.dart";
 import "package:entoli_core/model/tristate.dart";
 import "package:entoli_app/providers.dart";
 import "package:entoli_app/ui/memory/memory_page.dart";
@@ -171,9 +173,10 @@ void main() {
       await seed(tester);
       await io(
         tester,
-        () => ProjectSettings(
-          memory: Tristate.on,
-        ).save(app.config, project: "work"),
+        () => app.stored.writeAll(
+          ProjectSettings(memory: Tristate.on).doc,
+          const SettingAddress.project(SettingsOrigin.here, project: "work"),
+        ),
       );
       await open(tester, project: "work");
       expect(titles(tester), ["own fact"]);

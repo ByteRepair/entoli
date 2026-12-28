@@ -8,8 +8,9 @@ import "../../model/cards/skill_card.dart";
 import "../../model/builtin_project.dart" show omadaBaseProject;
 import "../../model/models.dart";
 import "../../model/project.dart" show defaultProjectDir, omadaFor;
-import "../../model/project_settings.dart";
 import "../../model/prompt_library.dart";
+import "../../model/settings/origin.dart";
+import "../../model/settings/settings_repo.dart";
 import "../../model/skill_listing.dart";
 import "../../model/bundled_skill_data.dart";
 import "skill_validate.dart";
@@ -19,14 +20,14 @@ import "skill_validate.dart";
 /// order is the precedence.
 List<String> promptTiers({
   required String? project,
-  required AppConfig? config,
+  required SettingsRepo? settings,
 }) => tiersFor(
   project,
   omada: omadaFor(
     project,
-    projectOmada: config == null
-        ? false
-        : ProjectSettings.load(config, project: project).omada,
+    projectOmada:
+        settings?.projectAt(SettingsOrigin.here, project: project).omada ??
+        false,
   ),
 );
 
@@ -37,8 +38,9 @@ List<String> promptTiers({
 List<({String path, bool executable})> promptDirsOf(
   AppConfig config, {
   String? project,
+  required SettingsRepo settings,
 }) => [
-  for (final tier in promptTiers(project: project, config: config)) ...[
+  for (final tier in promptTiers(project: project, settings: settings)) ...[
     (path: config.bundledSkillsDir(project: tier), executable: true),
     (
       path: config.promptsDir(CompletionKind.skill, project: tier),
@@ -68,7 +70,7 @@ List<String> tiersFor(String? project, {required bool omada}) => [
 /// `packages/entoli_core/lib/model/AGENTS.md`.
 class BundledPrompts implements PromptSource {
   // Not const: the tiers resolve off the config at first use.
-  BundledPrompts({this.config, this.project});
+  BundledPrompts({this.config, this.project, this.settings});
 
   /// Whose filesystem the bundled skills' base directories are written to.
   /// Null loads no skills: a test exercising the agent half alone.
@@ -78,10 +80,13 @@ class BundledPrompts implements PromptSource {
   /// the default project, the way it is everywhere else a project is named.
   final String? project;
 
+  /// Where the project's Omada setting is read from; null reads it as off.
+  final SettingsRepo? settings;
+
   /// The tiers this source serves, resolved once per source.
   late final List<String> _tiers = promptTiers(
     project: project,
-    config: config,
+    settings: settings,
   );
 
   @override
@@ -163,7 +168,7 @@ class BundledPrompts implements PromptSource {
 /// directories, layered over the default set.
 class DirectoryPrompts implements PromptSource {
   // Not const, for the same reason [BundledPrompts] is not.
-  DirectoryPrompts(this.config, {this.project});
+  DirectoryPrompts(this.config, {this.project, this.settings});
 
   final AppConfig config;
 
@@ -171,11 +176,14 @@ class DirectoryPrompts implements PromptSource {
   /// the default project, the way it is everywhere else a project is named.
   final String? project;
 
+  /// Where the project's Omada setting is read from; null reads it as off.
+  final SettingsRepo? settings;
+
   /// The tiers this source serves, resolved once — see
   /// [BundledPrompts._tiers].
   late final List<String> _tiers = promptTiers(
     project: project,
-    config: config,
+    settings: settings,
   );
 
   @override

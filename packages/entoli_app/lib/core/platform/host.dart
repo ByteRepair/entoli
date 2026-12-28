@@ -11,7 +11,8 @@ import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/sync/cloud_board.dart";
 import "package:entoli_core/model/model_budget.dart";
 import "package:entoli_core/model/model_process.dart";
-import "package:entoli_core/model/app_settings.dart";
+import "package:entoli_core/model/settings/origin.dart";
+import "package:entoli_core/model/settings/settings_repo.dart";
 import "package:entoli_core/model/agent_browser.dart";
 import "package:entoli_core/model/app_update.dart";
 import "package:entoli_core/model/log.dart";
@@ -91,10 +92,10 @@ AppUpdateHost createAppUpdateHost(String cacheDir) {
 /// The browser the agent drives: on the three desktops whatever Settings >
 /// Agent Browser picked, under `<cache>/browser/`; on the phones the app's
 /// own web views.
-AgentBrowser createAgentBrowser(AppConfig config, String cacheDir) {
+AgentBrowser createAgentBrowser(SettingsRepo settings, String cacheDir) {
   final dir = p.join(cacheDir, "browser");
   final embedded = HeliumDownload(dir, client: tlsClient);
-  String? picked() => AppSettings.load(config).agentBrowser;
+  String? picked() => settings.appAt(SettingsOrigin.here).agentBrowser;
   if (Platform.isAndroid || Platform.isIOS) {
     return WebViewBrowser(
       picked: picked,
@@ -105,10 +106,10 @@ AgentBrowser createAgentBrowser(AppConfig config, String cacheDir) {
   return DesktopBrowser(
     browserDir: dir,
     picked: picked,
-    visible: () => AppSettings.load(config).agentBrowserVisible,
+    visible: () => settings.appAt(SettingsOrigin.here).agentBrowserVisible,
     environment: environmentWithoutAppImage,
     embedded: embedded,
-    idle: () => AppSettings.load(config).agentBrowserIdle.duration,
+    idle: () => settings.appAt(SettingsOrigin.here).agentBrowserIdle.duration,
   );
 }
 

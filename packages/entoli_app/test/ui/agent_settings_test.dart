@@ -2,11 +2,12 @@ import "package:flutter/material.dart";
 import "package:flutter/services.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/agent/llm/llm_client.dart" show LlmException;
-import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/confinement.dart";
 import "package:entoli_core/model/llm_provider.dart";
 import "package:entoli_core/model/permission.dart";
 import "package:entoli_core/model/project_settings.dart";
+import "package:entoli_core/model/settings/address.dart";
+import "package:entoli_core/model/settings/origin.dart";
 import "package:entoli_app/providers.dart";
 import "package:entoli_app/ui/settings/provider_picker.dart"
     show CardBox, ProviderCard, ProviderPickerPage;
@@ -537,7 +538,7 @@ void main() {
         app.container.read(appSettingsProvider).approveMode,
         ApproveMode.never,
       );
-      expect(AppSettings.load(app.config).approveMode, ApproveMode.never);
+      expect(app.storedSettings.approveMode, ApproveMode.never);
     });
 
     testWidgets("auto is disabled when no classifier model is set", (
@@ -598,7 +599,13 @@ void main() {
             decision: PermissionDecision.allow,
           ),
         ];
-      await io(tester, () => settings.save(app.config, project: null));
+      await io(
+        tester,
+        () => app.stored.writeAll(
+          settings.doc,
+          const SettingAddress.project(SettingsOrigin.here),
+        ),
+      );
       app.container.invalidate(projectSettingsProvider(null));
       await pumpSettings(tester, app, SettingsCategory.terminal);
       await scrollTo(tester, find.text("Permissions"));
@@ -645,10 +652,7 @@ void main() {
       await settleIo(tester);
       await scrollTo(tester, find.text("Shell commands (bash): podman *"));
 
-      final rule = ProjectSettings.load(
-        app.config,
-        project: null,
-      ).permissions.single;
+      final rule = app.storedProjectSettings(null).permissions.single;
       expect(rule.pattern, "podman *");
       expect(rule.decision, isNull);
       expect(rule.unconfined, isTrue);
@@ -678,10 +682,7 @@ void main() {
       await settleIo(tester);
       await scrollTo(tester, find.text("Shell commands (bash): git push *"));
 
-      final rule = ProjectSettings.load(
-        app.config,
-        project: null,
-      ).permissions.single;
+      final rule = app.storedProjectSettings(null).permissions.single;
       expect(rule.pattern, "git push *");
       expect(rule.decision, PermissionDecision.allow);
       expect(rule.network, isTrue);
@@ -706,7 +707,13 @@ void main() {
             network: true,
           ),
         ];
-      await io(tester, () => settings.save(app.config, project: null));
+      await io(
+        tester,
+        () => app.stored.writeAll(
+          settings.doc,
+          const SettingAddress.project(SettingsOrigin.here),
+        ),
+      );
       app.container.invalidate(projectSettingsProvider(null));
       await pumpSettings(tester, app, SettingsCategory.terminal);
       final row = find.text("Shell commands (bash): podman *");
@@ -722,10 +729,7 @@ void main() {
       await io(tester, () async {});
       await settleIo(tester);
 
-      final rule = ProjectSettings.load(
-        app.config,
-        project: null,
-      ).permissions.single;
+      final rule = app.storedProjectSettings(null).permissions.single;
       expect(rule.writes, ["/run/user/1000/libpod"]);
       expect(rule.network, isTrue);
     });
@@ -741,7 +745,13 @@ void main() {
             writes: ["/run/user/1000/libpod"],
           ),
         ];
-      await io(tester, () => settings.save(app.config, project: null));
+      await io(
+        tester,
+        () => app.stored.writeAll(
+          settings.doc,
+          const SettingAddress.project(SettingsOrigin.here),
+        ),
+      );
       app.container.invalidate(projectSettingsProvider(null));
       await pumpSettings(tester, app, SettingsCategory.terminal);
       final row = find.text("Shell commands (bash): podman *");

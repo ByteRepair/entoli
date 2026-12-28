@@ -23,6 +23,10 @@ import "package:entoli_core/model/room/background.dart";
 import "package:entoli_core/model/room/chat_room.dart";
 import "package:entoli_core/model/room/room_state.dart";
 import "package:entoli_core/model/room/sub_agent_rooms.dart";
+import "package:entoli_core/model/settings/address.dart";
+import "package:entoli_core/model/settings/keys.dart";
+import "package:entoli_core/model/settings/origin.dart";
+import "package:entoli_core/model/settings/settings_repo.dart";
 import "package:entoli_core/model/shell.dart";
 import "package:entoli_core/model/sub_agents.dart";
 import "package:entoli_core/model/sub_sessions.dart";
@@ -140,6 +144,7 @@ void main() {
     ]);
     backend = BuiltinBackend(
       config: config,
+      settings: SettingsRepo(AppData(config)),
       shell: shell,
       webSearch: FakeWebSearch(),
       store: store,
@@ -344,7 +349,11 @@ void main() {
         [saidOnly("from below")],
         [saidOnly("from the middle")],
       ]);
-      await (AppSettings.load(config)..subAgentMaxDepth = 2).save(config);
+      await SettingsRepo(AppData(config)).write(
+        SettingKeys.subAgentMaxDepth,
+        2,
+        SettingAddress.app(SettingsOrigin.here),
+      );
       final toTheMiddle = repo.inboxOf(chat.child("s1")).posted.first;
 
       final result = await delegation().start(

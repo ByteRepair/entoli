@@ -22,6 +22,8 @@ import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/prompt_library.dart";
 import "package:entoli_core/model/skill_listing.dart";
 import "package:entoli_core/model/project_settings.dart";
+import "package:entoli_core/model/settings/address.dart";
+import "package:entoli_core/model/settings/origin.dart";
 
 import "../../harness.dart";
 import "../../repo.dart";
@@ -38,15 +40,18 @@ Future<void> install(AppConfig config) => installBundledSkills(
   ReadOnlyDirs((paths, {required writable, executable = false}) async {}),
 );
 
-/// A project directory with its `project.json` seeded through
-/// [ProjectSettings.save], which is `documents.write` underneath.
+/// A project directory with its `project.json` seeded through the settings
+/// store, which is `documents.write` underneath.
 Future<void> seedProject(
   AppConfig config,
   String project, {
   required bool omada,
 }) async {
   Directory(config.projectDir(project: project)).createSync(recursive: true);
-  await (ProjectSettings()..omada = omada).save(config, project: project);
+  await settingsIn(config).writeAll(
+    (ProjectSettings()..omada = omada).doc,
+    SettingAddress.project(SettingsOrigin.here, project: project),
+  );
 }
 
 void seedAgent(
@@ -690,7 +695,7 @@ void main() {
       seedPicture(config, "default", "scout", [1]);
       seedPicture(config, "work", "scout", [2, 2]);
 
-      final tiers = promptTiers(project: "work", config: config);
+      final tiers = promptTiers(project: "work", settings: settingsIn(config));
       expect(tiers, ["default", "work"]);
 
       expect(await _bytes(readAgentPicture(config, "scout", tiers)), [
@@ -702,7 +707,7 @@ void main() {
           readAgentPicture(
             config,
             "scout",
-            promptTiers(project: null, config: config),
+            promptTiers(project: null, settings: settingsIn(config)),
           ),
         ),
         [1],
@@ -722,7 +727,7 @@ void main() {
           readAgentPicture(
             config,
             "scout",
-            promptTiers(project: "on-team", config: config),
+            promptTiers(project: "on-team", settings: settingsIn(config)),
           ),
         ),
         [7],
@@ -732,7 +737,7 @@ void main() {
           readAgentPicture(
             config,
             "scout",
-            promptTiers(project: "off-team", config: config),
+            promptTiers(project: "off-team", settings: settingsIn(config)),
           ),
         ),
         isNull,
@@ -744,7 +749,7 @@ void main() {
       () async {
         final config = tempConfig();
         await config.ensureDirs();
-        final tiers = promptTiers(project: null, config: config);
+        final tiers = promptTiers(project: null, settings: settingsIn(config));
 
         expect(await _bytes(readAgentPicture(config, "scout", tiers)), isNull);
         // A stray file with another extension is no picture — only the .png is.
@@ -763,7 +768,7 @@ void main() {
       "user gives them", () async {
     final config = tempConfig();
     await config.ensureDirs();
-    final tiers = promptTiers(project: "work", config: config);
+    final tiers = promptTiers(project: "work", settings: settingsIn(config));
 
     for (final (name, colour) in [
       ("athena", 0xf4f4f4),
@@ -788,7 +793,11 @@ void main() {
     await seedProject(config, "on-team", omada: true);
     await seedProject(config, "off-team", omada: false);
     List<String> agents(String project) => [
-      for (final dir in promptDirsOf(config, project: project))
+      for (final dir in promptDirsOf(
+        config,
+        project: project,
+        settings: settingsIn(config),
+      ))
         if (!dir.executable) dir.path,
     ];
 

@@ -321,7 +321,7 @@ void main() {
       expect(answers(voiceSpeechSlot.keys).providerId, google.id);
 
       await notifier.setShowCommandChips(false);
-      expect(voiceSpeechSlot.of(AppSettings.load(app.config)), pick);
+      expect(voiceSpeechSlot.of(app.storedSettings), pick);
     });
 
     for (final (what, gone) in [

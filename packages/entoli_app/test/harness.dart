@@ -45,8 +45,10 @@ import "package:entoli_core/model/workspace.dart" show Workspace;
 import "package:entoli_core/model/agent_backend.dart";
 import "package:entoli_core/model/agent_browser.dart";
 import "package:entoli_core/model/app_secrets.dart";
+import "package:entoli_core/model/app_data.dart";
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/app_update.dart";
+import "package:entoli_core/model/project_settings.dart";
 import "package:entoli_app/ui/widgets/prompt_field.dart";
 import "package:entoli_core/model/chat_log.dart";
 import "package:entoli_core/model/chat_meta.dart";
@@ -479,6 +481,15 @@ class TestApp {
   /// The sidebar's data, as the shell hands it to the view.
   SidebarData get sidebarData => container.read(sidebarDataProvider);
 
+  /// This device's settings documents as they stand on disk, read the way the
+  /// app reads them rather than off the notifier's state.
+  SettingsRepo get stored => SettingsRepo(container.read(appDataProvider));
+
+  AppSettings get storedSettings => stored.appAt(SettingsOrigin.here);
+
+  ProjectSettings storedProjectSettings(String? project) =>
+      stored.projectAt(SettingsOrigin.here, project: project);
+
   /// Loads [modelId] the way a turn would, under the default settings.
   Future<LocalInstance> serveLocal(
     String modelId, {
@@ -488,14 +499,15 @@ class TestApp {
       .read(localEngineProvider)
       .serve(modelId, testLocalOptions(device: device, maxRunning: maxRunning));
 
-  /// Settings on disk, written the way the app writes them, which also updates
-  /// the synchronous copy `AppSettings.load` reads. Anything already holding
-  /// the old ones has to read again: the notifier is how the app would tell
-  /// them, and this goes behind its back.
-  Future<void> seedSettings(AppSettings settings) {
-    final saved = settings.save(config);
+  /// Settings on disk, written the way the app writes them. Anything already
+  /// holding the old ones has to read again: the notifier is how the app would
+  /// tell them, and this goes behind its back.
+  Future<void> seedSettings(AppSettings settings) async {
+    final refused = await SettingsRepo(
+      container.read(appDataProvider),
+    ).writeAll(settings.doc, SettingAddress.app(SettingsOrigin.here));
+    if (refused != null) throw StateError(refused);
     container.invalidate(appSettingsProvider);
-    return saved;
   }
 
   /// Each paired device's projects listed apart from this device's rather than
@@ -1268,6 +1280,10 @@ Directory tempDir([String prefix = "agent_chat_test_"]) {
 /// launch is in.
 Future<AppConfig> loadedTempConfig() =>
     AppConfig.load(const LocalFileSystem(), tempDir().path);
+
+/// [config]'s settings store, for a test with no app around to hold the one
+/// [TestApp.stored] is.
+SettingsRepo settingsIn(AppConfig config) => SettingsRepo(AppData(config));
 
 /// Reload a project's prompt library and settle, since the reload is real file
 /// I/O; [settle] false leaves the page pumping.

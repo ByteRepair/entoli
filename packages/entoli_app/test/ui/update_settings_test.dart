@@ -1,7 +1,6 @@
 import "dart:convert";
 
 import "package:flutter_test/flutter_test.dart";
-import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_app/ui/settings/settings_category.dart";
 
 import "../fakes.dart";
@@ -44,7 +43,7 @@ void main() {
     await pumpSettings(tester, app, SettingsCategory.general);
     await scrollTo(tester, find.text("Automatically update"));
     expect(
-      AppSettings.load(app.config).autoUpdate,
+      app.storedSettings.autoUpdate,
       isTrue,
       reason: "on is the default, and what nothing written means",
     );
@@ -52,12 +51,12 @@ void main() {
     await tester.tap(find.text("Automatically update"));
     await settleIo(tester);
 
-    expect(AppSettings.load(app.config).autoUpdate, isFalse);
+    expect(app.storedSettings.autoUpdate, isFalse);
 
     await tester.tap(find.text("Automatically update"));
     await settleIo(tester);
 
-    expect(AppSettings.load(app.config).autoUpdate, isTrue);
+    expect(app.storedSettings.autoUpdate, isTrue);
     // Back on is not written: an absent key reads as on, as every
     // off-defaulting bool here does. The clearing keeps its stamp, so another
     // device holding the off value learns it went back.
@@ -74,17 +73,17 @@ void main() {
     app = TestApp.create(updateHost: FakeAppUpdateHost(available: true));
     await pumpSettings(tester, app, SettingsCategory.general);
     await scrollTo(tester, find.text("Update Indicators"));
-    expect(AppSettings.load(app.config).updateIndicators, isTrue);
+    expect(app.storedSettings.updateIndicators, isTrue);
 
     await tester.tap(find.text("Update Indicators"));
     await settleIo(tester);
 
-    expect(AppSettings.load(app.config).updateIndicators, isFalse);
+    expect(app.storedSettings.updateIndicators, isFalse);
 
     await tester.tap(find.text("Update Indicators"));
     await settleIo(tester);
 
-    expect(AppSettings.load(app.config).updateIndicators, isTrue);
+    expect(app.storedSettings.updateIndicators, isTrue);
     // Back on is not written; the clearing keeps its stamp, so another device
     // holding the off value learns it went back.
     final saved =
@@ -112,6 +111,6 @@ void main() {
       switchOn(tester, settingSwitch("Update Indicators")).onChanged,
       isNull,
     );
-    expect(AppSettings.load(app.config).updateIndicators, isTrue);
+    expect(app.storedSettings.updateIndicators, isTrue);
   });
 }

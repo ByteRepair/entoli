@@ -18,6 +18,7 @@ import "package:entoli_core/model/agent_browser.dart"
     show AgentBrowser, EmbeddedBrowser, embeddedBrowserId;
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/settings/keys.dart";
+import "package:entoli_core/model/settings/origin.dart";
 import "package:entoli_core/model/config.dart" show AppConfig;
 import "package:entoli_core/model/download.dart";
 import "package:entoli_core/model/l10n/translation.dart";
@@ -968,7 +969,8 @@ AgentBrowser _cdp(
   EmbeddedBrowser embedded, {
   MethodChannel? webViews,
 }) {
-  String? picked() => AppSettings.load(config).agentBrowser;
+  String? picked() =>
+      settingsIn(config).appAt(SettingsOrigin.here).agentBrowser;
   if (webViews != null) {
     return WebViewBrowser(
       picked: picked,

@@ -6,7 +6,7 @@ import "package:flutter_test/flutter_test.dart";
 import "package:path/path.dart" as p;
 import "package:entoli_browser/entoli_browser.dart";
 import "package:entoli_core/model/agent_browser.dart";
-import "package:entoli_core/model/app_settings.dart";
+import "package:entoli_core/model/settings/origin.dart";
 import "package:entoli_app/providers.dart";
 import "package:entoli_app/ui/settings/settings_category.dart";
 
@@ -23,7 +23,8 @@ void main() {
       "browser", (tester) async {
     app = TestApp.create(
       browser: (config) => WebViewBrowser(
-        picked: () => AppSettings.load(config).agentBrowser,
+        picked: () =>
+            settingsIn(config).appAt(SettingsOrigin.here).agentBrowser,
         embedded: HeliumDownload(p.join(config.dataDir, "browser")),
         webViews: const MethodChannel("agent_chat/browser"),
       ),
@@ -62,7 +63,8 @@ void main() {
       browser: (config) => DesktopBrowser(
         browserDir: p.join(config.dataDir, "browser"),
         picked: () => Platform.resolvedExecutable,
-        visible: () => AppSettings.load(config).agentBrowserVisible,
+        visible: () =>
+            settingsIn(config).appAt(SettingsOrigin.here).agentBrowserVisible,
         environment: () => const {},
         embedded: HeliumDownload(p.join(config.dataDir, "browser")),
       ),
