@@ -44,7 +44,7 @@ class TutorialStep {
     TutorialSignal? passesOn,
     String? awaits,
     bool advance = false,
-    VoidCallback? onShown,
+    void Function(BuildContext context)? onShown,
   }) => TutorialStep(
     id: id,
     title: title,
@@ -99,7 +99,8 @@ class TutorialStep {
   /// its own; only the gate opening does.
   final bool advance;
 
-  /// Called when the step comes up, to put the page in the state the step
-  /// describes.
-  final VoidCallback? onShown;
+  /// Called with the guide's own context when the step comes up, to put the
+  /// page in the state the step describes. That context sits in the root
+  /// overlay, so it reaches the navigator and the provider scope.
+  final void Function(BuildContext context)? onShown;
 }

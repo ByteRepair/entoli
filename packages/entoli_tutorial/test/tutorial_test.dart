@@ -68,7 +68,7 @@ TutorialStep _textStep(
   TutorialSignal? passesOn,
   String? awaits,
   bool advance = false,
-  VoidCallback? onShown,
+  void Function(BuildContext)? onShown,
 }) => TutorialStep(
   id: id,
   title: title,
@@ -1045,7 +1045,7 @@ void main() {
     var shown = 0;
     await start(tester, [
       _textStep("one", "First"),
-      _textStep("two", "Second", onShown: () => shown++),
+      _textStep("two", "Second", onShown: (_) => shown++),
     ]);
     expect(shown, 0);
 

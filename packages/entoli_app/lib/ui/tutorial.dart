@@ -8,8 +8,7 @@ import "package:entoli_core/model/chat_repository.dart"
 import "package:entoli_core/model/l10n/translation.dart" show Translations;
 import "package:entoli_core/model/log.dart" show logFailure;
 import "package:entoli_core/model/models.dart" show CompletionKind, MessageRole;
-import "package:entoli_core/model/project.dart"
-    show ProjectRef, projectNameFrom;
+import "package:entoli_core/model/project.dart" show ProjectRef;
 import "package:entoli_core/transcript/translation.dart"
     show translationProvider;
 import "package:entoli_core/view/widgets/side_panel_frame.dart"
@@ -30,6 +29,7 @@ import "chat/widgets/composer.dart" show ComposerState;
 import "project_actions.dart" show openProjectSettings;
 import "selection.dart";
 import "settings/settings_category.dart" show SettingsCategory, openSettings;
+import "sidebar/project_palette.dart" show NewProjectNamed;
 
 /// A message the user sent to the chat on screen. The chat log reports one as
 /// an append; the guide's step waits on this.
@@ -84,7 +84,7 @@ final tutorialStepsProvider = Provider.autoDispose<List<TutorialStep>>((ref) {
       title: tr.tutorial.composerMenuTitle,
       anchors: const [composerMenuAnchor],
       mode: TutorialStepMode.highlighted,
-      onShown: () => _chatShown(_openComposerMenu),
+      onShown: (context) => _chatShown(context, _openComposerMenu),
       markdown: tr.tutorial.composerMenuBody,
     ),
     TutorialStep.markdown(
@@ -139,7 +139,7 @@ final tutorialStepsProvider = Provider.autoDispose<List<TutorialStep>>((ref) {
           ? completionMenuAnchor(CompletionKind.skill)
           : null,
       advance: true,
-      onShown: () => _chatShown(_reopenComposerMenu),
+      onShown: (context) => _chatShown(context, _reopenComposerMenu),
       markdown: tr.tutorial.skillsBody,
     ),
     TutorialStep.markdown(
@@ -243,7 +243,7 @@ final tutorialStepsProvider = Provider.autoDispose<List<TutorialStep>>((ref) {
       mode: TutorialStepMode.interactive,
       awaits: newProjectNameAnchor,
       advance: true,
-      onShown: _newProjectShown,
+      onShown: (_) => _newProjectShown(),
       markdown: tr.tutorial.newProjectBody,
     ),
     TutorialStep.markdown(
@@ -271,7 +271,7 @@ final tutorialStepsProvider = Provider.autoDispose<List<TutorialStep>>((ref) {
       mode: TutorialStepMode.interactive,
       awaits: chatWorkspaceAnchor,
       advance: true,
-      onShown: _closeDrawerOverChat,
+      onShown: (_) => _closeDrawerOverChat(),
       markdown: tr.tutorial.chatSettingsOpenBody,
     ),
     TutorialStep.markdown(
@@ -304,7 +304,7 @@ final tutorialStepsProvider = Provider.autoDispose<List<TutorialStep>>((ref) {
       mode: TutorialStepMode.interactive,
       awaits: projectSettingsPanelAnchor,
       advance: true,
-      onShown: _closeProjectSettings,
+      onShown: (_) => _closeProjectSettings(),
       markdown: tr.tutorial.projectSettingsOpenBody,
     ),
     TutorialStep.markdown(
@@ -372,7 +372,7 @@ Future<void> openTutorialIfNeeded(
   if (outcome == null) return;
   try {
     // And the settings and project steps left pages open over the chat.
-    await _conversationShown();
+    if (context.mounted) await _conversationShown(context);
     if (outcome == TutorialOutcome.finished) await openWelcomeChat(container);
     await container
         .read(appSettingsProvider.notifier)
@@ -403,7 +403,7 @@ bool get _settingsShown {
 /// it — the new-project page, the project switcher and Settings — are closed
 /// over it before [then] runs. A menu a step opened is not a page: the step
 /// after it points into that menu, so it stays.
-void _chatShown([VoidCallback? then]) {
+void _chatShown(BuildContext _, [VoidCallback? then]) {
   _closePageOverChat();
   then?.call();
 }
@@ -443,9 +443,7 @@ bool _popCurrent(List<String> ids) {
 
 /// Closes every page the tutorial left open over the chat, one at a time, as
 /// back would, so a page that asks is asked.
-Future<void> _conversationShown() async {
-  final page = _chatPage;
-  if (page == null) return;
+Future<void> _conversationShown(BuildContext page) async {
   final routes = ProviderScope.containerOf(
     page,
     listen: false,
@@ -457,53 +455,52 @@ Future<void> _conversationShown() async {
 /// The project switcher sits in the sidebar, so the step brings it back out
 /// where the user put it away: docked again, or the drawer opened where the
 /// window is too narrow to keep it beside the chat.
-void _projectSwitcherShown() => _chatShown(_revealSidebar);
+void _projectSwitcherShown(BuildContext context) =>
+    _chatShown(context, _revealSidebar);
 
 /// The sidebar back on screen where the user put it away: docked again, or the
 /// drawer opened where the window is too narrow to keep it beside the chat.
+/// The panel is below the guide's context, so this is the one thing that has to
+/// be asked from a widget inside the shell.
 void _revealSidebar() {
-  final page = _chatPage;
+  final page = _frameContext;
   if (page != null) SidePanelFrame.of(page)?.reveal();
 }
 
 /// The chat settings step points into the chat settings drawer, so a walk back
 /// to it from the sidebar opens them again.
-void _chatSettingsShown() {
+void _chatSettingsShown(BuildContext context) {
   if (Anchors.boxOf(chatWorkspaceAnchor) != null) return;
-  final page = _chatPage;
-  if (page == null) return;
   final chatId = ProviderScope.containerOf(
-    page,
+    context,
     listen: false,
   ).read(selectedChatIdProvider);
   if (chatId == null) return;
-  openChatSettings(page, chatId);
+  openChatSettings(context, chatId);
 }
 
 /// The project workspace step points at the sidebar, so it closes the chat
 /// settings drawer the step before it opened, and brings the sidebar back out.
-void _projectPageShown() {
+void _projectPageShown(BuildContext _) {
   _closeDrawerOverChat();
   _revealSidebar();
 }
 
 /// The project settings panel step points into the panel, so a walk back to it
 /// opens the panel again.
-void _projectSettingsShown() {
+void _projectSettingsShown(BuildContext context) {
   if (Anchors.boxOf(projectSettingsPanelAnchor) != null) return;
-  final page = _chatPage;
-  if (page == null) return;
   final at = ProviderScope.containerOf(
-    page,
+    context,
     listen: false,
   ).read(selectedProjectProvider);
   if (at.project == null) return;
-  openProjectSettings(page, at);
+  openProjectSettings(context, at);
 }
 
-/// The chat page, which is where the pages the tutorial opens over it are
-/// opened from.
-BuildContext? get _chatPage =>
+/// A context inside the app shell, for the sidebar's frame: the guide's own
+/// context sits above it, in the root overlay.
+BuildContext? get _frameContext =>
     Anchors.contextOf(chatTitleAnchor) ??
     Anchors.contextOf(chatAnchor) ??
     Anchors.contextOf(composerAnchor) ??
@@ -514,11 +511,9 @@ BuildContext? get _chatPage =>
 void _newProjectShown() => _popCurrent(const [newProjectNameAnchor]);
 
 /// The settings steps come next, so Settings is opened over the chat.
-void _openSettings() {
+void _openSettings(BuildContext context) {
   if (_settingsShown) return;
-  final page = _chatPage;
-  if (page == null) return;
-  openSettings(page);
+  openSettings(context);
 }
 
 /// Whether the `+` menu is up, read off one of its entries.
@@ -562,22 +557,21 @@ StreamSubscription<RepoEvent> _watchSent(ProviderContainer container) {
   return subscription;
 }
 
-/// The new-project page's name field: fires [tutorialProjectDetailsTyped] once
-/// it holds a name a project can be made with — the field's own rule, so the
-/// step can suggest one without asking for it.
+/// The new-project page's name: fires [tutorialProjectDetailsTyped] once the
+/// page says the name is one a project can be made with.
 class _ProjectDetailsWatch {
   _ProjectDetailsWatch() {
     Anchors.addListener(_refresh);
     _refresh();
   }
 
-  TextEditingController? _name;
+  ValueNotifier<bool>? _named;
   BuildContext? _anchor;
   bool _pending = false;
   bool _closed = false;
 
   /// An anchor announces itself as it is mounted, before the frame that gives
-  /// it a context, so look for the field once that frame has been laid out.
+  /// it a context, so look for the page once that frame has been laid out.
   void _refresh() {
     if (_closed || _pending) return;
     _pending = true;
@@ -587,41 +581,23 @@ class _ProjectDetailsWatch {
       final anchor = Anchors.contextOf(newProjectNameAnchor);
       if (anchor == null || identical(anchor, _anchor)) return;
       _anchor = anchor;
-      _name?.removeListener(_check);
-      _name = _fieldUnder(anchor)?..addListener(_check);
+      _named?.removeListener(_check);
+      _named = anchor.getInheritedWidgetOfExactType<NewProjectNamed>()?.notifier
+        ?..addListener(_check);
       _check();
     });
   }
 
   void _check() {
-    if (_closed) return;
-    final name = _name;
-    if (name == null || projectNameFrom(name.text) == null) return;
+    if (_closed || !(_named?.value ?? false)) return;
     TutorialSignals.fire(tutorialProjectDetailsTyped);
-  }
-
-  /// The controller of the field under the anchor [anchor].
-  static TextEditingController? _fieldUnder(BuildContext anchor) {
-    if (anchor is! Element) return null;
-    TextEditingController? controller;
-    void visit(Element element) {
-      if (controller != null) return;
-      if (element.widget case EditableText(controller: final own)) {
-        controller = own;
-        return;
-      }
-      element.visitChildElements(visit);
-    }
-
-    anchor.visitChildElements(visit);
-    return controller;
   }
 
   void close() {
     _closed = true;
     Anchors.removeListener(_refresh);
-    _name?.removeListener(_check);
-    _name = null;
+    _named?.removeListener(_check);
+    _named = null;
   }
 }
 

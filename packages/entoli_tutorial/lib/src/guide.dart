@@ -315,7 +315,7 @@ class _TutorialGuideState extends State<TutorialGuide>
     });
     _reveal(step);
     _focus.requestFocus();
-    step.onShown?.call();
+    step.onShown?.call(context);
   }
 
   void _askSkip() {
