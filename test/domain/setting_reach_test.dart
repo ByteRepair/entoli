@@ -99,6 +99,7 @@ void main() {
         "assistantProject",
         "assistantView",
         "autoUpdate",
+        "updateIndicators",
         "licenceAccepted",
         "providerSet",
         "rootfsId",

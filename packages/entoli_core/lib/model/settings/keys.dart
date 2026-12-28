@@ -299,6 +299,7 @@ abstract final class SettingKeys {
     licenceAccepted,
     providerSet,
     autoUpdate,
+    updateIndicators,
     showAdvanced,
     agentBrowser,
     agentBrowserVisible,
@@ -1234,6 +1235,7 @@ abstract final class SettingKeys {
   static const updateIndicators = DefaultedSetting<bool>(
     "updateIndicators",
     BoolCodec(),
+    reach: SettingReach.thisDevice,
     fallback: true,
   );
 

@@ -85,10 +85,13 @@ void main() {
     await settleIo(tester);
 
     expect(AppSettings.load(app.config).updateIndicators, isTrue);
-    expect(
-      app.config.documents.read(app.config.settingsFile),
-      isNot(contains("updateIndicators")),
-    );
+    // Back on is not written; the clearing keeps its stamp, so another device
+    // holding the off value learns it went back.
+    final saved =
+        jsonDecode(app.config.documents.read(app.config.settingsFile)!)
+            as Map<String, dynamic>;
+    expect(saved.containsKey("updateIndicators"), isFalse);
+    expect(saved["modified"], contains("updateIndicators"));
   });
 
   testWidgets("update indicators is dead while automatically update is off", (
