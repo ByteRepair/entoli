@@ -9,7 +9,7 @@ import "package:entoli_core/model/l10n/translation.dart" show Phrase;
 import "package:entoli_core/model/project.dart";
 import "package:entoli_core/view/chat/plan_page.dart";
 import "package:entoli_core/view/translation.dart";
-import "package:entoli_tutorial/entoli_tutorial.dart" show TutorialSession;
+import "package:entoli_core/view/ui_hold.dart" show UiHold;
 
 import "../core/l10n/translation.dart";
 import "app_command.dart";
@@ -102,12 +102,12 @@ class Commands {
   /// What the menus are greyed and labelled by.
   final AppFacts facts;
 
-  static final _tutorialRunning = Unavailable(
-    Phrase((tr) => tr.shell.tutorialInProgress),
+  static final _held = Unavailable(
+    Phrase((tr) => tr.shell.somethingIsOpenOverTheApp),
   );
 
   Availability availability(AppItem item) =>
-      TutorialSession.active ? _tutorialRunning : availabilityOf(item, facts);
+      UiHold.held ? _held : availabilityOf(item, facts);
 
   /// [item]'s title, saying which way a toggle goes.
   String label(AppItem item) => titleOf(item, facts).said(context.tr);

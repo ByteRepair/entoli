@@ -67,7 +67,7 @@ class TutorialStep {
   /// What the window says, usually a [TutorialMarkdown].
   final WidgetBuilder content;
 
-  /// The [TutorialAnchor]s the guide window sits beside, taken as one box: the
+  /// The [Anchor]s the guide window sits beside, taken as one box: the
   /// window is placed off their whole box and the step leaves a hole over
   /// each. Empty, or none of them on screen, centres the window.
   final List<String> anchors;
@@ -89,7 +89,7 @@ class TutorialStep {
 
   /// The anchor that unlocks Next by appearing: for a step the user's action
   /// brings up the thing the next step points at. Next stays disabled until a
-  /// [TutorialAnchor] of that id is on screen.
+  /// [Anchor] of that id is on screen.
   final String? awaits;
 
   /// Whether the step moves on by itself the moment [passesOn] fires or

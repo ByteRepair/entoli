@@ -1,5 +1,5 @@
-/// The ids the app's [TutorialAnchor]s carry, named for what they mark rather
-/// than for what asks, so a widget needs nothing of a step's setup.
+/// The ids the app's [Anchor]s carry, named for what they mark rather
+/// than for what asks, so a widget needs nothing of what points at it.
 library;
 
 import "package:entoli_core/model/models.dart" show CompletionKind;

@@ -23,7 +23,7 @@ import "../widgets/nothing.dart";
 import "../widgets/search_field.dart";
 import "package:entoli_core/view/widgets/context_menu_region.dart";
 import "package:entoli_core/view/edition.dart" show Corners;
-import "package:entoli_tutorial/entoli_tutorial.dart" show TutorialAnchor;
+import "package:entoli_core/view/widgets/anchor.dart" show Anchor;
 import "package:entoli_core/view/widgets/paper.dart";
 import "package:entoli_core/view/widgets/paper_slip.dart";
 import "chat_indicator.dart";
@@ -74,7 +74,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
     List<Project> everywhere,
   ) => [
     if (project.hasWorkspace)
-      TutorialAnchor(
+      Anchor(
         id: projectWorkspaceAnchor,
         radius: Corners.control,
         child: IconButton(
@@ -206,7 +206,7 @@ class _ProjectPageButton extends ConsumerWidget {
         ],
       );
     }
-    return TutorialAnchor(id: anchor, radius: Corners.control, child: button);
+    return Anchor(id: anchor, radius: Corners.control, child: button);
   }
 }
 
@@ -525,7 +525,7 @@ class _ProjectMenu extends ConsumerWidget {
     final group = ref.watch(shownProjectProvider);
     return Tooltip(
       message: context.tr.shell.switchProject,
-      child: TutorialAnchor(
+      child: Anchor(
         id: projectSwitcherAnchor,
         radius: Corners.control,
         child: InkWell(

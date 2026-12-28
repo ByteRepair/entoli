@@ -4,10 +4,10 @@
 puts the guide in the root `Overlay` and returns how the run ended. An entry,
 not a route: the navigator keeps a route it does not own above every route the
 app pushes after it, and what a step points at — the composer's menu, a dialog
-— is one of those. `TutorialGuide` owns the session count (`TutorialSession`),
-so the app's key handler and menus stand down while it is up; a follower is
-told once the frame is over, since the guide mounts and unmounts inside the
-overlay's build.
+— is one of those. `TutorialGuide` takes the core's `UiHold` while it is up, so
+the app's key handler and menus stand down; a follower of the hold is told once
+the frame is over, since the guide mounts and unmounts inside the overlay's
+build.
 
 `TutorialGuide` draws the current `TutorialStep`: its title, content
 (`TutorialStep.content`, with `TutorialStep.markdown` and `TutorialMarkdown`
@@ -30,7 +30,7 @@ the user work one of them.
 `interactive` cuts the hole and lets taps through it: each anchor takes taps
 and typing, and everything else still takes the hit — the gap between two
 anchors included. A hole is as round as the widget behind it says it is
-(`TutorialAnchor.radius`, taken from `Corners`; past half the box, a pill or a
+(`Anchor.radius`, taken from `Corners`; past half the box, a pill or a
 circle), and the hit test follows the same shape as the paint.
 
 The focus is held the same way. `TutorialGuide` listens to the focus manager
@@ -38,9 +38,9 @@ and takes the focus back whenever it lands anywhere but the guide or an
 interactive step's anchor, so nothing else on the page can be reached by
 clicking or by tabbing, and turning a step returns the focus to the guide.
 
-A step anchors to widgets by id (`TutorialStep.anchors`): `TutorialAnchor` (the
+A step anchors to widgets by id (`TutorialStep.anchors`): `Anchor` (the
 core's, re-exported here, so a dialog can carry one too) registers its element
-in `TutorialAnchors`, and the guide measures them after layout and sits below,
+in `Anchors`, and the guide measures them after layout and sits below,
 above, or beside the box they make together, clamped inside the window; a step
 with no anchor on screen centres the guide. An anchor reports itself again when
 it is laid out to a box it was not at — a composer growing as the user types —

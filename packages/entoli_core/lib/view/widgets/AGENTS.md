@@ -10,14 +10,15 @@ and its `PageAction`s — every pushed page's bar, said as data and drawn as an
 of the app's shared widgets are `packages/entoli_app/lib/ui/widgets/` (see its
 `AGENTS.md`).
 
-`tutorial_anchor.dart` is `TutorialAnchor`, a widget a guide can be anchored to:
-it registers its element in `TutorialAnchors` under an id, which is how the
-guide measures it and cuts its hole, and says again when a layout puts it
-somewhere new. It lives in the core rather than in `entoli_tutorial` because
-`confirm` marks its confirm button with one where the caller asks
-(`confirmAnchor`), and the tutorial package re-exports it. Its id is named for
-the widget, not the tutorial, so the app reads as itself without a guide
-running.
+`anchor.dart` is `Anchor`, a named region of the page that floating UI can be
+anchored to: it registers its element in `Anchors` under an id, which is how
+the UI measures it and cuts a hole over it, and says again when a layout puts
+it somewhere new. `UiHold` (`view/ui_hold.dart`) is the other half of a
+surface drawn over the whole app: whatever mounts such a surface takes the hold
+— `UiHold.enter`/`leave`, one count per holder — and the app's commands, its
+menus and its key handler stand down while `UiHold.held`. The tutorial package
+uses both and re-exports `Anchor`; its ids are named for the widget they mark,
+not for a step, so a page reads as itself with no guide running.
 
 `ProviderLogoMark` (`provider_logo.dart`) draws a provider's mark on a washed
 tile: from `packages/entoli_core/assets/logos/`, or in the theme's ink for

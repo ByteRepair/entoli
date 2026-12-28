@@ -8,7 +8,7 @@ import "../../model/project.dart";
 import "../translation.dart";
 import "notice.dart";
 import "text_input.dart";
-import "tutorial_anchor.dart";
+import "anchor.dart";
 export "notice.dart" show notify, say, sayLater;
 
 /// Put [text] on the clipboard and say so. Copying is silent otherwise — the
@@ -238,7 +238,7 @@ Future<bool> confirm(
           if (button != null)
             confirmAnchor == null
                 ? button
-                : TutorialAnchor(
+                : Anchor(
                     id: confirmAnchor,
                     radius: Corners.control,
                     child: button,

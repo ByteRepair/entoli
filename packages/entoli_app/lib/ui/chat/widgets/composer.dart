@@ -13,7 +13,7 @@ import "package:entoli_core/view/widgets/paper.dart";
 import "package:entoli_core/view/chat/widgets/code_style.dart";
 import "package:entoli_core/model/mime.dart" show pastedAttachment;
 import "package:entoli_core/view/translation.dart";
-import "package:entoli_tutorial/entoli_tutorial.dart" show TutorialAnchor;
+import "package:entoli_core/view/widgets/anchor.dart" show Anchor;
 
 import "../../../core/l10n/translation.dart";
 import "../../../providers.dart";
@@ -268,10 +268,10 @@ class ComposerState extends ConsumerState<Composer> {
     // The item's own padding sits inside the anchors, so one entry's box is
     // its whole row and every entry's together are the whole menu.
     padding: EdgeInsets.zero,
-    child: TutorialAnchor(
+    child: Anchor(
       id: composerMenuAnchor,
       radius: Corners.control,
-      child: TutorialAnchor(
+      child: Anchor(
         id: composerItemAnchor(action),
         child: SizedBox(
           height: kMinInteractiveDimension,
@@ -406,7 +406,7 @@ class ComposerState extends ConsumerState<Composer> {
                         ),
                       ),
                       Expanded(
-                        child: TutorialAnchor(
+                        child: Anchor(
                           id: composerFieldAnchor,
                           // Sits 6 inside the composer's own 16, so concentric.
                           radius: Corners.row,
@@ -455,7 +455,7 @@ class ComposerState extends ConsumerState<Composer> {
                       // Empty field while the agent speaks is Stop; anything
                       // typed is Send, which the turn reads at its next step.
                       // The rule is the controller's.
-                      TutorialAnchor(
+                      Anchor(
                         id: composerSendAnchor,
                         radius: double.infinity,
                         child: ListenableBuilder(

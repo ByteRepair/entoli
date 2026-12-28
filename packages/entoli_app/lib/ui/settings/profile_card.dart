@@ -1,7 +1,7 @@
 import "package:clock/clock.dart";
 import "package:entoli_core/view/edition.dart" show Corners;
 import "package:entoli_core/view/translation.dart";
-import "package:entoli_tutorial/entoli_tutorial.dart" show TutorialAnchor;
+import "package:entoli_core/view/widgets/anchor.dart" show Anchor;
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
@@ -45,7 +45,7 @@ class ProfileCard extends ConsumerWidget {
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-      child: TutorialAnchor(
+      child: Anchor(
         id: settingsCategoryAnchor(SettingsCategory.profile),
         radius: Corners.composer,
         child: Material(

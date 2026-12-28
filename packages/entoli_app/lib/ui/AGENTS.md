@@ -316,10 +316,11 @@ chat's state changes with each message that lands. `Commands.read` is
 the same taken at a key or a click, which `run` acts on.
 `availability` is the one answer to whether a command can run now, and why
 not — the keys, the menus and Shortcuts all ask it, the menus reading only
-whether. While a tutorial is on screen (`TutorialSession.active`) every command
-is unavailable, and `runKey` swallows only the app's own shortcuts, so plain
-typing still reaches a field a tutorial step lets the user into; the menu bar
-listens to the session so it greys alongside. The tutorial's steps, the copy
+whether. While something holds the app (`UiHold.held`, the core's, which the
+tutorial takes while it is up) every command is unavailable, and `runKey`
+swallows only the app's own shortcuts, so plain typing still reaches a field the
+surface lets the user into; the menu bar listens to the hold so it greys
+alongside. The tutorial's steps, the copy
 and the app events they wait on are `ui/tutorial.dart`'s, and the anchor ids
 they point at are `ui/anchor_ids.dart`'s, named for the widget they mark, so a
 widget carrying one needs nothing of the steps. Each composer menu entry

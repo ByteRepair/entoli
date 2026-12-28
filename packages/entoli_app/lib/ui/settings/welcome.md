@@ -117,4 +117,4 @@ welcome party chat the tour made, so the hand-off ends where it began. Replaying
 the tour from Settings runs the tutorial regardless of the flag when Done is
 pressed, so the tutorial follows a replay too.
 Its steps are `tutorialStepsProvider`'s, and the widgets they point at carry
-the `TutorialAnchor` ids of `packages/entoli_app/lib/ui/anchor_ids.dart`.
+the `Anchor` ids of `packages/entoli_app/lib/ui/anchor_ids.dart`.

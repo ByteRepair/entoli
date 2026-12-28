@@ -1,6 +1,7 @@
 import "dart:async";
 
 import "package:entoli_core/view/theme.dart";
+import "package:entoli_core/view/ui_hold.dart" show UiHold;
 import "package:entoli_core/view/widgets/paper.dart";
 import "package:entoli_tutorial/entoli_tutorial.dart";
 import "package:flutter/material.dart";
@@ -44,7 +45,7 @@ class _HostState extends State<_Host> {
         Positioned(
           left: 40,
           top: 60,
-          child: TutorialAnchor(
+          child: Anchor(
             id: "target",
             child: const SizedBox(
               key: ValueKey("anchor-target"),
@@ -120,7 +121,7 @@ class _FieldHostState extends State<_FieldHost> {
         Positioned(
           left: 40,
           top: 40,
-          child: TutorialAnchor(
+          child: Anchor(
             id: "field",
             radius: widget.fieldRadius,
             child: SizedBox(
@@ -186,7 +187,7 @@ class _PairHostState extends State<_PairHost> {
         Positioned(
           left: 20,
           top: 40,
-          child: TutorialAnchor(
+          child: Anchor(
             id: "left",
             child: TextButton(
               key: const ValueKey("left"),
@@ -207,7 +208,7 @@ class _PairHostState extends State<_PairHost> {
         Positioned(
           right: 20,
           top: 40,
-          child: TutorialAnchor(
+          child: Anchor(
             id: "right",
             child: TextButton(
               key: const ValueKey("right"),
@@ -252,7 +253,7 @@ class _RevealHostState extends State<_RevealHost> {
           const Positioned(
             left: 40,
             top: 40,
-            child: TutorialAnchor(
+            child: Anchor(
               id: "later",
               child: SizedBox(key: ValueKey("later"), width: 100, height: 40),
             ),
@@ -293,7 +294,7 @@ class _ScrollHostState extends State<_ScrollHost> {
                   SizedBox(
                     height: 60,
                     child: row == 19
-                        ? const TutorialAnchor(
+                        ? const Anchor(
                             id: "far",
                             child: SizedBox(key: ValueKey("far")),
                           )
@@ -338,7 +339,7 @@ class _MovingHostState extends State<_MovingHost> {
         Positioned(
           left: 40,
           top: _moved ? 240 : 40,
-          child: TutorialAnchor(
+          child: Anchor(
             id: "target",
             radius: 10,
             child: SizedBox(
@@ -439,7 +440,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(TutorialGuide), findsNothing);
     expect(host.outcome, TutorialOutcome.finished);
-    expect(TutorialSession.active, isFalse);
+    expect(UiHold.held, isFalse);
   });
 
   testWidgets("skipping asks first, and Cancel keeps the tutorial", (
@@ -517,7 +518,7 @@ void main() {
               Positioned(
                 left: 40,
                 top: 330,
-                child: TutorialAnchor(
+                child: Anchor(
                   id: "low",
                   child: SizedBox(
                     key: ValueKey("anchor-low"),
@@ -563,18 +564,18 @@ void main() {
         home: _Host(steps: _twoSteps()),
       ),
     );
-    expect(TutorialSession.active, isFalse);
+    expect(UiHold.held, isFalse);
 
     await tester.tap(find.text("Start"));
     await tester.pump();
-    expect(TutorialSession.active, isTrue);
+    expect(UiHold.held, isTrue);
 
     await tester.pumpAndSettle();
     await tester.tap(forward());
     await tester.pumpAndSettle();
     await tester.tap(forward());
     await tester.pumpAndSettle();
-    expect(TutorialSession.active, isFalse);
+    expect(UiHold.held, isFalse);
   });
 
   group("an interactive step", () {
@@ -1019,7 +1020,7 @@ void main() {
               const Positioned(
                 left: 20,
                 top: 40,
-                child: TutorialAnchor(
+                child: Anchor(
                   id: "group",
                   child: SizedBox(width: 60, height: 40),
                 ),
@@ -1027,7 +1028,7 @@ void main() {
               const Positioned(
                 left: 20,
                 top: 100,
-                child: TutorialAnchor(
+                child: Anchor(
                   id: "group",
                   child: SizedBox(width: 60, height: 40),
                 ),
@@ -1037,10 +1038,7 @@ void main() {
         ),
       ),
     );
-    expect(
-      TutorialAnchors.boxOf("group")?.rect,
-      const Rect.fromLTRB(20, 40, 80, 140),
-    );
+    expect(Anchors.boxOf("group")?.rect, const Rect.fromLTRB(20, 40, 80, 140));
   });
 
   testWidgets("a step's onShown runs as it comes up", (tester) async {
@@ -1224,11 +1222,11 @@ void main() {
       await tester.pumpAndSettle();
       final host = tester.state<_MovingHostState>(find.byType(_MovingHost));
 
-      await tester.tapAt(TutorialAnchors.boxOf("target")!.rect.center);
+      await tester.tapAt(Anchors.boxOf("target")!.rect.center);
       await tester.pumpAndSettle();
       expect(host.taps, 1);
 
-      final was = TutorialAnchors.boxOf("target")!.rect.center;
+      final was = Anchors.boxOf("target")!.rect.center;
       host.move();
       await tester.pumpAndSettle();
 
@@ -1237,7 +1235,7 @@ void main() {
       await tester.tapAt(was);
       await tester.pumpAndSettle();
       expect(host.taps, 1);
-      await tester.tapAt(TutorialAnchors.boxOf("target")!.rect.center);
+      await tester.tapAt(Anchors.boxOf("target")!.rect.center);
       await tester.pumpAndSettle();
       expect(host.taps, 2);
     });

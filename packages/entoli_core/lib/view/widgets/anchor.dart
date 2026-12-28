@@ -1,4 +1,4 @@
-/// A widget a guided tutorial can anchor its guide window to.
+/// A region of the page that floating UI can anchor to by id.
 library;
 
 import "dart:math" as math;
@@ -7,27 +7,27 @@ import "package:flutter/rendering.dart";
 import "package:flutter/widgets.dart";
 
 /// An anchor's box and the radius of its corners, in whatever coordinates the
-/// caller asks for: what the guide places itself off and what a step leaves
-/// lit.
-typedef TutorialBox = ({Rect rect, double radius});
+/// caller asks for: what floating UI places itself off, and the shape of the
+/// hole cut over it.
+typedef AnchorBox = ({Rect rect, double radius});
 
 /// An anchor on screen: its element and the radius it asked for.
 typedef _Mark = ({BuildContext context, double radius});
 
-/// The [TutorialAnchor]s currently on screen, by id. The guide asks it where
-/// the widget a step points at is.
-abstract final class TutorialAnchors {
+/// The [Anchor]s currently on screen, by id. Floating UI asks it where
+/// the widget it points at is.
+abstract final class Anchors {
   static final _marks = <String, List<_Mark>>{};
   static final _listeners = <void Function()>{};
 
   /// Whether anything is watching the anchors, so an anchor needs to report
-  /// nothing while no guide is up.
+  /// nothing while nothing listens.
   static bool get hasListeners => _listeners.isNotEmpty;
 
   /// The id's box in global coordinates, or null while no such anchor is
   /// mounted. Several anchors may carry one id — the entries of the composer's
   /// menu do — and the box is the one that covers them all.
-  static TutorialBox? boxOf(String id) {
+  static AnchorBox? boxOf(String id) {
     final marks = _marks[id];
     if (marks == null) return null;
     Rect? whole;
@@ -48,12 +48,12 @@ abstract final class TutorialAnchors {
     return box.localToGlobal(Offset.zero) & box.size;
   }
 
-  /// The id's element, or null while no such anchor is mounted; the guide asks
+  /// The id's element, or null while no such anchor is mounted; a caller asks
   /// it whether a focused widget sits inside the anchor.
   static BuildContext? contextOf(String id) => _marks[id]?.firstOrNull?.context;
 
-  /// Called when an anchor arrives, leaves, or moves, so a guide waiting for
-  /// one can place itself.
+  /// Called when an anchor arrives, leaves, or moves, so a listener waiting
+  /// for one can place itself beside it.
   static void addListener(void Function() listener) => _listeners.add(listener);
 
   static void removeListener(void Function() listener) =>
@@ -88,14 +88,15 @@ abstract final class TutorialAnchors {
   }
 }
 
-/// Marks [child] as a widget a step can anchor its guide window to.
+/// Marks [child] as a region floating UI can anchor to by [id].
 ///
 /// An id may be carried by more than one anchor: its box is then the box that
-/// covers them all, which is how a step points at a whole menu rather than one
-/// of its entries. An anchor that changes size or place while a guide is up
-/// says so, so a composer growing as the user types moves its hole with it.
-class TutorialAnchor extends StatefulWidget {
-  const TutorialAnchor({
+/// covers them all, which is how floating UI points at a whole menu rather than
+/// one of its entries. An anchor that changes size or place while something
+/// watches says so, so a composer growing as the user types moves its hole
+/// with it.
+class Anchor extends StatefulWidget {
+  const Anchor({
     super.key,
     required this.id,
     required this.child,
@@ -105,16 +106,16 @@ class TutorialAnchor extends StatefulWidget {
   final String id;
   final Widget child;
 
-  /// The corner radius of the box a step leaves lit over this anchor, so the
-  /// hole cut for it reads as the widget it is: a card's corners, or past half
-  /// the box, a pill or a circle.
+  /// The corner radius of the hole cut over this anchor, so it reads as the
+  /// widget it is: a card's corners, or past half the box, a pill or a
+  /// circle.
   final double radius;
 
   @override
-  State<TutorialAnchor> createState() => _TutorialAnchorState();
+  State<Anchor> createState() => _AnchorState();
 }
 
-class _TutorialAnchorState extends State<TutorialAnchor> {
+class _AnchorState extends State<Anchor> {
   /// The box last reported, so a relayout that kept the anchor where it was
   /// says nothing.
   Rect? _box;
@@ -123,36 +124,36 @@ class _TutorialAnchorState extends State<TutorialAnchor> {
   @override
   void initState() {
     super.initState();
-    TutorialAnchors._register(widget.id, context, widget.radius);
+    Anchors._register(widget.id, context, widget.radius);
   }
 
   @override
-  void didUpdateWidget(covariant TutorialAnchor oldWidget) {
+  void didUpdateWidget(covariant Anchor oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.id != widget.id) {
-      TutorialAnchors._unregister(oldWidget.id, context);
+      Anchors._unregister(oldWidget.id, context);
     }
-    TutorialAnchors._register(widget.id, context, widget.radius);
+    Anchors._register(widget.id, context, widget.radius);
     _check();
   }
 
   @override
   void dispose() {
-    TutorialAnchors._unregister(widget.id, context);
+    Anchors._unregister(widget.id, context);
     super.dispose();
   }
 
-  /// Tells the guide where this anchor is now, once the frame has laid out.
+  /// Tells the listeners where this anchor is now, once the frame has laid out.
   void _check() {
-    if (_checking || !TutorialAnchors.hasListeners) return;
+    if (_checking || !Anchors.hasListeners) return;
     _checking = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _checking = false;
       if (!mounted) return;
-      final rect = TutorialAnchors._rectOf(context);
+      final rect = Anchors._rectOf(context);
       if (rect == null || rect == _box) return;
       _box = rect;
-      TutorialAnchors._notify();
+      Anchors._notify();
     });
   }
 

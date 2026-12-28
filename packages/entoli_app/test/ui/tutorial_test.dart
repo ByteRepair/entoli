@@ -2,7 +2,7 @@ import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/builtin_project.dart"
     show AnonymousProject, omadaBaseProject;
 import "package:entoli_tutorial/entoli_tutorial.dart"
-    show TutorialAnchors, TutorialGuide, TutorialStep, TutorialStepMode;
+    show Anchors, TutorialGuide, TutorialStep, TutorialStepMode;
 import "package:flutter/material.dart";
 import "package:flutter/services.dart";
 import "package:flutter_test/flutter_test.dart";
@@ -179,10 +179,8 @@ void main() {
       for (var i = 0; i < entries.evaluate().length; i++)
         tester.getRect(entries.at(i)),
     ].reduce((whole, rect) => whole.expandToInclude(rect));
-    expect(TutorialAnchors.boxOf(composerMenuAnchor)?.rect, menu);
-    final goal = TutorialAnchors.boxOf(
-      composerItemAnchor(ComposerAction.newGoal),
-    )!;
+    expect(Anchors.boxOf(composerMenuAnchor)?.rect, menu);
+    final goal = Anchors.boxOf(composerItemAnchor(ComposerAction.newGoal))!;
     expect(goal.rect.width, menu.width);
     expect(goal.rect.height, 48);
 
@@ -251,9 +249,7 @@ void main() {
     await next(tester);
     expect(find.text("Profile Page"), findsOneWidget);
     expect(
-      TutorialAnchors.boxOf(
-        settingsCategoryAnchor(SettingsCategory.profile),
-      )?.rect,
+      Anchors.boxOf(settingsCategoryAnchor(SettingsCategory.profile))?.rect,
       tester.getRect(
         find.descendant(
           of: find.byType(ProfileCard),
@@ -286,7 +282,7 @@ void main() {
     final window =
         tester.view.physicalSize.height / tester.view.devicePixelRatio;
     for (final category in [SettingsCategory.agents, SettingsCategory.skills]) {
-      final box = TutorialAnchors.boxOf(settingsCategoryAnchor(category));
+      final box = Anchors.boxOf(settingsCategoryAnchor(category));
       expect(box, isNotNull, reason: "$category");
       expect(box!.rect.bottom, lessThanOrEqualTo(window));
     }
@@ -298,9 +294,7 @@ void main() {
       find.textContaining("Pair Entoli with your other devices"),
       findsOneWidget,
     );
-    final sync = TutorialAnchors.boxOf(
-      settingsCategoryAnchor(SettingsCategory.sync),
-    )!;
+    final sync = Anchors.boxOf(settingsCategoryAnchor(SettingsCategory.sync))!;
     expect(sync.rect.top, greaterThanOrEqualTo(0));
     expect(sync.rect.bottom, lessThanOrEqualTo(window));
     await tester.tapAt(sync.rect.center);
@@ -311,9 +305,7 @@ void main() {
     // 14 → 15: integrations and MCP servers.
     await next(tester);
     expect(find.text("Integrations and MCP Servers"), findsOneWidget);
-    final mcp = TutorialAnchors.boxOf(
-      settingsCategoryAnchor(SettingsCategory.mcp),
-    );
+    final mcp = Anchors.boxOf(settingsCategoryAnchor(SettingsCategory.mcp));
     expect(mcp, isNotNull);
     expect(mcp!.rect.bottom, lessThanOrEqualTo(window));
 
@@ -321,7 +313,7 @@ void main() {
     await next(tester);
     expect(find.text("Image Generation and Voice"), findsOneWidget);
     for (final category in [SettingsCategory.images, SettingsCategory.voice]) {
-      final box = TutorialAnchors.boxOf(settingsCategoryAnchor(category));
+      final box = Anchors.boxOf(settingsCategoryAnchor(category));
       expect(box, isNotNull, reason: "$category");
       expect(box!.rect.bottom, lessThanOrEqualTo(window));
     }
@@ -333,7 +325,7 @@ void main() {
     expect(find.byType(SettingsPage), findsNothing);
     expect(find.text("The Project Switcher"), findsOneWidget);
     expect(nextEnabled(tester), isFalse);
-    final switcher = TutorialAnchors.boxOf(projectSwitcherAnchor);
+    final switcher = Anchors.boxOf(projectSwitcherAnchor);
     expect(switcher, isNotNull);
     await tester.tapAt(switcher!.rect.center);
     await settleIo(tester);
@@ -345,7 +337,7 @@ void main() {
       find.textContaining("local and synced from other devices"),
       findsOneWidget,
     );
-    expect(TutorialAnchors.boxOf(projectsAreaAnchor), isNotNull);
+    expect(Anchors.boxOf(projectsAreaAnchor), isNotNull);
     expect(nextEnabled(tester), isTrue);
 
     Finder row(String label) => find.descendant(
@@ -367,9 +359,7 @@ void main() {
     expect(find.byType(SettingsPage), findsOneWidget);
     await next(tester);
     expect(find.byType(SettingsPage), findsNothing);
-    await tester.tapAt(
-      TutorialAnchors.boxOf(projectSwitcherAnchor)!.rect.center,
-    );
+    await tester.tapAt(Anchors.boxOf(projectSwitcherAnchor)!.rect.center);
     await settleIo(tester);
     expect(find.text("Your Projects"), findsOneWidget);
 
@@ -379,10 +369,7 @@ void main() {
       find.textContaining("temporary chats that get deleted"),
       findsOneWidget,
     );
-    expect(
-      TutorialAnchors.boxOf(projectRowAnchor(AnonymousProject().dir)),
-      isNotNull,
-    );
+    expect(Anchors.boxOf(projectRowAnchor(AnonymousProject().dir)), isNotNull);
     await tester.tapAt(tester.getCenter(row("Anon")));
     await settleIo(tester);
     expect(find.byType(ProjectPalette), findsOneWidget);
@@ -394,10 +381,7 @@ void main() {
       find.textContaining("group chat of all your agents"),
       findsOneWidget,
     );
-    expect(
-      TutorialAnchors.boxOf(projectRowAnchor(omadaBaseProject)),
-      isNotNull,
-    );
+    expect(Anchors.boxOf(projectRowAnchor(omadaBaseProject)), isNotNull);
     await tester.tapAt(tester.getCenter(row("My Team")));
     await settleIo(tester);
     expect(find.byType(ProjectPalette), findsOneWidget);
@@ -408,7 +392,7 @@ void main() {
     await next(tester);
     expect(find.text("A New Project"), findsOneWidget);
     expect(find.text("Let's create a new project."), findsOneWidget);
-    expect(TutorialAnchors.boxOf(newProjectAnchor), isNotNull);
+    expect(Anchors.boxOf(newProjectAnchor), isNotNull);
     expect(nextEnabled(tester), isFalse);
     await tester.tapAt(
       tester.getCenter(
@@ -428,8 +412,8 @@ void main() {
       find.textContaining("You can name the project something like"),
       findsOneWidget,
     );
-    expect(TutorialAnchors.boxOf(newProjectNameAnchor), isNotNull);
-    expect(TutorialAnchors.boxOf(newProjectDescriptionAnchor), isNotNull);
+    expect(Anchors.boxOf(newProjectNameAnchor), isNotNull);
+    expect(Anchors.boxOf(newProjectDescriptionAnchor), isNotNull);
     expect(nextEnabled(tester), isFalse);
     // Back to the button: its page closes, and clicking it opens a fresh one.
     await tester.tap(find.widgetWithText(TextButton, "Previous"));
@@ -458,8 +442,8 @@ void main() {
     await next(tester);
     expect(find.text("Omada Toggle"), findsOneWidget);
     expect(nextEnabled(tester), isFalse);
-    expect(TutorialAnchors.boxOf(newProjectOmadaAnchor), isNotNull);
-    expect(TutorialAnchors.boxOf(newProjectCreateAnchor), isNotNull);
+    expect(Anchors.boxOf(newProjectOmadaAnchor), isNotNull);
+    expect(Anchors.boxOf(newProjectCreateAnchor), isNotNull);
     final omada = find.widgetWithText(SwitchListTile, "Team chats (Omada)");
     expect(tester.widget<SwitchListTile>(omada).value, isFalse);
     await tester.tapAt(tester.getCenter(omada));
@@ -483,8 +467,8 @@ void main() {
     expect(find.text("Plan"), findsWidgets);
     expect(find.textContaining("Let's plan this"), findsOneWidget);
     expect(find.textContaining("I've created a my-plan.md"), findsOneWidget);
-    expect(TutorialAnchors.boxOf(chatTitleAnchor), isNotNull);
-    await tester.tapAt(TutorialAnchors.boxOf(chatTitleAnchor)!.rect.center);
+    expect(Anchors.boxOf(chatTitleAnchor), isNotNull);
+    await tester.tapAt(Anchors.boxOf(chatTitleAnchor)!.rect.center);
     await settleIo(tester);
 
     // 24 → 25: the chat settings are open, and the chat workspace row is lit
@@ -494,14 +478,14 @@ void main() {
       find.textContaining("You can edit any chat settings"),
       findsOneWidget,
     );
-    expect(TutorialAnchors.boxOf(chatWorkspaceAnchor), isNotNull);
+    expect(Anchors.boxOf(chatWorkspaceAnchor), isNotNull);
     expect(nextEnabled(tester), isTrue);
     // Walking back to the title closes them, and the title opens them again.
     await tester.tap(find.widgetWithText(TextButton, "Previous"));
     await settleIo(tester);
     expect(find.byType(ChatSettingsPage), findsNothing);
     expect(find.textContaining("Access the chat settings"), findsOneWidget);
-    await tester.tapAt(TutorialAnchors.boxOf(chatTitleAnchor)!.rect.center);
+    await tester.tapAt(Anchors.boxOf(chatTitleAnchor)!.rect.center);
     await settleIo(tester);
     expect(find.byType(ChatSettingsPage), findsOneWidget);
 
@@ -513,16 +497,14 @@ void main() {
       find.textContaining("You can access the project workspace"),
       findsOneWidget,
     );
-    expect(TutorialAnchors.boxOf(projectWorkspaceAnchor), isNotNull);
+    expect(Anchors.boxOf(projectWorkspaceAnchor), isNotNull);
     expect(nextEnabled(tester), isTrue);
 
     // 26 → 27: the memories button is lit and blocked.
     await next(tester);
     expect(find.textContaining("Long-term memories"), findsOneWidget);
-    expect(TutorialAnchors.boxOf(projectMemoriesAnchor), isNotNull);
-    await tester.tapAt(
-      TutorialAnchors.boxOf(projectMemoriesAnchor)!.rect.center,
-    );
+    expect(Anchors.boxOf(projectMemoriesAnchor), isNotNull);
+    await tester.tapAt(Anchors.boxOf(projectMemoriesAnchor)!.rect.center);
     await settleIo(tester);
     expect(find.textContaining("Long-term memories"), findsOneWidget);
 
@@ -533,11 +515,9 @@ void main() {
       find.textContaining("You can access the project settings"),
       findsOneWidget,
     );
-    expect(TutorialAnchors.boxOf(projectSettingsButtonAnchor), isNotNull);
+    expect(Anchors.boxOf(projectSettingsButtonAnchor), isNotNull);
     expect(nextEnabled(tester), isFalse);
-    await tester.tapAt(
-      TutorialAnchors.boxOf(projectSettingsButtonAnchor)!.rect.center,
-    );
+    await tester.tapAt(Anchors.boxOf(projectSettingsButtonAnchor)!.rect.center);
     await settleIo(tester);
 
     // 28 → 29: the panel is lit and blocked.
@@ -546,15 +526,13 @@ void main() {
       find.textContaining("This is the project settings panel"),
       findsOneWidget,
     );
-    expect(TutorialAnchors.boxOf(projectSettingsPanelAnchor), isNotNull);
+    expect(Anchors.boxOf(projectSettingsPanelAnchor), isNotNull);
     expect(nextEnabled(tester), isTrue);
     // Back to the button closes the panel, and clicking it opens it again.
     await tester.tap(find.widgetWithText(TextButton, "Previous"));
     await settleIo(tester);
     expect(find.byType(ProjectSettingsPage), findsNothing);
-    await tester.tapAt(
-      TutorialAnchors.boxOf(projectSettingsButtonAnchor)!.rect.center,
-    );
+    await tester.tapAt(Anchors.boxOf(projectSettingsButtonAnchor)!.rect.center);
     await settleIo(tester);
     expect(find.byType(ProjectSettingsPage), findsOneWidget);
 
@@ -566,12 +544,12 @@ void main() {
       find.textContaining("Click the Delete Project button"),
       findsOneWidget,
     );
-    expect(TutorialAnchors.boxOf(deleteProjectAnchor), isNotNull);
+    expect(Anchors.boxOf(deleteProjectAnchor), isNotNull);
     expect(nextEnabled(tester), isFalse);
-    await tester.tapAt(TutorialAnchors.boxOf(deleteProjectAnchor)!.rect.center);
+    await tester.tapAt(Anchors.boxOf(deleteProjectAnchor)!.rect.center);
     await settleIo(tester);
     expect(find.text("Delete project?"), findsOneWidget);
-    final confirm = TutorialAnchors.boxOf(dialogConfirmAnchor);
+    final confirm = Anchors.boxOf(dialogConfirmAnchor);
     expect(confirm, isNotNull);
     await tester.tapAt(confirm!.rect.center);
     await settleIo(tester, least: 20);

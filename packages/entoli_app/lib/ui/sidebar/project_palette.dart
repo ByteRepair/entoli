@@ -10,7 +10,7 @@ import "package:entoli_core/model/project.dart";
 import "package:entoli_core/view/edition.dart" show Corners;
 import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/dialogs.dart" show notify;
-import "package:entoli_tutorial/entoli_tutorial.dart" show TutorialAnchor;
+import "package:entoli_core/view/widgets/anchor.dart" show Anchor;
 
 import "../../core/l10n/translation.dart";
 import "../../providers.dart";
@@ -309,7 +309,7 @@ class _ProjectPaletteState extends ConsumerState<ProjectPalette> {
             // The row's own corner radius, so a hole over either reads as
             // the row it marks.
             for (final id in item.anchors) {
-              row = TutorialAnchor(id: id, radius: Corners.sheet, child: row);
+              row = Anchor(id: id, radius: Corners.sheet, child: row);
             }
             return row;
           }(),
@@ -344,7 +344,7 @@ class _ProjectPaletteState extends ConsumerState<ProjectPalette> {
             ),
           ),
           const SizedBox(width: 12),
-          TutorialAnchor(
+          Anchor(
             id: newProjectAnchor,
             radius: Corners.control,
             child: FilledButton.icon(
@@ -570,7 +570,7 @@ class _NewProjectState extends ConsumerState<_NewProject> {
           child: ListView(
             padding: const EdgeInsets.all(20),
             children: [
-              TutorialAnchor(
+              Anchor(
                 id: newProjectNameAnchor,
                 radius: 4,
                 child: TextField(
@@ -588,7 +588,7 @@ class _NewProjectState extends ConsumerState<_NewProject> {
                 ),
               ),
               const SizedBox(height: 16),
-              TutorialAnchor(
+              Anchor(
                 id: newProjectDescriptionAnchor,
                 radius: 4,
                 child: TextField(
@@ -605,7 +605,7 @@ class _NewProjectState extends ConsumerState<_NewProject> {
                 ),
               ),
               const SizedBox(height: 8),
-              TutorialAnchor(
+              Anchor(
                 id: newProjectOmadaAnchor,
                 radius: Corners.row,
                 child: SwitchListTile(
@@ -637,7 +637,7 @@ class _NewProjectState extends ConsumerState<_NewProject> {
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
           child: Align(
             alignment: Alignment.centerRight,
-            child: TutorialAnchor(
+            child: Anchor(
               id: newProjectCreateAnchor,
               radius: Corners.control,
               child: FilledButton(

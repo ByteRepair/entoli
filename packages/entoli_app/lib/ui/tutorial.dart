@@ -384,14 +384,14 @@ Future<void> openTutorialIfNeeded(
 
 /// The composer on screen, through the field it anchors.
 ComposerState? _composerOnScreen() {
-  final field = TutorialAnchors.contextOf(composerFieldAnchor);
+  final field = Anchors.contextOf(composerFieldAnchor);
   return field?.findAncestorStateOfType<ComposerState>();
 }
 
 /// Settings' profile card, which is always in its list whatever this platform
 /// offers, or null while Settings is not open.
 BuildContext? get _settingsCard =>
-    TutorialAnchors.contextOf(settingsCategoryAnchor(SettingsCategory.profile));
+    Anchors.contextOf(settingsCategoryAnchor(SettingsCategory.profile));
 
 /// Whether Settings is the page in front.
 bool get _settingsShown {
@@ -433,7 +433,7 @@ void _closeProjectSettings() => _popCurrent(const [projectSettingsPanelAnchor]);
 /// Pops the page in front if it carries one of [ids], and says whether it did.
 bool _popCurrent(List<String> ids) {
   for (final id in ids) {
-    final page = TutorialAnchors.contextOf(id);
+    final page = Anchors.contextOf(id);
     if (page == null || !(ModalRoute.of(page)?.isCurrent ?? false)) continue;
     Navigator.of(page).pop();
     return true;
@@ -469,7 +469,7 @@ void _revealSidebar() {
 /// The chat settings step points into the chat settings drawer, so a walk back
 /// to it from the sidebar opens them again.
 void _chatSettingsShown() {
-  if (TutorialAnchors.boxOf(chatWorkspaceAnchor) != null) return;
+  if (Anchors.boxOf(chatWorkspaceAnchor) != null) return;
   final page = _chatPage;
   if (page == null) return;
   final chatId = ProviderScope.containerOf(
@@ -490,7 +490,7 @@ void _projectPageShown() {
 /// The project settings panel step points into the panel, so a walk back to it
 /// opens the panel again.
 void _projectSettingsShown() {
-  if (TutorialAnchors.boxOf(projectSettingsPanelAnchor) != null) return;
+  if (Anchors.boxOf(projectSettingsPanelAnchor) != null) return;
   final page = _chatPage;
   if (page == null) return;
   final at = ProviderScope.containerOf(
@@ -504,10 +504,10 @@ void _projectSettingsShown() {
 /// The chat page, which is where the pages the tutorial opens over it are
 /// opened from.
 BuildContext? get _chatPage =>
-    TutorialAnchors.contextOf(chatTitleAnchor) ??
-    TutorialAnchors.contextOf(chatAnchor) ??
-    TutorialAnchors.contextOf(composerAnchor) ??
-    TutorialAnchors.contextOf(projectSwitcherAnchor);
+    Anchors.contextOf(chatTitleAnchor) ??
+    Anchors.contextOf(chatAnchor) ??
+    Anchors.contextOf(composerAnchor) ??
+    Anchors.contextOf(projectSwitcherAnchor);
 
 /// The new-project step points at the palette's own button, so the page the
 /// next step fills in is closed when a walk back to this one finds it open.
@@ -523,8 +523,7 @@ void _openSettings() {
 
 /// Whether the `+` menu is up, read off one of its entries.
 bool get _composerMenuOpen =>
-    TutorialAnchors.boxOf(composerItemAnchor(ComposerAction.attachImage)) !=
-    null;
+    Anchors.boxOf(composerItemAnchor(ComposerAction.attachImage)) != null;
 
 /// The composer menu step comes next, so the menu it points into is opened.
 void _openComposerMenu() {
@@ -568,7 +567,7 @@ StreamSubscription<RepoEvent> _watchSent(ProviderContainer container) {
 /// step can suggest one without asking for it.
 class _ProjectDetailsWatch {
   _ProjectDetailsWatch() {
-    TutorialAnchors.addListener(_refresh);
+    Anchors.addListener(_refresh);
     _refresh();
   }
 
@@ -585,7 +584,7 @@ class _ProjectDetailsWatch {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _pending = false;
       if (_closed) return;
-      final anchor = TutorialAnchors.contextOf(newProjectNameAnchor);
+      final anchor = Anchors.contextOf(newProjectNameAnchor);
       if (anchor == null || identical(anchor, _anchor)) return;
       _anchor = anchor;
       _name?.removeListener(_check);
@@ -620,7 +619,7 @@ class _ProjectDetailsWatch {
 
   void close() {
     _closed = true;
-    TutorialAnchors.removeListener(_refresh);
+    Anchors.removeListener(_refresh);
     _name?.removeListener(_check);
     _name = null;
   }
@@ -633,7 +632,7 @@ class _ProjectDetailsWatch {
 class _ProjectWatch {
   _ProjectWatch(this._container) {
     _selected = _container.listen(selectedProjectProvider, _onSelected);
-    TutorialAnchors.addListener(_check);
+    Anchors.addListener(_check);
   }
 
   final ProviderContainer _container;
@@ -659,8 +658,8 @@ class _ProjectWatch {
 
   /// Whether the new-project page is up.
   bool get _pageOpen =>
-      TutorialAnchors.contextOf(newProjectNameAnchor) != null ||
-      TutorialAnchors.contextOf(newProjectCreateAnchor) != null;
+      Anchors.contextOf(newProjectNameAnchor) != null ||
+      Anchors.contextOf(newProjectCreateAnchor) != null;
 
   void _onSelected(ProjectRef? _, ProjectRef next) {
     if (next.device != null || !_seenPage) return;
@@ -707,7 +706,7 @@ class _ProjectWatch {
   }
 
   void _fireDeleted() {
-    if (TutorialAnchors.boxOf(projectSettingsPanelAnchor) != null) return;
+    if (Anchors.boxOf(projectSettingsPanelAnchor) != null) return;
     _deleted = false;
     TutorialSignals.fire(tutorialProjectDeleted);
   }
@@ -715,7 +714,7 @@ class _ProjectWatch {
   void close() {
     _closed = true;
     _selected.close();
-    TutorialAnchors.removeListener(_check);
+    Anchors.removeListener(_check);
   }
 }
 

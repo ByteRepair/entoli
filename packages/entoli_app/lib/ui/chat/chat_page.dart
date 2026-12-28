@@ -22,7 +22,7 @@ import "../widgets/chip_row.dart";
 import "../widgets/completion_field.dart";
 import "package:entoli_core/view/widgets/side_panel_frame.dart";
 import "package:entoli_core/view/widgets/scrolling.dart";
-import "package:entoli_tutorial/entoli_tutorial.dart" show TutorialAnchor;
+import "package:entoli_core/view/widgets/anchor.dart" show Anchor;
 import "chat_settings_page.dart";
 import "../../app/chat_session.dart";
 import "../../app/devices/project.dart";
@@ -134,7 +134,7 @@ class _NewChatState extends ConsumerState<_NewChat> {
         children: [
           const _CommandHint(),
           switch (slot) {
-            ComposerReady(:final binding) => TutorialAnchor(
+            ComposerReady(:final binding) => Anchor(
               id: composerAnchor,
               radius: Corners.composer,
               child: Composer(model: _model, binding: binding),
@@ -622,7 +622,7 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
         leading: SidePanelButton.leadingOf(context),
         titleSpacing: 0,
         toolbarHeight: barHeight,
-        title: TutorialAnchor(
+        title: Anchor(
           id: chatTitleAnchor,
           radius: Corners.control,
           child: InkWell(
@@ -660,7 +660,7 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
           PlanButton(chatId: widget.chatId),
         ],
       ),
-      body: TutorialAnchor(
+      body: Anchor(
         id: chatAnchor,
         child: ConversationView(
           key: _conversation,
@@ -713,7 +713,7 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
     return switch (slot) {
       ComposerReady(:final binding) => over(
         docked(
-          TutorialAnchor(
+          Anchor(
             id: composerAnchor,
             radius: Corners.composer,
             child: Composer(key: _composer, model: _model, binding: binding),

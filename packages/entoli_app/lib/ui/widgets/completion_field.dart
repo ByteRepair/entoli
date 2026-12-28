@@ -12,7 +12,7 @@ import "../../app/devices/project.dart";
 import "package:entoli_core/view/widgets/agent_picture.dart";
 import "package:entoli_core/view/widgets/text_input.dart";
 import "package:entoli_core/view/widgets/unfold.dart";
-import "package:entoli_tutorial/entoli_tutorial.dart" show TutorialAnchor;
+import "package:entoli_core/view/widgets/anchor.dart" show Anchor;
 import "../anchor_ids.dart" show completionMenuAnchor;
 
 class _MoveIntent extends Intent {
@@ -302,7 +302,7 @@ class CompletionFieldState extends ConsumerState<CompletionField> {
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
-      child: TutorialAnchor(
+      child: Anchor(
         id: completionMenuAnchor(kind),
         radius: 8,
         child: Container(

@@ -1,5 +1,5 @@
 import "package:entoli_core/view/translation.dart";
-import "package:entoli_tutorial/entoli_tutorial.dart" show TutorialSession;
+import "package:entoli_core/view/ui_hold.dart" show UiHold;
 import "package:flutter/services.dart";
 import "package:flutter/widgets.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
@@ -30,12 +30,12 @@ class _AppMenuSyncState extends ConsumerState<AppMenuSync> {
     super.initState();
     _answering = this;
     _menus.onPicked = _picked;
-    TutorialSession.activeListenable.addListener(_tutorialChanged);
+    UiHold.heldListenable.addListener(_holdChanged);
   }
 
   @override
   void dispose() {
-    TutorialSession.activeListenable.removeListener(_tutorialChanged);
+    UiHold.heldListenable.removeListener(_holdChanged);
     if (identical(_answering, this)) {
       _answering = null;
       _menus.onPicked = null;
@@ -43,7 +43,7 @@ class _AppMenuSyncState extends ConsumerState<AppMenuSync> {
     super.dispose();
   }
 
-  void _tutorialChanged() {
+  void _holdChanged() {
     if (mounted) setState(() {});
   }
 
@@ -68,14 +68,14 @@ class _AppMenuSyncState extends ConsumerState<AppMenuSync> {
 }
 
 /// Runs the item [event]'s keys make; true where the key goes no further —
-/// it ran, or a tutorial swallowed it.
+/// it ran, or something holding the app swallowed it.
 bool runKey(KeyEvent event, WidgetRef ref, Commands Function() commands) {
   if (event is! KeyDownEvent) return false;
   final item = appItemOf(event);
   if (item == null) return false;
-  // A tutorial's step can hand the keyboard to a widget under it, so only the
-  // app's own shortcuts are swallowed while one runs.
-  if (TutorialSession.active) return true;
+  // What holds the app can hand the keyboard to a widget under it, so only
+  // the app's own shortcuts are swallowed while it does.
+  if (UiHold.held) return true;
   if (ref.read(appMenusProvider).available && inAppMenus(item)) return false;
   return commands().run(item).isAvailable;
 }

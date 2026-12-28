@@ -13,7 +13,7 @@ import "package:entoli_core/view/widgets/busy.dart";
 import "package:entoli_core/view/widgets/dialogs.dart";
 import "package:entoli_core/view/widgets/page_bar.dart";
 import "package:entoli_core/view/workspace/workspace_page.dart";
-import "package:entoli_tutorial/entoli_tutorial.dart" show TutorialAnchor;
+import "package:entoli_core/view/widgets/anchor.dart" show Anchor;
 
 import "../../app/devices/device.dart" show Access;
 import "../../app/devices/project.dart";
@@ -67,7 +67,7 @@ class ProjectSettingsPage extends ConsumerWidget {
         title: tr.shell.projectSettingsTitle,
         subtitle: projectName(tr, project),
       ),
-      body: TutorialAnchor(id: projectSettingsPanelAnchor, child: body),
+      body: Anchor(id: projectSettingsPanelAnchor, child: body),
     );
     final on = ref.watch(projectProvider(at));
     if (ref.watch(on.gone)) {
@@ -233,7 +233,7 @@ class ProjectSettingsPage extends ConsumerWidget {
       ),
       if (builtIn == null && !sharedOnly) ...[
         const Divider(),
-        TutorialAnchor(
+        Anchor(
           id: deleteProjectAnchor,
           radius: Corners.control,
           child: DestructiveButton(

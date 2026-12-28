@@ -1,6 +1,6 @@
 import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/view/edition.dart" show Corners;
-import "package:entoli_tutorial/entoli_tutorial.dart" show TutorialAnchor;
+import "package:entoli_core/view/widgets/anchor.dart" show Anchor;
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
@@ -195,7 +195,7 @@ class _ChatSettingsPageState extends ConsumerState<ChatSettingsPage> {
                     said: tr.chat.copiedChatId,
                   ),
                   if (!frozen)
-                    TutorialAnchor(
+                    Anchor(
                       id: chatWorkspaceAnchor,
                       radius: Corners.row,
                       child: OpenerRow(

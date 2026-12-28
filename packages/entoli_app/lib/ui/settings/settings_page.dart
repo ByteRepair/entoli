@@ -7,7 +7,7 @@ import "package:entoli_core/view/widgets/discard_guard.dart";
 import "package:entoli_core/view/widgets/page_bar.dart";
 import "package:entoli_core/view/widgets/paper_slip.dart";
 import "package:entoli_core/view/widgets/side_panel_frame.dart";
-import "package:entoli_tutorial/entoli_tutorial.dart" show TutorialAnchor;
+import "package:entoli_core/view/widgets/anchor.dart" show Anchor;
 
 import "../anchor_ids.dart";
 import "category_host.dart";
@@ -181,7 +181,7 @@ class _Categories extends ConsumerWidget {
       if (dividerPending) tiles.add(const Divider());
       dividerPending = false;
       tiles.add(
-        TutorialAnchor(
+        Anchor(
           id: settingsCategoryAnchor(category),
           radius: Corners.row,
           child: PaperSlip(

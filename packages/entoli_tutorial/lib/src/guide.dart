@@ -1,14 +1,14 @@
 import "dart:math" as math;
 
 import "package:entoli_core/view/edition.dart" show Corners;
+import "package:entoli_core/view/ui_hold.dart" show UiHold;
+import "package:entoli_core/view/widgets/anchor.dart";
 import "package:entoli_core/view/widgets/paper.dart";
-import "package:entoli_core/view/widgets/tutorial_anchor.dart";
 import "package:flutter/foundation.dart" show listEquals;
 import "package:flutter/material.dart";
 import "package:flutter/scheduler.dart" show SchedulerBinding, SchedulerPhase;
 
 import "copy.dart";
-import "session.dart";
 import "signal.dart";
 import "step.dart";
 
@@ -19,14 +19,14 @@ enum TutorialOutcome { finished, skipped }
 const _windowWidth = 360.0;
 
 /// The tutorial on screen: a dimmed barrier over the whole window and, above
-/// it, the current step's guide window anchored to its [TutorialAnchor]s.
+/// it, the current step's guide window anchored to its [Anchor]s.
 ///
 /// Nothing behind the guide window can be tapped while it is up, bar an
 /// interactive step's anchors, which stay lit and live; a highlighted step's
 /// anchors are lit too but blocked, unless the step names some of them in
 /// [TutorialStep.live]. The focus is held to the guide and the live anchors so
 /// no other widget on the page can be reached, and the app's shortcut handler
-/// stands down while [TutorialSession.active].
+/// stands down while [UiHold.held].
 ///
 /// A step with a [TutorialStep.passesOn] signal keeps Next disabled until it
 /// fires, and one with a [TutorialStep.awaits] anchor until that anchor is on
@@ -105,9 +105,9 @@ class _TutorialGuideState extends State<TutorialGuide>
   @override
   void initState() {
     super.initState();
-    TutorialSession.enter();
+    UiHold.enter();
     WidgetsBinding.instance.addObserver(this);
-    TutorialAnchors.addListener(_scheduleMeasure);
+    Anchors.addListener(_scheduleMeasure);
     TutorialSignals.addListener(_onSignal);
     FocusManager.instance.addListener(_holdFocus);
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -126,10 +126,10 @@ class _TutorialGuideState extends State<TutorialGuide>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    TutorialSession.leave();
+    UiHold.leave();
     FocusManager.instance.removeListener(_holdFocus);
     TutorialSignals.removeListener(_onSignal);
-    TutorialAnchors.removeListener(_scheduleMeasure);
+    Anchors.removeListener(_scheduleMeasure);
     _focus.dispose();
     _skipFocus.dispose();
     if (!_ended) widget.onClosed?.call();
@@ -173,7 +173,7 @@ class _TutorialGuideState extends State<TutorialGuide>
     if (layout is! RenderBox || !layout.hasSize) return const [];
     return [
       for (final id in step.anchors)
-        if (TutorialAnchors.boxOf(id) case final box?)
+        if (Anchors.boxOf(id) case final box?)
           (
             id: id,
             box: (
@@ -189,7 +189,7 @@ class _TutorialGuideState extends State<TutorialGuide>
 
   bool _awaitsMet(TutorialStep step) {
     final awaits = step.awaits;
-    return awaits == null || TutorialAnchors.boxOf(awaits) != null;
+    return awaits == null || Anchors.boxOf(awaits) != null;
   }
 
   /// Brings the step's anchors into view where one sits past the edge of the
@@ -197,7 +197,7 @@ class _TutorialGuideState extends State<TutorialGuide>
   /// user can see: a list longer than the window runs past it.
   void _reveal(TutorialStep step) {
     for (final id in step.anchors) {
-      final context = TutorialAnchors.contextOf(id);
+      final context = Anchors.contextOf(id);
       if (context == null) continue;
       final scrollable = Scrollable.maybeOf(context);
       if (scrollable == null) continue;
@@ -267,7 +267,7 @@ class _TutorialGuideState extends State<TutorialGuide>
   };
 
   bool _inAnchors(BuildContext node) => _step.anchors.any(
-    (id) => _isLive(id) && _within(TutorialAnchors.contextOf(id), node),
+    (id) => _isLive(id) && _within(Anchors.contextOf(id), node),
   );
 
   static bool _within(BuildContext? ancestor, BuildContext node) {
@@ -447,10 +447,10 @@ class _TutorialGuideState extends State<TutorialGuide>
 }
 
 /// An anchor's box in the guide's own coordinates, under the id it came in as.
-typedef _Hole = ({String id, TutorialBox box});
+typedef _Hole = ({String id, AnchorBox box});
 
 /// [box] rounded no further than it fits, cut to [window].
-RRect? _holeShape(TutorialBox box, Rect window) {
+RRect? _holeShape(AnchorBox box, Rect window) {
   final clipped = box.rect.intersect(window);
   if (clipped.isEmpty) return null;
   final radius = math.min(box.radius, clipped.shortestSide / 2);
@@ -468,11 +468,11 @@ class _GuideScrim extends LeafRenderObjectWidget {
   });
 
   final Color color;
-  final List<TutorialBox> holes;
+  final List<AnchorBox> holes;
 
   /// The holes a tap or a typed key reaches the page under; the rest show the
   /// page but keep it shut.
-  final List<TutorialBox> live;
+  final List<AnchorBox> live;
 
   @override
   _RenderGuideScrim createRenderObject(BuildContext context) =>
@@ -500,15 +500,15 @@ class _RenderGuideScrim extends RenderBox {
     markNeedsPaint();
   }
 
-  List<TutorialBox> _holes;
-  set holes(List<TutorialBox> value) {
+  List<AnchorBox> _holes;
+  set holes(List<AnchorBox> value) {
     if (listEquals(value, _holes)) return;
     _holes = value;
     markNeedsPaint();
   }
 
-  List<TutorialBox> _live;
-  set live(List<TutorialBox> value) {
+  List<AnchorBox> _live;
+  set live(List<AnchorBox> value) {
     if (listEquals(value, _live)) return;
     _live = value;
   }
