@@ -15,6 +15,7 @@ import "../../providers.dart";
 import "../widgets/paired_device_row.dart";
 import "../widgets/peer_status.dart";
 import "../widgets/section_header.dart";
+import "settings_category.dart";
 import "settings_sync_choice.dart";
 
 /// This page's verbatim values render in the bundled mono, not the platform
@@ -181,6 +182,17 @@ class _PairedDevicePageState extends ConsumerState<PairedDevicePage> {
         title: Text(context.tr.devices.paired),
         subtitle: Text(
           describeFire(device.addedAt, DateTime.now(), context.tr),
+        ),
+      ),
+      ListTile(
+        leading: const Icon(Icons.tune),
+        title: Text(context.tr.common.settings),
+        subtitle: Text(context.tr.devices.settingsOf(name: name)),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => openPairedDeviceSettings(
+          context,
+          deviceId: widget.deviceId,
+          name: name,
         ),
       ),
       const Divider(),

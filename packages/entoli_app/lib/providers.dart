@@ -930,23 +930,67 @@ final resolvedSettingsProvider = Provider<AppSettings>(
   ),
 );
 
-/// What the setting at these keys shows as picked, see [DeviceModels.here].
-final pickedModelProvider = Provider.family<ModelChoice, ModelRoleKeys>((
+/// The device whose settings the page being built draws: this one's, unless
+/// a paired device's settings page overrides it.
+final pairedSettingsOriginProvider = Provider<SettingsOrigin>(
+  (ref) => SettingsOrigin.here,
+);
+
+/// A model setting at one device: its keys, and whose settings answer them.
+typedef ModelRoleAt = ({ModelRoleKeys keys, SettingsOrigin origin});
+
+/// The app settings at [origin]: this device's notifier, or a paired device's
+/// replica, rebuilt as that document changes.
+final appSettingsAtProvider = Provider.autoDispose
+    .family<AppSettings, SettingsOrigin>(
+      (ref, origin) => origin.isHere
+          ? ref.watch(appSettingsProvider)
+          : ref.watch(deviceAppSettingsProvider(origin.deviceId!)),
+    );
+
+/// What can run models at [origin]: this device's own engines beside the
+/// catalog, or a paired device's configured providers read against this
+/// build's catalog.
+final deviceModelsAtProvider = Provider.autoDispose
+    .family<DeviceModels, SettingsOrigin>((ref, origin) {
+      if (origin.isHere) return ref.watch(deviceModelsProvider);
+      final settings = ref.watch(appSettingsAtProvider(origin));
+      return DeviceModels(
+        serving: [
+          for (final config in settings.llmProviders) providerOf(config),
+        ],
+        cutsUtterances: ref.watch(deviceModelsProvider).cutsUtterances,
+      );
+    });
+
+/// The settings of the device [origin] names, with every model resolved to
+/// what answers it there.
+final resolvedSettingsAtProvider = Provider.autoDispose
+    .family<AppSettings, SettingsOrigin>(
+      (ref, origin) => modelRoles.resolve(
+        ref.watch(appSettingsAtProvider(origin)),
+        ref.watch(deviceModelsAtProvider(origin)),
+      ),
+    );
+
+/// What the setting at [ModelRoleAt.keys] shows as picked at its device, see
+/// [DeviceModels.here].
+final pickedModelProvider = Provider.family<ModelChoice, ModelRoleAt>((
   ref,
-  keys,
+  at,
 ) {
-  final slot = modelRoles.slotOf(keys);
+  final slot = modelRoles.slotOf(at.keys);
   return ref
-      .watch(deviceModelsProvider)
-      .here(slot, slot.of(ref.watch(appSettingsProvider)));
+      .watch(deviceModelsAtProvider(at.origin))
+      .here(slot, slot.of(ref.watch(appSettingsAtProvider(at.origin))));
 });
 
-/// What Automatic comes to for the setting at these keys.
-final automaticModelProvider = Provider.family<ModelChoice, ModelRoleKeys>(
-  (ref, keys) => modelRoles.automatic(
-    ref.watch(appSettingsProvider),
-    modelRoles.slotOf(keys),
-    ref.watch(deviceModelsProvider),
+/// What Automatic comes to for the setting at [ModelRoleAt.keys], there.
+final automaticModelProvider = Provider.family<ModelChoice, ModelRoleAt>(
+  (ref, at) => modelRoles.automatic(
+    ref.watch(appSettingsAtProvider(at.origin)),
+    modelRoles.slotOf(at.keys),
+    ref.watch(deviceModelsAtProvider(at.origin)),
   ),
 );
 

@@ -2193,11 +2193,99 @@ void main() {
       );
     });
 
+    test("a setting changed from a paired device lands on its owner", () async {
+      final links = loopbackPair();
+      await pair(links.$1, links.$2);
+      await waitForSync(
+        () => away.hub.settingsSync.undecided.value.contains(home.identity.id),
+      );
+      await home.hub.settingsSync.choose(away.identity.id, home.identity.id);
+      final homeId = home.identity.id;
+
+      // As the home device's settings page does from away: Total Context to 1M.
+      final refused = await SettingsRepo(away.data).putAll({
+        SettingKeys.totalContext: 1000000,
+      }, SettingAddress.app(SettingsOrigin.device(homeId)));
+      expect(refused, isNull);
+      expect(contextOf(home.data, SettingsOrigin.here), 1000000);
+      // The file the home device keeps its settings in holds it too.
+      final written = home.config.fs
+          .file(home.config.settingsFile)
+          .readAsStringSync();
+      expect(jsonDecode(written)["totalContext"], 1000000);
+      await waitForSync(
+        () => contextOf(away.data, SettingsOrigin.device(homeId)) == 1000000,
+      );
+    });
+
+    test(
+      "a chat on the owner runs at the Total Context set from the other device",
+      () async {
+        final links = loopbackPair();
+        await pair(links.$1, links.$2);
+        await waitForSync(
+          () =>
+              away.hub.settingsSync.undecided.value.contains(home.identity.id),
+        );
+        await home.hub.settingsSync.choose(away.identity.id, home.identity.id);
+        final state = _seedChat(home);
+        await home.repo.saveMeta(
+          state.id,
+          ChatMeta(model: "m", provider: "test"),
+        );
+        home.backend.windowHolder["m"] = 2000000;
+        expect(
+          await home.repo.contextWindowOf(state.id),
+          SettingKeys.defaultTotalContext,
+        );
+
+        await SettingsRepo(away.data).putAll({
+          SettingKeys.totalContext: 1000000,
+        }, SettingAddress.app(SettingsOrigin.device(home.identity.id)));
+
+        expect(await home.repo.contextWindowOf(state.id), 1000000);
+      },
+    );
+
+    test(
+      "its own settings are read from a paired device, not written to it",
+      () async {
+        final links = loopbackPair();
+        await pair(links.$1, links.$2);
+        await waitForSync(
+          () =>
+              away.hub.settingsSync.undecided.value.contains(home.identity.id),
+        );
+        final homeId = home.identity.id;
+        final repo = SettingsRepo(away.data);
+
+        // approveMode is thisDevice and deviceName never leaves its device: both
+        // are the home device's own, and neither is sent.
+        final approve = await repo.write(
+          SettingKeys.approveMode,
+          ApproveMode.ask,
+          SettingAddress.app(SettingsOrigin.device(homeId)),
+        );
+        expect(approve.refused, contains("approveMode is $homeId's own"));
+        final name = await repo.write(
+          SettingKeys.deviceName,
+          "Renamed from away",
+          SettingAddress.app(SettingsOrigin.device(homeId)),
+        );
+        expect(name.refused, contains("deviceName is $homeId's own"));
+        final own = home.data.document(
+          SettingsOrigin.here,
+          DataNamespaces.settings,
+        );
+        expect(own.read(SettingKeys.approveMode), isNull);
+        expect(own.read(SettingKeys.deviceName), isNull);
+      },
+    );
+
     test("a chat setting changed at home reaches the mirror", () async {
       final state = await mirrored();
 
       await home.repo.saveMeta(state.id, ChatMeta(model: "m"));
-
       await waitForSync(
         () async => (await away.repo.loadMeta(state.id)).model == "m",
       );

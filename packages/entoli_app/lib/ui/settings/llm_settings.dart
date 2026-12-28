@@ -15,7 +15,7 @@ import "../../app/settings/model_roles.dart"
     show classifierRole, defaultRole, imageRole, suggestRole, titleRole;
 import "../../app/settings/scope.dart";
 import "../../core/l10n/translation.dart";
-import "../../providers.dart" show resolvedSettingsProvider;
+import "../../providers.dart" show resolvedSettingsAtProvider;
 import "../widgets/enabled_rows.dart";
 import "../widgets/prompted_row.dart";
 import "../widgets/resettable_field.dart";
@@ -108,7 +108,11 @@ class _SuggestRows extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tr = context.tr;
-    final on = ref.watch(resolvedSettingsProvider).suggestProviderId != null;
+    final on =
+        ref
+            .watch(resolvedSettingsAtProvider(scopeOf(ref, _app).origin))
+            .suggestProviderId !=
+        null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -152,7 +156,11 @@ class _ImageSection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final picked = ref.watch(resolvedSettingsProvider).imageProviderId != null;
+    final picked =
+        ref
+            .watch(resolvedSettingsAtProvider(scopeOf(ref, _app).origin))
+            .imageProviderId !=
+        null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -215,7 +223,10 @@ class ApproveModeChoice extends OneSettingRow<ApproveMode> {
   Widget build(BuildContext context, WidgetRef ref) {
     final scope = scopeOf(ref, at);
     final noClassifier =
-        ref.watch(resolvedSettingsProvider).classifierProviderId == null;
+        ref
+            .watch(resolvedSettingsAtProvider(scope.origin))
+            .classifierProviderId ==
+        null;
     final auto = scope.resolve(SettingKeys.approveMode) == ApproveMode.auto;
     return ScopedChoice(
       setting: setting,
@@ -501,28 +512,35 @@ class _TokenCountTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final scope = scopeOf(ref, at);
     final value = scope.resolve(setting)!;
-    return PromptedRow(
-      label: title,
-      captioned: captioned,
-      shown: plain
-          ? "$value"
-          : context.tr.settings.countTokens(count: inK(value)),
-      subtitle: context.tr.settings.tapToChange,
-      initial: "$value",
-      hint: hint,
-      reset: scope.resetOf(
-        setting,
-        title: title,
-        write: (tokens) => guarded(context, () => scope.write(setting, tokens)),
-        describe: inK,
+    return EnabledRows(
+      enabled: changeableAt(scope, setting),
+      child: PromptedRow(
+        label: title,
+        captioned: captioned,
+        shown: plain
+            ? "$value"
+            : context.tr.settings.countTokens(count: inK(value)),
+        subtitle: context.tr.settings.tapToChange,
+        initial: "$value",
+        hint: hint,
+        reset: scope.resetOf(
+          setting,
+          title: title,
+          write: (tokens) =>
+              guarded(context, () => scope.write(setting, tokens)),
+          describe: inK,
+        ),
+        onSaved: (text) async {
+          final parsed = int.tryParse(text.replaceAll(",", "").trim());
+          if (parsed == null) {
+            return say(
+              context,
+              context.tr.settings.textIsNotANumber(text: text),
+            );
+          }
+          await scope.write(setting, parsed.clamp(min, max));
+        },
       ),
-      onSaved: (text) async {
-        final parsed = int.tryParse(text.replaceAll(",", "").trim());
-        if (parsed == null) {
-          return say(context, context.tr.settings.textIsNotANumber(text: text));
-        }
-        await scope.write(setting, parsed.clamp(min, max));
-      },
     );
   }
 }

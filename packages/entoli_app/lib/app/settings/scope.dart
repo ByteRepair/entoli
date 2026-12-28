@@ -17,10 +17,16 @@ sealed class ScopeAddress {
   /// The project these settings belong to, on whichever device it is; the
   /// app's level is that device's default project's.
   ProjectRef get ref => (device: origin.deviceId, project: null);
+
+  /// This same address at [origin].
+  ScopeAddress withOrigin(SettingsOrigin origin);
 }
 
 final class AppAddress extends ScopeAddress {
   const AppAddress([super.origin = SettingsOrigin.here]);
+
+  @override
+  AppAddress withOrigin(SettingsOrigin origin) => AppAddress(origin);
 }
 
 final class ProjectAddress extends ScopeAddress {
@@ -34,6 +40,10 @@ final class ProjectAddress extends ScopeAddress {
 
   @override
   ProjectRef get ref => (device: origin.deviceId, project: project);
+
+  @override
+  ProjectAddress withOrigin(SettingsOrigin origin) =>
+      ProjectAddress(project, origin: origin);
 }
 
 /// A chat's settings as its page holds them until Save: [document] is the
@@ -56,6 +66,14 @@ final class ChatAddress extends ScopeAddress {
 
   @override
   ProjectRef get ref => (device: origin.deviceId, project: project);
+
+  @override
+  ChatAddress withOrigin(SettingsOrigin origin) => ChatAddress(
+    document,
+    project: project,
+    origin: origin,
+    onChange: onChange,
+  );
 }
 
 /// A level reads only its own document; what it inherits is its [parent]'s
@@ -263,7 +281,18 @@ void _watch(
   );
 }
 
+/// [at] at the device whose settings the page being built is about: an
+/// address naming this device inside a paired device's settings page means
+/// that device's (`pairedSettingsOriginProvider`).
+ScopeAddress atOrigin(SettingReader reader, ScopeAddress at) {
+  final device = reader.watch(pairedSettingsOriginProvider);
+  return at.origin.isHere && !device.isHere ? at.withOrigin(device) : at;
+}
+
 SettingsScope scopeAt(SettingReader reader, ScopeAddress address) =>
+    _scopeAt(reader, atOrigin(reader, address));
+
+SettingsScope _scopeAt(SettingReader reader, ScopeAddress address) =>
     switch (address) {
       AppAddress() => _appScope(reader, address.origin),
       final ProjectAddress at => projectScopeAt(reader, at),
@@ -280,7 +309,8 @@ AppScope _appScope(SettingReader reader, SettingsOrigin origin) {
 }
 
 /// [at]'s scope, the app's above it on whichever device it is.
-ProjectScope projectScopeAt(SettingReader reader, ProjectAddress at) {
+ProjectScope projectScopeAt(SettingReader reader, ProjectAddress address) {
+  final at = atOrigin(reader, address) as ProjectAddress;
   final app = _appScope(reader, at.origin);
   final repo = reader.read(settingsRepoProvider);
   ProjectScope of(String? project, {ProjectScope? base}) {

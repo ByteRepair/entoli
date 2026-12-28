@@ -35,8 +35,18 @@ class GeneralSettings extends SettingsCategoryPage {
     SettingsSection("general.tempChats", _TempChatsAndEnvironment()),
     _UpdatesPart(),
     SettingsSection("general.advanced", _AdvancedSection()),
-    SettingsSection("general.deleteAll", _DeleteAllChats()),
+    _DeleteAllPart(),
   ];
+}
+
+/// Only this device's: it empties the chats read here, and a paired device's
+/// page is not about them.
+class _DeleteAllPart extends SettingsSection {
+  const _DeleteAllPart() : super("general.deleteAll", const _DeleteAllChats());
+
+  @override
+  bool supported(SettingReader reader) =>
+      atOrigin(reader, const AppAddress()).origin.isHere;
 }
 
 /// Updates, where the platform's half exists: the three desktops.
@@ -187,7 +197,8 @@ class _TempChatSection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final notifier = ref.read(appSettingsProvider.notifier);
+    final here = scopeOf(ref, _app).origin.isHere;
+    final notifier = here ? ref.read(appSettingsProvider.notifier) : null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -201,8 +212,8 @@ class _TempChatSection extends ConsumerWidget {
           title: context.tr.shell.deleteChatsAfter,
           options: tempChatTtlLabels.said(context.tr),
           // The setter re-anchors every chat to now, so the badges appear at
-          // once.
-          write: notifier.setTempChatTtl,
+          // once; a paired device re-anchors its own.
+          write: notifier?.setTempChatTtl,
         ),
       ],
     );

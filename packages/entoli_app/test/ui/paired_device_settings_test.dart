@@ -1,0 +1,147 @@
+import "package:entoli_app/data/sync/sync_hub.dart";
+import "package:entoli_app/providers.dart";
+import "package:entoli_app/ui/settings/paired_device_page.dart";
+import "package:entoli_app/ui/settings/paired_device_settings_page.dart";
+import "package:entoli_app/ui/settings/settings_category.dart";
+import "package:entoli_core/model/app_data.dart";
+import "package:entoli_core/model/permission.dart" show ApproveMode;
+import "package:entoli_core/model/settings/keys.dart";
+import "package:entoli_core/model/settings/origin.dart";
+import "package:entoli_core/model/settings/setting.dart";
+import "package:flutter/material.dart";
+import "package:flutter_test/flutter_test.dart";
+
+import "../fakes.dart";
+import "../harness.dart";
+
+/// A paired device's settings, reached from Settings > Sync > its page: the
+/// same rows at its origin, written to it and not to this device.
+void main() {
+  late TestApp app;
+  late SyncHub hub;
+  late FakeDeviceRegistry registry;
+
+  tearDown(() async {
+    await hub.dispose();
+    app.dispose();
+  });
+
+  /// Opens Laptop's page and its settings, with what its replica holds here.
+  Future<void> openLaptop(
+    WidgetTester tester, {
+    Map<Setting, Object?> held = const {},
+  }) async {
+    useWindow(tester, const Size(1000, 2000));
+    registry = FakeDeviceRegistry([testPairedDevice("d1", name: "Laptop")]);
+    hub = await testSyncHub(devices: registry);
+    await hub.ensureReady();
+    app = TestApp.create(hub: hub);
+    await pumpSettings(tester, app, SettingsCategory.sync);
+    await settleIo(tester);
+    if (held.isNotEmpty) {
+      await io(
+        tester,
+        () => app.container
+            .read(appDataProvider)
+            .writeAll(
+              SettingsOrigin.device("d1"),
+              DataNamespaces.settings,
+              held,
+            ),
+      );
+    }
+    await scrollTo(tester, find.text("Laptop"));
+    await tester.tap(find.text("Laptop"));
+    await settleIo(tester);
+    expect(find.byType(PairedDevicePage), findsOneWidget);
+    await tester.tap(find.text("Settings"));
+    await settleIo(tester);
+    expect(find.byType(PairedDeviceSettingsPage), findsOneWidget);
+  }
+
+  Future<void> openLlm(WidgetTester tester) async {
+    await tester.tap(find.text("LLMs"));
+    await settleIo(tester);
+  }
+
+  testWidgets("shows the device's own Total Context, not this one's", (
+    tester,
+  ) async {
+    await openLaptop(tester, held: {SettingKeys.totalContext: 1000000});
+    expect(app.container.read(appSettingsProvider).totalContext, 400000);
+
+    await openLlm(tester);
+    await scrollTo(tester, find.text("Total Context"));
+
+    expect(find.text("1000k tokens"), findsOneWidget);
+    expect(find.text("400k tokens"), findsNothing);
+  });
+
+  testWidgets("a setting the device keeps to itself is greyed", (tester) async {
+    await openLaptop(tester, held: {SettingKeys.approveMode: ApproveMode.ask});
+    await openLlm(tester);
+    await scrollTo(tester, find.text("Running commands"));
+
+    // approveMode is thisDevice: drawn with what the device holds, only that
+    // device can change it.
+    final approve = tester.widget<DropdownButtonFormField<ApproveMode?>>(
+      find.byType(DropdownButtonFormField<ApproveMode?>),
+    );
+    expect(approve.onChanged, isNull);
+
+    // Total Context is everyDevice: live here.
+    await scrollTo(tester, find.text("Auto-compact"));
+    final compact = tester.widget<Switch>(
+      find.descendant(
+        of: find.ancestor(
+          of: find.text("Summarize long conversations"),
+          matching: find.byType(ListTile),
+        ),
+        matching: find.byType(Switch),
+      ),
+    );
+    expect(compact.onChanged, isNotNull);
+  });
+
+  testWidgets("a key that stays on its device is not drawn", (tester) async {
+    await openLaptop(tester);
+    await openLlm(tester);
+    await scrollTo(tester, find.text("Max steps per turn"));
+
+    // turnRetries never leaves this device; the rest of the section is shared.
+    expect(find.text("Automatic retry"), findsNothing);
+    expect(find.text("Retry failed turns"), findsNothing);
+    expect(find.text("Maximum response length"), findsOneWidget);
+  });
+
+  testWidgets("a change the device is not here to take says so", (
+    tester,
+  ) async {
+    await openLaptop(tester, held: {SettingKeys.totalContext: 500000});
+    await openLlm(tester);
+    await scrollTo(tester, find.text("Total Context"));
+    await tester.tap(find.text("500k tokens"));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(TextField),
+      ),
+      "2000000",
+    );
+    await tester.tap(find.text("Save"));
+    await tester.pump();
+
+    expect(find.textContaining("d1 is not connected"), findsOneWidget);
+    // The copy kept here still says what the device last said.
+    expect(
+      app.container
+          .read(settingsRepoProvider)
+          .appAt(SettingsOrigin.device("d1"))
+          .totalContext,
+      500000,
+    );
+    await settleIo(tester);
+    expect(app.container.read(appSettingsProvider).totalContext, 400000);
+  });
+}
