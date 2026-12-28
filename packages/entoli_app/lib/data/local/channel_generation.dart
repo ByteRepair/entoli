@@ -1,4 +1,5 @@
 import "dart:async";
+import "dart:math";
 
 import "package:flutter/services.dart";
 import "package:entoli_core/model/log.dart";
@@ -87,6 +88,12 @@ class ChannelGeneration {
             onDone?.call(args ?? const {});
             final input = (args?["inputTokens"] as num?)?.toInt();
             final output = (args?["outputTokens"] as num?)?.toInt();
+            final prompt = max(0, input ?? 0);
+            // Apple's cachedTokenCount sits inside totalTokenCount, which
+            // LlmUsage adds the cache back onto; held to the prompt it came
+            // in, a cached count past it cannot inflate the total.
+            final cached = ((args?["cachedTokens"] as num?)?.toInt() ?? 0)
+                .clamp(0, prompt);
             yield completion(
               calls.isEmpty
                   ? (args?["finish"] as String?) ?? "stop"
@@ -96,10 +103,9 @@ class ChannelGeneration {
               input == null && output == null
                   ? null
                   : LlmUsage(
-                      inputTokens: input ?? 0,
+                      inputTokens: prompt - cached,
                       outputTokens: output ?? 0,
-                      cacheReadTokens:
-                          (args?["cachedTokens"] as num?)?.toInt() ?? 0,
+                      cacheReadTokens: cached,
                     ),
             );
             return;
