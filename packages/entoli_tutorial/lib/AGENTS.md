@@ -18,7 +18,10 @@ barrier: a dialog on a route would sit under the guide.
 What the page may do is the step's `TutorialStepMode`. `blocked` dims the whole
 window and takes every hit, the anchors only placing the window beside them.
 `highlighted` leaves each anchor undimmed — a hole in the scrim — but taps stay
-blocked, so the user sees what the step is about without being able to work it.
+blocked, so the user sees what the step is about without being able to work it;
+the anchors named in `TutorialStep.live` are the exception, lit and live the
+way an `interactive` step's are, for a step that shows several things and lets
+the user work one of them.
 `interactive` cuts the hole and lets taps through it: each anchor takes taps
 and typing, and everything else still takes the hit — the gap between two
 anchors included. A hole is as round as the widget behind it says it is

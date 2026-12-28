@@ -63,6 +63,7 @@ TutorialStep _textStep(
   String title, {
   List<String> anchors = const [],
   TutorialStepMode mode = TutorialStepMode.blocked,
+  List<String> live = const [],
   TutorialSignal? passesOn,
   String? awaits,
   bool advance = false,
@@ -72,6 +73,7 @@ TutorialStep _textStep(
   title: title,
   anchors: anchors,
   mode: mode,
+  live: live,
   passesOn: passesOn,
   awaits: awaits,
   advance: advance,
@@ -734,6 +736,108 @@ void main() {
       );
       await tester.pump();
       expect(host.middle, 0);
+    });
+  });
+
+  group("a highlighted step with live anchors", () {
+    List<TutorialStep> one(List<String> anchors, List<String> live) => [
+      _textStep(
+        "pair",
+        "Pair",
+        anchors: anchors,
+        mode: TutorialStepMode.highlighted,
+        live: live,
+      ),
+    ];
+
+    testWidgets("leaves only the named anchor live", (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: entoliTheme(Brightness.light),
+          home: _PairHost(steps: one(const ["left", "right"], const ["right"])),
+        ),
+      );
+      await tester.tap(find.text("Start"));
+      await tester.pumpAndSettle();
+      final host = tester.state<_PairHostState>(find.byType(_PairHost));
+
+      await tester.tapAt(tester.getCenter(find.byKey(const ValueKey("left"))));
+      await tester.pump();
+      expect(host.left, 0);
+
+      await tester.tapAt(tester.getCenter(find.byKey(const ValueKey("right"))));
+      await tester.pump();
+      expect(host.right, 1);
+
+      await tester.tapAt(
+        tester.getCenter(find.byKey(const ValueKey("middle"))),
+      );
+      await tester.pump();
+      expect(host.middle, 0);
+    });
+
+    testWidgets("a live anchor is live inside its corners only", (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: entoliTheme(Brightness.light),
+          home: _FieldHost(
+            steps: [
+              _textStep(
+                "field",
+                "Field",
+                anchors: const ["field"],
+                mode: TutorialStepMode.highlighted,
+                live: const ["field"],
+              ),
+            ],
+            fieldRadius: 24,
+          ),
+        ),
+      );
+      await tester.tap(find.text("Start"));
+      await tester.pumpAndSettle();
+      final host = tester.state<_FieldHostState>(find.byType(_FieldHost));
+
+      final box = tester.getRect(find.byKey(const ValueKey("anchor-field")));
+      await tester.tapAt(box.topLeft + const Offset(2, 2));
+      await tester.pump();
+      expect(host.focus.hasFocus, isFalse);
+
+      await tester.tapAt(box.center);
+      await tester.pump();
+      expect(host.focus.hasFocus, isTrue);
+    });
+
+    testWidgets("lets the focus into the live anchor only", (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: entoliTheme(Brightness.light),
+          home: _FieldHost(
+            steps: [
+              _textStep(
+                "field",
+                "Field",
+                anchors: const ["field"],
+                mode: TutorialStepMode.highlighted,
+                live: const ["field"],
+              ),
+            ],
+          ),
+        ),
+      );
+      await tester.tap(find.text("Start"));
+      await tester.pumpAndSettle();
+      final host = tester.state<_FieldHostState>(find.byType(_FieldHost));
+
+      host.other.requestFocus();
+      await tester.pump();
+      expect(host.other.hasFocus, isFalse);
+
+      host.focus.requestFocus();
+      await tester.pump();
+      expect(host.focus.hasFocus, isTrue);
     });
   });
 

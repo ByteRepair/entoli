@@ -19,9 +19,10 @@ enum TutorialOutcome { finished, skipped }
 ///
 /// Nothing behind the guide window can be tapped while it is up, bar an
 /// interactive step's anchors, which stay lit and live; a highlighted step's
-/// anchors are lit too but blocked. The focus is held to the guide and an
-/// interactive step's anchors so no other widget on the page can be reached,
-/// and the app's shortcut handler stands down while [TutorialSession.active].
+/// anchors are lit too but blocked, unless the step names some of them in
+/// [TutorialStep.live]. The focus is held to the guide and the live anchors so
+/// no other widget on the page can be reached, and the app's shortcut handler
+/// stands down while [TutorialSession.active].
 ///
 /// A step with a [TutorialStep.passesOn] signal keeps Next disabled until it
 /// fires, and one with a [TutorialStep.awaits] anchor until that anchor is on
@@ -51,16 +52,16 @@ class _TutorialGuideState extends State<TutorialGuide> {
 
   int _index = 0;
 
-  /// Each anchor's box in the guide's own coordinates; none where the step has
-  /// none on screen.
-  List<TutorialBox> _holes = const [];
+  /// Each anchor's box in the guide's own coordinates, under the id it came
+  /// in as; none where the step has none on screen.
+  List<_Hole> _holes = const [];
 
   /// The whole box the anchors make, which the window is placed off; null with
   /// no anchor on screen.
   Rect? get _anchor => _holes.isEmpty
       ? null
       : _holes
-            .map((hole) => hole.rect)
+            .map((hole) => hole.box.rect)
             .reduce((whole, rect) => whole.expandToInclude(rect));
 
   /// The steps whose signal has fired; kept so walking back to one leaves its
@@ -129,18 +130,21 @@ class _TutorialGuideState extends State<TutorialGuide> {
     if (step.advance) _advance();
   }
 
-  List<TutorialBox> _anchorsOf(TutorialStep step) {
+  List<_Hole> _anchorsOf(TutorialStep step) {
     final layout = _layoutKey.currentContext?.findRenderObject();
     if (layout is! RenderBox || !layout.hasSize) return const [];
     return [
       for (final id in step.anchors)
         if (TutorialAnchors.boxOf(id) case final box?)
           (
-            rect: Rect.fromPoints(
-              layout.globalToLocal(box.rect.topLeft),
-              layout.globalToLocal(box.rect.bottomRight),
+            id: id,
+            box: (
+              rect: Rect.fromPoints(
+                layout.globalToLocal(box.rect.topLeft),
+                layout.globalToLocal(box.rect.bottomRight),
+              ),
+              radius: box.radius,
             ),
-            radius: box.radius,
           ),
     ];
   }
@@ -192,7 +196,7 @@ class _TutorialGuideState extends State<TutorialGuide> {
   }
 
   /// Keeps the focus to the tutorial: the page is out of reach, so the only
-  /// widgets there that may hold the focus are an interactive step's anchors.
+  /// widgets there that may hold the focus are the step's live anchors.
   /// Anything else that asks for it — a field the app focuses on its own, or
   /// the next stop after a Tab out of an anchor — hands it back.
   void _holdFocus() {
@@ -202,14 +206,20 @@ class _TutorialGuideState extends State<TutorialGuide> {
     final context = focused.context;
     if (context == null) return;
     if (_within(_guideKey.currentContext, context)) return;
-    if (_step.mode == TutorialStepMode.interactive && _inAnchors(context)) {
-      return;
-    }
+    if (_inAnchors(context)) return;
     _focus.requestFocus();
   }
 
-  bool _inAnchors(BuildContext node) =>
-      _step.anchors.any((id) => _within(TutorialAnchors.contextOf(id), node));
+  /// Whether the anchor [id] takes taps and typing on the step that is up.
+  bool _isLive(String id) => switch (_step.mode) {
+    TutorialStepMode.blocked => false,
+    TutorialStepMode.interactive => true,
+    TutorialStepMode.highlighted => _step.live.contains(id),
+  };
+
+  bool _inAnchors(BuildContext node) => _step.anchors.any(
+    (id) => _isLive(id) && _within(TutorialAnchors.contextOf(id), node),
+  );
 
   static bool _within(BuildContext? ancestor, BuildContext node) {
     if (ancestor == null) return false;
@@ -284,10 +294,15 @@ class _TutorialGuideState extends State<TutorialGuide> {
     // so ask again where the anchor is once this frame has laid out.
     _scheduleMeasure();
     // A highlighted or interactive step leaves a hole over each anchor; only
-    // an interactive one lets taps through.
+    // the step's live anchors let taps through.
     final holes = step.mode == TutorialStepMode.blocked
-        ? const <TutorialBox>[]
+        ? const <_Hole>[]
         : _holes;
+    final boxes = [for (final hole in holes) hole.box];
+    final live = [
+      for (final hole in holes)
+        if (_isLive(hole.id)) hole.box,
+    ];
     return FocusScope(
       key: _guideKey,
       node: _focus,
@@ -295,18 +310,14 @@ class _TutorialGuideState extends State<TutorialGuide> {
       child: Stack(
         children: [
           Positioned.fill(
-            child: holes.isEmpty
+            child: boxes.isEmpty
                 ? ModalBarrier(dismissible: false, color: dim)
                 : MouseRegion(
                     // The dimmed area keeps its plain cursor and the page's
                     // hover; the anchors keep their own.
                     cursor: SystemMouseCursors.basic,
                     hitTestBehavior: HitTestBehavior.deferToChild,
-                    child: _GuideScrim(
-                      color: dim,
-                      holes: holes,
-                      passThrough: step.mode == TutorialStepMode.interactive,
-                    ),
+                    child: _GuideScrim(color: dim, holes: boxes, live: live),
                   ),
           ),
           Positioned.fill(
@@ -368,6 +379,9 @@ class _TutorialGuideState extends State<TutorialGuide> {
   }
 }
 
+/// An anchor's box in the guide's own coordinates, under the id it came in as.
+typedef _Hole = ({String id, TutorialBox box});
+
 /// [box] as a rounded rectangle at [offset], round no further than it fits.
 RRect _rounded(TutorialBox box, Offset offset) {
   final rect = box.rect.shift(offset);
@@ -375,25 +389,26 @@ RRect _rounded(TutorialBox box, Offset offset) {
   return RRect.fromRectAndRadius(rect, Radius.circular(radius));
 }
 
-/// Dims the window but for [holes], and takes the hit outside them, so only an
-/// interactive step's anchors and the guide window above stay live.
+/// Dims the window but for [holes], and takes the hit outside them, so only
+/// the [live] holes the step lets through and the guide window above stay
+/// live.
 class _GuideScrim extends LeafRenderObjectWidget {
   const _GuideScrim({
     required this.color,
     required this.holes,
-    required this.passThrough,
+    required this.live,
   });
 
   final Color color;
   final List<TutorialBox> holes;
 
-  /// Whether a tap inside [holes] reaches the page under it; a highlighted
-  /// step's holes show the page but keep it shut.
-  final bool passThrough;
+  /// The holes a tap or a typed key reaches the page under; the rest show the
+  /// page but keep it shut.
+  final List<TutorialBox> live;
 
   @override
   _RenderGuideScrim createRenderObject(BuildContext context) =>
-      _RenderGuideScrim(color, holes, passThrough);
+      _RenderGuideScrim(color, holes, live);
 
   @override
   void updateRenderObject(
@@ -403,12 +418,12 @@ class _GuideScrim extends LeafRenderObjectWidget {
     renderObject
       ..color = color
       ..holes = holes
-      ..passThrough = passThrough;
+      ..live = live;
   }
 }
 
 class _RenderGuideScrim extends RenderBox {
-  _RenderGuideScrim(this._color, this._holes, this._passThrough);
+  _RenderGuideScrim(this._color, this._holes, this._live);
 
   Color _color;
   set color(Color value) {
@@ -424,10 +439,10 @@ class _RenderGuideScrim extends RenderBox {
     markNeedsPaint();
   }
 
-  bool _passThrough;
-  set passThrough(bool value) {
-    if (value == _passThrough) return;
-    _passThrough = value;
+  List<TutorialBox> _live;
+  set live(List<TutorialBox> value) {
+    if (listEquals(value, _live)) return;
+    _live = value;
   }
 
   @override
@@ -466,8 +481,7 @@ class _RenderGuideScrim extends RenderBox {
 
   @override
   bool hitTestSelf(Offset position) =>
-      !_passThrough ||
-      !_holes.any((hole) => _rounded(hole, Offset.zero).contains(position));
+      !_live.any((hole) => _rounded(hole, Offset.zero).contains(position));
 }
 
 class _GuideWindow extends StatelessWidget {

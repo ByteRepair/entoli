@@ -9,7 +9,8 @@ enum TutorialStepMode {
   blocked,
 
   /// The anchors are left undimmed, so the user sees what the step is about,
-  /// but taps and typing stay blocked.
+  /// but taps and typing stay blocked — except for the anchors named in
+  /// [TutorialStep.live], which stay lit and live.
   highlighted,
 
   /// The anchors are undimmed and live: taps and typing reach them, and
@@ -25,6 +26,7 @@ class TutorialStep {
     required this.content,
     this.anchors = const [],
     this.mode = TutorialStepMode.blocked,
+    this.live = const [],
     this.passesOn,
     this.awaits,
     this.advance = false,
@@ -38,6 +40,7 @@ class TutorialStep {
     required String markdown,
     List<String> anchors = const [],
     TutorialStepMode mode = TutorialStepMode.blocked,
+    List<String> live = const [],
     TutorialSignal? passesOn,
     String? awaits,
     bool advance = false,
@@ -47,6 +50,7 @@ class TutorialStep {
     title: title,
     anchors: anchors,
     mode: mode,
+    live: live,
     passesOn: passesOn,
     awaits: awaits,
     advance: advance,
@@ -71,6 +75,12 @@ class TutorialStep {
   /// What the page may do while this step is up. A step with no anchor on
   /// screen blocks the page whatever this says.
   final TutorialStepMode mode;
+
+  /// The ids among [anchors] a [TutorialStepMode.highlighted] step still lets
+  /// the user use: the anchors are all lit, but only these take taps and
+  /// typing. Ignored by the other modes, where [mode] already says which of
+  /// the anchors are live.
+  final List<String> live;
 
   /// The signal that unlocks Next. Until [TutorialSignals.fire] reaches the
   /// guide with it while this step is up, Next is disabled; a step already
