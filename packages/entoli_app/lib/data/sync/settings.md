@@ -92,7 +92,7 @@ the replica keeps that as a tombstone, and a node key keeps its field stamped
 by the gate, so an older offer cannot bring it back and a reopened gate beats
 it. A replica's reply declares no withdrawal. The receiver merges the offer
 into the copy it keeps of the sender's document, under
-`sync/<deviceId>/<namespace>/` where that namespace is `ReplicaStorage.disk`
+`sync/<deviceId>/<namespace>/` for a namespace that is `ReplicaStorage.disk`
 (`settings/settings.json` for its app settings,
 `projectSettings/<project>.json` for a project's), so an absent device answers
 its last one across a restart too; a chat's replica is `ReplicaStorage.memory`,

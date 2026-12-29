@@ -132,18 +132,17 @@ void main() {
   });
 
   test("a gated key carries the gate's stamp where that is the later", () {
-    SettingsDocument app(int? at, {bool on = false, String by = "device-b"}) =>
-        SettingsDocument(
-          root: true,
-          tracking: true,
-          json: {
-            "syncMcpServers": on,
-            if (at != null)
-              "modified": {
-                "syncMcpServers": {"at": at, "by": by},
-              },
+    SettingsDocument app(int? at, {bool on = false}) => SettingsDocument(
+      root: true,
+      tracking: true,
+      json: {
+        "syncMcpServers": on,
+        if (at != null)
+          "modified": {
+            "syncMcpServers": {"at": at, "by": "device-b"},
           },
-        );
+      },
+    );
     final doc = SettingsDocument(tracking: true)
       ..putRaw("mcpServersOff", [
         "r1",
