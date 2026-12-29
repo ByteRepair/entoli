@@ -328,10 +328,6 @@ AppScope _appScope(SettingReader reader, SettingsOrigin origin) {
   return AppScope(reader.read(settingsRepoProvider), origin);
 }
 
-/// [at]'s scope, the app's above it on whichever device it is.
-ProjectScope projectScopeAt(SettingReader reader, ProjectAddress address) =>
-    _projectScopeAt(reader, atOrigin(reader, address) as ProjectAddress);
-
 ProjectScope _projectScopeAt(SettingReader reader, ProjectAddress at) {
   final app = _appScope(reader, at.origin);
   final repo = reader.read(settingsRepoProvider);

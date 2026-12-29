@@ -12,6 +12,12 @@ import "setting.dart";
 
 const _deep = DeepCollectionEquality();
 
+/// The keys a device that is away answers only the schema's default for.
+final _awayKeys = {
+  for (final setting in SettingKeys.all)
+    if (setting.away == SettingAway.defaulted) setting.key,
+};
+
 /// A write's answer: [refused] says why it did not land, null when it did.
 final class SettingWrite {
   const SettingWrite.ok() : refused = null;
@@ -76,10 +82,7 @@ class SettingsRepo {
   }) {
     final doc = data.document(origin, namespace, project: project, chat: chat);
     if (data.isConnected(origin)) return doc;
-    final away = {
-      for (final key in doc.keys)
-        if (SettingKeys.byKey[key]?.away == SettingAway.defaulted) key,
-    };
+    final away = doc.keys.where(_awayKeys.contains).toSet();
     return away.isEmpty ? doc : doc.without(away);
   }
 
