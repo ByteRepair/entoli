@@ -2311,7 +2311,12 @@ void main() {
 
       const agreed = Profile(name: "Old name", profession: "Old trade");
       await putProfile(homeApp, agreed);
-      await putProfile(awayApp, agreed);
+      // Not what home has, so both reaching [agreed] is an exchange that has
+      // landed rather than what each device already held.
+      await putProfile(
+        awayApp,
+        const Profile(name: "Old name", profession: "Old work"),
+      );
 
       final links = loopbackPair();
       await pair(links.$1, links.$2);

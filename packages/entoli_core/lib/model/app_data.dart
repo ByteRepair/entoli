@@ -13,11 +13,11 @@ import "sync/data_merge.dart" show WireFields;
 
 /// Where the replica kept of a paired device's document lives.
 enum ReplicaStorage {
-  /// A file under `sync/<deviceId>/`, out of every backup.
+  /// A file under `sync/<deviceId>/<namespace>/`, out of every backup.
   disk,
 
-  /// Memory alone, never filed: a chat's and a project's settings are the
-  /// home device's, and its files are not here to be backed up.
+  /// Memory alone, never filed: a chat's settings are its home device's, and
+  /// its files are not here to be backed up.
   memory,
 }
 
@@ -73,11 +73,10 @@ abstract final class DataNamespaces {
   static const settings = DataNamespace("settings", scope: SettingScope.app);
 
   /// Each project's settings, `project.json`. A replica of another device's
-  /// is held in memory: the project is that device's.
+  /// is filed at `sync/<deviceId>/projectSettings/<project>.json`.
   static const projectSettings = DataNamespace(
     "projectSettings",
     scope: SettingScope.project,
-    replica: ReplicaStorage.memory,
   );
 
   /// Each chat's settings, `meta.json`. A replica of another device's is held
@@ -139,9 +138,9 @@ abstract interface class RemoteWriter {
 /// A document is addressed by its origin, namespace, project and chat. This
 /// device's files are the ones always written — `settings.json`,
 /// `projects/<project>/project.json`, `<chat>/meta.json` — and a paired
-/// device's replica is filed under `sync/<deviceId>/`, out of every backup,
-/// for the namespaces that declare [ReplicaStorage.disk]; a chat's or a
-/// project's is held in memory alone.
+/// device's replica is filed under `sync/<deviceId>/<namespace>/`, out of
+/// every backup, for the namespaces that declare [ReplicaStorage.disk]; a
+/// chat's settings replica is held in memory alone.
 ///
 /// A document is read through [SettingsDocument]s and kept, keyed by the text
 /// it was read from, so a write made through [AppConfig.documents] (a
@@ -479,20 +478,18 @@ class AppData {
     if (!origin.isHere && namespace.replica == ReplicaStorage.memory) {
       return null;
     }
-    final base = origin.isHere
-        ? null
-        : p.join(config.syncDir, origin.deviceId!);
     if (namespace == DataNamespaces.settings) {
-      return base == null ? config.settingsFile : p.join(base, "settings.json");
+      return origin.isHere
+          ? config.settingsFile
+          : _replicaFile(origin, namespace, "settings.json");
     }
     if (namespace == DataNamespaces.projectSettings) {
-      return base == null
+      return origin.isHere
           ? config.projectSettingsFile(project: project)
-          : p.join(
-              base,
-              "projects",
-              project ?? defaultProjectDir,
-              "project.json",
+          : _replicaFile(
+              origin,
+              namespace,
+              "${project ?? defaultProjectDir}.json",
             );
     }
     if (namespace == DataNamespaces.chatMeta) {
@@ -503,17 +500,23 @@ class AppData {
             "chat",
             "a chat document needs its chat",
           ));
-      if (base == null) return config.metaFile(id, project: project);
-      return p.join(
-        base,
-        "chats",
-        project ?? defaultProjectDir,
-        id,
-        "meta.json",
+      if (origin.isHere) return config.metaFile(id, project: project);
+      return _replicaFile(
+        origin,
+        namespace,
+        p.join(project ?? defaultProjectDir, "$id.json"),
       );
     }
     throw ArgumentError.value(namespace, "namespace", "no file for it");
   }
+
+  /// A replica's file under its namespace's own folder: one layout for every
+  /// namespace kept on disk, `sync/<deviceId>/<namespace>/<file>`.
+  String _replicaFile(
+    SettingsOrigin origin,
+    DataNamespace namespace,
+    String file,
+  ) => p.join(config.syncDir, origin.deviceId!, namespace.name, file);
 
   SettingsDocument _load(
     SettingsOrigin origin,

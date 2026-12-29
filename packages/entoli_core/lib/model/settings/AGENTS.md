@@ -21,14 +21,17 @@ that table is what the hub routes the namespace's arms by — only a
 The store holds the documents only, and only they are what a peer's offer or
 write may name. A namespace also declares where the replica of a paired
 device's document is kept (`DataNamespace.replica`): `ReplicaStorage.disk` for
-`settings`, `ReplicaStorage.memory` for a project's and a chat's, whose files
-are the device's own and are never kept here.
+`settings` and `projectSettings`, each filed under its namespace's own folder;
+`ReplicaStorage.memory` for `chatMeta`, whose files are its home device's and
+are never kept here.
 
 This device's origin reads and writes the files the app always had. A paired
 device's origin, `SettingsOrigin.device(id)`, is the replica the sync layer
-fills — `sync/<deviceId>/settings.json` for its app settings, memory alone for
-its projects and chats; a write aimed at that device goes through
-`RemoteWriter` to its owner.
+fills — `sync/<deviceId>/settings/settings.json` for its app settings and
+`sync/<deviceId>/projectSettings/<project>.json` for a project's, so
+`away: cached` answers the last value it sent across a restart — memory alone
+for its chats; a write aimed at that device goes through `RemoteWriter` to its
+owner.
 
 `AppData` holds each document once, keyed by origin, namespace, project and
 chat, and reloads it when the text under it changes (a notifier's save through

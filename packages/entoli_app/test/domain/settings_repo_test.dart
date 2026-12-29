@@ -585,7 +585,7 @@ void main() {
         });
       await data.persist(_home, DataNamespaces.settings);
       final file = config.fs.file(
-        _replicaFile(config, "home", ["settings.json"]),
+        _replicaFile(config, "home", ["settings", "settings.json"]),
       );
       expect(file.existsSync(), isTrue);
       expect(jsonDecode(file.readAsStringSync()), json);
@@ -704,11 +704,54 @@ void main() {
     expect(repo.appAt(_home).totalContext, isNot(1000000));
   });
 
-  test("a project's and a chat's replicas are held in memory only", () async {
-    data
-        .document(_home, DataNamespaces.projectSettings, project: "work")
-        .set(SettingKeys.turnMaxSteps, 20);
+  test(
+    "a project's replica is filed under its namespace and outlasts a restart",
+    () async {
+      data
+          .document(_home, DataNamespaces.projectSettings, project: "work")
+          .set(SettingKeys.turnMaxSteps, 20);
+      await data.persist(
+        _home,
+        DataNamespaces.projectSettings,
+        project: "work",
+      );
+
+      // One layout for every replica on disk: sync/<deviceId>/<namespace>/…
+      expect(
+        config.fs
+            .file(
+              _replicaFile(config, "home", ["projectSettings", "work.json"]),
+            )
+            .existsSync(),
+        isTrue,
+      );
+      final fresh = SettingsRepo(AppData(config));
+      expect(fresh.projectAt(_home, project: "work").turnMaxSteps, 20);
+    },
+  );
+
+  test("an absent device's project answers its replica's cached keys, not its "
+      "machine-bound ones", () async {
+    data.document(_home, DataNamespaces.projectSettings, project: "work")
+      ..set(SettingKeys.turnMaxSteps, 20)
+      ..set(SettingKeys.sandbox, false);
     await data.persist(_home, DataNamespaces.projectSettings, project: "work");
+
+    const at = SettingAddress.project(_home, project: "work");
+    final fresh = AppData(config);
+    final read = SettingsRepo(fresh);
+    expect(read.projectAt(_home, project: "work").turnMaxSteps, 20);
+    // What the device's own machine rules bind is the schema's while it is
+    // away, not what the replica last held.
+    expect(read.projectAt(_home, project: "work").sandbox, isNull);
+    expect(read.resolve(SettingKeys.sandbox, at), true);
+
+    fresh.connect("home");
+    expect(read.projectAt(_home, project: "work").sandbox, isFalse);
+    expect(read.resolve(SettingKeys.sandbox, at), false);
+  });
+
+  test("a chat's replica is held in memory only", () async {
     data
         .document(_home, DataNamespaces.chatMeta, project: "work", chat: "c1")
         .set(SettingKeys.keepOffline, true);
@@ -719,15 +762,13 @@ void main() {
       chat: "c1",
     );
 
-    expect(repo.projectAt(_home, project: "work").turnMaxSteps, 20);
     expect(repo.chatAt(_home, project: "work", chat: "c1").keepOffline, isTrue);
-    // Nothing of another device's chat or project is ever filed here.
+    // A mirrored chat's settings are its home's, never filed here.
     expect(
       config.fs.directory(p.join(config.syncDir, "home")).existsSync(),
       isFalse,
     );
     final fresh = SettingsRepo(AppData(config));
-    expect(fresh.projectAt(_home, project: "work").turnMaxSteps, isNull);
     expect(
       fresh.chatAt(_home, project: "work", chat: "c1").keepOffline,
       isNull,

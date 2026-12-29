@@ -14,6 +14,7 @@ import "package:entoli_core/model/settings/origin.dart";
 import "package:entoli_core/model/settings/settings_repo.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_test/flutter_test.dart";
+import "package:path/path.dart" as p;
 
 import "../fakes.dart";
 import "../harness.dart";
@@ -131,4 +132,28 @@ void main() {
       expect(secrets.mcpSecret("s1.header.X-Api-Key"), "sk-2");
     },
   );
+
+  test("carries no replica of a paired device", () async {
+    final config = container.read(appConfigProvider);
+    final data = AppData(config, deviceId: "here");
+    const peer = SettingsOrigin.device("peer");
+    data
+        .document(peer, DataNamespaces.projectSettings, project: "work")
+        .set(SettingKeys.turnMaxSteps, 20);
+    await data.persist(peer, DataNamespaces.projectSettings, project: "work");
+    expect(
+      config.fs
+          .file(p.join(config.syncDir, "peer", "projectSettings", "work.json"))
+          .existsSync(),
+      isTrue,
+    );
+
+    final busy = container.read(backupBusyProvider.notifier);
+    await busy.run(busy.export);
+    final backup = await openBackup(handoff.saved.last.path);
+    expect(
+      backup.members.where((member) => member.startsWith("sync/")),
+      isEmpty,
+    );
+  });
 }
