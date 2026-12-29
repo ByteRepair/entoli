@@ -671,18 +671,25 @@ class ChatRepository {
   Future<void> saveMeta(String chatId, ChatMeta meta) async {
     if (remote?.metaOf(chatId) != null) {
       await remote!.saveMeta(chatId, meta);
-    } else if (!_deleting.contains(chatId)) {
-      final project = await _store.projectOf(chatId);
-      final refused = await _repo.writeAll(
-        meta.doc,
-        SettingAddress.chat(SettingsOrigin.here, chatId, project: project),
+      _changes.add(MetaChanged(chatId, meta));
+      return;
+    }
+    // A chat that is going or gone has nowhere to keep its settings: the
+    // write would make `meta.json` again in a directory that was deleted.
+    if (_deleting.contains(chatId)) return;
+    final project = await _store.projectOf(chatId);
+    if (_deleting.contains(chatId) || await _store.loadState(chatId) == null) {
+      return;
+    }
+    final refused = await _repo.writeAll(
+      meta.doc,
+      SettingAddress.chat(SettingsOrigin.here, chatId, project: project),
+    );
+    if (refused != null) {
+      logFailure(
+        "chat",
+        "a change to $chatId's settings did not land: $refused",
       );
-      if (refused != null) {
-        logFailure(
-          "chat",
-          "a change to $chatId's settings did not land: $refused",
-        );
-      }
     }
     _changes.add(MetaChanged(chatId, meta));
   }
@@ -1384,11 +1391,13 @@ class ChatRepository {
 
   /// What this device holds of [id]: the chat, or the copy of a paired device's.
   Future<void> deleteHere(String id) async {
-    cards.forget(id);
-    await _backend.disposeChat(id);
-    final project = await _store.projectOf(id);
+    // Before the first await, so a save that passed its guard while this one
+    // was still tearing down sees the chat going rather than writes it back.
     _deleting.add(id);
     try {
+      cards.forget(id);
+      await _backend.disposeChat(id);
+      final project = await _store.projectOf(id);
       // Its settings document is written outside the store's queue: dropping
       // it first waits out a write under way, which would otherwise land in
       // the directory the store is deleting.

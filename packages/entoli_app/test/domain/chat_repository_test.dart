@@ -51,8 +51,9 @@ void main() {
     PromptLibrary? library,
     ProjectFolders projectFolders = const ProjectFolders.none(),
     bool Function(ModelChoice pick)? modelHere,
+    FileChatStore? store,
   }) => ChatRepository(
-    FileChatStore(config),
+    store ?? FileChatStore(config),
     backend,
     AppData(config),
     appSettings: (_) => settings,
@@ -1232,6 +1233,77 @@ void main() {
     });
   });
 
+  group("a chat being deleted", () {
+    late _HeldProjectStore store;
+    late ChatRepository repo;
+    setUp(() {
+      store = _HeldProjectStore(config);
+      repo = repoWith(AppSettings(), store: store);
+    });
+
+    /// A saved chat in "work" holding a `meta.json`, with every event it
+    /// reports seen.
+    Future<(String, List<RepoEvent>)> chatWithMeta() async {
+      final chat = await repo.createChat(project: "work");
+      await writeChatVia(repo, chat);
+      final id = chat.state.id;
+      await repo.saveMeta(id, ChatMeta(model: "qwen-2.5"));
+      final seen = <RepoEvent>[];
+      final sub = repo.changes.listen(seen.add);
+      addTearDown(sub.cancel);
+      return (id, seen);
+    }
+
+    /// Nothing of the chat left in either project, and only the delete
+    /// reported: the save that raced it landed nowhere.
+    void expectDeleted(String id, List<RepoEvent> seen) {
+      expect(
+        Directory(config.chatDir(id, project: "work")).existsSync(),
+        isFalse,
+      );
+      expect(
+        Directory(config.chatDir(id)).existsSync(),
+        isFalse,
+        reason: "the save made the chat again in the default project",
+      );
+      expect(seen.whereType<MetaChanged>(), isEmpty);
+      expect(seen.whereType<Deleted>(), hasLength(1));
+    }
+
+    test("a save held at the lookup does not land after the delete", () async {
+      final (id, seen) = await chatWithMeta();
+      final release = store.holdNext();
+      final saving = repo.saveMeta(id, ChatMeta(model: "other"));
+      await pumpEventQueue();
+
+      await repo.deleteChat(id);
+      release();
+      await saving;
+      await pumpEventQueue();
+
+      expectDeleted(id, seen);
+    });
+
+    test("a save that answers while the delete runs does not land", () async {
+      final (id, seen) = await chatWithMeta();
+      final releaseSave = store.holdNext();
+      final saving = repo.saveMeta(id, ChatMeta(model: "other"));
+      await pumpEventQueue();
+
+      final releaseDelete = store.holdNext();
+      final deleting = repo.deleteChat(id);
+      await pumpEventQueue();
+      // The save goes on while the delete is under way, not after it.
+      releaseSave();
+      await saving;
+      releaseDelete();
+      await deleting;
+      await pumpEventQueue();
+
+      expectDeleted(id, seen);
+    });
+  });
+
   group("a rule written from a banner answer", () {
     test(
       "\"Allow in Chat\" writes the derived rule on the chat's meta.json",
@@ -1724,6 +1796,30 @@ void main() {
       },
     );
   });
+}
+
+/// A store whose look for a chat's project can be held, so a save and a
+/// delete are made to overlap.
+class _HeldProjectStore extends FileChatStore {
+  _HeldProjectStore(super.config);
+
+  final _holds = <Completer<void>>[];
+
+  /// Holds the next look for a project until the returned function is called.
+  void Function() holdNext() {
+    final held = Completer<void>();
+    _holds.add(held);
+    addTearDown(() {
+      if (!held.isCompleted) held.complete();
+    });
+    return held.complete;
+  }
+
+  @override
+  Future<String?> projectOf(String chatId) async {
+    if (_holds.isNotEmpty) await _holds.removeAt(0).future;
+    return super.projectOf(chatId);
+  }
 }
 
 /// A chat told to run on a paired device, whose settings are the copy this

@@ -49,12 +49,20 @@ class RenameWriter {
 class Documents {
   Documents(this._fs) : _writes = RenameWriter(_fs);
 
+  /// A copy whose writes are [writes] alone, so a write that fails after a
+  /// newer one was queued behind it needs no filesystem to stage.
+  Documents.over(this._fs, this._writes);
+
   final FileSystem _fs;
 
   final RenameWriter _writes;
 
   /// Null for a file that was not there when it was first asked for.
   final Map<String, String?> _texts = {};
+
+  /// The write whose text is cached at each path, so one that fails puts the
+  /// old text back only while no newer write has taken its place.
+  final Map<String, Object> _newest = {};
 
   /// Null where the file has nothing; the caller uses its defaults.
   String? read(String path) => _texts.putIfAbsent(path, () {
@@ -72,20 +80,29 @@ class Documents {
   Future<void> write(String path, String text) async {
     final before = _texts[path];
     final held = _texts.containsKey(path);
+    final mine = _newest[path] = Object();
     _texts[path] = text;
     try {
       await _writes.write(path, text);
     } catch (_) {
-      held ? _texts[path] = before : _texts.remove(path);
+      if (identical(_newest[path], mine)) {
+        held ? _texts[path] = before : _texts.remove(path);
+      }
       rethrow;
     }
   }
 
   /// Drops the cached copy so a file made again at [path] is read fresh.
-  void forget(String path) => _texts.remove(path);
+  void forget(String path) {
+    _newest.remove(path);
+    _texts.remove(path);
+  }
 
   /// [forget] for everything under [dir]: a directory moved or deleted takes
   /// the files a null or old answer was cached for.
-  void forgetTree(String dir) =>
-      _texts.removeWhere((path, _) => path == dir || p.isWithin(dir, path));
+  void forgetTree(String dir) {
+    bool under(String path) => path == dir || p.isWithin(dir, path);
+    _newest.removeWhere((path, _) => under(path));
+    _texts.removeWhere((path, _) => under(path));
+  }
 }

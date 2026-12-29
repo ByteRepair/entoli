@@ -1,6 +1,7 @@
 import "dart:async";
 import "dart:convert";
 
+import "package:file/memory.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/model/documents.dart";
 
@@ -109,5 +110,68 @@ void main() {
     await third;
     await pumpEventQueue();
     expect(writer.pendingWrites, 0);
+  });
+
+  group("Documents keeps the newest text when a write fails", () {
+    const path = "/chats/c1/meta.json";
+
+    /// The documents over a file holding "old", read so the old text is the
+    /// one cached, with every write going through [write].
+    Documents docsWith(Future<void> Function(String, String) write) {
+      final fs = MemoryFileSystem();
+      fs.directory("/chats/c1").createSync(recursive: true);
+      fs.file(path).writeAsStringSync("old");
+      final docs = Documents.over(fs, _writer(write));
+      expect(docs.read(path), "old");
+      return docs;
+    }
+
+    test("with nothing queued behind it", () async {
+      final docs = docsWith((path, text) async => throw StateError("no disk"));
+      await expectLater(docs.write(path, "new"), throwsStateError);
+      expect(docs.read(path), "old");
+    });
+
+    test("behind a newer write", () async {
+      final hold = Completer<void>();
+      var calls = 0;
+      final docs = docsWith((path, text) async {
+        if (++calls == 1) {
+          await hold.future;
+          throw StateError("no disk");
+        }
+      });
+
+      final failed = docs.write(path, "first");
+      final kept = docs.write(path, "second");
+      hold.complete();
+      await expectLater(failed, throwsStateError);
+      await kept;
+      expect(docs.read(path), "second");
+    });
+
+    test("for a path forgotten while it was written", () async {
+      final hold = Completer<void>();
+      final fs = MemoryFileSystem();
+      fs.directory("/chats/c1").createSync(recursive: true);
+      fs.file(path).writeAsStringSync("old");
+      final docs = Documents.over(
+        fs,
+        _writer((path, text) async {
+          await hold.future;
+          throw StateError("no disk");
+        }),
+      );
+      expect(docs.read(path), "old");
+
+      final failed = docs.write(path, "new");
+      await pumpEventQueue();
+      fs.file(path).deleteSync();
+      docs.forget(path);
+      hold.complete();
+
+      await expectLater(failed, throwsStateError);
+      expect(docs.read(path), isNull);
+    });
   });
 }
