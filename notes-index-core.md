@@ -67,7 +67,7 @@ docs).
 - `packages/entoli_core/lib/view/chat/AGENTS.md` — Thinking and tool runs, A
   compact turn, and its divider, The plan, on screen
 - `packages/entoli_core/lib/view/chat/widgets/AGENTS.md` — How a reply is set,
-  Formulas, Code blocks, The scrolling list
+  Formulas, Code blocks, The scrolling list, A find's highlight
 - `packages/entoli_core/lib/view/chat/selection.md` — Selecting a reply, and
   copying it
 - `packages/entoli_core/lib/view/widgets/AGENTS.md` — Shared UI (the core's),

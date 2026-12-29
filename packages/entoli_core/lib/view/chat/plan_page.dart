@@ -92,6 +92,19 @@ class _Progress extends StatelessWidget {
   }
 }
 
+/// The chat's plan as a bar action, there only while the chat has one: how far
+/// it has got, and opening it.
+PageMenuItem? planItem(BuildContext context, WidgetRef ref, String chatId) {
+  final plan = ref.watch(ref.read(transcriptHostProvider).plan(chatId)).value;
+  if (plan == null) return null;
+  final (done, total) = plan.progress;
+  return PageMenuItem(
+    label: context.tr.view.planDoneOfTotalDone(done: done, total: total),
+    icon: Icons.checklist,
+    onSelected: () => openPlan(context, chatId),
+  );
+}
+
 /// The app bar's way to the plan, there only while the chat has one.
 class PlanButton extends ConsumerWidget {
   const PlanButton({super.key, required this.chatId});
@@ -100,13 +113,12 @@ class PlanButton extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final plan = ref.watch(ref.read(transcriptHostProvider).plan(chatId)).value;
-    if (plan == null) return const SizedBox.shrink();
-    final (done, total) = plan.progress;
+    final item = planItem(context, ref, chatId);
+    if (item == null) return const SizedBox.shrink();
     return IconButton(
-      tooltip: context.tr.view.planDoneOfTotalDone(done: done, total: total),
-      icon: const Icon(Icons.checklist),
-      onPressed: () => openPlan(context, chatId),
+      tooltip: item.label,
+      icon: Icon(item.icon),
+      onPressed: item.onSelected,
     );
   }
 }

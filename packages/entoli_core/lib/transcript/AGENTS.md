@@ -55,9 +55,12 @@ knowing only the one below:
   what was said, what trails it — the spinner with its line, a running
   command's output, Retry), an `ActivityBlock`, an `ActivityRunBlock` of two or
   more unimportant activities behind one toggle, a reply's file, a `!` run, a
-  steer, and a `CompactionBlock` where a compaction cut the reply
-  (`MessageLayout.cut`). The caret-or-spinner rule, what breaks a run, and who
-  the message says spoke (`Speaker`) are all here.
+  `SteerBlock` (a `BubbleBlock` with a heading over it), and a `CompactionBlock`
+  where a compaction cut the reply (`MessageLayout.cut`). The layout numbers
+  the bubbles it put out, in draw order, in the block itself
+  (`BubbleBlock.number`), which is how `MessageBubble` and `findInChat` agree
+  on which bubble a match is in. The caret-or-spinner rule, what breaks a run,
+  and who the message says spoke (`Speaker`) are all here.
 - **The rows** (`transcript.dart`). `Transcript.of` walks the thread into
   `MessageRow`s and the lines between them — the mode flips, a compaction's
   divider (which opens the summary it stands for, and whose failed row carries

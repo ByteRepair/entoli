@@ -22,7 +22,7 @@ the tools and the docs in `notes-index-platforms.md`.
   Sub-sessions, Pinned chats, A chat's row menu, A chat's pull requests
 - `packages/entoli_app/lib/ui/chat/AGENTS.md` — What the turn's extraction kept,
   A chat whose home device is elsewhere, The chats kept in memory, A shared
-  chat, The chat page
+  chat, Find in the conversation, The chat page
 - `packages/entoli_app/lib/ui/chat/widgets/AGENTS.md` — Replying to a passage, A
   command the user ran, The work, on screen, The task list on screen, What is
   running on screen, The agent's browser on screen

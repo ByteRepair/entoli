@@ -16,6 +16,7 @@ import "../../widgets/edge_drawer.dart";
 import "../../widgets/scrolling.dart";
 import "../activity/card.dart" show ActivitySource, liveMessageOf;
 import "chapter_rail.dart";
+import "find_highlight.dart" show RenderFindHighlight;
 import "transcript_row.dart";
 
 /// The conversation and whatever answers it, centred and held to
@@ -136,6 +137,56 @@ class _MeasureAll extends ExtentPrecalculationPolicy {
 
 final _measureAll = _MeasureAll();
 
+/// Where a glide is heading: the scroll offset to stop at, and what the aim
+/// rests on.
+typedef _Goal = ({double at, _Aim on});
+
+/// A glide's clock: its value is the seconds the move has run, so a leg can
+/// be given the time its own distance wants and a leg taking over mid-move
+/// adds its time to the same run.
+class _GlideClock extends Simulation {
+  @override
+  double x(double time) => time;
+
+  @override
+  double dx(double time) => 1;
+
+  @override
+  bool isDone(double time) => false;
+}
+
+/// What a glide's aim rests on. A find goes for a reply's row first and for
+/// the occurrence in it once the row is built, and the glide changes course
+/// when the aim comes to rest on something else.
+enum _Aim { row, steer, find, end }
+
+/// A find match's picked occurrence as it is drawn: its rect and the viewport
+/// it is in, in global coordinates, as they were when read.
+class _Occurrence {
+  const _Occurrence(this.rect, this.top, this.height);
+
+  final Rect rect;
+
+  /// The top and height of the viewport, in global coordinates.
+  final double top;
+  final double height;
+
+  /// The scroll offset that reads it: about a third of the way down the
+  /// view, so the lines around it show as well.
+  double readingOffset(ScrollPosition position) =>
+      (position.pixels + rect.top - (top + height / 3)).clamp(
+        position.minScrollExtent,
+        position.maxScrollExtent,
+      );
+
+  /// Whether it already reads where it is: not cut off by an edge, and not
+  /// so low that what follows it is off screen.
+  bool get readable =>
+      rect.top >= top + 8 &&
+      rect.bottom <= top + height - 8 &&
+      rect.top <= top + height * 0.66;
+}
+
 /// A conversation as it is read: its rows in a list that opens at the latest and
 /// follows a turn while the reader is there, the chapter rail beside it or, where
 /// that has no room, in a drawer at the right edge, and the way back to the end
@@ -181,6 +232,10 @@ class ConversationViewState extends ConsumerState<ConversationView>
   /// keeps the view pinned, outside it the jump button appears.
   static const _slack = 200.0;
 
+  /// How far down a row may start and still count as being read: a row just
+  /// under the top edge is the one at the top of the view.
+  static const _topSlack = 24.0;
+
   late final ScrollController _scroll = ScrollController();
   late final ScrollFollow _follow = ScrollFollow(_scroll);
 
@@ -191,15 +246,30 @@ class ConversationViewState extends ConsumerState<ConversationView>
   final ListController _list = ListController();
 
   /// The one move the page makes on its own: to a chapter, or to the latest.
-  /// One controller, so a second press takes over from the first rather than
-  /// both pulling at the view.
-  late final AnimationController _glide = AnimationController(vsync: this)
-    ..addListener(_glideTick)
-    ..addStatusListener(_glideStatus);
+  /// One clock, so a second press takes over from the first rather than both
+  /// pulling at the view. Its value is the seconds the move has run.
+  late final AnimationController _glide = AnimationController.unbounded(
+    vsync: this,
+  )..addListener(_glideTick);
   double _glideFrom = 0;
   double _glideAt = 0;
-  double Function()? _glideTarget;
+
+  /// The clock value the leg now running began at and how long it takes: a
+  /// leg that takes over mid-move is given the time its own distance wants,
+  /// so the rest of the way is not snapped through in the frames that are
+  /// left of the first leg's.
+  double _glideLegStart = 0;
+  double _glideLegSpan = 0;
+
+  /// The clock value at the last tick.
+  double _glideLast = 0;
+  _Goal Function()? _glideGoal;
+  _Aim? _glideOn;
   VoidCallback? _glideLanded;
+
+  /// Counts the moves taken over, so a step waiting for the frame to lay out
+  /// drops what it was going to do once the reader has gone elsewhere.
+  int _moves = 0;
 
   /// A notifier rather than a field: only the jump button reads it, and a
   /// `setState` mid-drag would rebuild every visible bubble to swap it.
@@ -308,7 +378,7 @@ class ConversationViewState extends ConsumerState<ConversationView>
       _chapter.value = _chapters.length - 1;
       return;
     }
-    final top = _scroll.offset + 24;
+    final top = _scroll.offset + _topSlack;
     int? at;
     for (final (i, chapter) in _chapters.indexed) {
       final offset = _revealOffset(chapter.id);
@@ -336,43 +406,174 @@ class ConversationViewState extends ConsumerState<ConversationView>
   /// A scrub along the rail jumps rather than glides: it is one move of many,
   /// and a glide per tick would trail behind the pointer.
   void _goToChapter(int i, {bool scrubbing = false}) {
-    if (!_scroll.hasClients || !_list.isAttached || i >= _chapters.length) {
-      return;
-    }
+    if (i >= _chapters.length) return;
     final chapter = _chapters[i];
-    final row = _outline.value.rows.indexOf(chapter.row);
+    // A steer is inside its reply's row, not a row of its own.
+    revealMessage(
+      chapter.row,
+      within: chapter.id == chapter.row ? null : chapter.id,
+      immediate: scrubbing,
+    );
+  }
+
+  /// The message id of the row at the top of the view: the last row whose
+  /// start is above the top of the viewport. Null while the list has no
+  /// clients.
+  String? get topMessageId {
+    if (!_scroll.hasClients || !_list.isAttached) return null;
+    final rows = _outline.value.rows;
+    final top = _scroll.offset + _topSlack;
+    var offset = MediaQuery.paddingOf(context).top;
+    String? at;
+    for (var i = 0; i < rows.length; i++) {
+      if (offset > top) break;
+      if (rows[i] case final id?) at = id;
+      offset += _list.extentForIndex(i).$1;
+    }
+    return at;
+  }
+
+  /// The occurrence [highlight] picked out, while the row holding it is built
+  /// and laid out.
+  _Occurrence? _occurrenceOf(GlobalKey? highlight) {
+    final render = highlight?.currentContext?.findRenderObject();
+    if (render is! RenderFindHighlight || !render.attached) return null;
+    final rect = render.activeRect;
+    if (rect == null) return null;
+    if (RenderAbstractViewport.maybeOf(render) case final RenderBox box
+        when box.hasSize) {
+      return _Occurrence(
+        rect,
+        box.localToGlobal(Offset.zero).dy,
+        box.size.height,
+      );
+    }
+    return null;
+  }
+
+  /// Bring [messageId]'s row to the top of the view, and the steer [within]
+  /// inside it where one is named. A find's [highlight] is gone to straight:
+  /// its occurrence about a third of the way down the view, and the view left
+  /// where it is when the occurrence already reads. The view stops following
+  /// the end, so a turn streaming behind the reader does not pull it back.
+  /// [immediate] jumps rather than glides, for a move already in flight.
+  void revealMessage(
+    String messageId, {
+    String? within,
+    bool immediate = false,
+    GlobalKey? highlight,
+  }) {
+    if (!_scroll.hasClients || !_list.isAttached) return;
+    final row = _outline.value.rows.indexOf(messageId);
     if (row < 0 || row >= _list.numberOfItems) return;
     _follow.detach();
-    // A steer is inside its reply's row: the row gets it built, and then its
-    // own bubble is where to stop.
-    final steer = chapter.id != chapter.row;
-    double? steerAt() => steer ? _revealOffset(chapter.id) : null;
-    bool reveal(ScrollPosition position) {
-      final offset = steerAt();
-      if (offset == null) return false;
-      position.jumpTo(
-        offset.clamp(position.minScrollExtent, position.maxScrollExtent),
-      );
-      return true;
+    // A steer is inside its reply's row, and a find's occurrence is inside a
+    // row as well: the row gets either built, and until then the move heads
+    // for the steer's bubble or for the row's top.
+    _Goal goal() {
+      if (_occurrenceOf(highlight) case final hit?) {
+        return (at: hit.readingOffset(_scroll.position), on: _Aim.find);
+      }
+      if (within case final id?) {
+        final at = _revealOffset(id);
+        if (at != null) return (at: at, on: _Aim.steer);
+      }
+      return (at: _offsetOf(row), on: _Aim.row);
     }
 
     void land(ScrollPosition position) {
+      final move = _moves;
+      final aim = goal();
+      // The occurrence was measured on the way and the move stopped on it;
+      // only words that moved under it need bringing back.
+      if (aim.on == _Aim.find) {
+        _afterLayout((_) {
+          if (move == _moves) _bringOccurrenceIntoView(highlight);
+        });
+        return;
+      }
       // A built steer, which a glide's arrival always has, is gone to
       // straight: by way of its row, the reply's top showed for a frame.
-      if (reveal(position)) return;
+      if (aim.on == _Aim.steer) {
+        _jumpTo(position, aim.at);
+        _afterLayout((_) {
+          if (move == _moves) _bringOccurrenceIntoView(highlight);
+        });
+        return;
+      }
       _list.jumpToItem(index: row, scrollController: _scroll, alignment: 0);
-      if (steer) _afterLayout(reveal);
+      // The steer and the occurrence are read off a layout that has not
+      // happened yet, so the occurrence waits a frame beyond the jump.
+      _afterLayout((position) {
+        if (move != _moves) return;
+        final after = goal();
+        if (after.on == _Aim.steer) _jumpTo(position, after.at);
+        _afterLayout((_) {
+          if (move == _moves) _bringOccurrenceIntoView(highlight);
+        });
+      });
     }
 
-    if (scrubbing) {
+    if (immediate) {
       _stopGlide();
       land(_scroll.position);
-    } else {
-      _glideTo(
-        () => steerAt() ?? _offsetOf(row),
-        landed: () => _afterLayout(land),
-      );
+      return;
     }
+    if (highlight == null) {
+      _glideTo(goal, landed: () => _afterLayout(land));
+      return;
+    }
+    // The occurrence is measured off the frame that draws the query, so the
+    // first aim waits for it. The words may already read where they are, and
+    // moving off to the top of the reply first is the one thing not to do.
+    _stopGlide();
+    final move = _moves;
+    _afterLayout((_) {
+      if (move != _moves) return;
+      if (_occurrenceOf(highlight)?.readable ?? false) return;
+      _glideTo(goal, landed: () => _afterLayout(land));
+    });
+  }
+
+  /// Scrolls [highlight]'s picked occurrence into view without moving the row
+  /// it is in — a step within a message already on screen. The reader asked
+  /// for the occurrence, so the turn stops pulling the view to its end.
+  void revealHighlight(GlobalKey highlight) {
+    _follow.detach();
+    _stopGlide();
+    final move = _moves;
+    _afterLayout((_) {
+      if (move != _moves) return;
+      _bringOccurrenceIntoView(highlight);
+    });
+  }
+
+  /// Puts the occurrence [highlight] picked out about a third of the way down
+  /// the view, where it is off screen or too low to read. A row still
+  /// building its bubble has no rect yet, so it waits a frame or two.
+  void _bringOccurrenceIntoView(GlobalKey? highlight, {int tries = 3}) {
+    if (highlight == null || !_scroll.hasClients) return;
+    final move = _moves;
+    void retry() {
+      if (tries <= 0) return;
+      _afterLayout((_) {
+        if (move == _moves) {
+          _bringOccurrenceIntoView(highlight, tries: tries - 1);
+        }
+      });
+    }
+
+    final hit = _occurrenceOf(highlight);
+    if (hit == null) return retry();
+    if (hit.readable) return;
+    final position = _scroll.position;
+    final to = hit.readingOffset(position);
+    if ((to - position.pixels).abs() < 1) return;
+    // Read afresh on the way: words still arriving move the occurrence.
+    _glideTo(() {
+      final again = _occurrenceOf(highlight);
+      return (at: again?.readingOffset(_scroll.position) ?? to, on: _Aim.find);
+    });
   }
 
   /// Where row [index] starts: the extents above it, measured or estimated.
@@ -386,74 +587,117 @@ class ConversationViewState extends ConsumerState<ConversationView>
     return offset;
   }
 
-  /// Glide from where the view is to [target]. Longer trips take a little
+  /// Glide from where the view is to [goal]. Longer trips take a little
   /// longer, never past half a second; the direction is known from the start,
   /// so the view never runs the wrong way first.
-  void _glideTo(double Function() target, {VoidCallback? landed}) {
-    _glide.stop();
+  ///
+  /// [goal] is read again on every tick: the rows a glide passes are laid out
+  /// on the way, so a row's offset improves as it goes, and a find's
+  /// occurrence can only be measured once the list has built the row holding
+  /// it.
+  void _glideTo(_Goal Function() goal, {VoidCallback? landed}) {
+    _stopGlide();
+    _glideGoal = goal;
+    _glideLanded = landed;
+    final aim = goal();
     final position = _scroll.position;
     _glideFrom = _glideAt = position.pixels;
-    _glideTarget = target;
-    _glideLanded = landed;
-    final screens =
-        (target() - _glideFrom).abs() / math.max(position.viewportDimension, 1);
-    _glide.duration = Duration(
-      milliseconds: (220 + 90 * math.min(screens, 3)).round(),
-    );
-    _glide.forward(from: 0);
+    _glideOn = aim.on;
+    _glideLegStart = _glideLast = 0;
+    _glideLegSpan = _spanFor(aim.at - _glideFrom, position.viewportDimension);
+    _glide.animateWith(_GlideClock());
+  }
+
+  /// How long a leg over [distance] pixels takes: a little longer for a longer
+  /// trip, never past half a second.
+  double _spanFor(double distance, double viewport) {
+    final screens = distance.abs() / math.max(viewport, 1);
+    return (220 + 90 * math.min(screens, 3)) / 1000;
   }
 
   void _glideTick() {
-    final target = _glideTarget;
-    if (target == null || !_scroll.hasClients) return;
+    final goal = _glideGoal;
+    if (goal == null || !_scroll.hasClients) {
+      _stopGlide();
+      return;
+    }
     final position = _scroll.position;
+    final now = _glide.value;
     // A row laid out at a height other than the one measured for it moves the
     // view by the difference; carried, or the next tick puts the view back.
     _glideFrom += position.pixels - _glideAt;
-    final to = target().clamp(
-      position.minScrollExtent,
-      position.maxScrollExtent,
-    );
-    final t = Curves.easeInOutCubic.transform(_glide.value);
-    _scroll.jumpTo(_glideFrom + (to - _glideFrom) * t);
+    final aim = goal();
+    if (aim.on != _glideOn) {
+      // A find's row becoming its occurrence, a steer's bubble coming to be:
+      // the move goes on from where it is, over a leg of its own, rather
+      // than stop at the row's top or snap the rest of the way at once.
+      _glideOn = aim.on;
+      _glideFrom = position.pixels;
+      _glideLegStart = _glideLast;
+      _glideLegSpan = _spanFor(aim.at - _glideFrom, position.viewportDimension);
+    }
+    final to = aim.at.clamp(position.minScrollExtent, position.maxScrollExtent);
+    final t = _glideLegSpan <= 0
+        ? 1.0
+        : ((now - _glideLegStart) / _glideLegSpan).clamp(0.0, 1.0);
+    // A leg that takes over mid-move starts at speed: the view is already
+    // going that way, and easing in again would read as a stop.
+    final curve = _glideLegStart == 0
+        ? Curves.easeInOutCubic
+        : Curves.easeOutCubic;
+    _scroll.jumpTo(_glideFrom + (to - _glideFrom) * curve.transform(t));
     _glideAt = position.pixels;
+    _glideLast = now;
+    if (t >= 1) {
+      final landed = _glideLanded;
+      _stopGlide();
+      landed?.call();
+    }
   }
 
-  void _glideStatus(AnimationStatus status) {
-    if (status != AnimationStatus.completed) return;
-    final landed = _glideLanded;
-    _stopGlide();
-    landed?.call();
-  }
+  /// Jumps to [at], held within the list's extent.
+  void _jumpTo(ScrollPosition position, double at) => position.jumpTo(
+    at.clamp(position.minScrollExtent, position.maxScrollExtent),
+  );
 
-  /// A hand on the list takes over from a glide in progress.
+  /// A hand on the list takes over from a glide in progress, and anything
+  /// waiting for the frame to lay out drops what it was going to do.
   void _stopGlide() {
-    _glideTarget = null;
+    _moves++;
+    _glideGoal = null;
+    _glideOn = null;
     _glideLanded = null;
     _glide.stop();
   }
 
   /// Once the list has been laid out, which is the first moment its extent is
-  /// worth reading.
+  /// worth reading. A frame is asked for, since one callback may wait on the
+  /// next and the post-frame phase schedules nothing itself.
   void _afterLayout(void Function(ScrollPosition) act) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_scroll.hasClients) return;
       act(_scroll.position);
       _readPosition();
     });
+    WidgetsBinding.instance.ensureVisualUpdate();
   }
 
   /// Land at the end, and keep landing until the end stops moving: a builder
   /// lays out only what shows, and the rows it has not built are measured a
   /// frame's budget at a time after it, so the extent any one frame reports is
-  /// an estimate. A hand on the list ends the settle.
-  void _settleAtBottom([int tries = 60, double? lastMax]) =>
-      _afterLayout((position) {
-        if (position.isScrollingNotifier.value) return;
-        final max = position.maxScrollExtent;
-        if (position.pixels < max) position.jumpTo(max);
-        if (tries > 0 && max != lastMax) _settleAtBottom(tries - 1, max);
-      });
+  /// an estimate. A hand on the list ends the settle, and so does a step the
+  /// reader asked for: otherwise the settle kept jumping back to the end over
+  /// a find's move and the match never came into view.
+  void _settleAtBottom([int tries = 60, double? lastMax]) {
+    final move = _moves;
+    _afterLayout((position) {
+      if (move != _moves) return;
+      if (position.isScrollingNotifier.value) return;
+      final max = position.maxScrollExtent;
+      if (position.pixels < max) position.jumpTo(max);
+      if (tries > 0 && max != lastMax) _settleAtBottom(tries - 1, max);
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -554,7 +798,7 @@ class ConversationViewState extends ConsumerState<ConversationView>
             heroTag: null,
             tooltip: context.tr.view.jumpToLatest,
             onPressed: () => _glideTo(
-              () => _scroll.position.maxScrollExtent,
+              () => (at: _scroll.position.maxScrollExtent, on: _Aim.end),
               landed: _settleAtBottom,
             ),
             child: const Icon(Icons.arrow_downward),

@@ -49,3 +49,12 @@ to latest and the turn's follow.
 See `packages/entoli_core/lib/view/chat/widgets/scrolling-list.md` — "The
 scrolling list". Read it for the rail, the list, the glides, the settle at the
 end, the follow and the keyboard dismissal.
+
+## A find's highlight
+
+A bubble's matches are painted behind what it said, by `FindHighlight`
+(`find_highlight.dart`), and a step scrolls to the occurrence itself.
+
+See `packages/entoli_core/lib/view/chat/widgets/find-highlight.md` — "A find's
+highlight". Read it for what is searched as drawn, `FindExcluded`, the rects
+kept, `activeRect`, `revealHighlight` and `revealMessage(highlight:)`.

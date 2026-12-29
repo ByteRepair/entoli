@@ -35,11 +35,17 @@ sealed class MessageBlock {
 /// prompt was sent with, its text, and what trails the last thing said.
 final class BubbleBlock extends MessageBlock {
   const BubbleBlock({
+    required this.number,
     required this.tint,
     this.files = const [],
     this.said = const [],
     this.trailing = const [],
   });
+
+  /// Which of the message's bubbles this is, counted from zero in draw order
+  /// by the layout that built it: the reply's own bubbles and its steers
+  /// together. What `MessageBubble` and `findInChat` both go by.
+  final int number;
 
   final BubbleTint tint;
   final List<FilePart> files;
@@ -88,27 +94,37 @@ final class CompactionBlock extends MessageBlock {
 }
 
 /// What the user said while the turn ran, where the turn read it — or what
-/// the app said to it, which is not theirs.
-final class SteerBlock extends MessageBlock {
-  const SteerBlock(this.message, {required this.notice});
+/// the app said to it, which is not theirs. A bubble of its own under a
+/// heading saying who it was from.
+final class SteerBlock extends MessageBlock implements BubbleBlock {
+  const SteerBlock(this.message, {required this.notice, required this.number});
 
   final Message message;
   final bool notice;
 
+  @override
+  final int number;
+
+  @override
+  BubbleTint get tint => notice ? BubbleTint.notice : BubbleTint.prompt;
+
+  @override
+  List<FilePart> get files => message.files.toList();
+
+  @override
+  List<Said> get said => [
+    if (message.hasText)
+      notice
+          ? NoticeSaid(systemNotificationBody(message.plainText))
+          : ProseSaid(message.plainText),
+  ];
+
+  @override
+  List<Trailing> get trailing => const [];
+
   String heading(Translations tr) => notice
       ? tr.transcript.systemWhileItWorked
       : tr.transcript.youWhileItWorked;
-
-  BubbleBlock get bubble => BubbleBlock(
-    tint: notice ? BubbleTint.notice : BubbleTint.prompt,
-    files: message.files.toList(),
-    said: [
-      if (message.hasText)
-        notice
-            ? NoticeSaid(systemNotificationBody(message.plainText))
-            : ProseSaid(message.plainText),
-    ],
-  );
 }
 
 sealed class Said {
@@ -283,6 +299,29 @@ class CompactionCut {
   int get hashCode => Object.hash(summary, covered);
 }
 
+/// Where [marker] cut a message of [parts] parts: null where it took none of
+/// them, which is a marker that names the message without dividing it. A cut
+/// the reply has not yet written past — the turn compacted and the next part
+/// is still to come — is held at the end of what it has said so far, so the
+/// divider keeps its place as the reply grows under it.
+CompactionCut? compactionCutOf(ConversationCompaction marker, int parts) {
+  final covered = marker.coveredParts;
+  if (covered == null || covered <= 0) return null;
+  return CompactionCut(
+    summary: marker.summary,
+    covered: covered < parts ? covered : parts,
+  );
+}
+
+/// Where [chat]'s compaction cut [message], read off its markers the way
+/// `Transcript` reads them.
+CompactionCut? cutOfMessage(Chat chat, Message message) {
+  final marker = chat.compactions
+      .where((c) => c.upToMessageId == message.id)
+      .lastOrNull;
+  return marker == null ? null : compactionCutOf(marker, message.parts.length);
+}
+
 /// A message split the way it reads: everything the model did as activities of
 /// their own, everything it said in bubbles, in the order it happened. The
 /// rules of the layout — what breaks a run of activities, where the caret goes,
@@ -361,6 +400,10 @@ class _Assembler {
 
   final _gathered = <ActivityNode>[];
   var _runStart = -1;
+
+  /// How many bubbles the message has put out, so each one carries its place
+  /// in the count.
+  var _bubbles = 0;
 
   Message get _message => layout.message;
 
@@ -459,7 +502,9 @@ class _Assembler {
         case SteerPart(:final message):
           _flushRun();
           _closeBubble();
-          _out.add(SteerBlock(message, notice: isNotice(message)));
+          _out.add(
+            SteerBlock(message, notice: isNotice(message), number: _bubbles++),
+          );
           _gatherContext(message, i);
       }
     }
@@ -500,6 +545,7 @@ class _Assembler {
     if (_said.isEmpty && trailing.isEmpty && _files.isEmpty) return;
     _out.add(
       BubbleBlock(
+        number: _bubbles++,
         tint: layout.speaker.tint,
         files: _files,
         said: _said.toList(),

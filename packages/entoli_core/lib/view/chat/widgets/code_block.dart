@@ -7,6 +7,7 @@ import "../../translation.dart";
 import "../../widgets/action_icon.dart";
 import "../../widgets/dialogs.dart";
 import "code_highlighter.dart";
+import "find_highlight.dart";
 
 /// Draws a fenced code block: what it was fenced as, a button that copies it,
 /// and the code highlighted underneath.
@@ -76,7 +77,7 @@ class CodeBlock extends StatelessWidget {
         // The bar is the block's chrome rather than anything the model said,
         // so a drag across the reply must not put the language name on the
         // clipboard — the rule the labels above the bubble already keep.
-        SelectionContainer.disabled(child: _bar(context)),
+        SelectionContainer.disabled(child: FindExcluded(child: _bar(context))),
         SidewaysScroll(
           padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
           // Says it is code, and which, to a selection copying it: what was

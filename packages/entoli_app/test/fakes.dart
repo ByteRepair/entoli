@@ -4,8 +4,12 @@ import "dart:convert";
 import "dart:io";
 
 import "package:archive/archive.dart";
+import "package:entoli_core/transcript/reader.dart" show SettingReader;
+import "package:entoli_core/transcript/translation.dart";
 import "package:flutter/foundation.dart";
 import "package:flutter/widgets.dart";
+import "package:flutter_riverpod/misc.dart"
+    show ProviderListenable, ProviderOrFamily;
 import "package:flutter_test/flutter_test.dart" show addTearDown;
 import "package:path/path.dart" as p;
 import "package:entoli_core/agent/integrations/integration.dart";
@@ -2835,4 +2839,22 @@ class FakeLocation extends LocationIntegration {
 
   @override
   Future<DeviceLocation> read() async => reading;
+}
+
+/// A [SettingReader] for laying a message out with no container behind it:
+/// it knows the language, which is all that is drawn, and nothing else.
+class NoSettings implements SettingReader {
+  @override
+  T watch<T>(ProviderListenable<T> provider) =>
+      identical(provider, translationProvider)
+      ? AppLanguage.english.translations as T
+      : throw UnsupportedError("NoSettings knows only the language");
+
+  @override
+  T read<T>(ProviderListenable<T> provider) =>
+      throw UnsupportedError("NoSettings knows only the language");
+
+  @override
+  void invalidate(ProviderOrFamily provider) =>
+      throw UnsupportedError("NoSettings knows only the language");
 }

@@ -21,7 +21,7 @@ centred whether it is there or not, and it is drawn only where the margin has
 room for it — `ReadableColumn`'s `side` — from the first prompt on: a lone tick
 still says where the conversation starts. Where there is no room it is in an
 `EdgeDrawer`, a strip swiped in from the right edge, or brought by the chat
-page's Chapters button (`EdgeDrawerButton`), that stays while its ticks are
+page's Chapters button, that stays while its ticks are
 pressed, each saying its prompt's first line as a hover would; a press there
 waits to be told from the swipe that closes it. A command the user ran is a
 chapter as well, its tooltip the `!` line as typed, since it is something they
@@ -64,13 +64,25 @@ press takes over the first, and a pointer down or wheel on the list stops it. A
 row laid out at a height other than the one measured for it moves the view under
 the glide, and the glide carries that move rather than undoing it on the next
 tick. Landing on a steer whose bubble is built goes straight to it: going by the
-reply's row first showed the reply's top for a frame.
+reply's row first showed the reply's top for a frame. A glide's aim is read
+afresh on every tick, and an aim that comes to rest on something else — a
+find's row becoming its occurrence once the list has built the row — changes
+course from where the view is over a leg of its own, so the move bends onto
+the occurrence rather than stopping at the row's top and starting a second
+one. The clock is unbounded and counts the seconds the move has run, so a leg
+is given the time its own distance wants: the first eases in and out, one
+taking over mid-move adds its own time to the same run and eases out from the
+speed the view already has, rather than spending what was left of the first
+leg's and snapping the rest of the way.
 
 A chat opens at its latest message. `_settleAtBottom` jumps and then jumps again
 until the extent stops moving: a builder lays out only what shows, so the extent
 any one frame reports is an estimate and a single jump lands short of the end.
-**Jump to latest goes through it too**, after its glide — the extent it read
-when the button was pressed was that same estimate, so on its own the button
+A hand on the list ends the settle, and so does a step the reader asked for
+(`_moves`): a settle still going after a find jumped to the end every frame and
+the match never came into view. **Jump to latest goes through it too**, after
+its glide — the extent it read when the button was pressed was that same
+estimate, so on its own the button
 left the reader a little above the last message, by an amount that depended on
 how tall the messages happened to be. Not `reverse: true`, which would land at
 the end exactly and for free — in a reversed viewport the offsets of older
@@ -98,3 +110,6 @@ the older messages drops focus, which takes a soft keyboard down
 composer keeps its caret. The new-chat screen has no list to drag, and iOS's
 keyboard no key to hide it, so a touch tap or a swipe down in its empty space
 does the same (`KeyboardDismissOnTouch`).
+
+**A find's matches are painted behind the words that were said**, and how a
+step lands on an occurrence, are in `find-highlight.md` beside this file.

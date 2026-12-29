@@ -35,6 +35,7 @@ enum AppAction implements AppItem {
   renameChat,
   moveChat,
   shareChat,
+  findInChat(key: AppKey("f")),
   deleteChat,
   stopTurn(key: AppKey("."));
 
@@ -52,6 +53,7 @@ enum AppAction implements AppItem {
       renameChat => tr.shell.renameChat,
       moveChat => tr.shell.moveChatToProject,
       shareChat => tr.shell.shareChat,
+      findInChat => tr.shell.findInChat,
       deleteChat => tr.shell.deleteChat,
       stopTurn => tr.shell.stopTurn,
     },
@@ -129,6 +131,7 @@ const List<AppItem> appItems = [
   AppAction.deleteChat,
   Destination.chatSettings,
   Destination.showPlan,
+  AppAction.findInChat,
   Destination.voiceMode,
   AppAction.stopTurn,
   Destination.projectWorkspace,
@@ -139,6 +142,10 @@ const List<AppItem> appItems = [
 /// The facts an item's availability and title are read from.
 typedef AppFacts = ({
   bool front,
+
+  /// A chat is on screen — a paired device's included, which [chatOpen]
+  /// excludes until its state has been read here.
+  bool chatShown,
   bool chatOpen,
 
   /// The chat on screen, or the one the new-chat screen would make, is a
@@ -168,6 +175,8 @@ Availability availabilityOf(AppItem item, AppFacts facts) {
       ok ? const Available() : Unavailable(why);
   final noChat = Phrase((tr) => tr.shell.noChatIsOpen);
   return switch (item) {
+    // Reading what is on screen, so a paired device's chat has it here.
+    AppAction.findInChat => needs(facts.chatShown, noChat),
     AppAction.pinChat ||
     AppAction.renameChat ||
     AppAction.moveChat ||
@@ -252,6 +261,7 @@ final List<AppMenu> appMenus = [
     [
       Destination.chatSettings,
       Destination.showPlan,
+      AppAction.findInChat,
       Destination.voiceMode,
       AppAction.stopTurn,
     ],
