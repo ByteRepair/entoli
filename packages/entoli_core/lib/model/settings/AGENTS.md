@@ -14,6 +14,10 @@ its `DataNamespace`, its project and its chat. The namespaces are
 namespace's data reaches another device: a document's travels as stamped keys,
 and the one namespace that is not a document, `chatLog`, on its own wire, which
 the chat mirror serves (`mirroring.md` in `packages/entoli_app/lib/data/sync/`).
+A namespace with a wire of its own names its replicator once, through
+`NamespaceReplicator.namespace` (`sync_feature.dart` beside the mirroring), and
+that table is what the hub routes the namespace's arms by — only a
+`Replication.log` namespace may be named there.
 The store holds the documents only, and only they are what a peer's offer or
 write may name. A namespace also declares where the replica of a paired
 device's document is kept (`DataNamespace.replica`): `ReplicaStorage.disk` for

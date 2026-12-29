@@ -1,6 +1,7 @@
 import "dart:async";
 
 import "package:collection/collection.dart" show ListExtensions;
+import "package:entoli_core/model/app_data.dart";
 import "package:entoli_core/model/chat_log.dart" show ChatRecord, PartRecord;
 import "package:entoli_core/model/chat_repository.dart";
 import "package:entoli_core/model/log.dart";
@@ -17,15 +18,19 @@ import "peers.dart";
 import "sync_feature.dart";
 import "sync_host.dart";
 
-/// The replicator of the chat-log namespace (`DataNamespaces.chatLog`): a chat
-/// followed from another device, both ends — the mirror asking for the log
-/// from where it got to and taking what follows, and the home device
-/// answering and sending on everything written after.
+/// The replicator of the chat-log namespace: a chat followed from another
+/// device, both ends — the mirror asking for the log from where it got to and
+/// taking what follows, and the home device answering and sending on
+/// everything written after.
 ///
 /// The log's wire is its own, which is why it is a namespace that is not a
-/// settings document.
-class ChatMirroring implements SyncFeature {
+/// settings document, and [namespace] is the one place that says which
+/// namespace that is.
+class ChatMirroring implements NamespaceReplicator {
   ChatMirroring(this._host, this._chats);
+
+  @override
+  DataNamespace get namespace => DataNamespaces.chatLog;
 
   final SyncHost _host;
   final PairedChats _chats;

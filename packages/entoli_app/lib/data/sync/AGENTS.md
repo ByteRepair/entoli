@@ -190,7 +190,10 @@ whenever the peer holding them is back, and the feature says how to ask.
 what that peer sent next: one it leaves running is a deliberate exception,
 said beside it. `SyncHub._featureFor` is the table of which arm goes to
 which feature, and is exhaustive, so a new arm still stops the build until it
-is given to one. The connection's own arms — ping, a reply, a chunk, the
+is given to one. An arm of a namespace with a wire of its own — a chat's log —
+is routed to whichever feature that namespace names
+(`NamespaceReplicator.namespace`, `sync_feature.dart`), not to a feature the
+arm table picks. The connection's own arms — ping, a reply, a chunk, the
 listing that three features read — `_dispatch` answers itself.
 
 `PeerConnections` owns the three decisions above the wire:

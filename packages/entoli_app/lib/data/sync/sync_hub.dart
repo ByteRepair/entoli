@@ -226,6 +226,10 @@ class SyncHub implements ArtifactBytes, RemoteWriter {
     repo: () => _host.repo,
   );
 
+  /// Every namespace that crosses on a wire of its own, by the replicator that
+  /// names it: a chat's log's is the mirroring ([ChatMirroring.namespace]).
+  late final _replicators = NamespaceReplicators([_mirroring]);
+
   OfflineChats get _offline => _chats.offline;
 
   StreamSubscription<RepoEvent>? _changesSub;
@@ -235,6 +239,12 @@ class SyncHub implements ArtifactBytes, RemoteWriter {
   /// on; false is a device that pairs, and then serves nothing at all.
   @visibleForTesting
   bool get isServing => _host.repo != null;
+
+  /// The replicator bound to [namespace], which is what the hub routes that
+  /// namespace's arms to.
+  @visibleForTesting
+  NamespaceReplicator replicatorOf(DataNamespace namespace) =>
+      _replicators.of(namespace);
 
   /// The repository arrives after construction, and serving-side everything is
   /// inert until this is called; with [offline], chats are kept for when their
@@ -304,7 +314,8 @@ class SyncHub implements ArtifactBytes, RemoteWriter {
   }
 
   /// The feature each arm is about. Exhaustive, so a new arm does not
-  /// compile until it is given to one.
+  /// compile until it is given to one. A namespace replicated on a wire of
+  /// its own is routed to whichever feature the table binds to that namespace.
   SyncFeature _featureFor(SyncMessage message) => switch (message) {
     SyncChatOpen() ||
     SyncChatSnapshot() ||
@@ -313,7 +324,7 @@ class SyncHub implements ArtifactBytes, RemoteWriter {
     SyncCardStatesPatch() ||
     SyncChatMoved() ||
     SyncChatDeleted() ||
-    SyncCopyIndex() => _mirroring,
+    SyncCopyIndex() => _replicators.of(DataNamespaces.chatLog),
     SyncStateWrite() || SyncRetitle() || SyncChatDelete() => _writes,
     SyncPromptSend() ||
     SyncChatStart() ||

@@ -17,9 +17,12 @@ import "package:entoli_core/model/config.dart";
 import "package:entoli_core/agent/memory/store.dart";
 import "package:entoli_core/store/file_chat_store.dart";
 import "package:entoli_core/model/sync/channel.dart";
+import "package:entoli_app/data/sync/chat_mirroring.dart";
 import "package:entoli_app/data/sync/handshake.dart" show HandshakeException;
+import "package:entoli_app/data/sync/peers.dart" show LivePeer;
 import "package:entoli_app/data/sync/remote_workspace.dart";
 import "package:entoli_app/data/sync/resource_transfers.dart";
+import "package:entoli_app/data/sync/sync_feature.dart";
 import "package:entoli_app/data/sync/sync_hub.dart";
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/chat_log.dart";
@@ -2217,6 +2220,28 @@ void main() {
       data,
     ).resolve(SettingKeys.totalContext, SettingAddress.app(origin));
 
+    test("the chat log's namespace names the replicator it is routed to", () {
+      final replicator = home.hub.replicatorOf(DataNamespaces.chatLog);
+      expect(replicator, isA<ChatMirroring>());
+      expect(replicator.namespace, DataNamespaces.chatLog);
+      // Not a document, so the store holds none of it and a peer may neither
+      // offer nor write it.
+      expect(DataNamespaces.documents, isNot(contains(replicator.namespace)));
+      expect(DataNamespaces.named(DataNamespaces.chatLog.name), isNull);
+      // A document travels as stamped keys, so no wire of its own is bound.
+      expect(
+        () => home.hub.replicatorOf(DataNamespaces.settings),
+        throwsStateError,
+      );
+    });
+
+    test("a replicator cannot be bound to a namespace the store files", () {
+      expect(
+        () => NamespaceReplicators([_DocumentReplicator()]),
+        throwsArgumentError,
+      );
+    });
+
     test("two devices converge on the later total context", () async {
       final homeData = storeOf(home);
       final awayData = storeOf(away);
@@ -2965,6 +2990,15 @@ class _HoldableStore extends FakeChatStore with HeldStateReads {
       reading--;
     }
   }
+}
+
+/// A replicator naming a document namespace, which the table must refuse.
+class _DocumentReplicator implements NamespaceReplicator {
+  @override
+  DataNamespace get namespace => DataNamespaces.settings;
+
+  @override
+  Future<void> handle(LivePeer peer, SyncMessage message) async {}
 }
 
 ChatState _seedChat(_Device device) {
