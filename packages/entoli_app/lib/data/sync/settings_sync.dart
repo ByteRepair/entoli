@@ -399,12 +399,17 @@ class SettingsSync {
   /// [doc]'s fields as an offer carries them, the item-merged keys encoded by
   /// [nodes]. A declaration says what it shares itself: its items are empty
   /// where this device does not share them, and a replica holds none of the
-  /// gate's own key (it does not sync) for a reply to be gated on.
+  /// gate's own key (it does not sync) for a reply to be gated on. A node key
+  /// carries [Setting.publishedStamp], so its items stamped by a reopened gate
+  /// land over the tombstone a closed one left.
   WireFields _fieldsOf(SettingsDocument doc, {required SyncedItems nodeItems}) {
     final fields = _plainFields(doc);
     for (final setting in _nodeSettings) {
       final key = setting.key;
-      fields[key] = wireField(doc, key, _itemsOf(nodeItems, setting));
+      fields[key] = wireFieldOf(
+        _itemsOf(nodeItems, setting),
+        setting.publishedStamp(doc, doc),
+      );
     }
     return fields;
   }
@@ -418,13 +423,19 @@ class SettingsSync {
     // goes out once it is bound ([data]).
     if (data == null) return;
     final nodeItems = _allNodes();
+    final own = _ownDoc(data);
     _sent[peerId] = nodeItems;
     await send(
       peerId,
       SyncMessage.dataOffer(
         namespace: DataNamespaces.settings.name,
         origin: selfId,
-        fields: _fieldsOf(_ownDoc(data), nodeItems: nodeItems),
+        // Only the owner declares a withdrawal: the keys its gate withholds
+        // go as cleared at their stamp, so the replica keeps the clear.
+        fields: {
+          ..._fieldsOf(own, nodeItems: nodeItems),
+          ...withdrawnFields(own, app: own, handled: _nodeKeys),
+        },
         precedence: state.precedence?.toJson(),
       ),
     );
@@ -615,6 +626,7 @@ class SettingsSync {
       project: at.project,
       chat: at.chat,
     );
+    final app = _ownDoc(data);
     await send(
       peerId,
       SyncMessage.dataOffer(
@@ -624,7 +636,11 @@ class SettingsSync {
         origin: selfId,
         // A node key is the node replicators': a project's local MCP servers
         // are a program on this machine and do not travel in its document.
-        fields: offeredFields(doc, app: _ownDoc(data), handled: _nodeKeys),
+        // A gated key this device stopped sharing goes as a withdrawal.
+        fields: {
+          ...offeredFields(doc, app: app, handled: _nodeKeys),
+          ...withdrawnFields(doc, app: app),
+        },
         precedence: state.precedence?.toJson(),
       ),
     );
