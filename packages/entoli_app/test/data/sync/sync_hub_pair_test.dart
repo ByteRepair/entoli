@@ -2399,6 +2399,126 @@ void main() {
         );
       },
     );
+
+    test(
+      "a mirrored chat's page reads its home device's Total Context",
+      () async {
+        final homeId = home.identity.id;
+        await setTotalContext(home.data, 1000000, DateTime.utc(2026, 1, 1));
+        final state = await mirrored();
+        await waitForSync(
+          () =>
+              home.hub.settingsSync.undecided.value.contains(away.identity.id),
+        );
+        await home.hub.settingsSync.choose(away.identity.id, homeId);
+
+        final repo = SettingsRepo(away.data);
+        // What the chat's settings page resolves for the chat at its home:
+        // the home device's Total Context, not a fallback.
+        final origin = SettingsOrigin.device(homeId);
+        await waitForSync(
+          () =>
+              repo.resolve(
+                SettingKeys.totalContext,
+                SettingAddress.chat(origin, state.id),
+              ) ==
+              1000000,
+        );
+        expect(
+          repo.resolve(
+            SettingKeys.totalContext,
+            SettingAddress.project(origin),
+          ),
+          1000000,
+        );
+      },
+    );
+
+    test(
+      "unpairing forgets the replica of a paired device's settings",
+      () async {
+        final homeId = home.identity.id;
+        final origin = SettingsOrigin.device(homeId);
+        await setTotalContext(home.data, 1000000, DateTime.utc(2026, 1, 1));
+        final state = await mirrored();
+        await waitForSync(
+          () =>
+              home.hub.settingsSync.undecided.value.contains(away.identity.id),
+        );
+        await home.hub.settingsSync.choose(away.identity.id, homeId);
+        await waitForSync(() => contextOf(away.data, origin) == 1000000);
+        await waitForSync(
+          () => away.data.has(origin, DataNamespaces.chatMeta, chat: state.id),
+        );
+
+        await away.hub.revoke(homeId);
+
+        expect(away.data.has(origin, DataNamespaces.settings), isFalse);
+        expect(
+          away.data.has(origin, DataNamespaces.chatMeta, chat: state.id),
+          isFalse,
+        );
+        expect(
+          away.config.fs
+              .directory("${away.config.syncDir}/$homeId")
+              .existsSync(),
+          isFalse,
+        );
+        expect(contextOf(away.data, origin), SettingKeys.defaultTotalContext);
+      },
+    );
+
+    test("a chat deleted at home takes its settings replica with it", () async {
+      final origin = SettingsOrigin.device(home.identity.id);
+      final state = await mirrored();
+      await home.repo.saveMeta(state.id, ChatMeta(model: "m"));
+      await waitForSync(
+        () => away.data.has(origin, DataNamespaces.chatMeta, chat: state.id),
+      );
+
+      await home.repo.deleteChat(state.id);
+
+      await waitForSync(() => away.hub.mirror(state.id) == null);
+      await waitForSync(
+        () => !away.data.has(origin, DataNamespaces.chatMeta, chat: state.id),
+      );
+    });
+
+    test(
+      "a chat moved to another project carries its settings replica there",
+      () async {
+        await home.repo.createProject("work");
+        final origin = SettingsOrigin.device(home.identity.id);
+        final state = await mirrored();
+        await home.repo.saveMeta(state.id, ChatMeta(model: "m"));
+        await waitForSync(
+          () => away.data.has(origin, DataNamespaces.chatMeta, chat: state.id),
+        );
+
+        await home.repo.moveChat(state.id, "work");
+
+        await waitForSync(
+          () => away.hub.mirror(state.id)?.state.project == "work",
+        );
+        // Its settings were filed under the project it left.
+        await waitForSync(
+          () => !away.data.has(
+            origin,
+            DataNamespaces.chatMeta,
+            project: null,
+            chat: state.id,
+          ),
+        );
+        await home.repo.saveMeta(state.id, ChatMeta(model: "m"));
+        await waitForSync(
+          () =>
+              SettingsRepo(
+                away.data,
+              ).chatAt(origin, project: "work", chat: state.id).model ==
+              "m",
+        );
+      },
+    );
   });
 }
 
