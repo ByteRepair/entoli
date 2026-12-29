@@ -464,18 +464,19 @@ sealed class SyncMessage with _$SyncMessage {
     @Default(false) bool reply,
   }) = SyncDataOffer;
 
-  /// A peer's write to the device [origin]'s document: [key] set to [value]
-  /// (the setting's wire value), changed at [at], milliseconds since the
-  /// epoch. Answered by a [SyncReply] carrying [requestId].
+  /// A peer's write to the device [origin]'s document: [fields] are the keys
+  /// it sets, the shape an offer's are, each key's new wire value under `v`
+  /// and, under `at`/`by`, the stamp the sender read it at. The owner applies
+  /// them whole or refuses them whole, stamped with its own clock. Answered by
+  /// a [SyncReply] carrying [requestId].
   const factory SyncMessage.dataWrite({
     required String requestId,
     required String namespace,
     String? project,
     String? chat,
     required String origin,
-    required String key,
-    dynamic value,
-    required int at,
+    @Default(<String, Map<String, dynamic>>{})
+    Map<String, Map<String, dynamic>> fields,
   }) = SyncDataWrite;
 
   factory SyncMessage.fromJson(Map<String, dynamic> json) =>

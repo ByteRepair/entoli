@@ -335,9 +335,9 @@ void main() {
         requestId: "r0",
         namespace: DataNamespaces.chatLog.name,
         origin: "A",
-        key: SettingKeys.totalContext.key,
-        value: 1000000,
-        at: DateTime.utc(2026, 1, 6).millisecondsSinceEpoch,
+        fields: {
+          SettingKeys.totalContext.key: {"v": 1000000},
+        },
       ),
     );
     final refused = pair.sent["A"]!.last as SyncReply;
@@ -354,9 +354,9 @@ void main() {
         requestId: "r1",
         namespace: "settings",
         origin: "B",
-        key: SettingKeys.appTheme.key,
-        value: "dark",
-        at: DateTime.utc(2026, 1, 6).millisecondsSinceEpoch,
+        fields: {
+          SettingKeys.appTheme.key: {"v": "dark"},
+        },
       ),
     );
     final refused = pair.sent["B"]!.last as SyncReply;
@@ -369,16 +369,15 @@ void main() {
     await connect();
     await a.sync.choose("B", "A");
     await settle();
-    final at = DateTime.utc(2026, 1, 7).millisecondsSinceEpoch;
     await b.sync.receivedWrite(
       "A",
       SyncDataWrite(
         requestId: "r2",
         namespace: "settings",
         origin: "B",
-        key: SettingKeys.totalContext.key,
-        value: 1000000,
-        at: at,
+        fields: {
+          SettingKeys.totalContext.key: {"v": 1000000},
+        },
       ),
     );
     final reply = pair.sent["B"]!.last as SyncReply;
@@ -529,6 +528,115 @@ void main() {
       b.data.has(SettingsOrigin.device("C"), DataNamespaces.settings),
       isFalse,
     );
+  });
+
+  test("an edit from a device whose clock is behind lands", () async {
+    await connect();
+    await a.sync.choose("B", "A");
+    await settle();
+    final day = DateTime.utc(2026, 1, 10);
+    await withClock(Clock.fixed(day), () async {
+      await a.set(SettingKeys.totalContext, 500000);
+    });
+    await settle();
+    // A write carrying the stamp its sender read, from a clock a month behind.
+    final behind = DateTime.utc(2025, 12, 1);
+    await withClock(Clock.fixed(behind), () async {
+      await a.sync.receivedWrite(
+        "B",
+        SyncDataWrite(
+          requestId: "r9",
+          namespace: "settings",
+          origin: "A",
+          fields: {
+            SettingKeys.totalContext.key: {
+              "v": 2000000,
+              "at": day.millisecondsSinceEpoch,
+              "by": "A",
+            },
+          },
+        ),
+      );
+    });
+    expect((pair.sent["A"]!.last as SyncReply).ok, isTrue);
+    expect(a.read(SettingKeys.totalContext), 2000000);
+    // The owner stamps what it lands with its own clock.
+    expect(
+      a.doc.stampOf(SettingKeys.totalContext.key)?.at,
+      behind.millisecondsSinceEpoch,
+    );
+  });
+
+  test("a key the owner moved since it was read is refused", () async {
+    await connect();
+    await a.sync.choose("B", "A");
+    await settle();
+    final day = DateTime.utc(2026, 1, 10);
+    await withClock(Clock.fixed(day), () async {
+      await a.set(SettingKeys.totalContext, 500000);
+    });
+    await settle();
+    await withClock(Clock.fixed(DateTime.utc(2026, 1, 11)), () async {
+      await a.set(SettingKeys.totalContext, 1000000);
+    });
+    await a.sync.receivedWrite(
+      "B",
+      SyncDataWrite(
+        requestId: "r10",
+        namespace: "settings",
+        origin: "A",
+        fields: {
+          SettingKeys.totalContext.key: {
+            "v": 2000000,
+            "at": day.millisecondsSinceEpoch,
+            "by": "A",
+          },
+        },
+      ),
+    );
+    final reply = pair.sent["A"]!.last as SyncReply;
+    expect(reply.ok, isFalse);
+    expect(reply.reason, contains("totalContext"));
+    expect(a.read(SettingKeys.totalContext), 1000000);
+  });
+
+  test("a group with one stale key lands whole or not at all", () async {
+    await connect();
+    await a.sync.choose("B", "A");
+    await settle();
+    final day = DateTime.utc(2026, 1, 10);
+    await withClock(Clock.fixed(day), () async {
+      await a.set(SettingKeys.tone, Tone.formal);
+      await a.set(SettingKeys.totalContext, 500000);
+    });
+    await settle();
+    await withClock(Clock.fixed(DateTime.utc(2026, 1, 11)), () async {
+      await a.set(SettingKeys.totalContext, 1000000);
+    });
+    await a.sync.receivedWrite(
+      "B",
+      SyncDataWrite(
+        requestId: "r11",
+        namespace: "settings",
+        origin: "A",
+        fields: {
+          SettingKeys.tone.key: {
+            "v": "kind",
+            "at": day.millisecondsSinceEpoch,
+            "by": "A",
+          },
+          SettingKeys.totalContext.key: {
+            "v": 2000000,
+            "at": day.millisecondsSinceEpoch,
+            "by": "A",
+          },
+        },
+      ),
+    );
+    final reply = pair.sent["A"]!.last as SyncReply;
+    expect(reply.ok, isFalse);
+    expect(a.read(SettingKeys.tone), Tone.formal);
+    expect(a.read(SettingKeys.totalContext), 1000000);
   });
 
   test("a reply never writes this device's own key", () async {

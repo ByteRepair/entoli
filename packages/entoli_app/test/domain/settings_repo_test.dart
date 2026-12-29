@@ -2,6 +2,7 @@ import "dart:convert";
 
 import "package:entoli_core/model/app_data.dart";
 import "package:entoli_core/model/app_theme.dart";
+import "package:entoli_core/model/chat_meta.dart";
 import "package:entoli_core/model/config.dart";
 import "package:entoli_core/model/permission.dart";
 import "package:entoli_core/model/settings/address.dart";
@@ -9,6 +10,7 @@ import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/settings/origin.dart";
 import "package:entoli_core/model/settings/setting.dart";
 import "package:entoli_core/model/settings/settings_repo.dart";
+import "package:entoli_core/model/sync/data_merge.dart" show WireFields;
 import "package:entoli_core/model/tone.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:path/path.dart" as p;
@@ -16,17 +18,13 @@ import "package:path/path.dart" as p;
 import "../harness.dart" show memoryConfig;
 
 class _Writer implements RemoteWriter {
-  final calls = <(SettingAddress, String, Object?)>[];
+  final calls = <(SettingAddress, WireFields)>[];
 
   String? answer;
 
   @override
-  Future<String?> writeRemote(
-    SettingAddress at,
-    String key,
-    Object? value,
-  ) async {
-    calls.add((at, key, value));
+  Future<String?> writeRemote(SettingAddress at, WireFields fields) async {
+    calls.add((at, fields));
     return answer;
   }
 }
@@ -270,8 +268,40 @@ void main() {
     );
 
     final draft = repo.chatAt(_home, project: "p", chat: "c1").copy();
-    // The owner moved `model` on since the draft was read, and the draft never
-    // held `keepOffline`.
+    draft.headless = true;
+    draft.doc.set(SettingKeys.keepOffline, null);
+
+    expect(await repo.writeAll(draft.doc, at), isNull);
+    expect(writer.calls, hasLength(1));
+    final (sentAt, fields) = writer.calls.single;
+    expect(sentAt, at);
+    // The group goes as one write, each key with the stamp the draft read it
+    // at: `model` was not touched and stays out.
+    expect(fields, {
+      "keepOffline": {"v": null, "at": 10, "by": "home"},
+      "headless": {"v": true},
+    });
+  });
+
+  test("a key the owner moved since the draft was read is refused", () async {
+    data.connect("home");
+    const at = SettingAddress.chat(_home, "c1", project: "p");
+    final held = data.document(
+      _home,
+      DataNamespaces.chatMeta,
+      project: "p",
+      chat: "c1",
+    );
+    held.putRaw("model", "m1", stamp: const Stamp(at: 10, by: "home"));
+    await data.persist(
+      _home,
+      DataNamespaces.chatMeta,
+      project: "p",
+      chat: "c1",
+    );
+
+    final draft = repo.chatAt(_home, project: "p", chat: "c1").copy();
+    // The owner moved `model` on since the draft was read.
     held.putRaw("model", "m2", stamp: const Stamp(at: 20, by: "home"));
     await data.persist(
       _home,
@@ -279,11 +309,67 @@ void main() {
       project: "p",
       chat: "c1",
     );
-    draft.doc.putRaw("keepOffline", null);
+    draft.headless = true;
+
+    expect(
+      await repo.writeAll(draft.doc, at),
+      "model changed on home since this page was read",
+    );
+    expect(writer.calls, isEmpty);
+  });
+
+  test("a value this build cannot read on the owner is not cleared", () async {
+    data.connect("home");
+    const at = SettingAddress.chat(_home, "c1", project: "p");
+    final held = data.document(
+      _home,
+      DataNamespaces.chatMeta,
+      project: "p",
+      chat: "c1",
+    );
+    // A later build's value for a key this one reads as a bool.
+    held.putRaw("keepOffline", "later", stamp: const Stamp(at: 10, by: "home"));
+    await data.persist(
+      _home,
+      DataNamespaces.chatMeta,
+      project: "p",
+      chat: "c1",
+    );
+
+    final draft = repo.chatAt(_home, project: "p", chat: "c1").copy();
+    draft.doc.set(SettingKeys.keepOffline, null);
     draft.headless = true;
 
     expect(await repo.writeAll(draft.doc, at), isNull);
-    expect([for (final (_, key, _) in writer.calls) key], ["headless"]);
+    expect(writer.calls.single.$2, {
+      "headless": {"v": true},
+    });
+  });
+
+  test("a document that read nothing from the owner goes as held", () async {
+    data.connect("home");
+    const at = SettingAddress.chat(_home, "c1", project: "p");
+    final held = data.document(
+      _home,
+      DataNamespaces.chatMeta,
+      project: "p",
+      chat: "c1",
+    );
+    held.putRaw("model", "m1", stamp: const Stamp(at: 10, by: "home"));
+    await data.persist(
+      _home,
+      DataNamespaces.chatMeta,
+      project: "p",
+      chat: "c1",
+    );
+
+    // Built here, not copied from the owner's: it read nothing to conflict
+    // with, and only the key it set moves.
+    final built = ChatMeta(model: "m2");
+    expect(await repo.writeAll(built.doc, at), isNull);
+    expect(writer.calls.single.$2, {
+      "model": {"v": "m2", "at": 10, "by": "home"},
+    });
   });
 
   test("a paired device's shared key is sent to its owner", () async {
@@ -300,10 +386,12 @@ void main() {
     );
     expect(result.ok, isTrue);
     expect(writer.calls, hasLength(1));
-    final (at, key, value) = writer.calls.single;
+    final (at, fields) = writer.calls.single;
     expect(at, const SettingAddress.app(_home));
-    expect(key, SettingKeys.totalContext.key);
-    expect(value, 1000000);
+    // The owner never held it here, so the write carries no read stamp.
+    expect(fields, {
+      SettingKeys.totalContext.key: {"v": 1000000},
+    });
 
     writer.answer = "no room";
     final refused = await repo.write(
@@ -585,7 +673,9 @@ void main() {
       );
       draft.model = "m1";
       expect(await repo.writeAll(draft.doc, at), isNull);
-      expect([for (final (_, key, _) in writer.calls) key], ["model"]);
+      expect(writer.calls.single.$2, {
+        "model": {"v": "m1"},
+      });
     },
   );
 

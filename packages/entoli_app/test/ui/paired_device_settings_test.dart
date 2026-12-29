@@ -9,6 +9,7 @@ import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/settings/address.dart";
 import "package:entoli_core/model/settings/origin.dart";
 import "package:entoli_core/model/settings/setting.dart";
+import "package:entoli_core/model/sync/data_merge.dart" show WireFields;
 import "package:flutter/material.dart";
 import "package:flutter_test/flutter_test.dart";
 
@@ -149,7 +150,7 @@ void main() {
   testWidgets("a change on its page is sent to that device", (tester) async {
     await openLaptop(tester, held: {SettingKeys.totalContext: 500000});
     final data = app.container.read(appDataProvider);
-    final sent = <(SettingAddress, String, Object?)>[];
+    final sent = <(SettingAddress, WireFields)>[];
     data
       ..connect("d1")
       ..remoteWriter = _Writer(sent);
@@ -168,10 +169,13 @@ void main() {
     await settleIo(tester);
 
     expect(sent, hasLength(1));
-    final (at, key, value) = sent.single;
+    final (at, fields) = sent.single;
     expect(at, const SettingAddress.app(SettingsOrigin.device("d1")));
-    expect(key, SettingKeys.totalContext.key);
-    expect(value, 2000000);
+    // The write carries the stamp the page read the key at, so the owner can
+    // refuse it if that key has moved since.
+    expect(fields, {
+      SettingKeys.totalContext.key: {"v": 2000000, "at": isA<int>()},
+    });
     // Nothing of this device's own settings moved.
     expect(app.container.read(appSettingsProvider).totalContext, 400000);
   });
@@ -181,15 +185,11 @@ void main() {
 class _Writer implements RemoteWriter {
   _Writer(this.calls);
 
-  final List<(SettingAddress, String, Object?)> calls;
+  final List<(SettingAddress, WireFields)> calls;
 
   @override
-  Future<String?> writeRemote(
-    SettingAddress at,
-    String key,
-    Object? value,
-  ) async {
-    calls.add((at, key, value));
+  Future<String?> writeRemote(SettingAddress at, WireFields fields) async {
+    calls.add((at, fields));
     return null;
   }
 }

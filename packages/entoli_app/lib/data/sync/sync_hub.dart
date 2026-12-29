@@ -23,6 +23,7 @@ import "package:entoli_core/model/sub_agent_log.dart" show SubAgentAppend;
 import "package:entoli_core/model/sub_agents.dart" show RunningSubAgent;
 import "package:entoli_core/model/sync/channel.dart";
 import "package:entoli_core/model/sync/cloud_board.dart";
+import "package:entoli_core/model/sync/data_merge.dart" show WireFields;
 import "package:entoli_core/model/sync/devices.dart";
 import "package:entoli_core/model/sync/identity.dart";
 import "package:entoli_core/model/sync/lan_signaling.dart";
@@ -358,30 +359,24 @@ class SyncHub implements ArtifactBytes, RemoteWriter {
     ),
   };
 
-  /// Sends [key]'s [value] to the device [at] names, waiting for the owner to
-  /// apply it or say why it will not.
+  /// Sends [fields] as one write to the device [at] names, waiting for the
+  /// owner to apply the whole group or say why it will not.
   @override
-  Future<String?> writeRemote(
-    SettingAddress at,
-    String key,
-    Object? value,
-  ) async {
+  Future<String?> writeRemote(SettingAddress at, WireFields fields) async {
     final device = at.origin.deviceId;
     if (device == null) return "not a paired device";
     final peer = _peers[device];
     if (peer == null) return "the device is not connected";
     final reply = await _host.requests.reply(
       peer,
-      "writing $key to $device",
+      "writing ${fields.keys.join(", ")} to $device",
       (id) => SyncMessage.dataWrite(
         requestId: id,
         namespace: DataNamespaces.of(at.scope).name,
         project: at.project,
         chat: at.chat,
         origin: device,
-        key: key,
-        value: value,
-        at: DateTime.now().millisecondsSinceEpoch,
+        fields: fields,
       ),
     );
     if (reply == null) return "no answer from $device";
@@ -414,10 +409,10 @@ class SyncHub implements ArtifactBytes, RemoteWriter {
   Future<void> _documentWritten(
     String peerId,
     SettingAddress at,
-    String key,
+    Set<String> keys,
   ) async {
     final repo = _host.repo;
-    final ttl = key == SettingKeys.tempChatTtl.key;
+    final ttl = keys.contains(SettingKeys.tempChatTtl.key);
     switch (at.scope) {
       case SettingScope.app:
         // Every peer is told by [SettingsSync.changed], which the watch on

@@ -4,6 +4,7 @@ import "../app_data.dart";
 import "../app_settings.dart";
 import "../chat_meta.dart";
 import "../project_settings.dart";
+import "../sync/data_merge.dart";
 import "address.dart";
 import "keys.dart";
 import "origin.dart";
@@ -123,43 +124,16 @@ class SettingsRepo {
     T? value,
     SettingAddress at,
   ) async {
-    if (at.origin.isHere) {
-      final refused = await putAll({setting: value}, at);
-      return refused == null
-          ? const SettingWrite.ok()
-          : SettingWrite.refused(refused);
-    }
-    final device = at.origin.deviceId!;
-    final owner = data.document(at.origin, DataNamespaces.settings);
-    if (setting.refusal(at.scope, app: owner) case final refusal?) {
-      return SettingWrite.refused(switch (refusal) {
-        SettingRefusal.notHere => _notHere(setting),
-        SettingRefusal.ownDevice =>
-          "${setting.key} is $device's own; it can only be changed there",
-        SettingRefusal.unsynced => "${setting.key} stays on $device",
-        SettingRefusal.notShared => "$device does not share ${setting.key}",
-      });
-    }
-    if (!data.isConnected(at.origin)) {
-      return SettingWrite.refused("$device is not connected");
-    }
-    final writer = data.remoteWriter;
-    if (writer == null) {
-      return SettingWrite.refused("$device cannot be written to");
-    }
-    final refused = await writer.writeRemote(
-      at,
-      setting.key,
-      setting.wireValue(value),
-    );
+    final refused = await putAll({setting: value}, at);
     return refused == null
         ? const SettingWrite.ok()
         : SettingWrite.refused(refused);
   }
 
   /// Sets each of [values] at [at], as a settings row does: one write and one
-  /// save at this device's origin, and a write sent per key to a paired
-  /// device's. Answers the first refusal, null where all landed.
+  /// save at this device's origin, and one write to a paired device's, which
+  /// its owner applies whole or refuses whole. Answers the refusal, null
+  /// where all landed.
   Future<String?> putAll(
     Map<Setting, Object?> values,
     SettingAddress at,
@@ -178,11 +152,16 @@ class SettingsRepo {
       );
       return null;
     }
+    final held = _documentFor(at);
+    final fields = <String, Map<String, Object?>>{};
     for (final MapEntry(key: setting, value: value) in values.entries) {
-      final refused = (await write(setting, value, at)).refused;
-      if (refused != null) return refused;
+      if (_remoteRefusal(setting, at) case final refused?) return refused;
+      fields[setting.key] = wireFieldOf(
+        setting.wireValue(value),
+        held.stampOf(setting.key),
+      );
     }
-    return null;
+    return _send(at, fields);
   }
 
   /// Writes every key [desired] holds that the document at [at] does not,
@@ -223,23 +202,71 @@ class SettingsRepo {
       );
       return null;
     }
+    // What the draft holds that the owner does not is the page's change, sent
+    // as one write: each key with the stamp the draft was read at, so the
+    // owner lands the group whole or refuses it whole.
+    final fields = <String, Map<String, Object?>>{};
+    final device = at.origin.deviceId;
     for (final MapEntry(key: setting, value: next) in moved.entries) {
-      // A remote document is its owner's to bring in step: a key that moved
-      // there since this draft was read keeps what the owner has, and one the
-      // draft never held (or an untimed key the draft gave no time to) is not
-      // the draft's to clear.
-      final draft = desired.stampOf(setting.key);
-      final live = held.stampOf(setting.key);
-      if (draft == null || (live != null && draft.at <= live.at)) continue;
-      final refused = (await write(
-        setting,
-        setting.codec.decode(next),
-        at,
-      )).refused;
-      if (refused != null) return refused;
+      // A key the draft never held is not the draft's to clear.
+      if (next == null && !desired.readHas(setting.key)) continue;
+      final Stamp? read;
+      if (desired.isCopy) {
+        // The page read the owner's document: a key it has moved since is
+        // refused rather than overwritten.
+        read = desired.readStampOf(setting.key);
+        if (held.stampOf(setting.key) != read) {
+          return "${setting.key} changed on $device since this page was read";
+        }
+      } else {
+        // Nothing was read from there: the write stands as what the owner
+        // holds here now, as a single setting's does.
+        read = held.stampOf(setting.key);
+      }
+      final Object? value;
+      if (next == null) {
+        // A value this build cannot read is a later build's: it is not the
+        // draft's to clear, and writing null would hide it.
+        if (held.rawOf(setting.key) case final was?) {
+          if (setting.codec.decode(was) == null) continue;
+        }
+        value = null;
+      } else {
+        final decoded = setting.codec.decode(next);
+        // A value this build cannot read is a later build's: it is not a
+        // clearing of the key, and writing null would hide it.
+        if (decoded == null) continue;
+        value = setting.wireValue(decoded);
+      }
+      if (_remoteRefusal(setting, at) case final refused?) return refused;
+      fields[setting.key] = wireFieldOf(value, read);
     }
+    return _send(at, fields);
+  }
+
+  /// Why [setting] may not be written from here to [at]'s owner, or null
+  /// where it may: what the declaration allows, the device being reachable,
+  /// and a writer being bound.
+  String? _remoteRefusal(Setting setting, SettingAddress at) {
+    final device = at.origin.deviceId!;
+    final owner = data.document(at.origin, DataNamespaces.settings);
+    if (setting.refusal(at.scope, app: owner) case final refusal?) {
+      return switch (refusal) {
+        SettingRefusal.notHere => _notHere(setting),
+        SettingRefusal.ownDevice =>
+          "${setting.key} is $device's own; it can only be changed there",
+        SettingRefusal.unsynced => "${setting.key} stays on $device",
+        SettingRefusal.notShared => "$device does not share ${setting.key}",
+      };
+    }
+    if (!data.isConnected(at.origin)) return "$device is not connected";
+    if (data.remoteWriter == null) return "$device cannot be written to";
     return null;
   }
+
+  /// Sends [fields] to [at]'s owner as one write.
+  Future<String?> _send(SettingAddress at, WireFields fields) async =>
+      fields.isEmpty ? null : data.remoteWriter!.writeRemote(at, fields);
 
   /// The levels [at]'s chain walks, from the address up to the app's,
   /// inside [at]'s origin: only the levels the declaration puts the key at.

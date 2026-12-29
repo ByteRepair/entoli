@@ -399,6 +399,11 @@ class SettingsDocument {
   final Map<String, Stamp> _modified;
   final _cache = <Setting, Object?>{};
 
+  /// The stamp each key held when this copy was taken: what a save of a draft
+  /// compares the owner's document against. Null on a document that is not a
+  /// copy, which was read from nowhere.
+  Map<String, Stamp?>? _read;
+
   T? read<T extends Object>(Setting<T> setting) {
     if (_cache.containsKey(setting)) return _cache[setting] as T?;
     return _cache[setting] = setting.codec.decode(_json[setting.key]);
@@ -422,6 +427,22 @@ class SettingsDocument {
 
   /// When [key] last changed here, null where it never did.
   Stamp? stampOf(String key) => _modified[key];
+
+  /// Whether this document is a copy of another, read at a known point: what
+  /// a save of a draft compares the owner's document against. A document
+  /// built here is no copy and was read from nowhere.
+  bool get isCopy => _read != null;
+
+  /// The stamp [key] was read at, before any change made to this copy: what a
+  /// save of a draft compares the owner's document against. Null where it was
+  /// read holding none, or not held at all ([readHas] tells the two apart).
+  Stamp? readStampOf(String key) =>
+      _read != null ? _read![key] : _modified[key];
+
+  /// Whether [key] was held when this copy was taken: a key the draft never
+  /// held is not the draft's to clear.
+  bool readHas(String key) =>
+      _read != null ? _read!.containsKey(key) : has(key);
 
   /// Sets [key] to [json] as it arrived from another device, with the [stamp]
   /// it carries there: null [json] clears the key, null [stamp] leaves it
@@ -492,7 +513,8 @@ class SettingsDocument {
       by = other.by,
       _tracking = other._tracking,
       _json = Map.of(other._json),
-      _modified = Map.of(other._modified) {
+      _modified = Map.of(other._modified),
+      _read = {for (final key in other._json.keys) key: other._modified[key]} {
     _cache.addAll(other._cache);
   }
 
@@ -507,6 +529,7 @@ class SettingsDocument {
     for (final key in keys) {
       copy._store(key, null);
       copy._modified.remove(key);
+      copy._read?.remove(key);
     }
     return copy;
   }
@@ -523,6 +546,7 @@ class SettingsDocument {
     _cache
       ..clear()
       ..addAll(other._cache);
+    _read = other._read == null ? null : Map.of(other._read!);
   }
 }
 

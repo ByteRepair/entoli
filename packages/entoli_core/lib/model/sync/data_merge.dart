@@ -272,33 +272,39 @@ String? peerWriteRefusal(
   SettingRefusal.notShared => "${setting.key} is not shared from here",
 };
 
-/// Applies a peer's write of [key] to [target], this device's own document,
-/// stamped [at] by the device [by]. [app] is the document this device's gates
-/// read. Null where it landed, or the reason it was refused.
+/// Applies a peer's write of [fields] to [target], this device's own document,
+/// each key's value stamped [at] by the device [by]. A field carries the stamp
+/// the sender read the key at ([wireStamp]); a key that has moved here since
+/// is refused rather than overwritten, so the sender is told its page is
+/// stale. The group lands whole or not at all: every key is checked before any
+/// is written. [app] is the document this device's gates read. Null where it
+/// landed, or the reason it was refused.
 String? applyWrite(
   SettingsDocument target, {
   required SettingScope scope,
   required SettingsDocument app,
-  required String key,
-  required Object? value,
+  required WireFields fields,
   required int at,
   required String by,
 }) {
-  final setting = SettingKeys.byKey[key];
-  if (setting != null) {
-    final refusal = peerWriteRefusal(setting, scope: scope, app: app);
-    if (refusal != null) return refusal;
+  final writes = <(String, Object?)>[];
+  for (final MapEntry(key: key, value: field) in fields.entries) {
+    final setting = SettingKeys.byKey[key];
+    if (setting != null) {
+      final refusal = peerWriteRefusal(setting, scope: scope, app: app);
+      if (refusal != null) return refusal;
+    }
+    if (target.stampOf(key) != wireStamp(field)) {
+      return "$key changed here since it was read";
+    }
+    writes.add((key, field["v"]));
   }
-  final mine = target.stampOf(key);
-  final held = target.rawOf(key);
-  if (mine != null &&
-      (mine.at > at || (mine.at == at && !_deep.equals(held, value)))) {
-    return "a later change is already held";
+  for (final (key, value) in writes) {
+    target.putRaw(
+      key,
+      value,
+      stamp: Stamp(at: at, by: by),
+    );
   }
-  target.putRaw(
-    key,
-    value,
-    stamp: Stamp(at: at, by: by),
-  );
   return null;
 }

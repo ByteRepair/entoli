@@ -1,6 +1,7 @@
 import "dart:async";
 import "dart:convert";
 
+import "package:clock/clock.dart";
 import "package:collection/collection.dart";
 import "package:file/file.dart";
 import "package:flutter/foundation.dart";
@@ -161,9 +162,13 @@ class SettingsSync {
   /// Whether a document a peer writes to is one of this device's own.
   final Future<bool> Function(SettingAddress at)? owns;
 
-  /// A document here that [peerId]'s write of [key] changed: the owner reports
+  /// A document here that [peerId]'s write of [keys] changed: the owner reports
   /// it and tells the other devices it is shared with.
-  final Future<void> Function(String peerId, SettingAddress at, String key)?
+  final Future<void> Function(
+    String peerId,
+    SettingAddress at,
+    Set<String> keys,
+  )?
   written;
 
   AppData? _data;
@@ -829,7 +834,10 @@ class SettingsSync {
         );
       });
 
-  /// Applies a peer's write to this device's own document. Null where it
+  /// Applies a peer's write to this device's own document: every key is
+  /// checked before any is written, so the group lands whole or is refused
+  /// whole. A key merged an item at a time ([SyncedNodes]) is merged, not
+  /// stamped, since the two devices' items settle together. Null where it
   /// landed, or the reason it was refused.
   Future<String?> _applyWrite(
     SettingsPairState state,
@@ -866,47 +874,61 @@ class SettingsSync {
           ? "$chat is not a chat on this device"
           : "${project ?? "the default project"} is not a project here";
     }
-    final isApp = scope == SettingScope.app;
     final own = _ownDoc(data);
-    final setting = SettingKeys.byKey[write.key];
-    if (isApp && setting != null && setting.merge.perItem) {
-      if (peerWriteRefusal(setting, scope: namespace.scope, app: own)
-          case final refusal?) {
-        return refusal;
+    final merged = <String, Map<String, Object?>>{};
+    final plain = <String, Map<String, Object?>>{};
+    for (final MapEntry(:key, :value) in write.fields.entries) {
+      final setting = SettingKeys.byKey[key];
+      if (scope == SettingScope.app &&
+          setting != null &&
+          setting.merge.perItem) {
+        if (peerWriteRefusal(setting, scope: scope, app: own)
+            case final refusal?) {
+          return refusal;
+        }
+        merged[key] = value;
+      } else {
+        plain[key] = value;
       }
+    }
+    final now = clock.now().millisecondsSinceEpoch;
+    if (plain.isNotEmpty) {
+      final target = data.document(
+        SettingsOrigin.here,
+        namespace,
+        project: project,
+        chat: chat,
+      );
+      final reason = applyWrite(
+        target,
+        scope: scope,
+        app: own,
+        fields: plain,
+        at: now,
+        by: peerId,
+      );
+      if (reason != null) return reason;
+      await data.persist(
+        SettingsOrigin.here,
+        namespace,
+        project: project,
+        chat: chat,
+      );
+      if (written case final written?) {
+        await written(peerId, at, plain.keys.toSet());
+      }
+    }
+    if (merged.isNotEmpty) {
       await _mergeNodes(
         state,
-        {write.key: wireFieldOf(write.value, Stamp(at: write.at, by: peerId))},
+        {
+          for (final MapEntry(:key, :value) in merged.entries)
+            key: wireFieldOf(value["v"], Stamp(at: now, by: peerId)),
+        },
         localWins: true,
         base: state.base,
       );
       await ledger.write(peerId, state);
-      return null;
-    }
-    final target = data.document(
-      SettingsOrigin.here,
-      namespace,
-      project: project,
-      chat: chat,
-    );
-    final reason = applyWrite(
-      target,
-      scope: namespace.scope,
-      app: own,
-      key: write.key,
-      value: write.value,
-      at: write.at,
-      by: peerId,
-    );
-    if (reason != null) return reason;
-    await data.persist(
-      SettingsOrigin.here,
-      namespace,
-      project: project,
-      chat: chat,
-    );
-    if (written case final written?) {
-      await written(peerId, at, write.key);
     }
     return null;
   }

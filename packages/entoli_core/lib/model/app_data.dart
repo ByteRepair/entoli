@@ -9,6 +9,7 @@ import "project.dart" show defaultProjectDir;
 import "settings/address.dart";
 import "settings/origin.dart";
 import "settings/setting.dart";
+import "sync/data_merge.dart" show WireFields;
 
 /// Where the replica kept of a paired device's document lives.
 enum ReplicaStorage {
@@ -123,11 +124,13 @@ abstract final class DataNamespaces {
   }
 }
 
-/// Writes a value to the device whose document [at] names; the sync hub
-/// binds it. [value] is the wire value the setting encoded. Answers null when
-/// the owner applied it, or the reason it did not.
+/// Writes to the device whose document [at] names; the sync hub binds it.
+/// [fields] is what a settings page changed, each key's new wire value under
+/// `v` and the stamp it was read at under `at`/`by`, the whole group landing
+/// or none of it. Answers null when the owner applied every key, or the
+/// reason it did not.
 abstract interface class RemoteWriter {
-  Future<String?> writeRemote(SettingAddress at, String key, Object? value);
+  Future<String?> writeRemote(SettingAddress at, WireFields fields);
 }
 
 /// The store every settings document is read and written through: this
