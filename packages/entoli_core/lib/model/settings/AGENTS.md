@@ -8,14 +8,14 @@ See `../AGENTS.md` for the rest of the model notes.
 settings document is read and written through — this device's and the copy
 kept of each paired device's. A document is addressed by its `SettingsOrigin`,
 its `DataNamespace`, its project and its chat. The namespaces are
-`DataNamespaces`: `settings` (`settings.json`), `projectSettings`
-(`projects/<p>/project.json`) and `chatMeta` (`<chat>/meta.json`), each a
-`SnapshotReplicator`; `chatLog` is the one that is not a document, an append
-log whose wire is the chat mirror's (`mirroring.md` in
-`packages/entoli_app/lib/data/sync/`). A namespace also declares where the
-replica of a paired device's document is kept (`DataNamespace.replica`):
+`DataNamespaces`, one per settings level (`DataNamespace.scope`): `settings`
+(`settings.json`), `projectSettings` (`projects/<p>/project.json`) and
+`chatMeta` (`<chat>/meta.json`). A namespace also declares where the replica of
+a paired device's document is kept (`DataNamespace.replica`):
 `ReplicaStorage.disk` for `settings`, `ReplicaStorage.memory` for a project's
-and a chat's, whose files are the device's own and are never kept here.
+and a chat's, whose files are the device's own and are never kept here. A chat's
+log is not a document and has no namespace: the chat mirror serves it
+(`mirroring.md` in `packages/entoli_app/lib/data/sync/`).
 
 This device's origin reads and writes the files the app always had. A paired
 device's origin, `SettingsOrigin.device(id)`, is the replica the sync layer
@@ -36,8 +36,8 @@ save failed reads what was there before.
 `SettingsRepo` (`settings_repo.dart`) is the typed face: `appAt`, `projectAt`
 and `chatAt` give `AppSettings`, `ProjectSettings` or `ChatMeta` over a
 document at an origin, and `resolve`/`own`/`write`/`putAll`/`writeAll` go
-through the declarations in `keys.dart`. `readable` is the whole-document read
-those three views take: away from the device, the `away: defaulted` keys are
+through the declarations in `keys.dart`. The whole-document read those three
+views take is private: away from the device, the `away: defaulted` keys are
 left out of a copy so a view reads the schema's fallback rather than what the
 replica last held.
 
@@ -66,9 +66,11 @@ Everything the store, the pages and the sync layer know about a key is on its
   keys, `environment` and `providerAliases`, and held back conditionally by
   `publishWhile` (`mcpServers` unless `syncMcpServers`).
 - `away` — what a query for an absent device answers from.
-- `merge` — `later`, or an item-by-item merge (`providers`, `mcpServers`) that
-  the app's `SettingsSyncDriver` carries out; `SettingMerge.kind` is what
-  `settings_merge.dart` settles that kind with (`SyncedKind`).
+- `merge` — the `SyncedKind` (`settings_merge.dart`) the setting crosses as:
+  `WholeValue` for one settled whole, or a kind merged item by item
+  (`SyncedProviders`, `SyncedMcpServers`) whose `perItem` says the app carries
+  it through its `SettingsSyncDriver`. `SettingKeys.mergeKinds` collects them
+  from the schema, so a new kind is one declaration.
 - `portable` — the wire codec where it differs from `codec`: `llmProviders`
   without this machine's `id`, `command` and `env`.
 - `advancedAt` — the levels where Settings draws the row only under Advanced
@@ -79,7 +81,7 @@ to any of them takes all of them.
 
 ## Away
 
-`SettingAway` is what `resolve`, `own` and `readable` answer for an origin
+`SettingAway` is what `resolve`, `own` and a document read answer for an origin
 whose device is not connected:
 
 - `cached` (the default) — the replica last kept here, else the fallback;

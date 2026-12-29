@@ -20,22 +20,19 @@ enum ReplicaStorage {
   memory,
 }
 
-/// A kind of document the store holds: the name it is known by, how its
-/// values travel to another device and where a replica of it is kept.
+/// A kind of document the store holds: the name it is known by, the settings
+/// level it holds and where a replica of it is kept.
 final class DataNamespace {
   const DataNamespace(
     this.name, {
-    this.replicator = const SnapshotReplicator(),
-    this.scope,
+    required this.scope,
     this.replica = ReplicaStorage.disk,
   });
 
   final String name;
-  final DataReplicator replicator;
 
-  /// The settings level its documents hold; null for a namespace that is not
-  /// a settings document, which is the chat log.
-  final SettingScope? scope;
+  /// The settings level its documents hold.
+  final SettingScope scope;
 
   /// Where a paired device's copy of this namespace is kept here.
   final ReplicaStorage replica;
@@ -49,27 +46,6 @@ final class DataNamespace {
 
   @override
   String toString() => "DataNamespace($name)";
-}
-
-/// How a namespace's documents cross to another device: the sync layer
-/// settles an offer with the one its namespace declares.
-abstract class DataReplicator {
-  const DataReplicator();
-}
-
-/// A document sent whole: every synced key, with the stamp it last changed
-/// at.
-final class SnapshotReplicator extends DataReplicator {
-  const SnapshotReplicator();
-}
-
-/// An append log rather than a settings document: records added at the end,
-/// the two sides' branches joined where their prefixes agree. The chat's log
-/// is the one namespace that is one; its wire — `recordAppend` pages of 64,
-/// state and card-state patches, a kept chat's `copyRequest`/`copyIndex` —
-/// is what `ChatMirroring` serves, and the log has no file in [AppData].
-final class LogReplicator extends DataReplicator {
-  const LogReplicator();
 }
 
 /// The namespaces every device holds.
@@ -93,11 +69,7 @@ abstract final class DataNamespaces {
     replica: ReplicaStorage.memory,
   );
 
-  /// Each chat's log, `conv.jsonl`, which the devices following the chat keep
-  /// a copy of. Not a document of the store: see [LogReplicator].
-  static const chatLog = DataNamespace("chatLog", replicator: LogReplicator());
-
-  /// The namespaces that are settings documents, one per scope.
+  /// The namespaces, one per scope.
   static const documents = [settings, projectSettings, chatMeta];
 
   static DataNamespace of(SettingScope scope) => switch (scope) {

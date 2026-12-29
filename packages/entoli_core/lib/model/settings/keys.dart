@@ -18,7 +18,8 @@ import "../temp_chat_ttl.dart";
 import "../tone.dart";
 import "../tristate.dart";
 import "setting.dart";
-import "settings_merge.dart" show SyncedProviders;
+import "settings_merge.dart"
+    show SyncedKinds, SyncedMcpServers, SyncedProviders;
 
 // A name this build does not know asks, the cautious answer.
 ApproveMode? _decodeApproveMode(Object? raw) => raw is String
@@ -329,6 +330,19 @@ abstract final class SettingKeys {
     for (final setting in all) setting.key: setting,
   };
 
+  /// The kinds the declarations merge by, each once: what a merge splits each
+  /// item's fields into and settles.
+  static final mergeKinds = SyncedKinds({
+    for (final setting in all) setting.merge,
+  });
+
+  /// The declarations merged an item at a time, each carried by the app's own
+  /// codec for it (`SyncedNodes`) under the key the declaration names.
+  static final itemMerged = [
+    for (final setting in all)
+      if (setting.merge.perItem) setting,
+  ];
+
   static const defaultModelId = Setting<String>(
     "defaultModelId",
     StringCodec(),
@@ -501,7 +515,7 @@ abstract final class SettingKeys {
     reach: SettingReach.thisDevice,
     away: SettingAway.defaulted,
     publishWhile: SettingKeys.syncMcpServers,
-    merge: SettingMerge.mcpServers,
+    merge: SyncedMcpServers(),
     fallback: <McpServerConfig>[],
   );
 
@@ -627,7 +641,7 @@ abstract final class SettingKeys {
     "llmProviders",
     _providersCodec,
     reach: SettingReach.everyDevice,
-    merge: SettingMerge.providers,
+    merge: SyncedProviders(),
     portable: SynchronizedProviders(),
     fallback: <LlmProviderConfig>[],
   );

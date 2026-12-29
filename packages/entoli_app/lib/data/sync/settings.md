@@ -16,11 +16,11 @@ Nothing but the question travels until one has been made.
 
 The pieces are three, each a class. `mergeSettings`
 (`packages/entoli_core/lib/model/settings/settings_merge.dart`) is the pure
-merge: items are a map of fields each, of a `SyncedKind` — `WholeValue` for
-`later` (the profile), `SyncedProviders` (`provider:<id>`) and
+merge: items are a map of fields each, of a `SyncedKind` — `WholeValue` for a
+setting settled whole (the profile), `SyncedProviders` (`provider:<id>`) and
 `SyncedMcpServers` (`mcp:<id>`) — which a declaration names by its
-`Setting.merge` (`SettingMerge.kind`) and which says what else must hold of its
-own. The merge is three-way
+`Setting.merge` and which says what else must hold of its own; the kinds are
+collected from the schema (`SettingKeys.mergeKinds`). The merge is three-way
 against what the two last agreed. A field only one side changed since keeps that
 edit, so the latest edit wins wherever there is no conflict; one both changed
 differently is the winner's; an item one side removed and the other left alone
@@ -59,8 +59,9 @@ is about the app's own document only: a project's and a chat's settings are
 their home device's, and travel from the pairing on whichever way the pair
 chose to settle conflicts.
 `SettingsSyncDriver` (`packages/entoli_app/lib/app/settings_sync.dart`) is the
-app's side of the `SyncedNodes` port: it reads the item kinds the schema
-merges by node — the providers (`_ProviderNode`, each with its key from
+app's side of the `SyncedNodes` port: it reads each setting the schema merges
+item by item (`SettingKeys.itemMerged`, which it must carry — a test holds
+that) — the providers (`_ProviderNode`, each with its key from
 `appSecretsProvider`) and the remote MCP servers (`_McpNode`, each with its
 headers and its grant) — and writes merged items back (the providers'
 setting and the secret store's keys, the MCP servers' list), telling the
@@ -79,9 +80,9 @@ belongs to, the namespace it is held under, and its project and chat where it
 has them — `AppData`, with `SettingsRepo` as its typed face
 (`packages/entoli_core/lib/model/settings/`). The namespaces are
 `DataNamespaces`: `settings` (`settings.json`), `projectSettings`
-(`projects/<project>/project.json`) and `chatMeta` (`<chat>/meta.json`), each a
-`SnapshotReplicator`; `chatLog` is the one namespace that is not a document,
-its replicator the chat log's wire (`mirroring.md`). Adding a setting is one
+(`projects/<project>/project.json`) and `chatMeta` (`<chat>/meta.json`), one
+per settings level. A chat's log is not a document: the chat mirror serves its
+wire (`mirroring.md`). Adding a setting is one
 declaration in `keys.dart` and nothing else: what crosses, who may write it and
 what a device away answers are all fields of that declaration.
 
@@ -108,8 +109,8 @@ and its chats' in memory alone (`ReplicaStorage.memory`), as a followed
 project and a mirrored chat always were — their files are the device's own and
 nothing of them is kept here. A peer names the file its offer is filed under, so
 a namespace that is not a settings document, a level that does not match, or a
-project or chat that is not a document name is dropped unread. A node kind
-arrives as its items: the replica of an app document keeps those the owner
+project or chat that is not a document name is dropped unread. An item-merged
+setting arrives as its items: the replica of an app document keeps those the owner
 shares in the shape its own document keeps them (`SyncedNodes.replicaFields`),
 so the paired device's page reads its providers; MCP servers are that device's
 own and are not kept. A change written from elsewhere is a `dataWrite`,

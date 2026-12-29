@@ -4,7 +4,6 @@ import "package:collection/collection.dart";
 import "package:crypto/crypto.dart";
 
 import "../llm_provider.dart" show customModelsKey, providerNameKey;
-import "setting.dart";
 
 /// What two paired devices keep in step, item by item, each of one
 /// [SyncedKind]; an item the device does not have is not in the map.
@@ -14,14 +13,15 @@ typedef SyncedItems = Map<String, Map<String, Object?>>;
 /// same name: a removed id to the kept one.
 typedef MergedSettings = ({SyncedItems items, Map<String, String> replaced});
 
-/// How a [SettingMerge] settles two devices' values: as a whole, or an item
-/// at a time. A setting names the kind in its declaration
-/// ([Setting.merge]); this is what the kind does.
+/// How two devices' changes to one setting become one: as a whole, or an item
+/// at a time. A setting names the kind in its declaration (`Setting.merge`);
+/// this is what the kind does.
 sealed class SyncedKind {
   const SyncedKind();
 
-  /// Every kind, one per [SettingMerge].
-  static final all = [for (final merge in SettingMerge.values) merge.kind];
+  /// Whether the app carries this kind's items itself, one codec per setting
+  /// (`SyncedNodes`), rather than as one published value.
+  bool get perItem => true;
 
   /// Whether both devices keep this kind in step. Where one does not, its
   /// items stay out of the merge on both sides, so neither reads as the other
@@ -53,19 +53,32 @@ sealed class SyncedKind {
       (items: items, replaced: const {});
 }
 
-extension SettingMergeKind on SettingMerge {
-  /// What settles this kind of value.
-  SyncedKind get kind => switch (this) {
-    SettingMerge.later => const WholeValue(),
-    SettingMerge.providers => const SyncedProviders(),
-    SettingMerge.mcpServers => const SyncedMcpServers(),
-  };
+/// The kinds a schema's declarations name, each once: what a merge splits
+/// each item's fields into, keeps from either side and settles.
+class SyncedKinds {
+  SyncedKinds(Iterable<SyncedKind> kinds) : all = Set.unmodifiable(kinds);
+
+  final Set<SyncedKind> all;
+
+  SyncedItems split(SyncedItems items) =>
+      all.fold(items, (items, kind) => kind.split(items));
+
+  SyncedItems join(SyncedItems items) =>
+      all.fold(items, (items, kind) => kind.join(items));
+
+  /// Whether [field], never agreed on, is kept from either side, not only the
+  /// winner's.
+  bool keepsFromEither(String field) =>
+      all.any((kind) => kind.keptFromEither(field));
 }
 
 /// Each value whole: the later change wins, and nothing of one device's is
 /// kept beside the other's.
 class WholeValue extends SyncedKind {
   const WholeValue();
+
+  @override
+  bool get perItem => false;
 }
 
 /// The providers, an item each; two left sharing a name are one too many, and
@@ -220,14 +233,6 @@ class SyncedMcpServers extends SyncedKind {
   }
 }
 
-SyncedItems _split(SyncedItems items) =>
-    SyncedKind.all.fold(items, (items, kind) => kind.split(items));
-
-SyncedItems _join(SyncedItems items) =>
-    SyncedKind.all.fold(items, (items, kind) => kind.join(items));
-
-const _deep = DeepCollectionEquality();
-
 /// Who wins where both devices changed the same thing since they last agreed;
 /// chosen on one device and carried to the other with the time it was chosen.
 class SyncPrecedence {
@@ -282,10 +287,11 @@ class MergeBase {
 
   final Map<String, Map<String, String>> items;
 
-  static MergeBase of(SyncedItems items) => MergeBase({
-    for (final MapEntry(:key, :value) in _split(items).entries)
-      key: fieldsOf(value),
-  });
+  static MergeBase of(SyncedItems items, {required SyncedKinds kinds}) =>
+      MergeBase({
+        for (final MapEntry(:key, :value) in kinds.split(items).entries)
+          key: fieldsOf(value),
+      });
 
   static Map<String, String> fieldsOf(Map<String, Object?> fields) => {
     for (final MapEntry(:key, :value) in fields.entries)
@@ -336,21 +342,28 @@ MergedSettings mergeSettings({
   required SyncedItems remote,
   required MergeBase? base,
   required bool localWins,
+  required SyncedKinds kinds,
 }) {
-  for (final kind in SyncedKind.all) {
+  for (final kind in kinds.all) {
     if (kind.sharedBy(local, remote)) continue;
     local = kind.without(local);
     remote = kind.without(remote);
   }
-  final mine = _split(local), theirs = _split(remote);
+  final mine = kinds.split(local), theirs = kinds.split(remote);
   MergedSettings merged = (
-    items: _join({
+    items: kinds.join({
       for (final key in {...mine.keys, ...theirs.keys})
-        key: ?_mergeItem(mine[key], theirs[key], base?.items[key], localWins),
+        key: ?_mergeItem(
+          mine[key],
+          theirs[key],
+          base?.items[key],
+          localWins,
+          kinds,
+        ),
     }),
     replaced: const {},
   );
-  for (final kind in SyncedKind.all) {
+  for (final kind in kinds.all) {
     final (:items, :replaced) = kind.settle(
       merged.items,
       winner: localWins ? local : remote,
@@ -365,6 +378,7 @@ Map<String, Object?>? _mergeItem(
   Map<String, Object?>? theirs,
   Map<String, String>? agreed,
   bool localWins,
+  SyncedKinds kinds,
 ) {
   if (mine == null || theirs == null) {
     final present = mine ?? theirs;
@@ -383,7 +397,7 @@ Map<String, Object?>? _mergeItem(
     final (winner, loser) = localWins ? (mine, theirs) : (theirs, mine);
     return {
       for (final MapEntry(:key, :value) in loser.entries)
-        if (SyncedKind.all.any((kind) => kind.keptFromEither(key))) key: value,
+        if (kinds.keepsFromEither(key)) key: value,
       ...winner,
     };
   }
@@ -402,15 +416,3 @@ Map<String, Object?>? _mergeItem(
   }
   return fields;
 }
-
-/// Whether [a] and [b] hold the same items, a null field being no field.
-bool sameItems(SyncedItems a, SyncedItems b) =>
-    _deep.equals(_filled(a), _filled(b));
-
-SyncedItems _filled(SyncedItems items) => {
-  for (final MapEntry(:key, :value) in items.entries)
-    key: {
-      for (final field in value.entries)
-        if (field.value != null) field.key: field.value,
-    },
-};

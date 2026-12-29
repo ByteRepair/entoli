@@ -12,7 +12,6 @@ import "package:entoli_core/model/mcp_server_config.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/prompt_library.dart";
 import "package:entoli_core/model/settings/keys.dart";
-import "package:entoli_core/model/settings/setting.dart" show SettingMerge;
 import "package:entoli_core/store/prompts/skill_import.dart" show agentFilePath;
 import "package:entoli_core/transcript/reader.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
@@ -73,10 +72,19 @@ void main() {
     const AppAddress(),
   ).write(SettingKeys.syncMcpServers, true);
 
+  test(
+    "every setting the schema merges an item at a time has a codec here",
+    () {
+      for (final setting in SettingKeys.itemMerged) {
+        expect(driver.carries(setting), isTrue, reason: setting.key);
+      }
+    },
+  );
+
   test("nothing of the servers goes while the user has not asked", () {
     expect(
       driver
-          .read(SettingMerge.mcpServers)
+          .read(SettingKeys.mcpServers)
           .keys
           .where((k) => k.startsWith("mcp")),
       isEmpty,
@@ -86,7 +94,7 @@ void main() {
   test("a remote server goes with its headers; a local one and a sign-in "
       "stay", () async {
     await syncOn();
-    final items = driver.read(SettingMerge.mcpServers);
+    final items = driver.read(SettingKeys.mcpServers);
     expect(items.keys.where((k) => k.startsWith("mcp")), {"mcp", "mcp:r1"});
     expect(items["mcp:r1"]!["secrets"], {"X-Api-Key": "sk-1"});
     expect("${items["mcp:r1"]}", isNot(contains("token")));
@@ -100,7 +108,7 @@ void main() {
       url: Uri.parse("https://gitlab.example/mcp"),
       headers: const ["Token"],
     );
-    await driver.write(SettingMerge.mcpServers, {
+    await driver.write(SettingKeys.mcpServers, {
       "mcp": const {"on": true},
       "mcp:r2": {
         ...gitlab.toJson(),
@@ -119,14 +127,14 @@ void main() {
     "a merge with a device that does not sync them changes nothing",
     () async {
       await syncOn();
-      await driver.write(SettingMerge.mcpServers, const {});
+      await driver.write(SettingKeys.mcpServers, const {});
       expect(lists.own(const AppAddress()), hasLength(2));
     },
   );
 
   test("a server synced under a name a local one holds stays out", () async {
     await syncOn();
-    await driver.write(SettingMerge.mcpServers, {
+    await driver.write(SettingKeys.mcpServers, {
       "mcp": const {"on": true},
       "mcp:r3": RemoteMcpServer(
         id: "r3",
@@ -142,7 +150,7 @@ void main() {
     await syncOn();
     final hub = app.container.read(mcpServersProvider);
     final before = hub.connectionTo(_remote);
-    await driver.write(SettingMerge.mcpServers, {
+    await driver.write(SettingKeys.mcpServers, {
       "mcp": const {"on": true},
       "mcp:r1": {
         ..._remote.toJson(),
@@ -166,7 +174,7 @@ void main() {
     await AgentFiles(
       app.config,
     ).write("listed", "---\ntools: read\n---\n\nWork.");
-    await driver.write(SettingMerge.mcpServers, {
+    await driver.write(SettingKeys.mcpServers, {
       "mcp": const {"on": true},
       "mcp:r1": _remote.toJson(),
       "mcp:r2": RemoteMcpServer(
@@ -187,7 +195,7 @@ void main() {
     await AgentFiles(
       app.config,
     ).write("other", "---\ntools: read\n---\n\nWork.");
-    await driver.write(SettingMerge.mcpServers, {
+    await driver.write(SettingKeys.mcpServers, {
       "mcp": const {"on": true},
       "mcp:r1": {..._remote.toJson(), "name": "git"},
     });
@@ -212,9 +220,9 @@ void main() {
       app.config,
     ).write("listed", "---\ntools: read\n---\n\nWork.");
     // Another kind renewed takes no grant with it.
-    await driver.renewed(SettingMerge.providers);
+    await driver.renewed(SettingKeys.llmProviders);
     expect(toolsOf("listed"), {"read"});
-    await driver.renewed(SettingMerge.mcpServers);
+    await driver.renewed(SettingKeys.mcpServers);
     expect(toolsOf("listed"), {"read", "mcp:github"});
   });
 
@@ -225,8 +233,8 @@ void main() {
     ).write("listed", "---\ntools: read\n---\n\nWork.");
     await syncOn();
     await pumpEventQueue();
-    expect(driver.read(SettingMerge.mcpServers)["mcp:r1"]?["enabled"], isFalse);
-    await driver.renewed(SettingMerge.mcpServers);
+    expect(driver.read(SettingKeys.mcpServers)["mcp:r1"]?["enabled"], isFalse);
+    await driver.renewed(SettingKeys.mcpServers);
     expect(toolsOf("listed"), {"read"});
   });
 

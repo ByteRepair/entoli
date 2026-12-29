@@ -9,7 +9,7 @@ import "package:entoli_core/model/llm_provider.dart";
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/mcp_server_config.dart";
 import "package:entoli_core/model/settings/keys.dart";
-import "package:entoli_core/model/settings/setting.dart" show SettingMerge;
+import "package:entoli_core/model/settings/setting.dart" show Setting;
 import "package:entoli_core/model/settings/settings_merge.dart";
 
 import "../data/sync/settings_sync.dart";
@@ -17,7 +17,7 @@ import "../data/sync/sync_hub.dart";
 import "../providers.dart";
 import "prompts/agent_grants.dart";
 
-/// A setting that is merged a node at a time rather than wholesale: where its
+/// The app's codec for one of the schema's item-by-item settings: where its
 /// items are kept and how they are written back.
 abstract class _Node {
   const _Node(this._ref);
@@ -241,32 +241,37 @@ class SettingsSyncDriver implements SyncedNodes {
   late final _providers = _ProviderNode(_ref);
   late final _mcp = _McpNode(_ref);
 
+  /// The codec for each item-by-item setting the schema declares, by the key
+  /// it is kept under; one with no codec here travels as no items.
+  late final _nodes = <String, _Node>{
+    SettingKeys.llmProviders.key: _providers,
+    SettingKeys.mcpServers.key: _mcp,
+  };
+
   /// A merge landing, which the peer it came from already holds; a change
   /// made while one lands is told once it has.
   var _writing = 0;
   var _dirty = false;
 
-  /// The replicator for [merge], null for a kind merged whole.
-  _Node? _node(SettingMerge merge) => switch (merge) {
-    SettingMerge.providers => _providers,
-    SettingMerge.mcpServers => _mcp,
-    SettingMerge.later => null,
-  };
+  /// Whether this driver carries [setting]'s items.
+  bool carries(Setting setting) => _nodes.containsKey(setting.key);
+
+  _Node? _node(Setting setting) => _nodes[setting.key];
 
   @override
-  SyncedItems read(SettingMerge merge) => _node(merge)?.read() ?? const {};
+  SyncedItems read(Setting setting) => _node(setting)?.read() ?? const {};
 
   @override
-  Map<String, Object?> replicaFields(SettingMerge merge, SyncedItems items) =>
-      _node(merge)?.replicaFields(items) ?? const {};
+  Map<String, Object?> replicaFields(Setting setting, SyncedItems items) =>
+      _node(setting)?.replicaFields(items) ?? const {};
 
   @override
   Future<void> write(
-    SettingMerge merge,
+    Setting setting,
     SyncedItems items, {
     Map<String, String> replaced = const {},
   }) async {
-    final node = _node(merge);
+    final node = _node(setting);
     if (node == null) return;
     _writing++;
     try {
@@ -281,7 +286,7 @@ class SettingsSyncDriver implements SyncedNodes {
   }
 
   @override
-  Future<void> renewed(SettingMerge merge) async => _node(merge)?.renewed();
+  Future<void> renewed(Setting setting) async => _node(setting)?.renewed();
 
   void dispose() {
     _watch.close();

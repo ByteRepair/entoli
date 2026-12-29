@@ -5,6 +5,7 @@ import "package:file/local.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:path/path.dart" as p;
 import "package:entoli_core/model/migrations.dart";
+import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/settings/settings_merge.dart";
 
 import "../harness.dart";
@@ -43,6 +44,7 @@ void main() {
       remote: holding("remote"),
       base: MergeBase.fromJson(json["base"]),
       localWins: true,
+      kinds: SettingKeys.mergeKinds,
     );
     expect(items["provider:a"], {
       "name": "Example",

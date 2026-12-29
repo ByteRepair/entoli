@@ -13,51 +13,50 @@ import "package:entoli_core/model/tone.dart";
 import "package:entoli_core/model/sync/protocol.dart";
 import "package:flutter_test/flutter_test.dart";
 
-import "../../harness.dart" show memoryConfig;
+import "../../harness.dart" show memoryConfig, sameSyncedItems;
 
-/// The kinds a device merges an item at a time: the providers and the remote
-/// MCP servers.
+/// A device's items for each setting the schema merges an item at a time.
 class _Nodes implements SyncedNodes {
   _Nodes(this.items);
 
   SyncedItems items;
-  final writes = <SettingMerge>[];
-  final renewals = <SettingMerge>[];
+  final writes = <Setting>[];
+  final renewals = <Setting>[];
 
   @override
-  SyncedItems read(SettingMerge merge) => {
+  SyncedItems read(Setting setting) => {
     for (final MapEntry(:key, :value) in items.entries)
-      if (merge.kind.owns(key)) key: value,
+      if (setting.merge.owns(key)) key: value,
   };
 
   @override
   Future<void> write(
-    SettingMerge merge,
+    Setting setting,
     SyncedItems incoming, {
     Map<String, String> replaced = const {},
   }) async {
-    writes.add(merge);
+    writes.add(setting);
     // A device that does not sync its servers keeps its own.
-    if (merge == SettingMerge.mcpServers &&
+    if (setting == SettingKeys.mcpServers &&
         !incoming.containsKey(SyncedMcpServers.optedIn)) {
       return;
     }
     items = {
       for (final MapEntry(:key, :value) in items.entries)
-        if (!merge.kind.owns(key)) key: value,
+        if (!setting.merge.owns(key)) key: value,
       ...incoming,
     };
   }
 
   @override
-  Future<void> renewed(SettingMerge merge) async => renewals.add(merge);
+  Future<void> renewed(Setting setting) async => renewals.add(setting);
 
   /// The providers as the other device's document keeps them, through the
   /// same codec the driver uses: the list its reader decodes, each item back
   /// under its id.
   @override
-  Map<String, Object?> replicaFields(SettingMerge merge, SyncedItems items) =>
-      merge == SettingMerge.providers
+  Map<String, Object?> replicaFields(Setting setting, SyncedItems items) =>
+      setting == SettingKeys.llmProviders
       ? {
           SettingKeys.llmProviders.key: SettingKeys.llmProviders.codec.encode(
             SettingKeys.llmProviders.portable!.decode(items)!,
@@ -215,7 +214,7 @@ void main() {
       expect(b.sync.undecided.value, isEmpty);
       expect(a.read(SettingKeys.profile), const Profile(name: "Bob"));
       expect(b.read(SettingKeys.profile), const Profile(name: "Bob"));
-      expect(sameItems(a.nodes.items, b.nodes.items), isTrue);
+      expect(sameSyncedItems(a.nodes.items, b.nodes.items), isTrue);
       expect(a.nodes.items.keys, containsAll(["provider:x", "provider:y"]));
     },
   );
@@ -242,7 +241,7 @@ void main() {
       "baseUrl": "https://x.example",
       "key": "new",
     });
-    expect(sameItems(a.nodes.items, b.nodes.items), isTrue);
+    expect(sameSyncedItems(a.nodes.items, b.nodes.items), isTrue);
   });
 
   test("a conflict goes to the winner", () async {
@@ -454,7 +453,7 @@ void main() {
     a.nodes.items = {...a.nodes.items, ...servers};
     a.sync.changed();
     await settle();
-    expect(b.nodes.renewals, contains(SettingMerge.mcpServers));
+    expect(b.nodes.renewals, contains(SettingKeys.mcpServers));
     // A sent the kind, so its own offer already carried it.
     expect(a.nodes.renewals, isEmpty);
   });

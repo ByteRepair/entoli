@@ -46,12 +46,12 @@ class SettingsRepo {
 
   /// The app's settings at [origin].
   AppSettings appAt(SettingsOrigin origin) =>
-      AppSettings.of(readable(origin, DataNamespaces.settings));
+      AppSettings.of(_readable(origin, DataNamespaces.settings));
 
   /// A project's settings at [origin]; null [project] is the default.
   ProjectSettings projectAt(SettingsOrigin origin, {String? project}) =>
       ProjectSettings.of(
-        readable(origin, DataNamespaces.projectSettings, project: project),
+        _readable(origin, DataNamespaces.projectSettings, project: project),
       );
 
   /// A chat's settings at [origin].
@@ -60,14 +60,14 @@ class SettingsRepo {
     String? project,
     required String chat,
   }) => ChatMeta.of(
-    readable(origin, DataNamespaces.chatMeta, project: project, chat: chat),
+    _readable(origin, DataNamespaces.chatMeta, project: project, chat: chat),
   );
 
   /// [origin]'s [namespace] document at [project]/[chat] as a whole-value
   /// reader sees it: away from its device, a key whose [Setting.away] is
   /// [SettingAway.defaulted] is left out, so it reads as the schema's own
   /// rather than as the last copy kept of it.
-  SettingsDocument readable(
+  SettingsDocument _readable(
     SettingsOrigin origin,
     DataNamespace namespace, {
     String? project,
@@ -190,7 +190,7 @@ class SettingsRepo {
     }
     for (final MapEntry(key: setting, value: value) in values.entries) {
       final wire = value == null ? null : setting.codec.encode(value);
-      final refused = (await writeWire(setting, wire, at)).refused;
+      final refused = (await _writeWire(setting, wire, at)).refused;
       if (refused != null) return refused;
     }
     return null;
@@ -241,14 +241,14 @@ class SettingsRepo {
       final draft = desired.stampOf(key);
       final live = held.stampOf(key);
       if (draft == null || (live != null && draft.at <= live.at)) continue;
-      final refused = (await writeWire(setting, next, at)).refused;
+      final refused = (await _writeWire(setting, next, at)).refused;
       if (refused != null) return refused;
     }
     return null;
   }
 
   /// [write] for a value as a document holds it.
-  Future<SettingWrite> writeWire(
+  Future<SettingWrite> _writeWire(
     Setting setting,
     Object? wire,
     SettingAddress at,

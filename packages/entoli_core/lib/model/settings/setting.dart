@@ -2,6 +2,7 @@ import "package:clock/clock.dart";
 import "package:collection/collection.dart";
 
 import "../model_capability.dart" show ModelRef;
+import "settings_merge.dart";
 
 /// The levels a value can be set at, each overriding the one above it: the
 /// app's `settings.json`, a project's `project.json`, a chat's `meta.json`.
@@ -29,20 +30,6 @@ enum SettingAway {
 
   /// This device's own value at the same address.
   local,
-}
-
-/// How a value changed on two devices becomes one.
-enum SettingMerge {
-  /// Whole values: the later change wins.
-  later,
-
-  /// An item each: a hand-added model is merged a model at a time, and two
-  /// entries sharing a name are settled to one.
-  providers,
-
-  /// An item each, in step only between devices that both sync them, and two
-  /// servers sharing a name are settled to one.
-  mcpServers,
 }
 
 /// How a value crosses to another device where what is kept here names what
@@ -241,7 +228,7 @@ class Setting<T extends Object> {
     this.sync = true,
     this.away = SettingAway.cached,
     this.publishWhile,
-    this.merge = SettingMerge.later,
+    this.merge = const WholeValue(),
     this.portable,
     this.advancedAt = const {},
   });
@@ -263,8 +250,10 @@ class Setting<T extends Object> {
   /// The app setting that must be on for this to travel besides [sync].
   final DefaultedSetting<bool>? publishWhile;
 
-  /// How two devices' changes to this value become one.
-  final SettingMerge merge;
+  /// How two devices' changes to this value become one: whole values unless a
+  /// kind says the app merges its items one at a time
+  /// ([SyncedKind.perItem]).
+  final SyncedKind merge;
 
   /// How the value is written for another device, where [codec] writes what
   /// only this machine reads. Null leaves both to [codec].

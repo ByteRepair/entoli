@@ -16,8 +16,10 @@ import "package:flutter_test/flutter_test.dart";
 import "package:re_editor/re_editor.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_riverpod/misc.dart" show Override;
+import "package:collection/collection.dart";
 import "package:http/http.dart" as http;
 import "package:path/path.dart" as p;
+import "package:entoli_core/model/settings/settings_merge.dart";
 import "package:entoli_core/model/l10n/translation.dart" show Phrase;
 import "package:entoli_core/agent/integrations/device_integrations.dart";
 import "package:entoli_core/agent/integrations/integration.dart";
@@ -1212,6 +1214,19 @@ Future<void> waitFor(
     await Future<void>.delayed(const Duration(milliseconds: 1));
   }
 }
+
+/// Whether [a] and [b] hold the same synced items, a null field being no
+/// field.
+bool sameSyncedItems(SyncedItems a, SyncedItems b) =>
+    const DeepCollectionEquality().equals(_filled(a), _filled(b));
+
+SyncedItems _filled(SyncedItems items) => {
+  for (final MapEntry(:key, :value) in items.entries)
+    key: {
+      for (final field in value.entries)
+        if (field.value != null) field.key: field.value,
+    },
+};
 
 /// A store whose next look at a chat can be held up.
 mixin HeldStateReads on ChatStore {

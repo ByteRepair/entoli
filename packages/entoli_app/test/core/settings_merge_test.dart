@@ -1,5 +1,8 @@
+import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/settings/settings_merge.dart";
 import "package:flutter_test/flutter_test.dart";
+
+import "../harness.dart" show sameSyncedItems;
 
 void main() {
   const profile = "profile";
@@ -10,12 +13,15 @@ void main() {
     SyncedItems? agreed,
     bool localWins = true,
   }) {
-    final base = agreed == null ? null : MergeBase.of(agreed);
+    final base = agreed == null
+        ? null
+        : MergeBase.of(agreed, kinds: SettingKeys.mergeKinds);
     final here = mergeSettings(
       local: local,
       remote: remote,
       base: base,
       localWins: localWins,
+      kinds: SettingKeys.mergeKinds,
     );
     // The other device, merging the same two from its side, reaches the
     // same items.
@@ -24,9 +30,10 @@ void main() {
       remote: local,
       base: base,
       localWins: !localWins,
+      kinds: SettingKeys.mergeKinds,
     );
     expect(
-      sameItems(here.items, there.items),
+      sameSyncedItems(here.items, there.items),
       isTrue,
       reason: "$here vs $there",
     );
@@ -408,7 +415,7 @@ void main() {
   test("a base holds hashes, not the values", () {
     final base = MergeBase.of({
       "provider:a": {"key": "sk-secret"},
-    });
+    }, kinds: SettingKeys.mergeKinds);
     expect("${base.toJson()}", isNot(contains("sk-secret")));
     expect(MergeBase.fromJson(base.toJson())!.items, base.items);
   });

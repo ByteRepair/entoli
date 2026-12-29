@@ -21,30 +21,30 @@ import "package:entoli_core/model/sync/protocol.dart";
 
 const _deep = DeepCollectionEquality();
 
-/// The settings a device merges a node at a time rather than wholesale: the
-/// providers, each with its stored key; the remote MCP servers, each with its
-/// secrets.
+/// The app's side of a setting the schema merges an item at a time: where
+/// that setting's items are kept and how they are written back. One codec per
+/// declaration whose `merge` says how its items settle.
 abstract interface class SyncedNodes {
-  /// [merge]'s items as the setting's wire value holds them, empty where this
-  /// device does not share that kind.
-  SyncedItems read(SettingMerge merge);
+  /// [setting]'s items as its wire value holds them, empty where this device
+  /// does not share them.
+  SyncedItems read(Setting setting);
 
-  /// Makes [items] what this device holds for [merge]'s kind. [replaced] is a
+  /// Makes [items] what this device holds for [setting]. [replaced] is a
   /// provider gone for another of its name, the removed id to the kept one.
   Future<void> write(
-    SettingMerge merge,
+    Setting setting,
     SyncedItems items, {
     Map<String, String> replaced = const {},
   });
 
-  /// [merge]'s kind is shared anew after one device left it out: grant what
-  /// it holds anew.
-  Future<void> renewed(SettingMerge merge);
+  /// [setting]'s kind is shared anew after one device left it out: grant
+  /// what it holds anew.
+  Future<void> renewed(Setting setting);
 
-  /// [merge]'s [items] as a replica of the other device's document keeps
+  /// [setting]'s [items] as a replica of the other device's document keeps
   /// them, by setting key: what that device shares, in the shape its reader
-  /// knows. Empty where the kind is that device's own and not read here.
-  Map<String, Object?> replicaFields(SettingMerge merge, SyncedItems items);
+  /// knows. Empty where the setting is that device's own and not read here.
+  Map<String, Object?> replicaFields(Setting setting, SyncedItems items);
 }
 
 /// What one pair has settled about its settings, kept per peer: who wins a
@@ -218,22 +218,16 @@ class SettingsSync {
   var _merging = 0;
   var _dirty = false;
 
-  /// The key each node kind is kept under.
-  static final _nodeKeyOf = {
-    for (final setting in SettingKeys.all)
-      if (setting.merge != SettingMerge.later) setting.merge: setting.key,
-  };
+  /// The declarations the schema merges an item at a time: each travels
+  /// through the app's codec for it, under its own key.
+  static final _nodeSettings = SettingKeys.itemMerged;
 
-  /// The keys the node replicators encode themselves.
-  static final _nodeKeys = _nodeKeyOf.values.toSet();
+  /// The keys those codecs encode themselves.
+  static final _nodeKeys = {for (final setting in _nodeSettings) setting.key};
 
-  static const _nodeMerges = [SettingMerge.providers, SettingMerge.mcpServers];
-
-  static String _keyOf(SettingMerge merge) => _nodeKeyOf[merge]!;
-
-  static SyncedItems _itemsOf(SyncedItems items, SettingMerge merge) => {
+  static SyncedItems _itemsOf(SyncedItems items, Setting setting) => {
     for (final MapEntry(:key, :value) in items.entries)
-      if (merge.kind.owns(key)) key: value,
+      if (setting.merge.owns(key)) key: value,
   };
 
   static SyncedItems _itemFields(Object? value) => value is Map
@@ -244,10 +238,10 @@ class SettingsSync {
         }
       : const {};
 
-  /// Every node item an offer's fields carry.
+  /// Every item an offer's fields carry.
   static SyncedItems _itemsIn(Map<String, Map<String, dynamic>> fields) => {
-    for (final merge in _nodeMerges)
-      ..._itemFields(fields[_keyOf(merge)]?["v"]),
+    for (final setting in _nodeSettings)
+      ..._itemFields(fields[setting.key]?["v"]),
   };
 
   Future<void> _serial(String peerId, Future<void> Function() work) {
@@ -392,19 +386,19 @@ class SettingsSync {
   SyncedItems _allNodes() {
     final bound = nodes;
     if (bound == null) return const {};
-    return {for (final merge in _nodeMerges) ...bound.read(merge)};
+    return {for (final setting in _nodeSettings) ...bound.read(setting)};
   }
 
-  /// [doc]'s fields as an offer carries them, the node keys encoded by [nodes].
-  /// A node kind says what it shares itself: its items are empty where this
-  /// device does not share it, and a replica holds none of the gate's own
-  /// key (it does not sync) for a reply to be gated on.
+  /// [doc]'s fields as an offer carries them, the item-merged keys encoded by
+  /// [nodes]. A declaration says what it shares itself: its items are empty
+  /// where this device does not share them, and a replica holds none of the
+  /// gate's own key (it does not sync) for a reply to be gated on.
   WireFields _fieldsOf(SettingsDocument doc, {SyncedItems? nodeItems}) {
     final fields = offeredFields(doc, app: doc, handled: _nodeKeys);
     if (nodeItems != null) {
-      for (final merge in _nodeMerges) {
-        final key = _keyOf(merge);
-        fields[key] = wireField(doc, key, _itemsOf(nodeItems, merge));
+      for (final setting in _nodeSettings) {
+        final key = setting.key;
+        fields[key] = wireField(doc, key, _itemsOf(nodeItems, setting));
       }
     }
     return fields;
@@ -529,7 +523,7 @@ class SettingsSync {
     final changed = mergeIntoReplica(
       target,
       offer.fields,
-      scope: namespace.scope!,
+      scope: namespace.scope,
       localWins: false,
     );
     if (changed) {
@@ -554,19 +548,20 @@ class SettingsSync {
     };
   }
 
-  /// The node kinds [fields] carry written into the replica of the device
-  /// they came from, in the shape that device's own document keeps them, so a
-  /// replica answers what its owner shares. Whether the replica changed.
+  /// The item-merged settings [fields] carry written into the replica of the
+  /// device they came from, in the shape that device's own document keeps
+  /// them, so a replica answers what its owner shares. Whether the replica
+  /// changed.
   bool _mergeReplicaNodes(SettingsDocument replica, WireFields fields) {
     final bound = nodes;
     if (bound == null) return false;
     var changed = false;
-    for (final merge in _nodeMerges) {
-      final field = fields[_keyOf(merge)];
+    for (final setting in _nodeSettings) {
+      final field = fields[setting.key];
       if (field == null) continue;
       final stamp = wireStamp(field);
       for (final MapEntry(:key, :value)
-          in bound.replicaFields(merge, _itemFields(field["v"])).entries) {
+          in bound.replicaFields(setting, _itemFields(field["v"])).entries) {
         final mine = replica.stampOf(key);
         // An older stamp is not this replica's to take, nor an untimed one
         // over a timed.
@@ -723,7 +718,9 @@ class SettingsSync {
       state,
       offer.fields,
       localWins: localWins,
-      base: offered == null ? state.base : MergeBase.of(offered),
+      base: offered == null
+          ? state.base
+          : MergeBase.of(offered, kinds: SettingKeys.mergeKinds),
       agreedIsTheirs: true,
     );
     await ledger.write(peerId, state);
@@ -738,15 +735,15 @@ class SettingsSync {
     }
   }
 
-  /// [fields] without the keys the node replicators encode.
+  /// [fields] without the keys the item-merged settings encode.
   static WireFields _withoutNodes(WireFields fields) => {
     for (final MapEntry(:key, :value) in fields.entries)
       if (!_nodeKeys.contains(key)) key: value,
   };
 
-  /// Merges the node kinds an offer carried with this device's and writes
-  /// what it settles here. [agreedIsTheirs] is true where the peer's items
-  /// are what the pair now agrees on. Answers the node items now held.
+  /// Merges the item-merged settings an offer carried with this device's and
+  /// writes what it settles here. [agreedIsTheirs] is true where the peer's
+  /// items are what the pair now agrees on. Answers the items now held.
   Future<SyncedItems> _mergeNodes(
     SettingsPairState state,
     Map<String, Map<String, dynamic>> fields, {
@@ -756,25 +753,25 @@ class SettingsSync {
   }) async {
     final bound = nodes;
     if (bound == null) return const {};
-    final localByMerge = {
-      for (final merge in _nodeMerges) merge: bound.read(merge),
+    final localByKey = {
+      for (final setting in _nodeSettings) setting.key: bound.read(setting),
     };
-    final localItems = {for (final items in localByMerge.values) ...items};
+    final localItems = {for (final items in localByKey.values) ...items};
     final remoteItems = _itemsIn(fields);
     // Whether the two share this kind at all: an offer from a side that does
     // not sync it says nothing of it.
     final shared = {
-      for (final merge in _nodeMerges)
-        merge: merge.kind.sharedBy(
-          localByMerge[merge]!,
-          _itemsOf(remoteItems, merge),
+      for (final setting in _nodeSettings)
+        setting.key: setting.merge.sharedBy(
+          localByKey[setting.key]!,
+          _itemsOf(remoteItems, setting),
         ),
     };
-    final renewed = <SettingMerge>[];
+    final renewed = <Setting>[];
     if (base case final agreed?) {
-      for (final merge in _nodeMerges) {
-        if (!merge.kind.agreedIn(agreed) && shared[merge]!) {
-          renewed.add(merge);
+      for (final setting in _nodeSettings) {
+        if (!setting.merge.agreedIn(agreed) && shared[setting.key]!) {
+          renewed.add(setting);
         }
       }
     }
@@ -783,16 +780,17 @@ class SettingsSync {
       remote: remoteItems,
       base: base,
       localWins: localWins,
+      kinds: SettingKeys.mergeKinds,
     );
-    for (final merge in _nodeMerges) {
-      if (!shared[merge]!) continue;
-      await bound.write(merge, _itemsOf(items, merge), replaced: replaced);
+    for (final setting in _nodeSettings) {
+      if (!shared[setting.key]!) continue;
+      await bound.write(setting, _itemsOf(items, setting), replaced: replaced);
     }
-    for (final merge in renewed) {
-      await bound.renewed(merge);
+    for (final setting in renewed) {
+      await bound.renewed(setting);
     }
     final agreed = agreedIsTheirs ? remoteItems : items;
-    state.base = MergeBase.of(agreed);
+    state.base = MergeBase.of(agreed, kinds: SettingKeys.mergeKinds);
     return agreed;
   }
 
@@ -841,7 +839,7 @@ class SettingsSync {
     }
     final at = SettingAddress(
       SettingsOrigin.here,
-      namespace.scope!,
+      namespace.scope,
       project: project,
       chat: namespace == DataNamespaces.chatMeta ? chat : null,
     );
@@ -860,8 +858,8 @@ class SettingsSync {
     }
     final own = _ownDoc(data);
     final setting = SettingKeys.byKey[write.key];
-    if (isApp && setting != null && setting.merge != SettingMerge.later) {
-      if (peerWriteRefusal(setting, scope: namespace.scope!, app: own)
+    if (isApp && setting != null && setting.merge.perItem) {
+      if (peerWriteRefusal(setting, scope: namespace.scope, app: own)
           case final refusal?) {
         return refusal;
       }
@@ -882,7 +880,7 @@ class SettingsSync {
     );
     final reason = applyWrite(
       target,
-      scope: namespace.scope!,
+      scope: namespace.scope,
       app: own,
       key: write.key,
       value: write.value,
