@@ -272,10 +272,8 @@ class SettingsSyncDriver implements SyncedNodes {
       if (before?.syncMcpServers == false && now.syncMcpServers) {
         unawaited(_mcp.renewed());
       }
-      if (_writing > 0) {
-        _dirty = true;
-        return;
-      }
+      // A write into a node lands inside a merge, so the store's own
+      // `_landing` settles what to offer once it has.
       _sync.changed();
     });
   }
@@ -293,11 +291,6 @@ class SettingsSyncDriver implements SyncedNodes {
     SettingKeys.mcpServers.key: _mcp,
     SettingKeys.profile.key: _ProfileNode(_ref),
   };
-
-  /// A merge landing, which the peer it came from already holds; a change
-  /// made while one lands is told once it has.
-  var _writing = 0;
-  var _dirty = false;
 
   /// Whether this driver carries [setting]'s items.
   bool carries(Setting setting) => _nodes.containsKey(setting.key);
@@ -319,16 +312,7 @@ class SettingsSyncDriver implements SyncedNodes {
   }) async {
     final node = _node(setting);
     if (node == null) return;
-    _writing++;
-    try {
-      await node.write(items, replaced);
-    } finally {
-      _writing--;
-      if (_writing == 0 && _dirty) {
-        _dirty = false;
-        _sync.changed();
-      }
-    }
+    await node.write(items, replaced);
   }
 
   @override

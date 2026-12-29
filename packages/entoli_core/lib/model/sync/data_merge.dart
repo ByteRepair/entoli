@@ -298,16 +298,33 @@ bool _mergeOne(
   return _putField(target, key, value, theirs);
 }
 
-/// The sentence a write of [setting] by another device into [scope]'s
-/// document is refused with, or null where it may land.
-String? peerWriteRefusal(Setting setting, {required SettingScope scope}) =>
-    switch (setting.refusal(scope)) {
-      null => null,
-      SettingRefusal.notHere => "${setting.key} is not a setting here",
-      SettingRefusal.ownDevice =>
-        "${setting.key} is this device's own; it can only be changed here",
-      SettingRefusal.unsynced => "${setting.key} stays on this device",
-    };
+/// The sentence a write of [setting] into this device's [scope] document is
+/// refused with, or null where it may land: only a setting of another level is
+/// refused, since the device that owns a document may change any key in it.
+String? localWriteRefusal(Setting setting, {required SettingScope scope}) =>
+    setting.scopes.contains(scope) ? null : _notHere(setting);
+
+/// The sentence a write of [setting] into [scope]'s document is refused with,
+/// or null where it may land. [owner] is the device the write would change, or
+/// null for a write into this device's own document.
+String? writeRefusal(
+  Setting setting, {
+  required SettingScope scope,
+  String? owner,
+}) => switch (setting.refusal(scope)) {
+  null => null,
+  SettingRefusal.notHere => _notHere(setting),
+  SettingRefusal.ownDevice =>
+    owner == null
+        ? "${setting.key} is this device's own; it can only be changed here"
+        : "${setting.key} is $owner's own; it can only be changed there",
+  SettingRefusal.unsynced =>
+    owner == null
+        ? "${setting.key} stays on this device"
+        : "${setting.key} stays on $owner",
+};
+
+String _notHere(Setting setting) => "${setting.key} is not a setting here";
 
 /// Applies a peer's write of [fields] to [target], this device's own document,
 /// each key's value stamped [at] by the device [by]. A field carries the stamp
@@ -326,7 +343,7 @@ String? applyWrite(
   for (final MapEntry(key: key, value: field) in fields.entries) {
     final setting = SettingKeys.byKey[key];
     if (setting != null) {
-      final refusal = peerWriteRefusal(setting, scope: scope);
+      final refusal = writeRefusal(setting, scope: scope);
       if (refusal != null) return refusal;
     }
     if (target.stampOf(key) != Stamp.fromJson(field)) {

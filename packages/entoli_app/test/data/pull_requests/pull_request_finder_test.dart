@@ -174,8 +174,8 @@ void main() {
   });
 
   test("under the project's own environment", () async {
-    await settingsIn(config).write(SettingKeys.environment, {
-      "GH_TOKEN": "work",
+    await settingsIn(config).putAll({
+      SettingKeys.environment: {"GH_TOKEN": "work"},
     }, const SettingAddress.project(SettingsOrigin.here));
 
     await find([_pr(1, PullRequestState.open)]);

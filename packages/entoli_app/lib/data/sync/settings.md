@@ -87,13 +87,13 @@ A document crosses as a `dataOffer` of its fields — each key its wire value
 under `v` and the stamp it last changed at, `at` and the device `by` — and a
 project's or a chat's is offered to a peer when it is followed and on every
 change while it is. The receiver merges the offer into the copy it keeps of
-the sender's document, filed under `sync/<deviceId>/<namespace>/` for every
-namespace whose replica is `ReplicaStorage.disk` — `settings/settings.json`
-for its app settings, `projectSettings/<project>.json` for a project's — so an
-absent device is still answered from its last one, across a restart too; a
-chat's settings replica is held in memory alone (`ReplicaStorage.memory`), as
-a mirrored chat always was — its files are the device's own and nothing of
-theirs is kept here. A peer names the file its offer is filed under, so
+the sender's document, filed under `sync/<deviceId>/<namespace>/` —
+`settings/settings.json` for its app settings, `projectSettings/<project>.json`
+for a project's — so an absent device is still answered from its last one,
+across a restart too; a chat's settings replica is held in memory alone
+(`AppData._path`), as a mirrored chat always was — its files are the device's
+own and nothing of theirs is kept here. A peer names the file its offer is
+filed under, so
 a namespace that is not a settings document, a level that does not match, or a
 project or chat that is not a document name is dropped unread. An item-merged
 setting arrives as its items: the replica of an app document keeps those the owner

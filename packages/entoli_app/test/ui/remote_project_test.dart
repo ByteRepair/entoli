@@ -4,13 +4,13 @@ import "package:flutter_test/flutter_test.dart";
 import "package:entoli_app/data/sync/peers.dart" show PeerState, PeerStatus;
 import "package:entoli_app/data/sync/sync_hub.dart"
     show RemoteChatEntry, RemoteProject;
-import "package:entoli_core/model/app_data.dart";
 import "package:entoli_core/model/confinement.dart";
 import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/project.dart" show ProjectRef, localProject;
 import "package:entoli_core/model/prompt_library.dart";
 import "package:entoli_core/model/settings/keys.dart";
+import "package:entoli_core/model/settings/address.dart";
 import "package:entoli_core/model/settings/origin.dart";
 import "package:entoli_core/model/shell.dart" show UnavailableShell;
 import "package:entoli_shell/host_project_folders.dart";
@@ -88,13 +88,14 @@ void main() {
     await io(
       tester,
       () => app.container.read(appDataProvider).writeAll(
-        SettingsOrigin.device("device-1"),
-        DataNamespaces.projectSettings,
+        SettingAddress.project(
+          SettingsOrigin.device("device-1"),
+          project: "work",
+        ),
         {
           SettingKeys.description: "Asked on the desktop",
           SettingKeys.omada: true,
         },
-        project: "work",
       ),
     );
     await app.pump(

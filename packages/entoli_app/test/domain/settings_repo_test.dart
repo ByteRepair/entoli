@@ -51,11 +51,9 @@ void main() {
   });
 
   test("a chat reads its project, then the app, inside its origin", () async {
-    await repo.write(
-      SettingKeys.tone,
-      Tone.kind,
-      const SettingAddress.app(SettingsOrigin.here),
-    );
+    await repo.putAll({
+      SettingKeys.tone: Tone.kind,
+    }, const SettingAddress.app(SettingsOrigin.here));
     expect(
       repo.resolve(
         SettingKeys.tone,
@@ -63,11 +61,9 @@ void main() {
       ),
       Tone.kind,
     );
-    await repo.write(
-      SettingKeys.tone,
-      Tone.formal,
-      SettingAddress.project(SettingsOrigin.here, project: "p"),
-    );
+    await repo.putAll({
+      SettingKeys.tone: Tone.formal,
+    }, SettingAddress.project(SettingsOrigin.here, project: "p"));
     expect(
       repo.resolve(
         SettingKeys.tone,
@@ -78,11 +74,9 @@ void main() {
   });
 
   test("a key only projects hold follows the default project", () async {
-    await repo.write(
-      SettingKeys.description,
-      "the default one",
-      SettingAddress.project(SettingsOrigin.here),
-    );
+    await repo.putAll({
+      SettingKeys.description: "the default one",
+    }, SettingAddress.project(SettingsOrigin.here));
     expect(
       repo.resolve(
         SettingKeys.description,
@@ -101,15 +95,13 @@ void main() {
 
   test("a paired device's own slot answers, not this device's", () async {
     data.connect("home");
-    await repo.write(
-      SettingKeys.appTheme,
-      AppTheme.light,
-      const SettingAddress.app(SettingsOrigin.here),
-    );
-    data.document(_home, DataNamespaces.settings)
+    await repo.putAll({
+      SettingKeys.appTheme: AppTheme.light,
+    }, const SettingAddress.app(SettingsOrigin.here));
+    data.document(SettingAddress.app(_home))
       ..set(SettingKeys.appTheme, AppTheme.dark)
       ..set(SettingKeys.approveMode, ApproveMode.ask);
-    await data.persist(_home, DataNamespaces.settings);
+    await data.persist(SettingAddress.app(_home));
 
     expect(
       repo.resolve(SettingKeys.appTheme, const SettingAddress.app(_home)),
@@ -124,15 +116,10 @@ void main() {
     );
     // A chat's own `thisDevice` slot is its home device's, not ours.
     data
-        .document(_home, DataNamespaces.chatMeta, project: "p", chat: "c1")
+        .document(SettingAddress.chat(_home, "c1", project: "p"))
         .set(SettingKeys.approveMode, ApproveMode.ask);
     data
-        .document(
-          SettingsOrigin.here,
-          DataNamespaces.chatMeta,
-          project: "p",
-          chat: "c1",
-        )
+        .document(SettingAddress.chat(SettingsOrigin.here, "c1", project: "p"))
         .set(SettingKeys.approveMode, ApproveMode.never);
     expect(
       repo.resolve(
@@ -151,15 +138,13 @@ void main() {
   });
 
   test("a chat's total context is its home device's", () async {
-    await repo.write(
-      SettingKeys.totalContext,
-      400000,
-      const SettingAddress.app(SettingsOrigin.here),
-    );
+    await repo.putAll({
+      SettingKeys.totalContext: 400000,
+    }, const SettingAddress.app(SettingsOrigin.here));
     data
-        .document(_home, DataNamespaces.settings)
+        .document(SettingAddress.app(_home))
         .set(SettingKeys.totalContext, 1000000);
-    await data.persist(_home, DataNamespaces.settings);
+    await data.persist(SettingAddress.app(_home));
 
     expect(
       repo.resolve(
@@ -181,9 +166,9 @@ void main() {
 
   test("away, the cached replica answers", () async {
     data
-        .document(_home, DataNamespaces.settings)
+        .document(SettingAddress.app(_home))
         .set(SettingKeys.totalContext, 1000000);
-    await data.persist(_home, DataNamespaces.settings);
+    await data.persist(SettingAddress.app(_home));
 
     data.disconnect("home");
     expect(
@@ -195,9 +180,9 @@ void main() {
   test("away, a defaulted key falls back to the schema's own", () async {
     data.connect("home");
     data
-        .document(_home, DataNamespaces.settings)
+        .document(SettingAddress.app(_home))
         .set(SettingKeys.approveMode, ApproveMode.ask);
-    await data.persist(_home, DataNamespaces.settings);
+    await data.persist(SettingAddress.app(_home));
     expect(
       repo.resolve(SettingKeys.approveMode, const SettingAddress.app(_home)),
       ApproveMode.ask,
@@ -225,10 +210,8 @@ void main() {
         config.settingsFile,
         jsonEncode({"awayLocal": "here"}),
       );
-      data
-          .document(_home, DataNamespaces.settings)
-          .putRaw("awayLocal", "there");
-      await data.persist(_home, DataNamespaces.settings);
+      data.document(SettingAddress.app(_home)).putRaw("awayLocal", "there");
+      await data.persist(SettingAddress.app(_home));
 
       data.connect("home");
       expect(repo.resolve(setting, const SettingAddress.app(_home)), "there");
@@ -240,10 +223,10 @@ void main() {
 
   test("away, a whole view leaves a defaulted key at the schema's", () async {
     data.connect("home");
-    data.document(_home, DataNamespaces.settings)
+    data.document(SettingAddress.app(_home))
       ..set(SettingKeys.approveMode, ApproveMode.ask)
       ..set(SettingKeys.totalContext, 1000000);
-    await data.persist(_home, DataNamespaces.settings);
+    await data.persist(SettingAddress.app(_home));
     expect(repo.appAt(_home).approveMode, ApproveMode.ask);
 
     data.disconnect("home");
@@ -254,21 +237,11 @@ void main() {
   test("a remote save sends only the keys its draft changed", () async {
     data.connect("home");
     const at = SettingAddress.chat(_home, "c1", project: "p");
-    final held = data.document(
-      _home,
-      DataNamespaces.chatMeta,
-      project: "p",
-      chat: "c1",
-    );
+    final held = data.document(SettingAddress.chat(_home, "c1", project: "p"));
     held
       ..putRaw("model", "m1", stamp: const Stamp(at: 10, by: "home"))
       ..putRaw("keepOffline", true, stamp: const Stamp(at: 10, by: "home"));
-    await data.persist(
-      _home,
-      DataNamespaces.chatMeta,
-      project: "p",
-      chat: "c1",
-    );
+    await data.persist(SettingAddress.chat(_home, "c1", project: "p"));
 
     final draft = repo.chatAt(_home, project: "p", chat: "c1").copy();
     draft.headless = true;
@@ -289,29 +262,14 @@ void main() {
   test("a key the owner moved since the draft was read is refused", () async {
     data.connect("home");
     const at = SettingAddress.chat(_home, "c1", project: "p");
-    final held = data.document(
-      _home,
-      DataNamespaces.chatMeta,
-      project: "p",
-      chat: "c1",
-    );
+    final held = data.document(SettingAddress.chat(_home, "c1", project: "p"));
     held.putRaw("model", "m1", stamp: const Stamp(at: 10, by: "home"));
-    await data.persist(
-      _home,
-      DataNamespaces.chatMeta,
-      project: "p",
-      chat: "c1",
-    );
+    await data.persist(SettingAddress.chat(_home, "c1", project: "p"));
 
     final draft = repo.chatAt(_home, project: "p", chat: "c1").copy();
     // The owner moved `model` on since the draft was read.
     held.putRaw("model", "m2", stamp: const Stamp(at: 20, by: "home"));
-    await data.persist(
-      _home,
-      DataNamespaces.chatMeta,
-      project: "p",
-      chat: "c1",
-    );
+    await data.persist(SettingAddress.chat(_home, "c1", project: "p"));
     draft.headless = true;
 
     expect(
@@ -324,20 +282,10 @@ void main() {
   test("a value this build cannot read on the owner is not cleared", () async {
     data.connect("home");
     const at = SettingAddress.chat(_home, "c1", project: "p");
-    final held = data.document(
-      _home,
-      DataNamespaces.chatMeta,
-      project: "p",
-      chat: "c1",
-    );
+    final held = data.document(SettingAddress.chat(_home, "c1", project: "p"));
     // A later build's value for a key this one reads as a bool.
     held.putRaw("keepOffline", "later", stamp: const Stamp(at: 10, by: "home"));
-    await data.persist(
-      _home,
-      DataNamespaces.chatMeta,
-      project: "p",
-      chat: "c1",
-    );
+    await data.persist(SettingAddress.chat(_home, "c1", project: "p"));
 
     final draft = repo.chatAt(_home, project: "p", chat: "c1").copy();
     draft.doc.set(SettingKeys.keepOffline, null);
@@ -352,19 +300,9 @@ void main() {
   test("a document that read nothing from the owner goes as held", () async {
     data.connect("home");
     const at = SettingAddress.chat(_home, "c1", project: "p");
-    final held = data.document(
-      _home,
-      DataNamespaces.chatMeta,
-      project: "p",
-      chat: "c1",
-    );
+    final held = data.document(SettingAddress.chat(_home, "c1", project: "p"));
     held.putRaw("model", "m1", stamp: const Stamp(at: 10, by: "home"));
-    await data.persist(
-      _home,
-      DataNamespaces.chatMeta,
-      project: "p",
-      chat: "c1",
-    );
+    await data.persist(SettingAddress.chat(_home, "c1", project: "p"));
 
     // Built here, not copied from the owner's: it read nothing to conflict
     // with, and only the key it set moves.
@@ -378,16 +316,14 @@ void main() {
   test("a paired device's shared key is sent to its owner", () async {
     data.connect("home");
     data
-        .document(_home, DataNamespaces.settings)
+        .document(SettingAddress.app(_home))
         .set(SettingKeys.syncMcpServers, true);
-    await data.persist(_home, DataNamespaces.settings);
+    await data.persist(SettingAddress.app(_home));
 
-    final result = await repo.write(
-      SettingKeys.totalContext,
-      1000000,
-      const SettingAddress.app(_home),
-    );
-    expect(result.ok, isTrue);
+    final result = await repo.putAll({
+      SettingKeys.totalContext: 1000000,
+    }, const SettingAddress.app(_home));
+    expect(result, isNull);
     expect(writer.calls, hasLength(1));
     final (at, fields) = writer.calls.single;
     expect(at, const SettingAddress.app(_home));
@@ -397,64 +333,51 @@ void main() {
     });
 
     writer.answer = "no room";
-    final refused = await repo.write(
-      SettingKeys.totalContext,
-      900000,
-      const SettingAddress.app(_home),
-    );
-    expect(refused.ok, isFalse);
-    expect(refused.refused, "no room");
+    final refused = await repo.putAll({
+      SettingKeys.totalContext: 900000,
+    }, const SettingAddress.app(_home));
+    expect(refused, "no room");
   });
 
   test("what is its own or unsynced is refused", () async {
     data.connect("home");
-    final own = await repo.write(
-      SettingKeys.appTheme,
-      AppTheme.dark,
-      const SettingAddress.app(_home),
-    );
-    expect(own.ok, isFalse);
-    expect(own.refused, contains("own"));
+    final own = await repo.putAll({
+      SettingKeys.appTheme: AppTheme.dark,
+    }, const SettingAddress.app(_home));
+    expect(own, contains("own"));
 
-    final unsynced = await repo.write(
-      SettingKeys.deviceName,
-      "renamed",
-      const SettingAddress.app(_home),
-    );
-    expect(unsynced.ok, isFalse);
+    final unsynced = await repo.putAll({
+      SettingKeys.deviceName: "renamed",
+    }, const SettingAddress.app(_home));
+    expect(unsynced, isNotNull);
 
     // A publication gate is what an offer carries, not a refusal of its own:
     // a gated key is still refused by its reach.
     const at = SettingAddress.project(_home, project: "p");
-    final gated = await repo.write(SettingKeys.mcpServersOff, ["r1"], at);
-    expect(gated.ok, isFalse);
-    expect(gated.refused, contains("own"));
+    final gated = await repo.putAll({
+      SettingKeys.mcpServersOff: ["r1"],
+    }, at);
+    expect(gated, contains("own"));
     expect(writer.calls, isEmpty);
   });
 
   test("an away device is not written to", () async {
-    final result = await repo.write(
-      SettingKeys.totalContext,
-      1000000,
-      const SettingAddress.app(_home),
-    );
-    expect(result.ok, isFalse);
-    expect(result.refused, contains("not connected"));
+    final result = await repo.putAll({
+      SettingKeys.totalContext: 1000000,
+    }, const SettingAddress.app(_home));
+    expect(result, contains("not connected"));
     expect(writer.calls, isEmpty);
   });
 
   test("a local write persists at once and tells the address", () async {
     var notified = 0;
     data.watch(
-      SettingsOrigin.here,
-      DataNamespaces.settings,
+      SettingAddress.app(SettingsOrigin.here),
       onChange: () => notified++,
     );
-    await repo.write(
-      SettingKeys.totalContext,
-      500000,
-      const SettingAddress.app(SettingsOrigin.here),
-    );
+    await repo.putAll({
+      SettingKeys.totalContext: 500000,
+    }, const SettingAddress.app(SettingsOrigin.here));
     expect(notified, 1);
     final json =
         jsonDecode(config.documents.read(config.settingsFile)!)
@@ -468,10 +391,7 @@ void main() {
     final chat = repo.chatAt(SettingsOrigin.here, project: "p", chat: "c1");
     chat.model = "m";
     await data.persist(
-      SettingsOrigin.here,
-      DataNamespaces.chatMeta,
-      project: "p",
-      chat: "c1",
+      SettingAddress.chat(SettingsOrigin.here, "c1", project: "p"),
     );
     expect(
       config.fs.file(config.metaFile("c1", project: "p")).existsSync(),
@@ -493,24 +413,15 @@ void main() {
         stamp: const Stamp(at: 1, by: "here"),
       );
       final published = data.persist(
-        SettingsOrigin.here,
-        DataNamespaces.chatMeta,
-        chat: "c1",
+        SettingAddress.chat(SettingsOrigin.here, "c1"),
       );
-      final saved = data.write(
-        SettingsOrigin.here,
-        DataNamespaces.chatMeta,
-        SettingKeys.model,
-        "m",
-        chat: "c1",
+      final saved = data.writeAll(
+        SettingAddress.chat(SettingsOrigin.here, "c1"),
+        {SettingKeys.model: "m"},
       );
       await Future.wait([published, saved]);
 
-      final doc = data.document(
-        SettingsOrigin.here,
-        DataNamespaces.chatMeta,
-        chat: "c1",
-      );
+      final doc = data.document(SettingAddress.chat(SettingsOrigin.here, "c1"));
       expect(doc.read(SettingKeys.model), "m");
       expect(doc.raw["contextWindows"], isEmpty);
       final file =
@@ -527,18 +438,11 @@ void main() {
       config.fs
           .directory(p.dirname(config.metaFile("c1")))
           .createSync(recursive: true);
-      final saved = data.write(
-        SettingsOrigin.here,
-        DataNamespaces.chatMeta,
-        SettingKeys.model,
-        "m",
-        chat: "c1",
+      final saved = data.writeAll(
+        SettingAddress.chat(SettingsOrigin.here, "c1"),
+        {SettingKeys.model: "m"},
       );
-      final doc = data.document(
-        SettingsOrigin.here,
-        DataNamespaces.chatMeta,
-        chat: "c1",
-      );
+      final doc = data.document(SettingAddress.chat(SettingsOrigin.here, "c1"));
       expect(doc.read(SettingKeys.model), "m");
       doc.putRaw(
         "contextWindows",
@@ -546,9 +450,7 @@ void main() {
         stamp: const Stamp(at: 2, by: "here"),
       );
       final published = data.persist(
-        SettingsOrigin.here,
-        DataNamespaces.chatMeta,
-        chat: "c1",
+        SettingAddress.chat(SettingsOrigin.here, "c1"),
       );
       await Future.wait([saved, published]);
 
@@ -574,7 +476,7 @@ void main() {
           "totalContext": {"at": 123, "by": "home"},
         },
       };
-      data.document(_home, DataNamespaces.settings)
+      data.document(SettingAddress.app(_home))
         ..putRaw(
           "totalContext",
           1000000,
@@ -583,7 +485,7 @@ void main() {
         ..putRaw("futureKey", {
           "nested": [1, 2],
         });
-      await data.persist(_home, DataNamespaces.settings);
+      await data.persist(SettingAddress.app(_home));
       final file = config.fs.file(
         _replicaFile(config, "home", ["settings", "settings.json"]),
       );
@@ -598,7 +500,7 @@ void main() {
         ),
         1000000,
       );
-      final doc = fresh.data.document(_home, DataNamespaces.settings);
+      final doc = fresh.data.document(SettingAddress.app(_home));
       expect(doc.toJson()["futureKey"], {
         "nested": [1, 2],
       });
@@ -613,13 +515,10 @@ void main() {
     "a key is not written at a level its declaration does not hold",
     () async {
       const at = SettingAddress.chat(SettingsOrigin.here, "c1");
-      final write = await repo.write(SettingKeys.totalContext, 1000000, at);
-      expect(write.ok, isFalse);
-      expect(write.refused, "totalContext is not a setting here");
+      final write = await repo.putAll({SettingKeys.totalContext: 1000000}, at);
+      expect(write, "totalContext is not a setting here");
       expect(
-        data
-            .document(SettingsOrigin.here, DataNamespaces.chatMeta, chat: "c1")
-            .raw,
+        data.document(SettingAddress.chat(SettingsOrigin.here, "c1")).raw,
         isEmpty,
       );
       expect(
@@ -633,13 +532,9 @@ void main() {
   test("a value at a level a key does not hold is not read", () async {
     const at = SettingAddress.chat(SettingsOrigin.here, "c1");
     data
-        .document(SettingsOrigin.here, DataNamespaces.chatMeta, chat: "c1")
+        .document(SettingAddress.chat(SettingsOrigin.here, "c1"))
         .putRaw("totalContext", 1000000, stamp: const Stamp(at: 5, by: "here"));
-    await data.persist(
-      SettingsOrigin.here,
-      DataNamespaces.chatMeta,
-      chat: "c1",
-    );
+    await data.persist(SettingAddress.chat(SettingsOrigin.here, "c1"));
     expect(repo.own(SettingKeys.totalContext, at), isNull);
     expect(
       repo.resolve(SettingKeys.totalContext, at),
@@ -653,20 +548,12 @@ void main() {
       data.connect("home");
       const at = SettingAddress.chat(_home, "c1", project: "p");
       final held = data.document(
-        _home,
-        DataNamespaces.chatMeta,
-        project: "p",
-        chat: "c1",
+        SettingAddress.chat(_home, "c1", project: "p"),
       );
       final draft = repo.chatAt(_home, project: "p", chat: "c1").copy();
       // The owner's copy gains it untimed, after the draft was read.
       held.putRaw("headless", true);
-      await data.persist(
-        _home,
-        DataNamespaces.chatMeta,
-        project: "p",
-        chat: "c1",
-      );
+      await data.persist(SettingAddress.chat(_home, "c1", project: "p"));
       draft.model = "m1";
       expect(await repo.writeAll(draft.doc, at), isNull);
       expect(writer.calls.single.$2, {
@@ -677,11 +564,7 @@ void main() {
 
   test("a device coming or going tells its documents' watchers", () async {
     var told = 0;
-    final stop = data.watch(
-      _home,
-      DataNamespaces.settings,
-      onChange: () => told++,
-    );
+    final stop = data.watch(SettingAddress.app(_home), onChange: () => told++);
     data.connect("home");
     expect(told, 1);
     data.connect("home");
@@ -691,30 +574,28 @@ void main() {
     stop();
   });
 
-  test("forgetting a device drops its replica from the cache", () async {
-    data
-        .document(_home, DataNamespaces.settings)
-        .putRaw("totalContext", 1000000);
-    await data.persist(_home, DataNamespaces.settings);
-    data.forget("home");
-    config.fs
-        .directory(p.join(config.syncDir, "home"))
-        .deleteSync(recursive: true);
-    expect(data.has(_home, DataNamespaces.settings), isFalse);
-    expect(repo.appAt(_home).totalContext, isNot(1000000));
-  });
+  test(
+    "forgetting a device drops its replica from the cache and the disk",
+    () async {
+      data.document(SettingAddress.app(_home)).putRaw("totalContext", 1000000);
+      await data.persist(SettingAddress.app(_home));
+      await data.forget("home");
+      expect(
+        config.fs.directory(p.join(config.syncDir, "home")).existsSync(),
+        isFalse,
+      );
+      expect(data.has(SettingAddress.app(_home)), isFalse);
+      expect(repo.appAt(_home).totalContext, isNot(1000000));
+    },
+  );
 
   test(
     "a project's replica is filed under its namespace and outlasts a restart",
     () async {
       data
-          .document(_home, DataNamespaces.projectSettings, project: "work")
+          .document(SettingAddress.project(_home, project: "work"))
           .set(SettingKeys.turnMaxSteps, 20);
-      await data.persist(
-        _home,
-        DataNamespaces.projectSettings,
-        project: "work",
-      );
+      await data.persist(SettingAddress.project(_home, project: "work"));
 
       // One layout for every replica on disk: sync/<deviceId>/<namespace>/…
       expect(
@@ -732,10 +613,10 @@ void main() {
 
   test("an absent device's project answers its replica's cached keys, not its "
       "machine-bound ones", () async {
-    data.document(_home, DataNamespaces.projectSettings, project: "work")
+    data.document(SettingAddress.project(_home, project: "work"))
       ..set(SettingKeys.turnMaxSteps, 20)
       ..set(SettingKeys.sandbox, false);
-    await data.persist(_home, DataNamespaces.projectSettings, project: "work");
+    await data.persist(SettingAddress.project(_home, project: "work"));
 
     const at = SettingAddress.project(_home, project: "work");
     final fresh = AppData(config);
@@ -753,14 +634,9 @@ void main() {
 
   test("a chat's replica is held in memory only", () async {
     data
-        .document(_home, DataNamespaces.chatMeta, project: "work", chat: "c1")
+        .document(SettingAddress.chat(_home, "c1", project: "work"))
         .set(SettingKeys.keepOffline, true);
-    await data.persist(
-      _home,
-      DataNamespaces.chatMeta,
-      project: "work",
-      chat: "c1",
-    );
+    await data.persist(SettingAddress.chat(_home, "c1", project: "work"));
 
     expect(repo.chatAt(_home, project: "work", chat: "c1").keepOffline, isTrue);
     // A mirrored chat's settings are its home's, never filed here.

@@ -2,7 +2,6 @@ import "dart:async";
 
 import "package:flutter/foundation.dart";
 import "package:http/http.dart" as http;
-import "package:path/path.dart" as p;
 
 import "package:entoli_core/agent/memory/store.dart" show Memories;
 import "package:entoli_core/model/app_data.dart";
@@ -10,7 +9,6 @@ import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/chat_meta.dart";
 import "package:entoli_core/model/chat_log.dart" show ChatRecord;
 import "package:entoli_core/model/chat_repository.dart";
-import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/models.dart"
     show Attachment, Chat, ChatState, ToolApproval;
 import "package:entoli_core/model/offline_project.dart" show isOfflineProject;
@@ -226,10 +224,6 @@ class SyncHub implements ArtifactBytes, RemoteWriter {
     repo: () => _host.repo,
   );
 
-  /// Every namespace that crosses on a wire of its own, by the replicator that
-  /// names it: a chat's log's is the mirroring ([ChatMirroring.namespace]).
-  late final _replicators = NamespaceReplicators([_mirroring]);
-
   OfflineChats get _offline => _chats.offline;
 
   StreamSubscription<RepoEvent>? _changesSub;
@@ -239,12 +233,6 @@ class SyncHub implements ArtifactBytes, RemoteWriter {
   /// on; false is a device that pairs, and then serves nothing at all.
   @visibleForTesting
   bool get isServing => _host.repo != null;
-
-  /// The replicator bound to [namespace], which is what the hub routes that
-  /// namespace's arms to.
-  @visibleForTesting
-  NamespaceReplicator replicatorOf(DataNamespace namespace) =>
-      _replicators.of(namespace);
 
   /// The repository arrives after construction, and serving-side everything is
   /// inert until this is called; with [offline], chats are kept for when their
@@ -314,8 +302,7 @@ class SyncHub implements ArtifactBytes, RemoteWriter {
   }
 
   /// The feature each arm is about. Exhaustive, so a new arm does not
-  /// compile until it is given to one. A namespace replicated on a wire of
-  /// its own is routed to whichever feature the table binds to that namespace.
+  /// compile until it is given to one.
   SyncFeature _featureFor(SyncMessage message) => switch (message) {
     SyncChatOpen() ||
     SyncChatSnapshot() ||
@@ -324,7 +311,7 @@ class SyncHub implements ArtifactBytes, RemoteWriter {
     SyncCardStatesPatch() ||
     SyncChatMoved() ||
     SyncChatDeleted() ||
-    SyncCopyIndex() => _replicators.of(DataNamespaces.chatLog),
+    SyncCopyIndex() => _mirroring,
     SyncStateWrite() || SyncRetitle() || SyncChatDelete() => _writes,
     SyncPromptSend() ||
     SyncChatStart() ||
@@ -386,7 +373,7 @@ class SyncHub implements ArtifactBytes, RemoteWriter {
       "writing ${fields.keys.join(", ")} to $device",
       (id) => SyncMessage.dataWrite(
         requestId: id,
-        namespace: DataNamespaces.of(at.scope).name,
+        namespace: DataNamespace.of(at.scope).name,
         project: at.project,
         chat: at.chat,
         origin: device,
@@ -714,19 +701,7 @@ class SyncHub implements ArtifactBytes, RemoteWriter {
     await settingsSync.forget(deviceId);
     // The replica of its settings is a file like the mirrors: gone with it,
     // and nothing of it left in memory to read.
-    if (settingsSync.data case final data?) {
-      final replica = data.config.fs.directory(
-        p.join(data.config.syncDir, deviceId),
-      );
-      if (replica.existsSync()) {
-        try {
-          await replica.delete(recursive: true);
-        } catch (e) {
-          logFailure("sync", "the settings replica of $deviceId stayed", e);
-        }
-      }
-      data.forget(deviceId);
-    }
+    if (settingsSync.data case final data?) await data.forget(deviceId);
     await _offline.forget(deviceId);
     // By hand, both of them: a registry read only fills gaps, so the row and
     // the mirrors would stay listed, and online, until a restart.

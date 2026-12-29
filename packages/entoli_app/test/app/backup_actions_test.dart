@@ -82,19 +82,21 @@ void main() {
       final config = container.read(appConfigProvider);
       final settings = settingsIn(config);
       const at = SettingAddress.app(SettingsOrigin.here);
-      await settings.write(SettingKeys.llmProviders, const [
-        LlmProviderConfig(
-          id: "openai",
-          api: LlmApi.openai,
-          baseUrl: "https://api.openai.com/v1",
-        ),
-      ], at);
+      await settings.putAll({
+        SettingKeys.llmProviders: const [
+          LlmProviderConfig(
+            id: "openai",
+            api: LlmApi.openai,
+            baseUrl: "https://api.openai.com/v1",
+          ),
+        ],
+      }, at);
       await secrets.setProviderKey("openai", "sk-1");
       final busy = container.read(backupBusyProvider.notifier);
       await busy.run(busy.export);
       expect((await openBackup(handoff.saved.last.path)).providerKeys, isEmpty);
 
-      await settings.write(SettingKeys.backupProviderKeys, true, at);
+      await settings.putAll({SettingKeys.backupProviderKeys: true}, at);
       await busy.run(busy.export);
       final backup = await openBackup(handoff.saved.last.path);
       expect(backup.providerKeys, {"openai": "sk-1"});
@@ -117,11 +119,9 @@ void main() {
       await busy.run(busy.export);
       expect((await openBackup(handoff.saved.last.path)).mcpSecrets, isEmpty);
 
-      await settingsIn(config).write(
-        SettingKeys.backupMcpSecrets,
-        true,
-        SettingAddress.app(SettingsOrigin.here),
-      );
+      await settingsIn(config).putAll({
+        SettingKeys.backupMcpSecrets: true,
+      }, SettingAddress.app(SettingsOrigin.here));
       await busy.run(busy.export);
       final backup = await openBackup(handoff.saved.last.path);
       expect(backup.mcpSecrets, {"s1.header.X-Api-Key": "sk-2"});
@@ -137,9 +137,9 @@ void main() {
     final data = AppData(config, deviceId: "here");
     const peer = SettingsOrigin.device("peer");
     data
-        .document(peer, DataNamespaces.projectSettings, project: "work")
+        .document(SettingAddress.project(peer, project: "work"))
         .set(SettingKeys.turnMaxSteps, 20);
-    await data.persist(peer, DataNamespaces.projectSettings, project: "work");
+    await data.persist(SettingAddress.project(peer, project: "work"));
     expect(
       config.fs
           .file(p.join(config.syncDir, "peer", "projectSettings", "work.json"))

@@ -347,11 +347,9 @@ void main() {
         [saidOnly("from below")],
         [saidOnly("from the middle")],
       ]);
-      await settingsIn(config).write(
-        SettingKeys.subAgentMaxDepth,
-        2,
-        SettingAddress.app(SettingsOrigin.here),
-      );
+      await settingsIn(config).putAll({
+        SettingKeys.subAgentMaxDepth: 2,
+      }, SettingAddress.app(SettingsOrigin.here));
       final toTheMiddle = repo.inboxOf(chat.child("s1")).posted.first;
 
       final result = await delegation().start(

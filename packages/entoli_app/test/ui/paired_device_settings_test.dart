@@ -50,11 +50,7 @@ void main() {
         tester,
         () => app.container
             .read(appDataProvider)
-            .writeAll(
-              SettingsOrigin.device("d1"),
-              DataNamespaces.settings,
-              held,
-            ),
+            .writeAll(SettingAddress.app(SettingsOrigin.device("d1")), held),
       );
     }
     await scrollTo(tester, find.text("Laptop"));
@@ -218,8 +214,7 @@ void main() {
       defaultLightModelId: "nemotron-3-nano:30b",
     );
     await app.container.read(appDataProvider).writeAll(
-      origin,
-      DataNamespaces.settings,
+      SettingAddress.app(origin),
       {
         SettingKeys.llmProviders: [stale],
       },
@@ -247,8 +242,7 @@ void main() {
       baseUrl: "http://gpu.local:8000/v1",
     );
     await app.container.read(appDataProvider).writeAll(
-      SettingsOrigin.device("d1"),
-      DataNamespaces.settings,
+      SettingAddress.app(SettingsOrigin.device("d1")),
       {
         SettingKeys.llmProviders: [config],
       },

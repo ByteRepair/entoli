@@ -1,10 +1,10 @@
 import "package:flutter/material.dart";
 import "package:flutter_test/flutter_test.dart";
-import "package:entoli_core/model/app_data.dart";
 import "package:entoli_core/model/chat_meta.dart";
 import "package:entoli_core/model/chat_repository.dart" show RemoteChats;
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/settings/keys.dart";
+import "package:entoli_core/model/settings/address.dart";
 import "package:entoli_core/model/settings/origin.dart";
 import "package:entoli_core/model/settings/setting.dart";
 import "package:entoli_core/model/room/room_state.dart" show ChatViewState;
@@ -130,8 +130,7 @@ void main() {
     Future<void> homeHolds(Map<Setting, Object?> values) => app.container
         .read(appDataProvider)
         .writeAll(
-          SettingsOrigin.device("device-1"),
-          DataNamespaces.settings,
+          SettingAddress.app(SettingsOrigin.device("device-1")),
           values,
         );
 

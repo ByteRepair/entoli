@@ -214,16 +214,16 @@ void main() {
   test("the store holds the documents, and a chat's log is none of them", () {
     // A document per settings level, and the store holds those alone.
     for (final scope in SettingScope.values) {
-      expect(DataNamespaces.documents, contains(DataNamespaces.of(scope)));
-      expect(DataNamespaces.of(scope).scope, scope);
+      expect(DataNamespace.documents, contains(DataNamespace.of(scope)));
+      expect(DataNamespace.of(scope).scope, scope);
     }
-    expect(DataNamespaces.all, containsAll(DataNamespaces.documents));
-    expect(DataNamespaces.documents, isNot(contains(DataNamespaces.chatLog)));
-    expect(DataNamespaces.chatLog.replication, DataReplication.log);
+    expect(DataNamespace.values, containsAll(DataNamespace.documents));
+    expect(DataNamespace.documents, isNot(contains(DataNamespace.chatLog)));
+    expect(DataNamespace.chatLog.replication, DataReplication.log);
     // A peer's offer or write may name a document only.
-    for (final namespace in DataNamespaces.documents) {
-      expect(DataNamespaces.named(namespace.name), same(namespace));
+    for (final namespace in DataNamespace.documents) {
+      expect(DataNamespace.named(namespace.name), same(namespace));
     }
-    expect(DataNamespaces.named(DataNamespaces.chatLog.name), isNull);
+    expect(DataNamespace.named(DataNamespace.chatLog.name), isNull);
   });
 }

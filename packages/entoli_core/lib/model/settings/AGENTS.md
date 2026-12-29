@@ -6,24 +6,22 @@ See `../AGENTS.md` for the rest of the model notes.
 
 `AppData` (`packages/entoli_core/lib/model/app_data.dart`) is what every
 settings document is read and written through — this device's and the copy
-kept of each paired device's. A document is addressed by its `SettingsOrigin`,
-its `DataNamespace`, its project and its chat. The namespaces are
-`DataNamespaces`, one per settings level (`DataNamespace.scope`): `settings`
+kept of each paired device's. A document is addressed by its `SettingAddress`:
+its `SettingsOrigin`, its level, its project and its chat. The namespaces are
+the `DataNamespace` enum, one per level (`DataNamespace.of(scope)`): `settings`
 (`settings.json`), `projectSettings` (`projects/<p>/project.json`) and
 `chatMeta` (`<chat>/meta.json`). `DataNamespace.replication` says how a
 namespace's data reaches another device: a document's travels as stamped keys,
 and the one namespace that is not a document, `chatLog`, on its own wire, which
-the chat mirror serves (`mirroring.md` in `packages/entoli_app/lib/data/sync/`).
-A namespace with a wire of its own names its replicator once, through
-`NamespaceReplicator.namespace` (`sync_feature.dart` beside the mirroring), and
-that table is what the hub routes the namespace's arms by — only a
-`DataReplication.log` namespace may be named there.
-The store holds the documents only, and only they are what a peer's offer or
-write may name. A namespace also declares where the replica of a paired
-device's document is kept (`DataNamespace.replica`): `ReplicaStorage.disk` for
-`settings` and `projectSettings`, each filed under its namespace's own folder;
-`ReplicaStorage.memory` for `chatMeta`, whose files are its home device's and
-are never kept here.
+the chat mirror serves (`mirroring.md` in `packages/entoli_app/lib/data/sync/`);
+`SyncHub._featureFor` routes those arms to it.
+The store holds the documents only (`DataNamespace.documents`), and only they
+are what a peer's offer or write may name (`DataNamespace.named`).
+
+Where the replica of a paired device's document is kept follows from its
+level: `AppData._path` files the app's and a project's under their namespace's
+own folder, and answers null — memory alone — for a chat's, whose files are its
+home device's and are never kept here.
 
 This device's origin reads and writes the files the app always had. A paired
 device's origin, `SettingsOrigin.device(id)`, is the replica the sync layer
@@ -45,7 +43,7 @@ save failed reads what was there before.
 
 `SettingsRepo` (`settings_repo.dart`) is the typed face: `appAt`, `projectAt`
 and `chatAt` give `AppSettings`, `ProjectSettings` or `ChatMeta` over a
-document at an origin, and `resolve`/`own`/`write`/`putAll`/`writeAll` go
+document at an origin, and `resolve`/`own`/`putAll`/`writeAll` go
 through the declarations in `keys.dart`. The whole-document read those three
 views take is private: away from the device, the `away: defaulted` keys are
 left out of a copy so a view reads the schema's fallback rather than what the
@@ -71,7 +69,7 @@ Everything the store, the pages and the sync layer know about a key is on its
 - `reach` — `everyDevice` is one shared value (the later change wins, a tie
   the pair's precedence) and a paired device may write it; `thisDevice` is
   each device's own slot, published and readable at its origin and refused
-  from anywhere else (`SettingsRepo.write`, `applyWrite`).
+  from anywhere else (`SettingsRepo._remoteRefusal`, `applyWrite`).
 - `sync` — whether it leaves the device at all: off for Settings > Sync's own
   keys, `environment` and `providerAliases`, and held back conditionally by
   `publishWhile` (`mcpServers` and `mcpServersOff` unless `syncMcpServers`).

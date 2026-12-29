@@ -17,12 +17,9 @@ import "package:entoli_core/model/config.dart";
 import "package:entoli_core/agent/memory/store.dart";
 import "package:entoli_core/store/file_chat_store.dart";
 import "package:entoli_core/model/sync/channel.dart";
-import "package:entoli_app/data/sync/chat_mirroring.dart";
 import "package:entoli_app/data/sync/handshake.dart" show HandshakeException;
-import "package:entoli_app/data/sync/peers.dart" show LivePeer;
 import "package:entoli_app/data/sync/remote_workspace.dart";
 import "package:entoli_app/data/sync/resource_transfers.dart";
-import "package:entoli_app/data/sync/sync_feature.dart";
 import "package:entoli_app/data/sync/sync_hub.dart";
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/chat_log.dart";
@@ -672,11 +669,9 @@ void main() {
       await Directory(
         config.projectDir(project: project),
       ).create(recursive: true);
-      await settingsIn(config).write(
-        SettingKeys.omada,
-        true,
-        SettingAddress.project(SettingsOrigin.here, project: project),
-      );
+      await settingsIn(config).putAll({
+        SettingKeys.omada: true,
+      }, SettingAddress.project(SettingsOrigin.here, project: project));
     }
 
     await omadaOn(home.config, "work");
@@ -1428,12 +1423,9 @@ void main() {
 
   test("revoking a device takes its mirrors and its row with it", () async {
     final state = _seedChat(home);
-    await home.data.write(
-      SettingsOrigin.here,
-      DataNamespaces.settings,
-      SettingKeys.totalContext,
-      1000000,
-    );
+    await home.data.writeAll(SettingAddress.app(SettingsOrigin.here), {
+      SettingKeys.totalContext: 1000000,
+    });
     final links = loopbackPair();
     await pair(links.$1, links.$2);
     away.hub.followChat(state.id);
@@ -1445,9 +1437,7 @@ void main() {
       () =>
           away.hub.mirror(state.id) != null &&
           away.data.has(
-            SettingsOrigin.device(homeId),
-            DataNamespaces.chatMeta,
-            chat: state.id,
+            SettingAddress.chat(SettingsOrigin.device(homeId), state.id),
           ),
     );
     // Home choosing sends its document, which is what away keeps a copy of.
@@ -1466,14 +1456,12 @@ void main() {
     expect(await away.registry.list(), isEmpty);
     expect(away.config.fs.directory(replica).existsSync(), isFalse);
     expect(
-      away.data.has(SettingsOrigin.device(homeId), DataNamespaces.settings),
+      away.data.has(SettingAddress.app(SettingsOrigin.device(homeId))),
       isFalse,
     );
     expect(
       away.data.has(
-        SettingsOrigin.device(homeId),
-        DataNamespaces.chatMeta,
-        chat: state.id,
+        SettingAddress.chat(SettingsOrigin.device(homeId), state.id),
       ),
       isFalse,
     );
@@ -2018,9 +2006,7 @@ void main() {
         expect(away.hub.remoteProject(nowhere), isNull);
         expect(
           home.data.has(
-            SettingsOrigin.here,
-            DataNamespaces.projectSettings,
-            project: "nowhere",
+            SettingAddress.project(SettingsOrigin.here, project: "nowhere"),
           ),
           isFalse,
         );
@@ -2208,39 +2194,14 @@ void main() {
     Future<void> setTotalContext(AppData data, int value, DateTime at) =>
         withClock(
           Clock.fixed(at),
-          () => data.write(
-            SettingsOrigin.here,
-            DataNamespaces.settings,
-            SettingKeys.totalContext,
-            value,
-          ),
+          () => data.writeAll(SettingAddress.app(SettingsOrigin.here), {
+            SettingKeys.totalContext: value,
+          }),
         );
 
     int? contextOf(AppData data, SettingsOrigin origin) => SettingsRepo(
       data,
     ).resolve(SettingKeys.totalContext, SettingAddress.app(origin));
-
-    test("the chat log's namespace names the replicator it is routed to", () {
-      final replicator = home.hub.replicatorOf(DataNamespaces.chatLog);
-      expect(replicator, isA<ChatMirroring>());
-      expect(replicator.namespace, DataNamespaces.chatLog);
-      // Not a document, so the store holds none of it and a peer may neither
-      // offer nor write it.
-      expect(DataNamespaces.documents, isNot(contains(replicator.namespace)));
-      expect(DataNamespaces.named(DataNamespaces.chatLog.name), isNull);
-      // A document travels as stamped keys, so no wire of its own is bound.
-      expect(
-        () => home.hub.replicatorOf(DataNamespaces.settings),
-        throwsStateError,
-      );
-    });
-
-    test("a replicator cannot be bound to a namespace the store files", () {
-      expect(
-        () => NamespaceReplicators([_DocumentReplicator()]),
-        throwsArgumentError,
-      );
-    });
 
     test("two devices converge on the later total context", () async {
       final homeData = storeOf(home);
@@ -2421,22 +2382,15 @@ void main() {
 
         // approveMode is thisDevice and deviceName never leaves its device: both
         // are the home device's own, and neither is sent.
-        final approve = await repo.write(
-          SettingKeys.approveMode,
-          ApproveMode.ask,
-          SettingAddress.app(SettingsOrigin.device(homeId)),
-        );
-        expect(approve.refused, contains("approveMode is $homeId's own"));
-        final name = await repo.write(
-          SettingKeys.deviceName,
-          "Renamed from away",
-          SettingAddress.app(SettingsOrigin.device(homeId)),
-        );
-        expect(name.refused, contains("deviceName is $homeId's own"));
-        final own = home.data.document(
-          SettingsOrigin.here,
-          DataNamespaces.settings,
-        );
+        final approve = await repo.putAll({
+          SettingKeys.approveMode: ApproveMode.ask,
+        }, SettingAddress.app(SettingsOrigin.device(homeId)));
+        expect(approve, contains("approveMode is $homeId's own"));
+        final name = await repo.putAll({
+          SettingKeys.deviceName: "Renamed from away",
+        }, SettingAddress.app(SettingsOrigin.device(homeId)));
+        expect(name, contains("deviceName is $homeId's own"));
+        final own = home.data.document(SettingAddress.app(SettingsOrigin.here));
         expect(own.read(SettingKeys.approveMode), isNull);
         expect(own.read(SettingKeys.deviceName), isNull);
       },
@@ -2542,16 +2496,13 @@ void main() {
         await home.hub.settingsSync.choose(away.identity.id, homeId);
         await waitForSync(() => contextOf(away.data, origin) == 1000000);
         await waitForSync(
-          () => away.data.has(origin, DataNamespaces.chatMeta, chat: state.id),
+          () => away.data.has(SettingAddress.chat(origin, state.id)),
         );
 
         await away.hub.revoke(homeId);
 
-        expect(away.data.has(origin, DataNamespaces.settings), isFalse);
-        expect(
-          away.data.has(origin, DataNamespaces.chatMeta, chat: state.id),
-          isFalse,
-        );
+        expect(away.data.has(SettingAddress.app(origin)), isFalse);
+        expect(away.data.has(SettingAddress.chat(origin, state.id)), isFalse);
         expect(
           away.config.fs
               .directory("${away.config.syncDir}/$homeId")
@@ -2567,14 +2518,14 @@ void main() {
       final state = await mirrored();
       await home.repo.saveMeta(state.id, ChatMeta(model: "m"));
       await waitForSync(
-        () => away.data.has(origin, DataNamespaces.chatMeta, chat: state.id),
+        () => away.data.has(SettingAddress.chat(origin, state.id)),
       );
 
       await home.repo.deleteChat(state.id);
 
       await waitForSync(() => away.hub.mirror(state.id) == null);
       await waitForSync(
-        () => !away.data.has(origin, DataNamespaces.chatMeta, chat: state.id),
+        () => !away.data.has(SettingAddress.chat(origin, state.id)),
       );
     });
 
@@ -2586,7 +2537,7 @@ void main() {
         final state = await mirrored();
         await home.repo.saveMeta(state.id, ChatMeta(model: "m"));
         await waitForSync(
-          () => away.data.has(origin, DataNamespaces.chatMeta, chat: state.id),
+          () => away.data.has(SettingAddress.chat(origin, state.id)),
         );
 
         await home.repo.moveChat(state.id, "work");
@@ -2596,12 +2547,7 @@ void main() {
         );
         // Its settings were filed under the project it left.
         await waitForSync(
-          () => !away.data.has(
-            origin,
-            DataNamespaces.chatMeta,
-            project: null,
-            chat: state.id,
-          ),
+          () => !away.data.has(SettingAddress.chat(origin, state.id)),
         );
         await home.repo.saveMeta(state.id, ChatMeta(model: "m"));
         await waitForSync(
@@ -2626,7 +2572,7 @@ void main() {
       final origin = SettingsOrigin.device(home.identity.id);
       final state = await mirrored();
       await waitForSync(
-        () => away.data.has(origin, DataNamespaces.chatMeta, chat: state.id),
+        () => away.data.has(SettingAddress.chat(origin, state.id)),
       );
       await waitForSync(() => away.hub.mirror(state.id)?.isLoading == false);
 
@@ -2639,15 +2585,10 @@ void main() {
         () => away.hub.mirror(state.id)?.state.project == "work",
       );
       await waitForSync(
-        () => !away.data.has(origin, DataNamespaces.chatMeta, chat: state.id),
+        () => !away.data.has(SettingAddress.chat(origin, state.id)),
       );
       expect(
-        away.data.has(
-          origin,
-          DataNamespaces.chatMeta,
-          project: "work",
-          chat: state.id,
-        ),
+        away.data.has(SettingAddress.chat(origin, state.id, project: "work")),
         isFalse,
       );
     }
@@ -2995,15 +2936,6 @@ class _HoldableStore extends FakeChatStore with HeldStateReads {
       reading--;
     }
   }
-}
-
-/// A replicator naming a document namespace, which the table must refuse.
-class _DocumentReplicator implements NamespaceReplicator {
-  @override
-  DataNamespace get namespace => DataNamespaces.settings;
-
-  @override
-  Future<void> handle(LivePeer peer, SyncMessage message) async {}
 }
 
 ChatState _seedChat(_Device device) {

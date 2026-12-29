@@ -718,10 +718,7 @@ class ChatRepository {
   Future<WireFields> metaFields(String chatId) async {
     final project = await _store.projectOf(chatId);
     final doc = _data.document(
-      SettingsOrigin.here,
-      DataNamespaces.chatMeta,
-      project: project,
-      chat: chatId,
+      SettingAddress.chat(SettingsOrigin.here, chatId, project: project),
     );
     return everyDeviceFields(doc, app: _appDoc);
   }
@@ -778,14 +775,10 @@ class ChatRepository {
     required bool localWins,
   }) async {
     final data = _data;
-    final namespace = DataNamespaces.of(at.scope);
     var changed = false;
     // In the document's turn, so it cannot land after the document went.
     await data.update(
-      at.origin,
-      namespace,
-      project: at.project,
-      chat: at.chat,
+      at,
       change: (doc) {
         if (at.chat != null && _deleting.contains(at.chat)) return;
         changed = mergeEveryDevice(
@@ -817,7 +810,7 @@ class ChatRepository {
 
   /// The app's settings document, which the gates on publishing read.
   SettingsDocument get _appDoc =>
-      _data.document(SettingsOrigin.here, DataNamespaces.settings);
+      _data.document(SettingAddress.app(SettingsOrigin.here));
 
   Future<void> deleteCopies(String deviceId) async {
     for (final project in await _config.offlineProjects()) {
@@ -1007,10 +1000,7 @@ class ChatRepository {
     // settings page may be writing it at the same time. The same windows
     // already there make no change, so nothing is written.
     await data.update(
-      SettingsOrigin.here,
-      DataNamespaces.chatMeta,
-      project: project,
-      chat: chatId,
+      SettingAddress.chat(SettingsOrigin.here, chatId, project: project),
       change: (doc) {
         if (_deleting.contains(chatId)) return;
         final held = doc.rawOf(_windowsKey);
@@ -1413,10 +1403,7 @@ class ChatRepository {
       // it first waits out a write under way, which would otherwise land in
       // the directory the store is deleting.
       await _data.remove(
-        SettingsOrigin.here,
-        DataNamespaces.chatMeta,
-        project: project,
-        chat: id,
+        SettingAddress.chat(SettingsOrigin.here, id, project: project),
       );
       await _foldersOf(
         project,

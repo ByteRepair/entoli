@@ -334,9 +334,6 @@ class ChatSettingsFields extends ConsumerWidget {
     final at = draft.at;
     final scope = scopeOf(ref, at);
     final origin = draft.origin;
-    // What the device the chat runs on does with it is that device's own:
-    // read here, changed there.
-    final remote = !origin.isHere;
     final memoryOff = scope.own(SettingKeys.memoryOff) == true;
     final keepsNone =
         builtinProjectOf(draft.project)?.memory == MemoryPolicy.off;
@@ -374,17 +371,15 @@ class ChatSettingsFields extends ConsumerWidget {
         SectionHeader(tr.chat.agent),
         // The running-commands mode, the sandbox and the standing rules are
         // the device the chat runs on to keep: shown as it has them, changed
-        // only there.
-        EnabledRows(
-          enabled: !remote,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              ApproveModeChoice(at: at),
-              SandboxSettings(at: at),
-              PermissionRulesSection(at: at),
-            ],
-          ),
+        // only there — each row disables itself on a `thisDevice` key it may
+        // not write.
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ApproveModeChoice(at: at),
+            SandboxSettings(at: at),
+            PermissionRulesSection(at: at),
+          ],
         ),
         const Divider(),
         SectionHeader(tr.catalog.memory),

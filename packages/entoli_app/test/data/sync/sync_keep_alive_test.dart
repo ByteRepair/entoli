@@ -103,7 +103,7 @@ void main() {
       final config = tempConfig("sync_keep_alive_test_");
       final settings = settingsIn(config);
       const at = SettingAddress.app(SettingsOrigin.here);
-      await settings.write(SettingKeys.syncKeepAlive, true, at);
+      await settings.putAll({SettingKeys.syncKeepAlive: true}, at);
       expect(settings.appAt(SettingsOrigin.here).syncKeepAlive, isTrue);
 
       // Written only when on; a file that predates the switch gets the off
@@ -113,7 +113,7 @@ void main() {
               as Map<String, dynamic>;
       expect(json.containsKey("syncKeepAlive"), isTrue);
 
-      await settings.write(SettingKeys.syncKeepAlive, null, at);
+      await settings.putAll({SettingKeys.syncKeepAlive: null}, at);
       expect(settings.appAt(SettingsOrigin.here).syncKeepAlive, isFalse);
       final quiet =
           jsonDecode(File(config.settingsFile).readAsStringSync())

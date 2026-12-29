@@ -18,21 +18,6 @@ final _awayKeys = {
     if (setting.away == SettingAway.defaulted) setting.key,
 };
 
-/// A write's answer: [refused] says why it did not land, null when it did.
-final class SettingWrite {
-  const SettingWrite.ok() : refused = null;
-
-  const SettingWrite.refused(String this.refused);
-
-  final String? refused;
-
-  bool get ok => refused == null;
-
-  @override
-  String toString() =>
-      refused == null ? "SettingWrite(ok)" : "SettingWrite($refused)";
-}
-
 /// The typed face of [AppData]: each value read and written through its
 /// declaration in the schema, at the origin its address names.
 ///
@@ -53,12 +38,12 @@ class SettingsRepo {
 
   /// The app's settings at [origin].
   AppSettings appAt(SettingsOrigin origin) =>
-      AppSettings.of(_readable(origin, DataNamespaces.settings));
+      AppSettings.of(_readable(SettingAddress.app(origin)));
 
   /// A project's settings at [origin]; null [project] is the default.
   ProjectSettings projectAt(SettingsOrigin origin, {String? project}) =>
       ProjectSettings.of(
-        _readable(origin, DataNamespaces.projectSettings, project: project),
+        _readable(SettingAddress.project(origin, project: project)),
       );
 
   /// A chat's settings at [origin].
@@ -67,21 +52,15 @@ class SettingsRepo {
     String? project,
     required String chat,
   }) => ChatMeta.of(
-    _readable(origin, DataNamespaces.chatMeta, project: project, chat: chat),
+    _readable(SettingAddress.chat(origin, chat, project: project)),
   );
 
-  /// [origin]'s [namespace] document at [project]/[chat] as a whole-value
-  /// reader sees it: away from its device, a key whose [Setting.away] is
-  /// [SettingAway.defaulted] is left out, so it reads as the schema's own
-  /// rather than as the last copy kept of it.
-  SettingsDocument _readable(
-    SettingsOrigin origin,
-    DataNamespace namespace, {
-    String? project,
-    String? chat,
-  }) {
-    final doc = data.document(origin, namespace, project: project, chat: chat);
-    if (data.isConnected(origin)) return doc;
+  /// [at]'s document as a whole-value reader sees it: away from its device, a
+  /// key whose [Setting.away] is [SettingAway.defaulted] is left out, so it
+  /// reads as the schema's own rather than as the last copy kept of it.
+  SettingsDocument _readable(SettingAddress at) {
+    final doc = data.document(at);
+    if (data.isConnected(at.origin)) return doc;
     final away = {
       for (final key in _awayKeys)
         if (doc.has(key) || doc.stampOf(key) != null) key,
@@ -127,20 +106,6 @@ class SettingsRepo {
   static T? fallbackOf<T extends Object>(Setting<T> setting) =>
       setting is DefaultedSetting<T> ? setting.fallback : null;
 
-  /// Sets [setting] to [value] at [at]. At this device's origin the
-  /// document is written and persisted; at a paired device's the owner is
-  /// asked, if the key may be changed from here at all.
-  Future<SettingWrite> write<T extends Object>(
-    Setting<T> setting,
-    T? value,
-    SettingAddress at,
-  ) async {
-    final refused = await putAll({setting: value}, at);
-    return refused == null
-        ? const SettingWrite.ok()
-        : SettingWrite.refused(refused);
-  }
-
   /// Sets each of [values] at [at], as a settings row does: one write and one
   /// save at this device's origin, and one write to a paired device's, which
   /// its owner applies whole or refuses whole. Answers the refusal, null
@@ -152,12 +117,14 @@ class SettingsRepo {
     if (values.isEmpty) return null;
     if (at.origin.isHere) {
       for (final setting in values.keys) {
-        if (!setting.scopes.contains(at.scope)) return _notHere(setting);
+        if (localWriteRefusal(setting, scope: at.scope) case final refused?) {
+          return refused;
+        }
       }
-      await _writeHere(at, values);
+      await data.writeAll(at, values);
       return null;
     }
-    final held = _documentFor(at);
+    final held = data.document(at);
     final fields = <String, Map<String, Object?>>{};
     for (final MapEntry(key: setting, value: value) in values.entries) {
       if (_remoteRefusal(setting, at) case final refused?) return refused;
@@ -173,7 +140,7 @@ class SettingsRepo {
   /// and clears what [at] holds and [desired] does not: what a settings page
   /// saves. Answers the first refusal, null where all landed.
   Future<String?> writeAll(SettingsDocument desired, SettingAddress at) async {
-    final held = _documentFor(at);
+    final held = data.document(at);
     final keys = {...desired.keys, ...held.raw.keys};
     final moved = <Setting, Object?>{};
     for (final key in keys) {
@@ -198,7 +165,7 @@ class SettingsRepo {
         if (value != null) changes[setting] = value;
       }
       if (changes.isEmpty) return null;
-      await _writeHere(at, changes);
+      await data.writeAll(at, changes);
       return null;
     }
     // What the draft holds that the owner does not is the page's change, sent
@@ -248,13 +215,9 @@ class SettingsRepo {
   /// and a writer being bound.
   String? _remoteRefusal(Setting setting, SettingAddress at) {
     final device = at.origin.deviceId!;
-    if (setting.refusal(at.scope) case final refusal?) {
-      return switch (refusal) {
-        SettingRefusal.notHere => _notHere(setting),
-        SettingRefusal.ownDevice =>
-          "${setting.key} is $device's own; it can only be changed there",
-        SettingRefusal.unsynced => "${setting.key} stays on $device",
-      };
+    if (writeRefusal(setting, scope: at.scope, owner: device)
+        case final refused?) {
+      return refused;
     }
     if (!data.isConnected(at.origin)) return "$device is not connected";
     if (data.remoteWriter == null) return "$device cannot be written to";
@@ -286,23 +249,7 @@ class SettingsRepo {
   }
 
   T? _read<T extends Object>(Setting<T> setting, SettingAddress at) =>
-      _documentFor(at).read(setting);
-
-  SettingsDocument _documentFor(SettingAddress at) => data.document(
-    at.origin,
-    DataNamespaces.of(at.scope),
-    project: at.project,
-    chat: at.chat,
-  );
-
-  Future<void> _writeHere(SettingAddress at, Map<Setting, Object?> values) =>
-      data.writeAll(
-        at.origin,
-        DataNamespaces.of(at.scope),
-        values,
-        project: at.project,
-        chat: at.chat,
-      );
+      data.document(at).read(setting);
 
   /// [at] on this device: what `away: local` answers from. Only an absent
   /// device reaches here, so the origin is always this one.
@@ -312,7 +259,4 @@ class SettingsRepo {
     project: at.project,
     chat: at.chat,
   );
-
-  static String _notHere(Setting setting) =>
-      "${setting.key} is not a setting here";
 }

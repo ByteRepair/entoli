@@ -101,12 +101,12 @@ class _Device {
   late final SettingsSync sync;
 
   SettingsDocument get doc =>
-      data.document(SettingsOrigin.here, DataNamespaces.settings);
+      data.document(SettingAddress.app(SettingsOrigin.here));
 
   /// Writes [setting] here as a change made now.
   Future<void> set<T extends Object>(Setting<T> setting, T? value) async {
     doc.set(setting, value);
-    await data.persist(SettingsOrigin.here, DataNamespaces.settings);
+    await data.persist(SettingAddress.app(SettingsOrigin.here));
   }
 
   /// Writes [setting] into the held document only, for a test to send with
@@ -319,8 +319,7 @@ void main() {
   test("a replica keeps the node items its device shares", () async {
     await joined();
     final replica = b.data.document(
-      SettingsOrigin.device("A"),
-      DataNamespaces.settings,
+      SettingAddress.app(SettingsOrigin.device("A")),
     );
     // The device's own document shape: a provider under its own id, not the
     // merge's item key.
@@ -334,7 +333,7 @@ void main() {
     await pair._send("B")(
       "A",
       SyncMessage.dataOffer(
-        namespace: DataNamespaces.chatLog.name,
+        namespace: DataNamespace.chatLog.name,
         origin: "B",
         fields: {
           "totalContext": {
@@ -346,15 +345,12 @@ void main() {
       ),
     );
     await settle();
-    expect(
-      a.data.has(SettingsOrigin.device("B"), DataNamespaces.settings),
-      isFalse,
-    );
+    expect(a.data.has(SettingAddress.app(SettingsOrigin.device("B"))), isFalse);
     await a.sync.receivedWrite(
       "B",
       SyncDataWrite(
         requestId: "r0",
-        namespace: DataNamespaces.chatLog.name,
+        namespace: DataNamespace.chatLog.name,
         origin: "A",
         fields: {
           SettingKeys.totalContext.key: {"v": 1000000},
@@ -363,7 +359,7 @@ void main() {
     );
     final refused = pair.sent["A"]!.last as SyncReply;
     expect(refused.ok, isFalse);
-    expect(refused.reason, contains(DataNamespaces.chatLog.name));
+    expect(refused.reason, contains(DataNamespace.chatLog.name));
     expect(a.read(SettingKeys.totalContext), isNull);
   });
 
@@ -518,7 +514,7 @@ void main() {
     await b.sync.received(
       "A",
       SyncDataOffer(
-        namespace: DataNamespaces.settings.name,
+        namespace: DataNamespace.settings.name,
         origin: "B",
         fields: {
           SettingKeys.tone.key: {"v": "formal", "at": late, "by": "A"},
@@ -528,7 +524,7 @@ void main() {
     await b.sync.received(
       "A",
       SyncDataOffer(
-        namespace: DataNamespaces.settings.name,
+        namespace: DataNamespace.settings.name,
         origin: "C",
         fields: {
           SettingKeys.tone.key: {"v": "formal", "at": late, "by": "A"},
@@ -537,10 +533,7 @@ void main() {
     );
     await settle();
     expect(b.read(SettingKeys.tone), isNull);
-    expect(
-      b.data.has(SettingsOrigin.device("C"), DataNamespaces.settings),
-      isFalse,
-    );
+    expect(b.data.has(SettingAddress.app(SettingsOrigin.device("C"))), isFalse);
   });
 
   test("an edit from a device whose clock is behind lands", () async {
@@ -617,7 +610,7 @@ void main() {
       const <Object?>[],
       stamp: Stamp(at: day.millisecondsSinceEpoch, by: "A"),
     );
-    await a.data.persist(SettingsOrigin.here, DataNamespaces.settings);
+    await a.data.persist(SettingAddress.app(SettingsOrigin.here));
     await settle();
     await a.sync.receivedWrite(
       "B",
@@ -687,7 +680,7 @@ void main() {
     await a.sync.received(
       "B",
       SyncDataOffer(
-        namespace: DataNamespaces.settings.name,
+        namespace: DataNamespace.settings.name,
         origin: "A",
         fields: {
           SettingKeys.autoUpdate.key: {"v": true, "at": later, "by": "A"},
@@ -716,7 +709,7 @@ void main() {
     await sync.received(
       "B",
       SyncDataOffer(
-        namespace: DataNamespaces.projectSettings.name,
+        namespace: DataNamespace.projectSettings.name,
         origin: "B",
         project: "work",
         fields: {
@@ -741,9 +734,7 @@ void main() {
     expect(
       data
           .document(
-            SettingsOrigin.device("B"),
-            DataNamespaces.projectSettings,
-            project: "work",
+            SettingAddress.project(SettingsOrigin.device("B"), project: "work"),
           )
           .read(SettingKeys.description),
       "Work",
@@ -752,7 +743,7 @@ void main() {
     // The app offer is still out: a change waits for its reply.
     final offers = sent.whereType<SyncDataOffer>().length;
     data
-        .document(SettingsOrigin.here, DataNamespaces.settings)
+        .document(SettingAddress.app(SettingsOrigin.here))
         .set(SettingKeys.tone, Tone.formal);
     sync.changed();
     await sync.settle();
@@ -764,7 +755,7 @@ void main() {
     await b.sync.received(
       "A",
       SyncDataOffer(
-        namespace: DataNamespaces.projectSettings.name,
+        namespace: DataNamespace.projectSettings.name,
         origin: "B",
         project: "work",
         fields: {
@@ -782,18 +773,14 @@ void main() {
     // document files nothing under its id and writes nothing of its own.
     expect(
       b.data.has(
-        SettingsOrigin.device("B"),
-        DataNamespaces.projectSettings,
-        project: "work",
+        SettingAddress.project(SettingsOrigin.device("B"), project: "work"),
       ),
       isFalse,
     );
     expect(
       b.data
           .document(
-            SettingsOrigin.here,
-            DataNamespaces.projectSettings,
-            project: "work",
+            SettingAddress.project(SettingsOrigin.here, project: "work"),
           )
           .read(SettingKeys.description),
       isNull,
@@ -818,8 +805,7 @@ void main() {
       await b.set(SettingKeys.syncMcpServers, true);
       await joined();
       final replica = b.data.document(
-        SettingsOrigin.device("A"),
-        DataNamespaces.settings,
+        SettingAddress.app(SettingsOrigin.device("A")),
       );
       final shared = RemoteMcpServer(
         id: "r1",
@@ -844,23 +830,17 @@ void main() {
     await joined();
     await a.set(SettingKeys.syncMcpServers, true);
     final project = a.data.document(
-      SettingsOrigin.here,
-      DataNamespaces.projectSettings,
-      project: "work",
+      SettingAddress.project(SettingsOrigin.here, project: "work"),
     );
     project.set(SettingKeys.mcpServersOff, ["r1"]);
     await a.data.persist(
-      SettingsOrigin.here,
-      DataNamespaces.projectSettings,
-      project: "work",
+      SettingAddress.project(SettingsOrigin.here, project: "work"),
     );
     const at = SettingAddress.project(SettingsOrigin.here, project: "work");
     await a.sync.offer("B", at);
     await settle();
     final replica = b.data.document(
-      SettingsOrigin.device("A"),
-      DataNamespaces.projectSettings,
-      project: "work",
+      SettingAddress.project(SettingsOrigin.device("A"), project: "work"),
     );
     expect(replica.read(SettingKeys.mcpServersOff), ["r1"]);
 
@@ -906,7 +886,7 @@ void main() {
       sync.data = AppData(memoryConfig(), deviceId: "A");
       await sync.settle();
       final offer = sent.single as SyncDataOffer;
-      expect(offer.namespace, DataNamespaces.settings.name);
+      expect(offer.namespace, DataNamespace.settings.name);
       expect(offer.fields[SettingKeys.llmProviders.key]?["v"], providers);
     },
   );

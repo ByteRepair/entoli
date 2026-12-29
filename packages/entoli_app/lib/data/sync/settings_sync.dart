@@ -184,8 +184,7 @@ class SettingsSync {
     _unwatch = null;
     _data = value;
     _unwatch = value?.watch(
-      SettingsOrigin.here,
-      DataNamespaces.settings,
+      SettingAddress.app(SettingsOrigin.here),
       onChange: changed,
     );
     // Nothing could be offered before the store was here: what this device
@@ -383,7 +382,7 @@ class SettingsSync {
   }
 
   SettingsDocument _ownDoc(AppData data) =>
-      data.document(SettingsOrigin.here, DataNamespaces.settings);
+      data.document(SettingAddress.app(SettingsOrigin.here));
 
   SyncedItems _allNodes() {
     final bound = nodes;
@@ -409,6 +408,26 @@ class SettingsSync {
     return fields;
   }
 
+  /// A `dataOffer` of [namespace]'s document at [project]/[chat], sent from
+  /// [origin] — this device's unless it answers an offer of the peer's.
+  SyncMessage _dataOffer({
+    required String namespace,
+    required WireFields fields,
+    SettingsPairState? state,
+    String? origin,
+    String? project,
+    String? chat,
+    bool reply = false,
+  }) => SyncMessage.dataOffer(
+    namespace: namespace,
+    project: project,
+    chat: chat,
+    origin: origin ?? selfId,
+    fields: fields,
+    precedence: state?.precedence?.toJson(),
+    reply: reply,
+  );
+
   /// What this device has, where the pair syncs; its precedence either way.
   Future<void> _offer(String peerId) async {
     final state = _states[peerId]!;
@@ -421,11 +440,10 @@ class SettingsSync {
     _sent[peerId] = nodeItems;
     await send(
       peerId,
-      SyncMessage.dataOffer(
-        namespace: DataNamespaces.settings.name,
-        origin: selfId,
+      _dataOffer(
+        namespace: DataNamespace.settings.name,
         fields: _fieldsOf(_ownDoc(data), nodeItems: nodeItems),
-        precedence: state.precedence?.toJson(),
+        state: state,
       ),
     );
   }
@@ -437,12 +455,12 @@ class SettingsSync {
     WireFields fields = const {},
   }) => send(
     peerId,
-    SyncMessage.dataOffer(
-      namespace: DataNamespaces.settings.name,
+    _dataOffer(
+      namespace: DataNamespace.settings.name,
       // An offer names this device's document; a reply the one it answers.
       origin: reply ? peerId : selfId,
       fields: fields,
-      precedence: state.precedence?.toJson(),
+      state: state,
       reply: reply,
     ),
   );
@@ -472,7 +490,7 @@ class SettingsSync {
         // travel from the pairing on, whatever the pair chose about
         // conflicting edits to the app's own, and none is ever a reply. The
         // app pair's own state is theirs alone to change.
-        if (offer.namespace != DataNamespaces.settings.name) {
+        if (offer.namespace != DataNamespace.settings.name) {
           if (offer.reply) {
             logFailure(
               "sync",
@@ -526,7 +544,7 @@ class SettingsSync {
   /// it, merged into the copy this device keeps of that device's document.
   Future<void> _receiveDocument(SyncDataOffer offer) async {
     final data = _data;
-    final namespace = DataNamespaces.named(offer.namespace);
+    final namespace = DataNamespace.named(offer.namespace);
     if (data == null || namespace == null) return;
     final origin = SettingsOrigin.device(offer.origin);
     final project = offer.project;
@@ -534,12 +552,13 @@ class SettingsSync {
     // A peer names the file's own path, so it must name a document this
     // build has and one whose path stays where it is filed.
     if (!_documentAt(namespace, project: project, chat: chat)) return;
-    final target = data.document(
+    final at = SettingAddress(
       origin,
-      namespace,
+      namespace.scope,
       project: project,
       chat: chat,
     );
+    final target = data.document(at);
     final changed = mergeIntoReplica(
       target,
       offer.fields,
@@ -547,7 +566,7 @@ class SettingsSync {
       localWins: false,
     );
     if (changed) {
-      await data.persist(origin, namespace, project: project, chat: chat);
+      await data.persist(at);
     }
   }
 
@@ -608,24 +627,19 @@ class SettingsSync {
     final data = _data;
     if (data == null) return;
     final state = await _state(peerId);
-    final namespace = DataNamespaces.of(at.scope);
-    final doc = data.document(
-      at.origin,
-      namespace,
-      project: at.project,
-      chat: at.chat,
-    );
+    final namespace = DataNamespace.of(at.scope);
+    final doc = data.document(at);
     await send(
       peerId,
-      SyncMessage.dataOffer(
+      // A node key's items travel through the node codecs, not the document: a
+      // project's local MCP servers are a program on this machine and do not
+      // leave it.
+      _dataOffer(
         namespace: namespace.name,
         project: at.project,
         chat: at.chat,
-        origin: selfId,
-        // A node key is the node replicators': a project's local MCP servers
-        // are a program on this machine and do not travel in its document.
         fields: offeredFields(doc, app: _ownDoc(data), handled: _nodeKeys),
-        precedence: state.precedence?.toJson(),
+        state: state,
       ),
     );
   }
@@ -685,7 +699,7 @@ class SettingsSync {
   }) async {
     final own = _ownDoc(data);
     await _mergeOwn(data, fields, localWins: localWins);
-    final replica = data.document(origin, DataNamespaces.settings);
+    final replica = data.document(SettingAddress.app(origin));
     var changed = mergeIntoReplica(
       replica,
       fields,
@@ -704,7 +718,7 @@ class SettingsSync {
       handled: _nodeKeys,
     );
     changed |= _mergeReplicaNodes(replica, fields);
-    if (changed) await data.persist(origin, DataNamespaces.settings);
+    if (changed) await data.persist(SettingAddress.app(origin));
     return replica;
   }
 
@@ -725,7 +739,7 @@ class SettingsSync {
       handled: _nodeKeys,
     );
     if (changed) {
-      await data.persist(SettingsOrigin.here, DataNamespaces.settings);
+      await data.persist(SettingAddress.app(SettingsOrigin.here));
     }
   }
 
@@ -855,7 +869,7 @@ class SettingsSync {
   ) async {
     final data = _data;
     if (data == null) return "settings are not loaded here";
-    final namespace = DataNamespaces.named(write.namespace);
+    final namespace = DataNamespace.named(write.namespace);
     if (namespace == null) {
       return "${write.namespace} is not a document this build can write";
     }
@@ -894,18 +908,13 @@ class SettingsSync {
     }
     final merged = <String, Map<String, Object?>>{};
     final plain = <String, Map<String, Object?>>{};
-    final target = data.document(
-      SettingsOrigin.here,
-      namespace,
-      project: project,
-      chat: chat,
-    );
+    final target = data.document(at);
     for (final MapEntry(:key, :value) in write.fields.entries) {
       final setting = SettingKeys.byKey[key];
       if (scope == SettingScope.app &&
           setting != null &&
           setting.merge.perItem) {
-        if (peerWriteRefusal(setting, scope: scope) case final refusal?) {
+        if (writeRefusal(setting, scope: scope) case final refusal?) {
           return refusal;
         }
         // The sender names the stamp it read the key under: an owner that has
@@ -928,12 +937,7 @@ class SettingsSync {
         by: peerId,
       );
       if (reason != null) return reason;
-      await data.persist(
-        SettingsOrigin.here,
-        namespace,
-        project: project,
-        chat: chat,
-      );
+      await data.persist(at);
       if (written case final written?) {
         await written(peerId, at, plain.keys.toSet());
       }

@@ -161,16 +161,14 @@ class ProjectSettingsPage extends ConsumerWidget {
         if (device == null)
           ScopedEnvironment(setting: SettingKeys.environment, at: address),
         // What commands may touch and the approval mode are the device's
-        // own: shown as it has them, changed only there.
-        EnabledRows(
-          enabled: device == null,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              PermissionRulesSection(at: address),
-              SandboxSettings(at: address),
-            ],
-          ),
+        // own: shown as it has them, changed only there — each row disables
+        // itself on a `thisDevice` key it may not write.
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            PermissionRulesSection(at: address),
+            SandboxSettings(at: address),
+          ],
         ),
       ],
       // A path on this machine, offered where its commands reach one: what

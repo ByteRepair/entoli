@@ -1008,11 +1008,9 @@ void main() {
           final backend = backendOver([
             [finish],
           ]);
-          await settingsIn(config).write(
-            SettingKeys.totalContext,
-            32000,
-            SettingAddress.app(SettingsOrigin.here),
-          );
+          await settingsIn(config).putAll({
+            SettingKeys.totalContext: 32000,
+          }, SettingAddress.app(SettingsOrigin.here));
           final project = File(config.projectInstructionsFile());
           project.writeAsStringSync("p" * 120000);
 
@@ -3074,11 +3072,9 @@ void main() {
         "the next", () async {
       // A window the model's catalog does not know is the settings' guess,
       // small enough here that the two big messages cannot share an ask.
-      await settingsIn(config).write(
-        SettingKeys.totalContext,
-        8192,
-        SettingAddress.app(SettingsOrigin.here),
-      );
+      await settingsIn(config).putAll({
+        SettingKeys.totalContext: 8192,
+      }, SettingAddress.app(SettingsOrigin.here));
       final backend = backendOver([
         [saidOnly("<summary>the first half</summary>")],
         [saidOnly("<summary>all of it</summary>")],
@@ -3127,11 +3123,9 @@ void main() {
 
     test("a step too big for an ask alone keeps its ends and says what was "
         "cut", () async {
-      await settingsIn(config).write(
-        SettingKeys.totalContext,
-        8192,
-        SettingAddress.app(SettingsOrigin.here),
-      );
+      await settingsIn(config).putAll({
+        SettingKeys.totalContext: 8192,
+      }, SettingAddress.app(SettingsOrigin.here));
       final backend = backendOver([
         [saidOnly("<summary>greeted</summary>")],
         [saidOnly("<summary>done</summary>")],

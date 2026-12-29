@@ -66,9 +66,9 @@ void main() {
     setUp(() async {
       final config = tempConfig();
       final settings = settingsIn(config);
-      await settings.write(SettingKeys.mcpServers, [
-        _github,
-      ], SettingAddress.app(SettingsOrigin.here));
+      await settings.putAll({
+        SettingKeys.mcpServers: [_github],
+      }, SettingAddress.app(SettingsOrigin.here));
       fake = FakeMcpServer()
         ..on(
           "prompts/list",

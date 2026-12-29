@@ -6,6 +6,7 @@ import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/models.dart"
     show CardStates, Chat, ChatState, ToolApproval;
 import "package:entoli_core/model/project.dart" show ProjectRef;
+import "package:entoli_core/model/settings/address.dart";
 import "package:entoli_core/model/settings/origin.dart";
 import "package:entoli_core/model/sub_agents.dart" show RunningSubAgent;
 import "package:entoli_core/model/sync/protocol.dart"
@@ -330,10 +331,11 @@ class PairedChats {
   /// its settings are the chat's, so they go with it or with its move.
   void forgetSettings(String peerId, String chatId, String? project) {
     final drop = _data()?.remove(
-      SettingsOrigin.device(peerId),
-      DataNamespaces.chatMeta,
-      project: project,
-      chat: chatId,
+      SettingAddress.chat(
+        SettingsOrigin.device(peerId),
+        chatId,
+        project: project,
+      ),
     );
     if (drop == null) return;
     unawaited(

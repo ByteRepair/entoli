@@ -3,7 +3,6 @@ import "dart:io";
 import "package:flutter/material.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/view/widgets/drawer_route.dart";
-import "package:entoli_core/model/app_data.dart";
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/chat_meta.dart";
 import "package:entoli_core/model/confinement.dart";
@@ -435,8 +434,7 @@ void main() {
     await io(
       tester,
       () => app.container.read(appDataProvider).writeAll(
-        SettingsOrigin.device("d1"),
-        DataNamespaces.settings,
+        SettingAddress.app(SettingsOrigin.device("d1")),
         {SettingKeys.reasoningEffort: ReasoningEffort.high},
       ),
     );

@@ -11,7 +11,6 @@ import "package:entoli_core/model/cards/plan_card.dart";
 import "package:entoli_core/view/chat/cards/card_frame.dart";
 import "package:entoli_app/data/sync/sync_hub.dart";
 import "package:entoli_core/model/agent_backend.dart";
-import "package:entoli_core/model/app_data.dart";
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/builtin_project.dart";
 import "package:entoli_core/model/chat_log.dart";
@@ -24,6 +23,7 @@ import "package:entoli_core/model/plan.dart";
 import "package:entoli_core/model/project.dart";
 import "package:entoli_core/model/prompt_library.dart";
 import "package:entoli_core/model/settings/keys.dart";
+import "package:entoli_core/model/settings/address.dart";
 import "package:entoli_core/model/settings/origin.dart";
 import "package:entoli_app/providers.dart";
 import "package:entoli_app/app/new_chat_session.dart";
@@ -306,8 +306,7 @@ void main() {
       await io(
         tester,
         () => app.container.read(appDataProvider).writeAll(
-          SettingsOrigin.device("phone"),
-          DataNamespaces.settings,
+          SettingAddress.app(SettingsOrigin.device("phone")),
           {SettingKeys.reasoningEffort: ReasoningEffort.high},
         ),
       );

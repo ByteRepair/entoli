@@ -1124,11 +1124,9 @@ void main() {
       ).doc,
       const SettingAddress.project(SettingsOrigin.here, project: "work"),
     );
-    await settingsIn(config).write(
-      SettingKeys.sandbox,
-      false,
-      const SettingAddress.project(SettingsOrigin.here),
-    );
+    await settingsIn(config).putAll({
+      SettingKeys.sandbox: false,
+    }, const SettingAddress.project(SettingsOrigin.here));
     await repo.saveMeta(
       chat.state.id,
       ChatMeta(approveMode: ApproveMode.never),
@@ -1161,10 +1159,9 @@ void main() {
         )
         .toList();
     final policy = backend.prompts.last.settings.policy;
-    await settingsIn(config).write(SettingKeys.writableDirs, [
-      "/srv/repo",
-      "/srv/data",
-    ], const SettingAddress.project(SettingsOrigin.here, project: "work"));
+    await settingsIn(config).putAll({
+      SettingKeys.writableDirs: ["/srv/repo", "/srv/data"],
+    }, const SettingAddress.project(SettingsOrigin.here, project: "work"));
     await repo.saveMeta(chat.state.id, ChatMeta(writableDirs: ["/srv/repo"]));
 
     expect((await policy()).writableDirs, ["/srv/repo", "/srv/data"]);
@@ -1178,16 +1175,12 @@ void main() {
     await writeChatVia(repo, other);
     final app = tempDir().path;
     final defaults = tempDir().path;
-    await settingsIn(config).write(
-      SettingKeys.projectFolder,
-      app,
-      const SettingAddress.project(SettingsOrigin.here, project: "work"),
-    );
-    await settingsIn(config).write(
-      SettingKeys.projectFolder,
-      defaults,
-      const SettingAddress.project(SettingsOrigin.here),
-    );
+    await settingsIn(config).putAll({
+      SettingKeys.projectFolder: app,
+    }, const SettingAddress.project(SettingsOrigin.here, project: "work"));
+    await settingsIn(config).putAll({
+      SettingKeys.projectFolder: defaults,
+    }, const SettingAddress.project(SettingsOrigin.here));
     Future<TurnSettings> settingsOf(String id) async {
       await repo
           .sendPrompt(
@@ -1731,12 +1724,12 @@ void main() {
         final app = TestApp.create();
         addTearDown(app.dispose);
         final data = app.container.read(appDataProvider);
-        data.document(home, DataNamespaces.chatMeta, chat: chatId).putRaw(
+        data.document(SettingAddress.chat(home, chatId)).putRaw(
           "contextWindows",
           {"*": 200000, "researcher": 32000},
         );
-        await data.persist(home, DataNamespaces.chatMeta, chat: chatId);
-        await data.writeAll(home, DataNamespaces.settings, {
+        await data.persist(SettingAddress.chat(home, chatId));
+        await data.writeAll(SettingAddress.app(home), {
           SettingKeys.totalContext: 400000,
         });
         app.repo.remote = _OnDevice("device-1", data);
@@ -1756,7 +1749,7 @@ void main() {
           200000,
         );
 
-        await data.writeAll(home, DataNamespaces.settings, {
+        await data.writeAll(SettingAddress.app(home), {
           SettingKeys.totalContext: 100000,
         });
         expect(await app.repo.contextWindowOf(chatId), 100000);
@@ -1767,12 +1760,12 @@ void main() {
       final app = TestApp.create();
       addTearDown(app.dispose);
       final data = app.container.read(appDataProvider);
-      data.document(home, DataNamespaces.chatMeta, chat: chatId).putRaw(
+      data.document(SettingAddress.chat(home, chatId)).putRaw(
         "contextWindows",
         {"*": 200000},
       );
-      await data.persist(home, DataNamespaces.chatMeta, chat: chatId);
-      await data.writeAll(home, DataNamespaces.settings, {
+      await data.persist(SettingAddress.chat(home, chatId));
+      await data.writeAll(SettingAddress.app(home), {
         SettingKeys.totalContext: 400000,
         SettingKeys.autoCompactPercent: 50,
       });
@@ -1820,11 +1813,7 @@ void main() {
 
         final doc = app.container
             .read(appDataProvider)
-            .document(
-              SettingsOrigin.here,
-              DataNamespaces.chatMeta,
-              chat: chat.state.id,
-            );
+            .document(SettingAddress.chat(SettingsOrigin.here, chat.state.id));
         expect(doc.raw["contextWindows"], {"*": 200000, "researcher": 32000});
       },
     );

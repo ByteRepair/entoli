@@ -17,9 +17,9 @@ ordinary case for every test that predates sync. `ChatMirroring.heard` fans
 each one out to the peers subscribed to that chat. Deletions reach every peer
 rather than only subscribers: one holding a mirror of something gone has to be
 told even if it never opened the records. The log this serves is the chat's
-own, not a store document: `ChatMirroring` is the replicator the `chatLog`
-namespace names, and the hub routes that namespace's arms here by the table in
-`sync_feature.dart`. A chat's settings are the `chatMeta` document, so a
+own, not a store document: it is the `chatLog` namespace, and the hub routes
+its arms here (`SyncHub._featureFor`). A chat's settings are the `chatMeta`
+document, so a
 `MetaChanged` asks the hub to offer that document (`SyncHost.shareSettings`)
 rather than sending a patch of its own.
 

@@ -555,17 +555,7 @@ abstract class DocumentNotifier<T> extends Notifier<T> {
     // Told rather than invalidated: invalidating would dispose this notifier
     // and its listeners on its own write.
     final at = address;
-    ref.onDispose(
-      ref
-          .watch(appDataProvider)
-          .watch(
-            at.origin,
-            DataNamespaces.of(at.scope),
-            project: at.project,
-            chat: at.chat,
-            onChange: _reloaded,
-          ),
-    );
+    ref.onDispose(ref.watch(appDataProvider).watch(at, onChange: _reloaded));
     return current(repo);
   }
 
@@ -1098,15 +1088,7 @@ final deviceAppSettingsProvider = Provider.autoDispose
 final documentChangedProvider = Provider.autoDispose
     .family<Object, SettingAddress>((ref, at) {
       final data = ref.watch(appDataProvider);
-      ref.onDispose(
-        data.watch(
-          at.origin,
-          DataNamespaces.of(at.scope),
-          project: at.project,
-          chat: at.chat,
-          onChange: ref.invalidateSelf,
-        ),
-      );
+      ref.onDispose(data.watch(at, onChange: ref.invalidateSelf));
       // A fresh token each time, so a page is told whatever changed.
       return Object();
     });

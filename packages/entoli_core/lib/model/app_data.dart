@@ -11,16 +11,6 @@ import "settings/origin.dart";
 import "settings/setting.dart";
 import "sync/data_merge.dart" show WireFields;
 
-/// Where the replica kept of a paired device's document lives.
-enum ReplicaStorage {
-  /// A file under `sync/<deviceId>/<namespace>/`, out of every backup.
-  disk,
-
-  /// Memory alone, never filed: a chat's settings are its home device's, and
-  /// its files are not here to be backed up.
-  memory,
-}
-
 /// How a namespace's data crosses to another device.
 enum DataReplication {
   /// As a settings document: its keys offered with the stamp each last
@@ -28,24 +18,34 @@ enum DataReplication {
   /// owner (`SyncDataWrite`). This is what [AppData] holds.
   document,
 
-  /// On its own wire, by the replicator the sync package binds to the
+  /// On its own wire, by the feature the sync package binds to the
   /// namespace: a chat's log is the mirroring's (`SyncChatOpen`,
   /// `SyncRecordAppend`, ...). The store holds no document of it.
   log,
 }
 
-/// A kind of document the store holds: the name it is known by, the settings
-/// level it holds, how its data is replicated and where a replica of it is
-/// kept.
-final class DataNamespace {
-  const DataNamespace(
-    this.name, {
-    required this.scope,
-    this.replication = DataReplication.document,
-    this.replica = ReplicaStorage.disk,
-  });
+/// A kind of document the app keeps: the name it is filed and sent under, the
+/// settings level it holds, and how its data is replicated.
+enum DataNamespace {
+  /// The app's settings, `settings.json`.
+  settings(SettingScope.app),
 
-  final String name;
+  /// Each project's settings, `project.json`. A replica of another device's
+  /// is filed at `sync/<deviceId>/projectSettings/<project>.json`.
+  projectSettings(SettingScope.project),
+
+  /// Each chat's settings, `meta.json`. A replica of another device's is held
+  /// in memory, never filed: the chat's files are its home device's.
+  chatMeta(SettingScope.chat),
+
+  /// A chat's log, `conv.jsonl`: the one namespace that is not a document,
+  /// replicated by the chat mirror over the arms of its own wire.
+  chatLog(SettingScope.chat, replication: DataReplication.log);
+
+  const DataNamespace(
+    this.scope, {
+    this.replication = DataReplication.document,
+  });
 
   /// The settings level its documents hold.
   final SettingScope scope;
@@ -53,56 +53,10 @@ final class DataNamespace {
   /// How its data reaches another device; the store holds the documents only.
   final DataReplication replication;
 
-  /// Where a paired device's copy of this namespace is kept here.
-  final ReplicaStorage replica;
-
-  @override
-  bool operator ==(Object other) =>
-      other is DataNamespace && other.name == name;
-
-  @override
-  int get hashCode => name.hashCode;
-
-  @override
-  String toString() => "DataNamespace($name)";
-}
-
-/// The namespaces every device holds.
-abstract final class DataNamespaces {
-  /// The app's settings, `settings.json`.
-  static const settings = DataNamespace("settings", scope: SettingScope.app);
-
-  /// Each project's settings, `project.json`. A replica of another device's
-  /// is filed at `sync/<deviceId>/projectSettings/<project>.json`.
-  static const projectSettings = DataNamespace(
-    "projectSettings",
-    scope: SettingScope.project,
-  );
-
-  /// Each chat's settings, `meta.json`. A replica of another device's is held
-  /// in memory, as a mirrored chat's was: the chat's files are its home's.
-  static const chatMeta = DataNamespace(
-    "chatMeta",
-    scope: SettingScope.chat,
-    replica: ReplicaStorage.memory,
-  );
-
-  /// A chat's log, `conv.jsonl`: the one namespace that is not a document,
-  /// replicated by the chat mirror over the arms of its own wire.
-  static const chatLog = DataNamespace(
-    "chatLog",
-    scope: SettingScope.chat,
-    replication: DataReplication.log,
-    replica: ReplicaStorage.memory,
-  );
-
-  /// Every namespace: each kind of data the app keeps is one of them.
-  static const all = [settings, projectSettings, chatMeta, chatLog];
-
   /// The namespaces the store holds, one per settings level: the only ones a
   /// peer's offer or write may name.
   static final documents = [
-    for (final namespace in all)
+    for (final namespace in values)
       if (namespace.replication == DataReplication.document) namespace,
   ];
 
@@ -135,12 +89,11 @@ abstract interface class RemoteWriter {
 /// The store every settings document is read and written through: this
 /// device's, and the replica it keeps of each paired device's.
 ///
-/// A document is addressed by its origin, namespace, project and chat. This
-/// device's files are the ones always written — `settings.json`,
+/// A document is addressed by a [SettingAddress] — its origin, level, project
+/// and chat. This device's files are the ones always written — `settings.json`,
 /// `projects/<project>/project.json`, `<chat>/meta.json` — and a paired
 /// device's replica is filed under `sync/<deviceId>/<namespace>/`, out of
-/// every backup, for the namespaces that declare [ReplicaStorage.disk]; a
-/// chat's settings replica is held in memory alone.
+/// every backup, except a chat's, which is held in memory alone.
 ///
 /// A document is read through [SettingsDocument]s and kept, keyed by the text
 /// it was read from, so a write made through [AppConfig.documents] (a
@@ -210,113 +163,62 @@ class AppData {
     }
   }
 
-  /// [origin]'s [namespace] document at [project]/[chat], loaded from its
-  /// file the first time and again whenever the file has changed under it.
-  SettingsDocument document(
-    SettingsOrigin origin,
-    DataNamespace namespace, {
-    String? project,
-    String? chat,
-  }) {
-    final key = _key(origin, namespace, project, chat);
-    final text = _text(origin, namespace, project, chat);
+  /// [at]'s document, loaded from its file the first time and again whenever
+  /// the file has changed under it.
+  SettingsDocument document(SettingAddress at) {
+    final key = _key(at);
+    final text = _text(at);
     final held = _documents[key];
     if (held != null && held.text == text) return held.doc;
-    final doc = _load(origin, namespace, text);
+    final doc = _load(at, text);
     _documents[key] = (doc: doc, text: text);
     return doc;
   }
 
-  /// Whether [origin]'s [namespace] document at [project]/[chat] is here: a
-  /// file was written for it, or it is held now.
-  bool has(
-    SettingsOrigin origin,
-    DataNamespace namespace, {
-    String? project,
-    String? chat,
-  }) {
-    final key = _key(origin, namespace, project, chat);
+  /// Whether [at]'s document is here: a file was written for it, or it is
+  /// held now.
+  bool has(SettingAddress at) {
+    final key = _key(at);
     if (_documents.containsKey(key)) return true;
-    return _text(origin, namespace, project, chat) != null;
+    return _text(at) != null;
   }
 
-  /// What the file at [origin]'s [namespace] document holds, or null where
-  /// there is none or the document lives in memory alone.
-  String? _text(
-    SettingsOrigin origin,
-    DataNamespace namespace,
-    String? project,
-    String? chat,
-  ) {
-    final path = _path(origin, namespace, project, chat);
+  /// What the file at [at]'s document holds, or null where there is none or
+  /// the document lives in memory alone.
+  String? _text(SettingAddress at) {
+    final path = _path(at);
     return path == null ? null : config.documents.read(path);
   }
 
-  /// Sets [setting] to [value] in [origin]'s [namespace] document, persists
-  /// it and tells the address's listeners. A write that does not land leaves
-  /// the document as it was: a page told the save failed reads the old value.
-  Future<void> write<T extends Object>(
-    SettingsOrigin origin,
-    DataNamespace namespace,
-    Setting<T> setting,
-    T? value, {
-    String? project,
-    String? chat,
-  }) => writeAll(
-    origin,
-    namespace,
-    {setting: value},
-    project: project,
-    chat: chat,
-  );
-
-  /// Sets each of [values] in [origin]'s [namespace] document and persists it
-  /// once, so a page saving many settings writes the file once and a write
-  /// that fails leaves every one of them as they were.
-  Future<void> writeAll(
-    SettingsOrigin origin,
-    DataNamespace namespace,
-    Map<Setting, Object?> values, {
-    String? project,
-    String? chat,
-  }) => _change(
-    origin,
-    namespace,
-    project: project,
-    chat: chat,
-    change: (doc) => doc.setAll(values),
-  );
+  /// Sets each of [values] in [at]'s document and persists it once, so a page
+  /// saving many settings writes the file once and a write that fails leaves
+  /// every one of them as they were.
+  Future<void> writeAll(SettingAddress at, Map<Setting, Object?> values) =>
+      _change(at, (doc) => doc.setAll(values));
 
   /// [change] on the document and its write as one turn, for a change that is
   /// not one setting's: the model windows a chat publishes.
   Future<void> update(
-    SettingsOrigin origin,
-    DataNamespace namespace, {
-    String? project,
-    String? chat,
+    SettingAddress at, {
     required void Function(SettingsDocument doc) change,
-  }) =>
-      _change(origin, namespace, project: project, chat: chat, change: change);
+  }) => _change(at, change);
 
   /// [change] on the document and its write as one turn: a change made while
   /// another write to the same document is on its way lands after it, on the
   /// document the two share.
   Future<void> _change(
-    SettingsOrigin origin,
-    DataNamespace namespace, {
-    String? project,
-    String? chat,
-    required void Function(SettingsDocument doc) change,
-  }) {
-    final key = _key(origin, namespace, project, chat);
-    return _persisting.run(_queueKey(key), () async {
-      final doc = document(origin, namespace, project: project, chat: chat);
+    SettingAddress at,
+    void Function(SettingsDocument doc) change,
+  ) {
+    final key = _key(at);
+    return _persisting.run(key, () async {
+      final doc = document(at);
       final before = doc.copy();
       change(doc);
       // A change that made none is no write and no telling.
       if (doc.sameAs(before)) return;
       try {
-        await _hold(key, _path(origin, namespace, project, chat), doc);
+        await _hold(key, _path(at), doc);
       } catch (_) {
         doc.restore(before);
         rethrow;
@@ -327,35 +229,25 @@ class AppData {
     });
   }
 
-  /// Writes the held document at [origin]'s address back to its file and
-  /// tells its listeners: what the sync layer calls after merging an offer
-  /// into a replica, or after replacing it.
-  Future<void> persist(
-    SettingsOrigin origin,
-    DataNamespace namespace, {
-    String? project,
-    String? chat,
-  }) {
-    final key = _key(origin, namespace, project, chat);
-    return _persisting.run(_queueKey(key), () async {
-      final doc = document(origin, namespace, project: project, chat: chat);
-      await _hold(key, _path(origin, namespace, project, chat), doc);
+  /// Writes [at]'s document back to its file and tells its listeners: what
+  /// the sync layer calls after merging an offer into a replica, or after
+  /// replacing it.
+  Future<void> persist(SettingAddress at) {
+    final key = _key(at);
+    return _persisting.run(key, () async {
+      final doc = document(at);
+      await _hold(key, _path(at), doc);
       _notify(key);
     });
   }
 
-  /// Drops [origin]'s [namespace] document at [project]/[chat] and its file,
-  /// as deleting a chat does. A write already on its way lands first, so it
-  /// cannot put the file back into a directory that is going.
-  Future<void> remove(
-    SettingsOrigin origin,
-    DataNamespace namespace, {
-    String? project,
-    String? chat,
-  }) {
-    final key = _key(origin, namespace, project, chat);
-    return _persisting.run(_queueKey(key), () async {
-      final path = _path(origin, namespace, project, chat);
+  /// Drops [at]'s document and its file, as deleting a chat does. A write
+  /// already on its way lands first, so it cannot put the file back into a
+  /// directory that is going.
+  Future<void> remove(SettingAddress at) {
+    final key = _key(at);
+    return _persisting.run(key, () async {
+      final path = _path(at);
       _documents.remove(key);
       if (path != null) {
         config.documents.forget(path);
@@ -398,16 +290,13 @@ class AppData {
   /// none outlives the files it wrote to.
   Future<void> settle() => _persisting.settle();
 
-  /// Told when [origin]'s [namespace] document at [project]/[chat] changes
-  /// here. The returned function stops listening.
+  /// Told when [at]'s document changes here. The returned function stops
+  /// listening.
   void Function() watch(
-    SettingsOrigin origin,
-    DataNamespace namespace, {
-    String? project,
-    String? chat,
+    SettingAddress at, {
     required void Function() onChange,
   }) {
-    final key = _key(origin, namespace, project, chat);
+    final key = _key(at);
     final list = _listeners.putIfAbsent(key, () => [])..add(onChange);
     return () {
       // Called twice, or after the device's copies went: only the list this
@@ -419,25 +308,28 @@ class AppData {
   }
 
   /// Drops what is held of [deviceId]'s documents, as unpairing does: its
-  /// replica files are gone and nothing of it is left to read, nor under the
-  /// files' own cached texts.
-  void forget(String deviceId) {
+  /// replica files go and nothing of it is left to read, nor under the files'
+  /// own cached texts.
+  Future<void> forget(String deviceId) async {
     _documents.removeWhere((key, _) => key.deviceId == deviceId);
     _listeners.removeWhere((key, _) => key.deviceId == deviceId);
     _connected.remove(deviceId);
+    final replica = config.fs.directory(p.join(config.syncDir, deviceId));
+    if (replica.existsSync()) {
+      try {
+        await replica.delete(recursive: true);
+      } catch (e) {
+        logFailure("data", "the settings replica of $deviceId stayed", e);
+      }
+    }
     config.documents.forgetTree(p.join(config.syncDir, deviceId));
   }
 
-  _DocumentKey _key(
-    SettingsOrigin origin,
-    DataNamespace namespace,
-    String? project,
-    String? chat,
-  ) => (
-    namespace: namespace.name,
-    deviceId: origin.deviceId,
-    project: project,
-    chat: chat,
+  _DocumentKey _key(SettingAddress at) => (
+    namespace: DataNamespace.of(at.scope).name,
+    deviceId: at.origin.deviceId,
+    project: at.project,
+    chat: at.chat,
   );
 
   /// Whether [name] is one path segment a document may be filed under, as a
@@ -457,68 +349,48 @@ class AppData {
     }
   }
 
-  /// Where [origin]'s [namespace] document at [project]/[chat] is filed, or
-  /// null where its replica is kept in memory alone.
-  String? _path(
-    SettingsOrigin origin,
-    DataNamespace namespace,
-    String? project,
-    String? chat,
-  ) {
-    if (namespace.replication != DataReplication.document) {
-      throw ArgumentError.value(namespace, "namespace", "not a document");
-    }
+  /// Where [at]'s document is filed, or null where its replica is kept in
+  /// memory alone.
+  String? _path(SettingAddress at) {
+    final origin = at.origin;
     if (!origin.isHere) _checkName(origin.deviceId!, "device id");
-    if (project != null) _checkName(project, "project");
-    if (chat != null) _checkName(chat, "chat");
-    if (!origin.isHere && namespace.replica == ReplicaStorage.memory) {
-      return null;
-    }
-    if (namespace == DataNamespaces.settings) {
-      return origin.isHere
-          ? config.settingsFile
-          : _replicaFile(origin, namespace, "settings.json");
-    }
-    if (namespace == DataNamespaces.projectSettings) {
-      return origin.isHere
-          ? config.projectSettingsFile(project: project)
-          : _replicaFile(
-              origin,
-              namespace,
-              "${project ?? defaultProjectDir}.json",
-            );
-    }
-    if (namespace == DataNamespaces.chatMeta) {
-      final id =
-          chat ??
-          (throw ArgumentError.value(
-            chat,
-            "chat",
-            "a chat document needs its chat",
-          ));
-      if (origin.isHere) return config.metaFile(id, project: project);
-      return _replicaFile(
-        origin,
-        namespace,
-        p.join(project ?? defaultProjectDir, "$id.json"),
-      );
-    }
-    throw ArgumentError.value(namespace, "namespace", "no file for it");
+    if (at.project != null) _checkName(at.project!, "project");
+    if (at.chat != null) _checkName(at.chat!, "chat");
+    return switch (at.scope) {
+      SettingScope.app =>
+        origin.isHere ? config.settingsFile : _replicaFile(at, "settings.json"),
+      SettingScope.project =>
+        origin.isHere
+            ? config.projectSettingsFile(project: at.project)
+            : _replicaFile(at, "${at.project ?? defaultProjectDir}.json"),
+      // A chat's settings replica is held in memory alone: the chat's files
+      // are its home device's.
+      SettingScope.chat =>
+        origin.isHere
+            ? config.metaFile(_chatOf(at), project: at.project)
+            : null,
+    };
   }
+
+  static String _chatOf(SettingAddress at) =>
+      at.chat ??
+      (throw ArgumentError.value(
+        at.chat,
+        "chat",
+        "a chat document needs its chat",
+      ));
 
   /// A replica's file under its namespace's own folder: one layout for every
   /// namespace kept on disk, `sync/<deviceId>/<namespace>/<file>`.
-  String _replicaFile(
-    SettingsOrigin origin,
-    DataNamespace namespace,
-    String file,
-  ) => p.join(config.syncDir, origin.deviceId!, namespace.name, file);
+  String _replicaFile(SettingAddress at, String file) => p.join(
+    config.syncDir,
+    at.origin.deviceId!,
+    DataNamespace.of(at.scope).name,
+    file,
+  );
 
-  SettingsDocument _load(
-    SettingsOrigin origin,
-    DataNamespace namespace,
-    String? text,
-  ) {
+  SettingsDocument _load(SettingAddress at, String? text) {
+    final namespace = DataNamespace.of(at.scope);
     Map<String, Object?>? json;
     if (text != null) {
       try {
@@ -541,14 +413,11 @@ class AppData {
     }
     return SettingsDocument(
       json: json,
-      root: namespace.name == DataNamespaces.settings.name,
+      root: at.scope == SettingScope.app,
       tracking: true,
-      by: origin.isHere ? deviceId : null,
+      by: at.origin.isHere ? deviceId : null,
     );
   }
-
-  static String _queueKey(_DocumentKey key) =>
-      "${key.namespace}|${key.deviceId}|${key.project}|${key.chat}";
 
   void _notify(_DocumentKey key) {
     for (final listener in [...?_listeners[key]]) {

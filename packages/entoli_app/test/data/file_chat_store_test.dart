@@ -359,11 +359,9 @@ void main() {
     test("one made again under the name starts with no settings", () async {
       await store.createProject("work");
       final settings = settingsIn(config);
-      await settings.write(
-        SettingKeys.omada,
-        true,
-        SettingAddress.project(SettingsOrigin.here, project: "work"),
-      );
+      await settings.putAll({
+        SettingKeys.omada: true,
+      }, SettingAddress.project(SettingsOrigin.here, project: "work"));
       expect(
         settings.projectAt(SettingsOrigin.here, project: "work").omada,
         isTrue,

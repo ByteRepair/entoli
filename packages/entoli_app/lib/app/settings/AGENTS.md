@@ -8,7 +8,7 @@ The store under both is in `packages/entoli_core/lib/model/settings/AGENTS.md`.
 
 `scope.dart` is the app's side of a settings level. A `ScopeAddress` carries
 the device whose settings they are — `AppAddress`, `ProjectAddress` and
-`ChatAddress`, each with an `origin` — and `scopeAt`/`projectScopeAt` build an
+`ChatAddress`, each with an `origin` — and `scopeAt` builds an
 `AppScope`, `ProjectScope` or `ChatScope` over `SettingsRepo` at that origin.
 `own` and `resolve` ask `SettingsRepo` at the level's address, so the
 declaration's `away` policy answers when the origin's device is not connected;

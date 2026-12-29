@@ -52,9 +52,11 @@ void main() {
   });
 
   test("the project folder round-trips and clears to nothing", () async {
-    await settingsIn(config).write(SettingKeys.projectFolder, "/src/app", at);
+    await settingsIn(
+      config,
+    ).putAll({SettingKeys.projectFolder: "/src/app"}, at);
     expect(load().projectFolder, "/src/app");
-    await settingsIn(config).write(SettingKeys.projectFolder, null, at);
+    await settingsIn(config).putAll({SettingKeys.projectFolder: null}, at);
     expect(file(), isNot(contains("/src/app")));
     expect(load().projectFolder, isNull);
   });

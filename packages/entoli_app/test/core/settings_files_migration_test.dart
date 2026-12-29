@@ -88,17 +88,14 @@ void main() {
       // the change: the stamped writes that meet it win by their time.
       expect(
         data
-            .document(SettingsOrigin.here, DataNamespaces.settings)
+            .document(SettingAddress.app(SettingsOrigin.here))
             .stampOf("totalContext"),
         const Stamp(at: 50),
       );
       expect(
         data
             .document(
-              SettingsOrigin.here,
-              DataNamespaces.chatMeta,
-              project: "work",
-              chat: "c1",
+              SettingAddress.chat(SettingsOrigin.here, "c1", project: "work"),
             )
             .stampOf("model"),
         const Stamp(at: 90),
@@ -125,7 +122,7 @@ void main() {
       repo.chatAt(SettingsOrigin.here, project: "work", chat: "c1").model,
       "m",
     );
-    final doc = data.document(SettingsOrigin.here, DataNamespaces.settings);
+    final doc = data.document(SettingAddress.app(SettingsOrigin.here));
     expect(doc.stampOf("totalContext"), isNull);
   });
 }
