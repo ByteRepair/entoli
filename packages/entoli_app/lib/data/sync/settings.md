@@ -86,29 +86,32 @@ document crosses the wire.
 A document crosses as a `dataOffer` of its fields — each key its wire value
 under `v` and the stamp it last changed at, `at` and the device `by` — and a
 project's or a chat's is offered to a peer when it is followed and on every
-change while it is. The receiver merges the offer into the copy it keeps of
-the sender's document, filed under `sync/<deviceId>/<namespace>/` for every
-namespace whose replica is `ReplicaStorage.disk` — `settings/settings.json`
-for its app settings, `projectSettings/<project>.json` for a project's — so an
-absent device is still answered from its last one, across a restart too; a
-chat's settings replica is held in memory alone (`ReplicaStorage.memory`), as
-a mirrored chat always was — its files are the device's own and nothing of
-theirs is kept here. A peer names the file its offer is filed under, so
-a namespace that is not a settings document, a level that does not match, or a
-project or chat that is not a document name is dropped unread. An item-merged
-setting arrives as its items: the replica of an app document keeps those the owner
-shares in the shape its own document keeps them (`SyncedNodes.replicaFields`),
-so the paired device's page reads its providers; MCP servers are that device's
-own and are not kept. A change written from elsewhere is a `dataWrite`,
-answered by the owner: it lands on the owner's own document with the writer's
-clock as the stamp and the writer as `by`, the owner reports the document
-(chat meta or project settings) and re-anchors its chats where the key was
-`tempChatTtl`, and it offers the document back to the writer and to whoever
-follows it before it replies `ok`; a key the owner will not have changed — its
-own `thisDevice` one, one it does not sync — comes back refused with the
-reason. `mergeIntoReplica`, `mergeEveryDevice` and `applyWrite`
-(`model/sync/data_merge.dart`) are the whole of the merge; nothing in a
-namespace's name picks any of it.
+change while it is. A key its publication gate withholds is withdrawn by its
+owner rather than left out: the field carries `v` null at the gate's stamp,
+the replica keeps that as a tombstone, and a node key keeps its field stamped
+by the gate, so an older offer cannot bring it back and a reopened gate beats
+it. A replica's reply declares no withdrawal. The receiver merges the offer
+into the copy it keeps of the sender's document, under
+`sync/<deviceId>/<namespace>/` where that namespace is `ReplicaStorage.disk`
+(`settings/settings.json` for its app settings,
+`projectSettings/<project>.json` for a project's), so an absent device answers
+its last one across a restart too; a chat's replica is `ReplicaStorage.memory`,
+as a mirrored chat always was, its files being the device's own. A peer names
+the file its offer is filed under, so a namespace that is not a settings
+document, a level that does not match, or a project or chat that is not a
+document name is dropped unread. An item-merged setting arrives as its items:
+an app replica keeps those the owner shares in the shape its own document
+keeps them (`SyncedNodes.replicaFields`), so the paired device's page reads
+its providers; MCP servers are that device's own and are not kept. A change
+written from elsewhere is a `dataWrite`, answered by the owner: it lands on
+the owner's own document with the writer's clock as the stamp and the writer
+as `by`, the owner reports the document (chat meta or project settings) and
+re-anchors its chats where the key was `tempChatTtl`, and it offers the
+document back to the writer and to whoever follows it before it replies `ok`;
+a key the owner will not have changed — its own `thisDevice` one, one it does
+not sync — comes back refused with the reason. `mergeIntoReplica`,
+`mergeEveryDevice` and `applyWrite` (`model/sync/data_merge.dart`) are the
+whole of the merge; nothing in a namespace's name picks any of it.
 
 A merge landing here is the pair's, so it does not offer itself back; a change
 made while one is landing goes out once it has. A settings page saving a
