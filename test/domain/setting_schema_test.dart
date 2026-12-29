@@ -1,3 +1,4 @@
+import "package:entoli_core/model/app_data.dart";
 import "package:entoli_core/model/llm_provider.dart";
 import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/settings/setting.dart";
@@ -180,5 +181,21 @@ void main() {
     final readCold = portable.decode(encoded)!;
     expect(readCold.single.command, isNull);
     expect(readCold.single.env, isEmpty);
+  });
+
+  test("the store holds the documents, and a chat's log is none of them", () {
+    // A document per settings level, and the store holds those alone.
+    for (final scope in SettingScope.values) {
+      expect(DataNamespaces.documents, contains(DataNamespaces.of(scope)));
+      expect(DataNamespaces.of(scope).scope, scope);
+    }
+    expect(DataNamespaces.all, containsAll(DataNamespaces.documents));
+    expect(DataNamespaces.documents, isNot(contains(DataNamespaces.chatLog)));
+    expect(DataNamespaces.chatLog.replication, DataReplication.log);
+    // A peer's offer or write may name a document only.
+    for (final namespace in DataNamespaces.documents) {
+      expect(DataNamespaces.named(namespace.name), same(namespace));
+    }
+    expect(DataNamespaces.named(DataNamespaces.chatLog.name), isNull);
   });
 }

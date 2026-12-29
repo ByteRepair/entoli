@@ -19,12 +19,13 @@ import "peers.dart";
 import "sync_feature.dart";
 import "sync_host.dart";
 
-/// A chat followed from another device, both ends: the mirror asking for the
-/// log from where it got to and taking what follows, and the home device
+/// The replicator of the chat-log namespace (`DataNamespaces.chatLog`): a chat
+/// followed from another device, both ends — the mirror asking for the log
+/// from where it got to and taking what follows, and the home device
 /// answering and sending on everything written after.
 ///
-/// The wire of a chat's log, which is what its arms carry and why they are
-/// not a settings document.
+/// The log's wire is its own, which is why it is a namespace that is not a
+/// settings document.
 class ChatMirroring implements SyncFeature {
   ChatMirroring(this._host, this._chats);
 

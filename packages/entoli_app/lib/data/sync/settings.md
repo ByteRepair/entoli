@@ -81,8 +81,9 @@ has them — `AppData`, with `SettingsRepo` as its typed face
 (`packages/entoli_core/lib/model/settings/`). The namespaces are
 `DataNamespaces`: `settings` (`settings.json`), `projectSettings`
 (`projects/<project>/project.json`) and `chatMeta` (`<chat>/meta.json`), one
-per settings level. A chat's log is not a document: the chat mirror serves its
-wire (`mirroring.md`). Adding a setting is one
+per settings level. The one namespace that is not a document is `chatLog`: a
+namespace's `replication` says how its data travels, and a log's is its own
+wire, which the chat mirror serves (`mirroring.md`). Adding a setting is one
 declaration in `keys.dart` and nothing else: what crosses, who may write it and
 what a device away answers are all fields of that declaration.
 

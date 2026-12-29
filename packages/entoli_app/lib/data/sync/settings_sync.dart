@@ -532,19 +532,19 @@ class SettingsSync {
   }
 
   /// Whether [namespace] at [project] and [chat] names a document that can
-  /// exist: the level it is must be the one those name.
+  /// exist: a document, whose level is the one those names say.
   static bool _documentAt(
     DataNamespace namespace, {
     String? project,
     String? chat,
   }) {
+    if (namespace.replication != DataReplication.document) return false;
     if (project != null && !AppData.isDocumentName(project)) return false;
     if (chat != null && !AppData.isDocumentName(chat)) return false;
-    return switch (namespace) {
-      DataNamespaces.settings => project == null && chat == null,
-      DataNamespaces.projectSettings => chat == null,
-      DataNamespaces.chatMeta => chat != null,
-      _ => false,
+    return switch (namespace.scope) {
+      SettingScope.app => project == null && chat == null,
+      SettingScope.project => chat == null,
+      SettingScope.chat => chat != null,
     };
   }
 
@@ -827,35 +827,30 @@ class SettingsSync {
       return "${write.namespace} is not a document this build can write";
     }
     if (write.origin != selfId) return "not this device's document";
-    final isApp = namespace == DataNamespaces.settings;
-    if (isApp && (write.project != null || write.chat != null)) {
-      return "not an app document";
-    }
     var project = write.project;
     final chat = write.chat;
-    if (namespace == DataNamespaces.chatMeta) {
+    // The level the document is at is the names it may carry and the device
+    // that owns it.
+    final scope = namespace.scope;
+    if (scope == SettingScope.chat) {
       if (chat == null) return "a chat document needs its chat";
       project ??= await projectOf?.call(chat);
-    }
-    final at = SettingAddress(
-      SettingsOrigin.here,
-      namespace.scope,
-      project: project,
-      chat: namespace == DataNamespaces.chatMeta ? chat : null,
-    );
-    if (namespace == DataNamespaces.chatMeta &&
-        owns != null &&
-        !await owns!(at)) {
-      return "$chat is not a chat on this device";
-    }
-    if (namespace == DataNamespaces.projectSettings &&
-        owns != null &&
-        !await owns!(at)) {
-      return "${project ?? "the default project"} is not a project here";
     }
     if (!_documentAt(namespace, project: project, chat: chat)) {
       return "not a document here";
     }
+    final at = SettingAddress(
+      SettingsOrigin.here,
+      scope,
+      project: project,
+      chat: chat,
+    );
+    if (scope != SettingScope.app && owns != null && !await owns!(at)) {
+      return scope == SettingScope.chat
+          ? "$chat is not a chat on this device"
+          : "${project ?? "the default project"} is not a project here";
+    }
+    final isApp = scope == SettingScope.app;
     final own = _ownDoc(data);
     final setting = SettingKeys.byKey[write.key];
     if (isApp && setting != null && setting.merge.perItem) {

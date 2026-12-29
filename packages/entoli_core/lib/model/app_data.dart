@@ -20,12 +20,27 @@ enum ReplicaStorage {
   memory,
 }
 
+/// How a namespace's data crosses to another device.
+enum DataReplication {
+  /// As a settings document: its keys offered with the stamp each last
+  /// changed at (`SyncDataOffer`), and a peer's write of one sent to the
+  /// owner (`SyncDataWrite`). This is what [AppData] holds.
+  document,
+
+  /// On its own wire, by the replicator the sync package binds to the
+  /// namespace: a chat's log is the mirroring's (`SyncChatOpen`,
+  /// `SyncRecordAppend`, ...). The store holds no document of it.
+  log,
+}
+
 /// A kind of document the store holds: the name it is known by, the settings
-/// level it holds and where a replica of it is kept.
+/// level it holds, how its data is replicated and where a replica of it is
+/// kept.
 final class DataNamespace {
   const DataNamespace(
     this.name, {
     required this.scope,
+    this.replication = DataReplication.document,
     this.replica = ReplicaStorage.disk,
   });
 
@@ -33,6 +48,9 @@ final class DataNamespace {
 
   /// The settings level its documents hold.
   final SettingScope scope;
+
+  /// How its data reaches another device; the store holds the documents only.
+  final DataReplication replication;
 
   /// Where a paired device's copy of this namespace is kept here.
   final ReplicaStorage replica;
@@ -69,17 +87,34 @@ abstract final class DataNamespaces {
     replica: ReplicaStorage.memory,
   );
 
-  /// The namespaces, one per scope.
-  static const documents = [settings, projectSettings, chatMeta];
+  /// A chat's log, `conv.jsonl`: the one namespace that is not a document,
+  /// replicated by the chat mirror over the arms of its own wire.
+  static const chatLog = DataNamespace(
+    "chatLog",
+    scope: SettingScope.chat,
+    replication: DataReplication.log,
+    replica: ReplicaStorage.memory,
+  );
 
+  /// Every namespace: each kind of data the app keeps is one of them.
+  static const all = [settings, projectSettings, chatMeta, chatLog];
+
+  /// The namespaces the store holds, one per settings level: the only ones a
+  /// peer's offer or write may name.
+  static final documents = [
+    for (final namespace in all)
+      if (namespace.replication == DataReplication.document) namespace,
+  ];
+
+  /// The document namespace that holds [scope]'s settings.
   static DataNamespace of(SettingScope scope) => switch (scope) {
     SettingScope.app => settings,
     SettingScope.project => projectSettings,
     SettingScope.chat => chatMeta,
   };
 
-  /// The settings namespace a peer named, or null where the name is none this
-  /// build writes.
+  /// The document namespace a peer named, or null where the name is none this
+  /// build writes a document for.
   static DataNamespace? named(String name) {
     for (final namespace in documents) {
       if (namespace.name == name) return namespace;
@@ -446,6 +481,9 @@ class AppData {
     String? project,
     String? chat,
   ) {
+    if (namespace.replication != DataReplication.document) {
+      throw ArgumentError.value(namespace, "namespace", "not a document");
+    }
     final name = namespace.name;
     if (!origin.isHere) _checkName(origin.deviceId!, "device id");
     if (project != null) _checkName(project, "project");

@@ -308,6 +308,44 @@ void main() {
     ]);
   });
 
+  test("a chat's log is no document a peer may offer or write", () async {
+    await connect();
+    await pair._send("B")(
+      "A",
+      SyncMessage.dataOffer(
+        namespace: DataNamespaces.chatLog.name,
+        origin: "B",
+        fields: {
+          "totalContext": {
+            "v": 1000000,
+            "at": DateTime.utc(2026, 1, 6).millisecondsSinceEpoch,
+            "by": "B",
+          },
+        },
+      ),
+    );
+    await settle();
+    expect(
+      a.data.has(SettingsOrigin.device("B"), DataNamespaces.settings),
+      isFalse,
+    );
+    await a.sync.receivedWrite(
+      "B",
+      SyncDataWrite(
+        requestId: "r0",
+        namespace: DataNamespaces.chatLog.name,
+        origin: "A",
+        key: SettingKeys.totalContext.key,
+        value: 1000000,
+        at: DateTime.utc(2026, 1, 6).millisecondsSinceEpoch,
+      ),
+    );
+    final refused = pair.sent["A"]!.last as SyncReply;
+    expect(refused.ok, isFalse);
+    expect(refused.reason, contains(DataNamespaces.chatLog.name));
+    expect(a.read(SettingKeys.totalContext), isNull);
+  });
+
   test("a peer's write to this device's own key is refused", () async {
     await connect();
     await b.sync.receivedWrite(

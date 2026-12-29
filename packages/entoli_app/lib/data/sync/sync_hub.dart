@@ -201,6 +201,13 @@ class SyncHub implements ArtifactBytes, RemoteWriter {
   final _transfers = ResourceTransfers();
 
   late final _mirroring = ChatMirroring(_host, _chats);
+
+  /// The namespaces that do not travel as documents, each with the feature
+  /// that replicates it on its own wire: a chat's log has the mirroring.
+  late final _replicators = <DataNamespace, SyncFeature>{
+    DataNamespaces.chatLog: _mirroring,
+  };
+
   late final _writes = ChatWrites(_host, _chats, () => settingsSync.data);
   late final _turns = DrivenTurns(_host, _chats);
   late final _subAgents = SubAgentTranscripts(_host, _chats);
@@ -294,6 +301,12 @@ class SyncHub implements ArtifactBytes, RemoteWriter {
     _host.requests.heard(peer, message);
   }
 
+  /// The replicator of [namespace]: the feature that serves every arm of the
+  /// wire it travels on.
+  SyncFeature _replicator(DataNamespace namespace) =>
+      _replicators[namespace] ??
+      (throw StateError("nothing replicates ${namespace.name}"));
+
   /// The feature each arm is about. Exhaustive, so a new arm does not
   /// compile until it is given to one.
   SyncFeature _featureFor(SyncMessage message) => switch (message) {
@@ -304,7 +317,7 @@ class SyncHub implements ArtifactBytes, RemoteWriter {
     SyncCardStatesPatch() ||
     SyncChatMoved() ||
     SyncChatDeleted() ||
-    SyncCopyIndex() => _mirroring,
+    SyncCopyIndex() => _replicator(DataNamespaces.chatLog),
     SyncStateWrite() || SyncRetitle() || SyncChatDelete() => _writes,
     SyncPromptSend() ||
     SyncChatStart() ||

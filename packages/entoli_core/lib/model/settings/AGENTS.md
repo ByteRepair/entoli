@@ -10,12 +10,15 @@ kept of each paired device's. A document is addressed by its `SettingsOrigin`,
 its `DataNamespace`, its project and its chat. The namespaces are
 `DataNamespaces`, one per settings level (`DataNamespace.scope`): `settings`
 (`settings.json`), `projectSettings` (`projects/<p>/project.json`) and
-`chatMeta` (`<chat>/meta.json`). A namespace also declares where the replica of
-a paired device's document is kept (`DataNamespace.replica`):
-`ReplicaStorage.disk` for `settings`, `ReplicaStorage.memory` for a project's
-and a chat's, whose files are the device's own and are never kept here. A chat's
-log is not a document and has no namespace: the chat mirror serves it
-(`mirroring.md` in `packages/entoli_app/lib/data/sync/`).
+`chatMeta` (`<chat>/meta.json`). `DataNamespace.replication` says how a
+namespace's data reaches another device: a document's travels as stamped keys,
+and the one namespace that is not a document, `chatLog`, on its own wire, which
+the chat mirror serves (`mirroring.md` in `packages/entoli_app/lib/data/sync/`).
+The store holds the documents only, and only they are what a peer's offer or
+write may name. A namespace also declares where the replica of a paired
+device's document is kept (`DataNamespace.replica`): `ReplicaStorage.disk` for
+`settings`, `ReplicaStorage.memory` for a project's and a chat's, whose files
+are the device's own and are never kept here.
 
 This device's origin reads and writes the files the app always had. A paired
 device's origin, `SettingsOrigin.device(id)`, is the replica the sync layer
