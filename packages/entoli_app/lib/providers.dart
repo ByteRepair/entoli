@@ -607,6 +607,17 @@ abstract class DocumentNotifier<T> extends Notifier<T> {
   }
 }
 
+/// [loaded] with each provider's preset default models over the ones its entry
+/// stored, unsaved: the next save writes them. Every origin's settings are
+/// read as this, this device's and a paired device's alike.
+AppSettings _presetsOver(AppSettings loaded) {
+  if (loaded.llmProviders.isEmpty) return loaded;
+  return loaded
+    ..llmProviders = [
+      for (final p in loaded.llmProviders) withPresetDefaults(p),
+    ];
+}
+
 class AppSettingsNotifier extends DocumentNotifier<AppSettings> {
   @override
   SettingAddress get address => SettingAddress.app(SettingsOrigin.here);
@@ -621,15 +632,8 @@ class AppSettingsNotifier extends DocumentNotifier<AppSettings> {
 
   /// What the local document says, as this notifier hands it out.
   @override
-  AppSettings current(SettingsRepo repo) {
-    final loaded = repo.appAt(SettingsOrigin.here).copy();
-    if (loaded.llmProviders.isEmpty) return loaded;
-    // The presets' current default models, unsaved: the next save writes them.
-    return loaded
-      ..llmProviders = [
-        for (final p in loaded.llmProviders) withPresetDefaults(p),
-      ];
-  }
+  AppSettings current(SettingsRepo repo) =>
+      _presetsOver(repo.appAt(SettingsOrigin.here).copy());
 
   @override
   Future<void> save(AppSettings next) => ref
@@ -1025,9 +1029,10 @@ final deviceModelsAtProvider = Provider.autoDispose
         serving: [
           for (final config in settings.llmProviders) providerOf(config),
         ],
-        cutsUtterances: ref.watch(
-          voiceProvider.select((voice) => voice.hasModelCatalog),
-        ),
+        // Whether that device cuts utterances is its own microphone pipeline's
+        // to say, and it does not travel here; a transcription pick is that
+        // device's own, so its providers serve what they serve.
+        cutsUtterances: true,
       );
     });
 
@@ -1084,7 +1089,7 @@ final deviceAppSettingsProvider = Provider.autoDispose
     .family<AppSettings, String>((ref, deviceId) {
       final origin = SettingsOrigin.device(deviceId);
       ref.watch(documentChangedProvider(SettingAddress.app(origin)));
-      return ref.watch(settingsRepoProvider).appAt(origin);
+      return _presetsOver(ref.watch(settingsRepoProvider).appAt(origin));
     });
 
 /// A token that changes whenever the document its address names does: what a

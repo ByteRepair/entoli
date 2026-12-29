@@ -89,8 +89,8 @@ LlmProvider providerOf(LlmProviderConfig config) {
 
 /// [config] with its preset's default models. An entry stores them from the
 /// day it was added and nothing lets the user change them, so the preset's
-/// win: a release that changes a default reaches entries made before it. The
-/// settings notifier puts them over every entry it loads.
+/// win: a release that changes a default reaches entries made before it. Every
+/// origin's settings are read with them over each entry.
 LlmProviderConfig withPresetDefaults(LlmProviderConfig config) {
   final preset = config.api.isCli
       ? cliPresetOf(config.api).config

@@ -301,7 +301,7 @@ limits, so compaction reads the Total Context setting and a reply the
 response length fallback. A launch with no copy asks again, so an offline
 one is a Skip each time until the network is back. A preset's Defaults are the
 preset's, not the entry's: an entry carries the ids it was added with, and
-the settings notifier's load puts the current preset's over them
+reading any origin's settings puts the current preset's over them
 (`withPresetDefaults`), so a release that changes one reaches providers
 connected before it.
 

@@ -1,9 +1,14 @@
+import "package:entoli_app/app/voice/voice_slots.dart"
+    show voiceRecognitionSlot;
+import "package:entoli_app/data/builtin/llm/providers/presets.dart"
+    show OllamaCloudProvider;
 import "package:entoli_app/data/sync/sync_hub.dart";
 import "package:entoli_app/providers.dart";
 import "package:entoli_app/ui/settings/paired_device_page.dart";
 import "package:entoli_app/ui/settings/paired_device_settings_page.dart";
 import "package:entoli_app/ui/settings/settings_category.dart";
 import "package:entoli_core/model/app_data.dart";
+import "package:entoli_core/model/llm_provider.dart";
 import "package:entoli_core/model/permission.dart" show ApproveMode;
 import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/settings/address.dart";
@@ -178,6 +183,87 @@ void main() {
     });
     // Nothing of this device's own settings moved.
     expect(app.container.read(appSettingsProvider).totalContext, 400000);
+  });
+
+  testWidgets("its LLM page reads its providers with their presets' defaults", (
+    tester,
+  ) async {
+    // An entry stores the default models of the day it was added; the page
+    // shows what this release's preset says, as its own page would.
+    final stale = OllamaCloudProvider.preset.copyWith(
+      id: "ollama",
+      defaultModelId: "glm-4.6",
+    );
+    await openLaptop(
+      tester,
+      held: {
+        SettingKeys.llmProviders: [stale],
+      },
+    );
+    await openLlm(tester);
+    final preset = OllamaCloudProvider.preset.defaultModelId!;
+    await scrollTo(tester, find.text("Using $preset"));
+
+    expect(find.text("Using $preset"), findsOneWidget);
+    expect(find.text("Using glm-4.6"), findsNothing);
+  });
+
+  test("its model settings resolve with the preset's defaults too", () async {
+    hub = await testSyncHub();
+    app = TestApp.create(hub: hub);
+    final origin = SettingsOrigin.device("d1");
+    final stale = OllamaCloudProvider.preset.copyWith(
+      id: "ollama",
+      defaultModelId: "glm-4.6",
+      defaultLightModelId: "nemotron-3-nano:30b",
+    );
+    await app.container.read(appDataProvider).writeAll(
+      origin,
+      DataNamespaces.settings,
+      {
+        SettingKeys.llmProviders: [stale],
+      },
+    );
+
+    final resolved = app.container.read(resolvedSettingsAtProvider(origin));
+    expect(resolved.defaultModelId, OllamaCloudProvider.preset.defaultModelId);
+    expect(
+      resolved.titleModelId,
+      OllamaCloudProvider.preset.defaultLightModelId,
+    );
+    // This device's own settings are its own.
+    expect(app.container.read(appSettingsProvider).llmProviders, isEmpty);
+  });
+
+  test("its models are not cut by this device's voice", () async {
+    // This device's engines cut utterances where a paired device's may not:
+    // that is its own microphone pipeline, and nothing synced says otherwise.
+    hub = await testSyncHub();
+    app = TestApp.create(hub: hub, voice: FakeVoice(hasModelCatalog: false));
+    expect(app.container.read(deviceModelsProvider).cutsUtterances, isFalse);
+    const config = LlmProviderConfig(
+      id: "gpu",
+      api: LlmApi.openai,
+      baseUrl: "http://gpu.local:8000/v1",
+    );
+    await app.container.read(appDataProvider).writeAll(
+      SettingsOrigin.device("d1"),
+      DataNamespaces.settings,
+      {
+        SettingKeys.llmProviders: [config],
+      },
+    );
+
+    final remote = app.container.read(
+      deviceModelsAtProvider(SettingsOrigin.device("d1")),
+    );
+    expect(
+      remote.model(modelRoles.slotOf(voiceRecognitionSlot.keys), (
+        providerId: "gpu",
+        modelId: "whisper-1",
+      )),
+      isNotNull,
+    );
   });
 }
 
