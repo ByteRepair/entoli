@@ -15,74 +15,10 @@ call template — is `Connector` (`../connectors/`); see "Connectors" in
 `packages/entoli_core/lib/agent/connectors/AGENTS.md`. What is the integration's own is
 below.
 
-**An integration is three levels, each with one job.**
-
-- `Integration` (`integration.dart`) is the base: its `IntegrationKind`, the
-  system's permission (`access`, `requestAccess`, `openSystemSettings`), the
-  tools it adds to a turn (`ToolSource.tools`), its `children` and whether the
-  device has what backs it (`available`).
-- The domain subclass — `LocationIntegration`, `CalendarIntegration`,
-  `TasksIntegration`, `ClockIntegration`, `MusicIntegration`,
-  `EmailIntegration`, `MessagesIntegration`, `MessageHistoryIntegration`,
-  `HealthIntegration`, one
-  directory each — declares what the integration does and builds its tools
-  once over that, so every platform's tool says and does the same thing. What every source shares is the domain's too: `current()`
-  keeps a reading for `freshFor` (two minutes, the IP guess ten) and shares one
-  in flight between a turn and its sub-agents, over the platform's `read()`;
-  `DeviceLocation.placeOf` words the place, from the city, region and country
-  each platform hands up.
-- A platform's subclass implements the data and the permission and nothing else:
-  `AppleLocation` and `AndroidLocation` in the `entoli_integrations` adapter,
-  each over its own Pigeon contract, and `IpLocation` here, which is plain HTTP
-  and needs no adapter.
-
-**What a platform can do past the least is an interface, not a flag.** The
-domain class declares what every platform has (a clock sets alarms and timers;
-an email integration drafts) and an `abstract interface class` each thing only
-some have: `ListsAlarms`, `ReadsNextAlarm`, `SearchesMusic`,
-`PlaysMusicByQuery`, `ReadsEmail`, `SendsEmail`, `DraftsMessages`,
-`SendsMessages`, `AnswersInvitations`, `ShowsInvitations`. The platform class implements the ones it does, and the domain
-class's `tools()` matches on them (`if (this case final SendsEmail mail)`), so
-a tool exists only where its call can work and nothing is asked at run time
-whether it is supported.
-
-A tool is an `IntegrationCallTool<R>`, the connectors' template over an
-integration: `parse` reads the
-arguments into a request through `ToolArgs` (`../connectors/tool_args.dart`, its
-`ToolArgError` the message the model reads), `describe` words what it will do,
-and `perform` does it, its answer JSON-encoded unless it is already text. Set
-`changes` and the call goes through the approval gate with the description as
-its banner. Times cross as `wireTime`, ISO 8601 local with its offset, so the
-model need not know the device's zone. A tool that only reads and takes nothing is an
-`IntegrationReadTool`. The banner words its moments as the rest of the app
-does (`model/date_words.dart`); the JSON the model reads keeps `wireTime`.
-An integration no system permission stands in front of mixes in
-`NeedsNoPermission`.
-
-**Text other people wrote is marked untrusted.** An event's title, an email, a
-message or a shared file can carry a prompt injection as a web page can, so a
-tool's result is marked as one is (see "Untrusted text" in
-`packages/entoli_core/lib/agent/AGENTS.md`). `ToolAnswer` (`../connectors/tool_answer.dart`)
-decides it: a string is the app's own words, anything else is the device's data,
-and text out of a file is `ToolAnswer.quoting`. Only an integration that is
-`trusted` (the clock, the location) goes unmarked. The permission classifier is
-handed a change's description with its arguments, as `untrusted_description`,
-since `{"id": …}` names nothing.
-
-**A saved event is read back.** `calendar_save_event` answers with
-`CalendarIntegration.event`, not the object it saved, and names what the store
-did not keep; on Apple `event` opens a fresh `EKEventStore`, the app's own
-holding its events in memory. A repeating event is not, its id not always naming
-the occurrence changed. It cannot catch an account's sync putting the old event
-back later, so a change to a calendar that syncs after the save (`syncsLater`)
-says that it may.
-
-`IntegrationKind` is held apart from the class because an agent's file reaches
-devices with no implementation: `catalog.dart` lists every kind the build knows,
-and the editor writes its list against that, not against this device.
-
-An integration reaches the offer among `ToolOffer.connectors`, typed
-`ToolSource`; see "Connectors" for why.
+See `classes.md` — the three levels an integration has, the interfaces for
+what only some platforms do, the call tool and its untrusted marking, and the
+read-back after a calendar save. Read it when changing an integration class or
+its tools.
 
 ## Behind a skill
 
@@ -124,60 +60,9 @@ names the whole lineage.
 
 ## One source per device
 
-A device has one implementation of a kind. Where the platform has its own source
-the core's fallback is not bound beside it (`deviceIntegrations()` in the
-adapter): the agent is never handed a guess where a fix was there to be had. The
-location is CoreLocation on iOS and macOS, `LocationManager` on Android, and
-ipinfo.io's guess from the IP address on Linux and Windows, marked
-`approximate`.
-
-The location is the only one with a fallback. Every other integration exists
-on a platform only where the platform has an API for it, and is not listed
-where it has none:
-
-- **Calendar**: EventKit on iOS and macOS, `CalendarContract` on Android,
-  Evolution Data Server over D-Bus on Linux. **Tasks** under it: EventKit's
-  reminders, and Evolution's task lists; Android has no tasks provider.
-  **Invitations**: Android answers one for the user (`calendar_respond`). On
-  iOS `calendar_open_invitation` opens the system's event sheet, where the
-  user answers, EventKit's participant status being read-only. macOS has no
-  such sheet, and iCalendar's `PARTSTAT` reaches the organizer only where the
-  server does the scheduling, so the rest have neither tool.
-- **Clock**: AlarmKit on iOS, which lists and cancels what Entoli set; the
-  Clock app's intents on Android, which can say only when the next alarm
-  rings. The desktops have no alarm API.
-- **Music**: the Music app over Apple Events on macOS (its songs and
-  playlists searched), MediaPlayer on iOS (the library searched), whatever
-  app is playing on Android through its media session (notification access;
-  played by name through the play-from-search intent), MPRIS on Linux (its
-  playlists searched), and the Global System Media Transport Controls on
-  Windows (whichever app has a media session; no library is shared, so
-  nothing is searched or played by name).
-- **Email**: Mail over Apple Events on macOS, which reads, drafts and sends;
-  the compose sheet on iOS and the compose intent on Android, which draft;
-  the user's account over IMAP and SMTP on Linux and Windows, which reads,
-  files drafts in the Drafts folder and sends.
-- **Messages**: Messages over Apple Events on macOS, which lists the
-  conversations and sends, with **Read Message History** under it reading
-  `chat.db`; the compose sheet on iOS and the SMS intent on Android, which
-  draft.
-- **Health**: Health Connect on Android, HealthKit on iOS, one contract
-  for both. Neither desktop has a health store an app can reach.
-- **External Files**: folders picked from the system's file picker on iOS
-  and Android, which is where every cloud provider on a phone hands its
-  files over (iCloud Drive, Google Drive, Dropbox, Nextcloud), so one picker
-  reaches them all with no account of ours. The desktops have none and need
-  none: their providers sync to ordinary folders, which a work folder grants.
-
-Where a platform has no source of its own for the calendar (Windows), the
-user's account over CalDAV stands in, its task lists as Tasks. Evolution's
-calendar and a CalDAV server's are one class, `IcalCalendar` in the adapter,
-over the books of an `IcalBooks`.
-
-`available()` is how a device without the service is left out: Linux without
-Evolution, a phone with no mail app or that cannot text, an Android with no
-clock app. `DeviceIntegrations.states()` skips an integration that is not, and
-its children with it.
+Which platform implements which integration, the location fallback and
+`available()`: `packages/entoli_core/lib/agent/integrations/platforms.md` —
+read it when changing a platform's integration or adding one.
 
 ## Switched on, and granted
 
@@ -204,91 +89,22 @@ refusal is still askable, a second is `denied`.
 
 ## Settings
 
-An integration that reaches an account rather than a system service declares
-what the user fills in: `Integration.fields`, each an `IntegrationField` over
-a `Setting` of the settings schema (`model/settings/setting.dart`), so a field
-is a key and a codec like every other setting, plus the words the form asks
-with. Settings > Integrations draws a pencil beside the switch of every
-integration with fields, and the form is built from them: a text box for text
-and numbers, hidden for a `secret` field, a list for an enum (named by
-`FieldChoice.label` where the enum has one).
-
-What was filled in is kept by `DeviceIntegrations` in `integrations.json`
-under `settings`, by integration id, but a secret field, which goes to
-`AppSecrets` (`integration-secrets`, keyed `<id>.<field>`) — out of backups
-either way, being this device's account. It is handed to the integration as
-its `settings`, secrets merged back in, before anything is asked of it and
-again on each save. Saving first calls `checkSettings`, which signs in, so
-what does not work is said in the form and nothing is kept.
-
-A field may also be a list of folders (`FolderListField`,
-`picked_folders.dart`), which the form fills from the picker the field
-carries (`PicksFolders`) rather than from typing: a row per folder, drawn in the error colour where it no longer opens,
-an X that removes it, and Add folder. A folder that stops opening — moved,
-deleted, its provider's app removed — is the user's to remove and pick again;
-nothing repairs it. Each is a `PickedFolder`, the name it is shown and
-addressed by (`Name (2)` where it is taken) and the platform's handle, which
-only the platform reads.
-
-`NeedsSettings` is the access of such an integration: `unset` until every
-field it needs is filled, then granted, with no system prompt. Switching an
-unset integration on, from the page or from an agent's request, opens its
-form first (`switchOnWithSetup`), and a form closed unsaved leaves it off.
+See `settings.md` — what an integration declares for the user to fill in, the
+pencil and the form, where the answers and secrets are kept, picked folders,
+and `NeedsSettings`. Read it when changing an integration's fields or their
+form.
 
 ## Health
 
-`HealthIntegration` is the tools and the store's interface; what each type
-means is `health_data.dart`, and a type is an object that acts for itself.
-`HealthType` is sealed: a `TotalType` (steps, water) reads as one sum per
-local day, the store deduplicating what two sources both counted, since raw
-step samples from a watch and a phone add up to double; a `SampledType` reads
-as each entry, the newest 300 — a `MeasuredType`, blood pressure, sleep and
-workouts. Each type parses what `health_log` is given into its own
-`HealthEntry` (`Measurement`, `BloodPressure`, `Amount`, `Sleep`, `Workout`),
-and each entry words its approval banner and the JSON the model reads, so
-the tools are a line each and adding a type touches one class. Every type
-has one unit (kg, kcal, mmol/L…) so the model never converts, and the sleep
-stages and workout activities are enums both platforms map to (Apple's
-"core" sleep is Health Connect's light; an activity neither names is
-`other`). The types read through `HealthStore`, an interface the
-integration implements, so they need not import it. Its answers are numbers
-and the app's own words, so it is `trusted`.
-
-HealthKit never says whether reading was allowed: a refused type reads as
-empty, and access is granted once its sheet has been shown. Health Connect
-says, and a read it refused is the model's error. The skill tells the model
-that no data is not proof of none.
+The types, entries and both stores:
+`packages/entoli_core/lib/agent/integrations/health/AGENTS.md` — read it when
+changing a health type or an entry.
 
 ## External Files
 
-`ExternalFilesIntegration` is the domain: its one field is the folders, and
-it is `unset` until one is picked. The agent names a file by its folder's
-name and the path inside it, `iCloud Drive/Notes/todo.md`; a path with `.`
-or `..` is refused, and a folder that no longer opens is not there at all.
-A platform implements the picker and four calls on a path — `opens`,
-`list`, `copyOut` and `copyIn` — and throws `NothingAt` where a path names
-nothing. Reading, searching and writing text are built here over those, so
-both phones mean the same by each tool.
-
-The tools: `external_files_list`, `external_files_search` (by name, a
-breadth-first walk that stops after 500 folders, since a provider lists one
-folder per call and may be slow), `external_files_read` (text up to 256 KB),
-`external_files_write`, and `external_files_fetch` and `external_files_put`,
-which copy a file between a shared folder and the turn's workspaces. Neither
-phone's shell can see a picked folder, so a copy in the workspace is how
-`bash` and the file tools work on one; and a copy goes only to and from the
-workspaces, so nothing else on the device reaches a shared folder. Writing and
-putting are gated; fetching only writes the workspace, which is the agent's
-already. Read and write go through a temporary file, so a platform copies
-files and never hands their bytes over its channel.
-
-A copy goes where `realPath` says, so a link the agent made in its workspace
-cannot point one elsewhere, and a fetch to a folder lands inside it.
-
-Those tools need the turn's paths, which is what `IntegrationTurnTool` is:
-the call tool's template with the turn handed to its work. Every other
-integration tool is an `IntegrationCallTool`, which needs nothing of the
-turn.
+The path, the platform calls and the tools over them:
+`packages/entoli_core/lib/agent/integrations/files/AGENTS.md` — read it when
+changing the files integration or its tools.
 
 ## Per agent
 
@@ -315,8 +131,8 @@ never on the word of a page, a message or a file.
 
 A project takes them away with `AgentCapability.integrations`, which flows into
 `AgentCapabilities.integrations` like every other capability and gates each
-`IntegrationTool`'s `offered`: the anonymous built-in does, since where the user
-is, is who they are. Sub-agents get the parent turn's integrations. The local
+integration's `ConnectorTool.offered`: the anonymous built-in does, since where
+the user is, is who they are. Sub-agents get the parent turn's integrations. The local
 model's warm-up builds its offer with none, so a turn with an integration misses
 the warmed prefix.
 

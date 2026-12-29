@@ -131,6 +131,10 @@ what was verified from where live in `Runner/entoli.icon/AGENTS.md`. The
 
 ## The DMG
 
+macOS builds on this host natively: `flutter build macos`, packaged by
+`tool/macos/make-dmg.sh build/macos/Build/Products/Release/Entoli.app dist/entoli.dmg`.
+See "The entitlements" above for the entitlements and signing.
+
 See `dmg.md` — `make-dmg.sh`, signing and notarization, hardened runtime
 prompts and the window layout. Read it when changing macOS packaging or release
 signing.
