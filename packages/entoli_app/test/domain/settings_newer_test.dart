@@ -110,6 +110,40 @@ void main() {
     expect(ours.turnMaxSteps, 40);
   });
 
+  test("a group member an offer leaves out keeps the group's stamp", () {
+    final ours = at(1, () => ChatMeta(provider: "p1", model: "m1"));
+    final theirs = ChatMeta()
+      ..doc.putRaw(
+        "model",
+        "m2",
+        stamp: Stamp(at: DateTime.utc(2026, 1, 1, 2).millisecondsSinceEpoch),
+      );
+    expect(
+      merge(ours.doc, theirs.doc, scope: SettingScope.chat, localWins: true),
+      isTrue,
+    );
+    expect(ours.model, "m2");
+    expect(ours.provider, isNull);
+    // The stamp it went under is the group's, not none: an older offer
+    // naming the provider again does not bring it back.
+    expect(ours.doc.stampOf("provider"), isNotNull);
+    final older = at(1, () => ChatMeta(provider: "p0"));
+    expect(
+      merge(ours.doc, older.doc, scope: SettingScope.chat, localWins: true),
+      isFalse,
+    );
+    expect(ours.provider, isNull);
+  });
+
+  test("a copy knows the stamp a cleared key was read at", () {
+    final meta = at(2, () => ChatMeta(headless: true));
+    at(3, () => meta.headless = null);
+    final copy = meta.doc.copy();
+    expect(copy.isCopy, isTrue);
+    expect(copy.readStampOf("headless"), meta.doc.stampOf("headless"));
+    expect(copy.readStampOf("headless"), isNotNull);
+  });
+
   test("a key of another level is not merged into the document", () {
     final ours = ChatMeta().doc;
     final theirs = SettingsDocument(

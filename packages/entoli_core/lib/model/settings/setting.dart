@@ -512,7 +512,8 @@ class SettingsDocument {
       _tracking = other._tracking,
       _json = Map.of(other._json),
       _modified = Map.of(other._modified),
-      _read = {for (final key in other._json.keys) key: other._modified[key]} {
+      // A cleared key is stamped and not held, and still counts as read.
+      _read = {for (final key in other.keys) key: other._modified[key]} {
     _cache.addAll(other._cache);
   }
 

@@ -220,6 +220,9 @@ bool _mergeGroup(
   required bool localWins,
 }) {
   int? mine, theirs;
+  // The stamp the group travels on: what a member the offer leaves out is
+  // cleared under, so an older offer cannot bring it back.
+  Stamp? taken;
   var offeredAny = false;
   var holdsAny = false;
   for (final setting in group) {
@@ -230,8 +233,12 @@ bool _mergeGroup(
     final field = offered[key];
     if (field == null) continue;
     offeredAny = true;
-    final there = wireStamp(field)?.at;
-    if (there != null && (theirs == null || there > theirs)) theirs = there;
+    final stamp = wireStamp(field);
+    final there = stamp?.at;
+    if (there != null && (theirs == null || there > theirs)) {
+      theirs = there;
+      taken = stamp;
+    }
   }
   // An offer with none of the group says nothing of it, not that it went.
   if (!offeredAny) return false;
@@ -246,7 +253,7 @@ bool _mergeGroup(
       target,
       key,
       field?["v"],
-      field == null ? null : wireStamp(field),
+      field == null ? taken : wireStamp(field),
     )) {
       changed = true;
     }

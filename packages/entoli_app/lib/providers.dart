@@ -1089,7 +1089,8 @@ final deviceAppSettingsProvider = Provider.autoDispose
     .family<AppSettings, String>((ref, deviceId) {
       final origin = SettingsOrigin.device(deviceId);
       ref.watch(documentChangedProvider(SettingAddress.app(origin)));
-      return _presetsOver(ref.watch(settingsRepoProvider).appAt(origin));
+      // A copy: the presets are written through the settings' own setters.
+      return _presetsOver(ref.watch(settingsRepoProvider).appAt(origin).copy());
     });
 
 /// A token that changes whenever the document its address names does: what a

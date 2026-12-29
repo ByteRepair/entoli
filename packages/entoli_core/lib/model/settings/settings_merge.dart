@@ -173,8 +173,13 @@ class SyncedProviders extends SyncedKind {
     );
   }
 
+  // A peer's item can carry any JSON under a field: a name that is not a
+  // string is no name, and the id stands in for it.
   static String _nameOf(String key, Map<String, Object?> item) =>
-      providerNameKey(item["name"] as String? ?? idOf(key)!);
+      providerNameKey(switch (item["name"]) {
+        final String name => name,
+        _ => idOf(key)!,
+      });
 }
 
 /// The remote MCP servers, an item each; a server's sign-in is each device's

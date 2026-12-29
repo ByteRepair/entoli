@@ -941,13 +941,16 @@ class ChatRepository {
   /// On a paired device's chat this is what its home published with the chat's
   /// settings, held to that device's Total Context: the model's window is a
   /// fact about the catalog where the chat runs, which this device may not
-  /// have.
+  /// have. Where the home has published none, the catalog here answers, as it
+  /// did before a window was published at all.
   Future<int> contextWindowOf(String chatId, {String? participant}) async {
     final origin = originOf(chatId);
     final settings = _appSettings(origin);
     final meta = await loadMeta(chatId);
     if (!origin.isHere) {
-      return settings.contextWindow(_publishedWindow(meta, participant));
+      if (_publishedWindow(meta, participant) case final window?) {
+        return settings.contextWindow(window);
+      }
     }
     final project = participant == null ? null : await projectOf(chatId);
     return settings.contextWindow(

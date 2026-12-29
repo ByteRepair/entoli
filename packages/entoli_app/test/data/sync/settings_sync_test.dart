@@ -622,6 +622,38 @@ void main() {
     expect(a.read(SettingKeys.totalContext), 1000000);
   });
 
+  test("an item key the owner moved since it was read is refused", () async {
+    await connect();
+    await a.sync.choose("B", "A");
+    await settle();
+    final day = DateTime.utc(2026, 1, 10);
+    a.doc.putRaw(
+      SettingKeys.llmProviders.key,
+      const <Object?>[],
+      stamp: Stamp(at: day.millisecondsSinceEpoch, by: "A"),
+    );
+    await a.data.persist(SettingsOrigin.here, DataNamespaces.settings);
+    await settle();
+    await a.sync.receivedWrite(
+      "B",
+      SyncDataWrite(
+        requestId: "r12",
+        namespace: "settings",
+        origin: "A",
+        fields: {
+          SettingKeys.llmProviders.key: {
+            "v": const <Object?>[],
+            "at": DateTime.utc(2026, 1, 9).millisecondsSinceEpoch,
+            "by": "A",
+          },
+        },
+      ),
+    );
+    final reply = pair.sent["A"]!.last as SyncReply;
+    expect(reply.ok, isFalse);
+    expect(reply.reason, contains("llmProviders"));
+  });
+
   test("a group with one stale key lands whole or not at all", () async {
     await connect();
     await a.sync.choose("B", "A");

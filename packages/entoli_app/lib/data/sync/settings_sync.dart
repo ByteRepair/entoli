@@ -851,8 +851,9 @@ class SettingsSync {
   /// Applies a peer's write to this device's own document: every key is
   /// checked before any is written, so the group lands whole or is refused
   /// whole. A key merged an item at a time ([SyncedNodes]) is merged, not
-  /// stamped, since the two devices' items settle together. Null where it
-  /// landed, or the reason it was refused.
+  /// stamped, since the two devices' items settle together — held to the same
+  /// stamp check, so an item the owner moved is refused rather than dropped.
+  /// Null where it landed, or the reason it was refused.
   Future<String?> _applyWrite(
     SettingsPairState state,
     String peerId,
@@ -899,6 +900,12 @@ class SettingsSync {
     }
     final merged = <String, Map<String, Object?>>{};
     final plain = <String, Map<String, Object?>>{};
+    final target = data.document(
+      SettingsOrigin.here,
+      namespace,
+      project: project,
+      chat: chat,
+    );
     for (final MapEntry(:key, :value) in write.fields.entries) {
       final setting = SettingKeys.byKey[key];
       if (scope == SettingScope.app &&
@@ -907,6 +914,11 @@ class SettingsSync {
         if (peerWriteRefusal(setting, scope: scope) case final refusal?) {
           return refusal;
         }
+        // The sender names the stamp it read the key under: an owner that has
+        // moved it since would drop the sender's item and answer ok.
+        if (target.stampOf(key) != wireStamp(value)) {
+          return "$key changed here since it was read";
+        }
         merged[key] = value;
       } else {
         plain[key] = value;
@@ -914,12 +926,6 @@ class SettingsSync {
     }
     final now = clock.now().millisecondsSinceEpoch;
     if (plain.isNotEmpty) {
-      final target = data.document(
-        SettingsOrigin.here,
-        namespace,
-        project: project,
-        chat: chat,
-      );
       final reason = applyWrite(
         target,
         scope: scope,
