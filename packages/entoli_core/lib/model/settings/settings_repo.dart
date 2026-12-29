@@ -249,14 +249,12 @@ class SettingsRepo {
   /// and a writer being bound.
   String? _remoteRefusal(Setting setting, SettingAddress at) {
     final device = at.origin.deviceId!;
-    final owner = data.document(at.origin, DataNamespaces.settings);
-    if (setting.refusal(at.scope, app: owner) case final refusal?) {
+    if (setting.refusal(at.scope) case final refusal?) {
       return switch (refusal) {
         SettingRefusal.notHere => _notHere(setting),
         SettingRefusal.ownDevice =>
           "${setting.key} is $device's own; it can only be changed there",
         SettingRefusal.unsynced => "${setting.key} stays on $device",
-        SettingRefusal.notShared => "$device does not share ${setting.key}",
       };
     }
     if (!data.isConnected(at.origin)) return "$device is not connected";

@@ -91,7 +91,8 @@ whose device is not connected:
 - `cached` (the default) — the replica last kept here, else the fallback;
 - `defaulted` — the fallback, never a stale machine-bound value (the sandbox,
   the rules, the approve mode, local models);
-- `local` — this device's value at the same address.
+- `local` — this device's value at the same address. No key declares it yet:
+  the policy is the schema's to carry.
 
 ## Merging
 
@@ -101,7 +102,7 @@ wire value under `v` and the stamp it last changed at), `everyDeviceFields`
 (its `everyDevice` keys alone, for a kept copy's meta), `mergeIntoReplica` (a
 peer's offer into the replica kept of its document), `mergeEveryDevice` (one
 shared value, the later change's) and `applyWrite` (a write sent to the owner,
-refused for a `thisDevice` key or one it does not publish). Each takes the
+refused for a `thisDevice` key or one that does not sync). Each takes the
 `SettingScope` of the document it writes into: a key that only belongs to
 another level is not written there, and an unknown key is kept as it came.
 

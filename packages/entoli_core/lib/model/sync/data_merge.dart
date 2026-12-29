@@ -302,32 +302,25 @@ bool _mergeOne(
 }
 
 /// The sentence a write of [setting] by another device into [scope]'s
-/// document is refused with, or null where it may land. [app] is the owner's
-/// app document, which the publication gates read.
-String? peerWriteRefusal(
-  Setting setting, {
-  required SettingScope scope,
-  required SettingsDocument app,
-}) => switch (setting.refusal(scope, app: app)) {
-  null => null,
-  SettingRefusal.notHere => "${setting.key} is not a setting here",
-  SettingRefusal.ownDevice =>
-    "${setting.key} is this device's own; it can only be changed here",
-  SettingRefusal.unsynced => "${setting.key} stays on this device",
-  SettingRefusal.notShared => "${setting.key} is not shared from here",
-};
+/// document is refused with, or null where it may land.
+String? peerWriteRefusal(Setting setting, {required SettingScope scope}) =>
+    switch (setting.refusal(scope)) {
+      null => null,
+      SettingRefusal.notHere => "${setting.key} is not a setting here",
+      SettingRefusal.ownDevice =>
+        "${setting.key} is this device's own; it can only be changed here",
+      SettingRefusal.unsynced => "${setting.key} stays on this device",
+    };
 
 /// Applies a peer's write of [fields] to [target], this device's own document,
 /// each key's value stamped [at] by the device [by]. A field carries the stamp
 /// the sender read the key at ([wireStamp]); a key that has moved here since
 /// is refused rather than overwritten, so the sender is told its page is
 /// stale. The group lands whole or not at all: every key is checked before any
-/// is written. [app] is the document this device's gates read. Null where it
-/// landed, or the reason it was refused.
+/// is written. Null where it landed, or the reason it was refused.
 String? applyWrite(
   SettingsDocument target, {
   required SettingScope scope,
-  required SettingsDocument app,
   required WireFields fields,
   required int at,
   required String by,
@@ -336,7 +329,7 @@ String? applyWrite(
   for (final MapEntry(key: key, value: field) in fields.entries) {
     final setting = SettingKeys.byKey[key];
     if (setting != null) {
-      final refusal = peerWriteRefusal(setting, scope: scope, app: app);
+      final refusal = peerWriteRefusal(setting, scope: scope);
       if (refusal != null) return refusal;
     }
     if (target.stampOf(key) != wireStamp(field)) {

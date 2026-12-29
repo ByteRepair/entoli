@@ -897,7 +897,6 @@ class SettingsSync {
           ? "$chat is not a chat on this device"
           : "${project ?? "the default project"} is not a project here";
     }
-    final own = _ownDoc(data);
     final merged = <String, Map<String, Object?>>{};
     final plain = <String, Map<String, Object?>>{};
     for (final MapEntry(:key, :value) in write.fields.entries) {
@@ -905,8 +904,7 @@ class SettingsSync {
       if (scope == SettingScope.app &&
           setting != null &&
           setting.merge.perItem) {
-        if (peerWriteRefusal(setting, scope: scope, app: own)
-            case final refusal?) {
+        if (peerWriteRefusal(setting, scope: scope) case final refusal?) {
           return refusal;
         }
         merged[key] = value;
@@ -925,7 +923,6 @@ class SettingsSync {
       final reason = applyWrite(
         target,
         scope: scope,
-        app: own,
         fields: plain,
         at: now,
         by: peerId,

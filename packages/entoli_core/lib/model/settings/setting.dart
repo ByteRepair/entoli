@@ -214,9 +214,6 @@ enum SettingRefusal {
 
   /// The key does not leave its device.
   unsynced,
-
-  /// The owner's settings say it does not travel.
-  notShared,
 }
 
 class Setting<T extends Object> {
@@ -268,13 +265,14 @@ class Setting<T extends Object> {
       sync && (publishWhile == null || app.of(publishWhile!));
 
   /// Why a write of this key into [scope]'s document from another device is
-  /// refused, or null where it may land. A write must clear [reach], [sync]
-  /// and the publication gates, which read the owner's app document [app].
-  SettingRefusal? refusal(SettingScope scope, {required SettingsDocument app}) {
+  /// refused, or null where it may land: what the declaration puts at that
+  /// level, who may change it, and whether it travels. Publication gates are
+  /// [publishedBy]'s, which decide what an offer carries, not what a write is
+  /// allowed: a key they withhold is still one this device may be asked for.
+  SettingRefusal? refusal(SettingScope scope) {
     if (!scopes.contains(scope)) return SettingRefusal.notHere;
     if (reach == SettingReach.thisDevice) return SettingRefusal.ownDevice;
     if (!sync) return SettingRefusal.unsynced;
-    if (!publishedBy(app)) return SettingRefusal.notShared;
     return null;
   }
 

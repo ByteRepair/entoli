@@ -213,6 +213,8 @@ void main() {
   test(
     "away, a local key answers from this device at the same address",
     () async {
+      // No key declares `away: local` yet: the policy is the schema's to
+      // carry, so it is pinned on a declaration of its own.
       const setting = Setting<String>(
         "awayLocal",
         StringCodec(),
@@ -232,6 +234,7 @@ void main() {
       expect(repo.resolve(setting, const SettingAddress.app(_home)), "there");
       data.disconnect("home");
       expect(repo.resolve(setting, const SettingAddress.app(_home)), "here");
+      expect(repo.own(setting, const SettingAddress.app(_home)), "here");
     },
   );
 
@@ -403,7 +406,7 @@ void main() {
     expect(refused.refused, "no room");
   });
 
-  test("what is its own, unsynced or not shared is refused", () async {
+  test("what is its own or unsynced is refused", () async {
     data.connect("home");
     final own = await repo.write(
       SettingKeys.appTheme,
@@ -420,19 +423,12 @@ void main() {
     );
     expect(unsynced.ok, isFalse);
 
-    const gated = Setting<String>(
-      "gated",
-      StringCodec(),
-      reach: SettingReach.everyDevice,
-      publishWhile: SettingKeys.syncMcpServers,
-    );
-    final notShared = await repo.write(
-      gated,
-      "x",
-      const SettingAddress.app(_home),
-    );
-    expect(notShared.ok, isFalse);
-    expect(notShared.refused, contains("does not share"));
+    // A publication gate is what an offer carries, not a refusal of its own:
+    // a gated key is still refused by its reach.
+    const at = SettingAddress.project(_home, project: "p");
+    final gated = await repo.write(SettingKeys.mcpServersOff, ["r1"], at);
+    expect(gated.ok, isFalse);
+    expect(gated.refused, contains("own"));
     expect(writer.calls, isEmpty);
   });
 
