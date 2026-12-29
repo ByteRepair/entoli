@@ -1,9 +1,11 @@
 import "dart:async";
 
 import "package:entoli_core/model/chat_repository.dart";
+import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/models.dart"
     show ChatState, ChatStateWithoutDraft;
 import "package:entoli_core/model/settings/address.dart";
+import "package:entoli_core/model/settings/origin.dart";
 import "package:entoli_core/model/sync/protocol.dart";
 
 import "peer_requests.dart";
@@ -32,6 +34,26 @@ class SyncHost {
   /// where the pair syncs. Bound by the hub; null in a test that is only
   /// about the wire.
   Future<void> Function(String peerId, SettingAddress at)? shareSettings;
+
+  /// [peer] is told the settings document of [chatId] in [project].
+  Future<void> shareChatMeta(LivePeer peer, String chatId, String? project) =>
+      shareSettings?.call(
+        peer.deviceId,
+        SettingAddress.chat(SettingsOrigin.here, chatId, project: project),
+      ) ??
+      Future.value();
+
+  /// The model windows [chatId] is measured against are this device's to
+  /// resolve, and travel in its settings document for a mirror to show them.
+  /// A write that did not land is the file's failure, not the chat's: the
+  /// settings still go, with the windows the document last held.
+  Future<void> publishWindows(String chatId) async {
+    try {
+      await repo?.publishContextWindows(chatId);
+    } catch (e) {
+      logFailure("sync", "$chatId's model windows were not kept", e);
+    }
+  }
 
   Future<bool> isProject(String? project) async =>
       await repo?.isProject(project) ?? false;

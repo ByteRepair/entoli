@@ -206,7 +206,7 @@ class PairedChats {
   final SyncPeers _peers;
 
   /// Where a mirror's settings replica lives, so it can go with the chat.
-  final AppData? Function()? _data;
+  final AppData? Function() _data;
 
   OfflineChats offline = OfflineChats.none();
 
@@ -297,11 +297,7 @@ class PairedChats {
         );
       } else if (mirror.peerId == peerId &&
           state.updatedAt.isAfter(mirror.state.updatedAt)) {
-        final was = mirror.state.project;
-        mirror.state = state;
-        if (was != state.project) {
-          unawaited(forgetSettings(peerId, state.id, was));
-        }
+        setState(mirror, state);
       }
     }
     relist();
@@ -313,23 +309,33 @@ class PairedChats {
     if (!isOf(peerId, chatId)) return;
     final mirror = _mirrors.remove(chatId)!;
     byteCache.drop(chatId);
-    unawaited(forgetSettings(peerId, chatId, mirror.state.project));
+    forgetSettings(peerId, chatId, mirror.state.project);
     relist();
     touch(chatId);
   }
 
+  /// [mirror]'s state replaced by [next], the replica filed under its old
+  /// project dropped where that moved: a chat's settings are filed under its
+  /// project.
+  void setState(MirrorChat mirror, ChatState next) {
+    final was = mirror.state.project;
+    mirror.state = next;
+    if (was != next.project) {
+      forgetSettings(mirror.peerId, next.id, was);
+    }
+  }
+
   /// Drops the replica kept of [peerId]'s settings for [chatId] at [project]:
   /// its settings are the chat's, so they go with it or with its move.
-  Future<void> forgetSettings(
-    String peerId,
-    String chatId,
-    String? project,
-  ) async => _data?.call()?.remove(
-    SettingsOrigin.device(peerId),
-    DataNamespaces.chatMeta,
-    project: project,
-    chat: chatId,
-  );
+  void forgetSettings(String peerId, String chatId, String? project) =>
+      unawaited(
+        _data()?.remove(
+          SettingsOrigin.device(peerId),
+          DataNamespaces.chatMeta,
+          project: project,
+          chat: chatId,
+        ),
+      );
 
   /// A kept chat whose device has not listed it since the app started is a
   /// mirror all the same, so that it is listed here.

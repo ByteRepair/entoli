@@ -96,7 +96,7 @@ BuiltinBackend createBackend(
   AppSettings app() => settings.appAt(SettingsOrigin.here);
   final backend = BuiltinBackend(
     config: config,
-    settings: settings,
+    settingsRepo: settings,
     shell: shell,
     webSearch: DuckDuckGoSearch(),
     mediaTools: mediaTools,

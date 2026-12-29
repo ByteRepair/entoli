@@ -291,9 +291,7 @@ class ScopedRadios<T extends Object> extends ConsumerWidget {
         ),
         child: RadioGroup<T>(
           groupValue: scope.shown(setting),
-          onChanged: (value) {
-            if (live) set(value);
-          },
+          onChanged: set,
           child: Column(
             children: [
               for (final MapEntry(key: value, value: (:name, :about))

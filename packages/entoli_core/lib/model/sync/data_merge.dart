@@ -77,8 +77,8 @@ bool sameFields(WireFields a, WireFields b) => _deep.equals(a, b);
 /// A document holding [fields] as they came: each value under the stamp it
 /// carries, for what is made from another device's answer rather than read
 /// from a file.
-SettingsDocument documentOf(WireFields fields, {bool root = false}) {
-  final doc = SettingsDocument(root: root, tracking: true);
+SettingsDocument documentOf(WireFields fields) {
+  final doc = SettingsDocument(tracking: true);
   for (final MapEntry(key: key, value: field) in fields.entries) {
     doc.putRaw(key, field["v"], stamp: wireStamp(field));
   }
@@ -141,12 +141,6 @@ bool _mergeFields(
   required bool Function(Setting? setting) allowed,
 }) {
   var changed = false;
-  // What only means something together travels whole, from the side whose
-  // last change to any of it was later.
-  final grouped = <String>{
-    for (final group in SettingKeys.groups)
-      for (final setting in group) setting.key,
-  };
   for (final group in SettingKeys.groups) {
     final parts = [
       for (final setting in group)
@@ -158,13 +152,19 @@ bool _mergeFields(
     }
   }
   for (final MapEntry(key: key, value: field) in offered.entries) {
-    if (handled.contains(key) || grouped.contains(key)) continue;
+    if (handled.contains(key) || _grouped.contains(key)) continue;
     final setting = SettingKeys.byKey[key];
     if (!allowed(setting)) continue;
     if (_mergeOne(target, key, field, localWins: localWins)) changed = true;
   }
   return changed;
 }
+
+/// The keys that only mean something together, which travel whole.
+final _grouped = {
+  for (final group in SettingKeys.groups)
+    for (final setting in group) setting.key,
+};
 
 /// One group taken whole where the offer's last change to any of it was later
 /// than this document's — or the same, where this document does not win.
@@ -197,16 +197,30 @@ bool _mergeGroup(
   for (final setting in group) {
     final key = setting.key;
     final field = offered[key];
-    final value = field?["v"];
-    final stamp = field == null ? null : wireStamp(field);
-    if (_deep.equals(target.rawOf(key), value) &&
-        target.stampOf(key) == stamp) {
-      continue;
+    if (_putField(
+      target,
+      key,
+      field?["v"],
+      field == null ? null : wireStamp(field),
+    )) {
+      changed = true;
     }
-    target.putRaw(key, value, stamp: stamp);
-    changed = true;
   }
   return changed;
+}
+
+/// [target] holding [value] under [stamp] at [key], whether it changed.
+bool _putField(
+  SettingsDocument target,
+  String key,
+  Object? value,
+  Stamp? stamp,
+) {
+  if (_deep.equals(target.rawOf(key), value) && target.stampOf(key) == stamp) {
+    return false;
+  }
+  target.putRaw(key, value, stamp: stamp);
+  return true;
 }
 
 /// Whether an offer's last change at [theirs] lands over this document's
@@ -231,8 +245,6 @@ bool _mergeOne(
   final value = field["v"];
   final theirs = wireStamp(field);
   final mine = target.stampOf(key);
-  final held = target.rawOf(key);
-  if (_deep.equals(held, value) && mine == theirs) return false;
   if (!_takes(
     mine?.at,
     theirs?.at,
@@ -241,8 +253,7 @@ bool _mergeOne(
   )) {
     return false;
   }
-  target.putRaw(key, value, stamp: theirs);
-  return true;
+  return _putField(target, key, value, theirs);
 }
 
 /// The sentence a write of [setting] by another device into [scope]'s
@@ -252,7 +263,7 @@ String? peerWriteRefusal(
   Setting setting, {
   required SettingScope scope,
   required SettingsDocument app,
-}) => switch (setting.refusal(scope, atOwner: false, app: app)) {
+}) => switch (setting.refusal(scope, app: app)) {
   null => null,
   SettingRefusal.notHere => "${setting.key} is not a setting here",
   SettingRefusal.ownDevice =>

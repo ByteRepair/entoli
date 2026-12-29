@@ -143,8 +143,7 @@ class ChatRepository {
   ChatRepository(
     this._store,
     this._backend,
-    this._data,
-    this._config, {
+    this._data, {
     required AppSettings Function(SettingsOrigin origin) appSettings,
     PromptLibrary Function(String? project)? libraryFor,
     ProjectFolders Function(String? project)? projectFolders,
@@ -167,12 +166,12 @@ class ChatRepository {
   /// Whether a chat's own pick names a model that is here; see [chatModelOf].
   final bool Function(ModelChoice pick) _modelHere;
 
-  /// Where this device's files live.
-  final AppConfig _config;
-
   /// The store a chat's, project's and the app's settings documents live in:
   /// this device's own, and the replica of each paired device's.
   final AppData _data;
+
+  /// Where this device's files live: the store's own config.
+  AppConfig get _config => _data.config;
 
   /// Resolves the library a message's references are composed against. See
   /// [composeUserPrompt].
@@ -182,6 +181,10 @@ class ChatRepository {
   final ServerPrompts serverPrompts;
 
   late final _write = RenameWriter(_config.fs);
+
+  /// The typed face of [_data], through which every settings document here
+  /// is read and written.
+  late final _repo = SettingsRepo(_data);
 
   /// Draft saves for one chat take turns, so one's cleanup cannot remove the
   /// files another just wrote.
@@ -212,12 +215,9 @@ class ChatRepository {
     return home == null ? SettingsOrigin.here : SettingsOrigin.device(home);
   }
 
-  /// [origin]'s app settings.
-  AppSettings _appAt(SettingsOrigin origin) => _appSettings(origin);
-
   /// [project]'s settings at [origin], null [project] being the default.
   ProjectSettings _projectAt(SettingsOrigin origin, String? project) =>
-      SettingsRepo(_data).projectAt(origin, project: project);
+      _repo.projectAt(origin, project: project);
 
   Stream<RepoEvent> get changes => _changes.stream;
 
@@ -227,7 +227,10 @@ class ChatRepository {
   List<String> omadaProjects(Iterable<ChatState> chats) => [
     for (final project in {for (final c in chats) c.project})
       if (project != null &&
-          omadaFor(project, projectOmada: projectSettings(project).omada))
+          omadaFor(
+            project,
+            projectOmada: _projectAt(SettingsOrigin.here, project).omada,
+          ))
         project,
   ];
 
@@ -405,13 +408,15 @@ class ChatRepository {
     final project = await _store.projectOf(state.id) ?? state.project;
     final ttl = await _resolveTempTtl(state.id, project: project);
     final dur = tempChatTtlDuration(ttl);
-    DateTime? since = state.tempTtlSince;
-    DateTime? expiresAt = state.tempTtlExpiresAt;
+    final DateTime? since;
+    final DateTime? expiresAt;
     if (dur == null) {
       since = null;
       expiresAt = null;
     } else {
-      since = reanchor ? DateTime.now() : (since ?? DateTime.now());
+      since = reanchor
+          ? DateTime.now()
+          : (state.tempTtlSince ?? DateTime.now());
       expiresAt = since.add(dur);
     }
     final anchored = state.copyWith(
@@ -508,7 +513,6 @@ class ChatRepository {
     final state = await loadState(chatId);
     if (state == null) return null;
     final text = state.draft ?? "";
-    if (text.isEmpty && state.draftFiles.isEmpty) return null;
     final attachments = <Attachment>[];
     for (final f in state.draftFiles) {
       try {
@@ -627,7 +631,7 @@ class ChatRepository {
   /// A name for a new chat from the first thing said in it; null when no title
   /// provider is configured, for a `!` message, and for a callback but `/goal`.
   Future<String?> suggestTitle(String text) async {
-    final settings = _appAt(SettingsOrigin.here);
+    final settings = _appSettings(SettingsOrigin.here);
     final provider = settings.titleProviderId;
     final model = settings.titleModelId;
     if (provider == null || text.trim().isEmpty) return null;
@@ -654,37 +658,33 @@ class ChatRepository {
   /// What suggests replies under an answer, as the settings stand; null
   /// where that is off.
   ReplySuggester? get replySuggester =>
-      ReplySuggester.from(_appAt(SettingsOrigin.here), _backend);
+      ReplySuggester.from(_appSettings(SettingsOrigin.here), _backend);
 
   Future<ChatMeta> loadMeta(String chatId) async {
     if (remote?.metaOf(chatId) case final mirrored?) return mirrored;
     final project = await _store.projectOf(chatId);
-    return SettingsRepo(
-      _data,
-    ).chatAt(SettingsOrigin.here, project: project, chat: chatId).copy();
+    return _repo
+        .chatAt(SettingsOrigin.here, project: project, chat: chatId)
+        .copy();
   }
 
   Future<void> saveMeta(String chatId, ChatMeta meta) async {
-    await _writeMeta(chatId, meta);
-    _changes.add(MetaChanged(chatId, meta));
-  }
-
-  /// Writes [meta] without reporting it: what a copy takes is its home
-  /// device's, not a change here.
-  Future<void> _writeMeta(String chatId, ChatMeta meta) async {
-    if (remote?.metaOf(chatId) != null) return remote!.saveMeta(chatId, meta);
-    if (_deleting.contains(chatId)) return;
-    final project = await _store.projectOf(chatId);
-    final refused = await SettingsRepo(_data).writeAll(
-      meta.doc,
-      SettingAddress.chat(SettingsOrigin.here, chatId, project: project),
-    );
-    if (refused != null) {
-      logFailure(
-        "chat",
-        "a change to $chatId's settings did not land: $refused",
+    if (remote?.metaOf(chatId) != null) {
+      await remote!.saveMeta(chatId, meta);
+    } else if (!_deleting.contains(chatId)) {
+      final project = await _store.projectOf(chatId);
+      final refused = await _repo.writeAll(
+        meta.doc,
+        SettingAddress.chat(SettingsOrigin.here, chatId, project: project),
       );
+      if (refused != null) {
+        logFailure(
+          "chat",
+          "a change to $chatId's settings did not land: $refused",
+        );
+      }
     }
+    _changes.add(MetaChanged(chatId, meta));
   }
 
   /// Reports a chat's settings written here by a paired device, the way
@@ -703,7 +703,13 @@ class ChatRepository {
   /// document at the chat's origin, key by key with the stamp each last
   /// changed at, less what does not sync. What a copy is told and tells.
   Future<WireFields> metaFields(String chatId) async {
-    final doc = await _localMeta(chatId);
+    final project = await _store.projectOf(chatId);
+    final doc = _data.document(
+      SettingsOrigin.here,
+      DataNamespaces.chatMeta,
+      project: project,
+      chat: chatId,
+    );
     return everyDeviceFields(doc, app: _appDoc);
   }
 
@@ -727,8 +733,10 @@ class ChatRepository {
   }
 
   /// [project]'s settings as they cross, like [metaFields].
-  WireFields projectFields(String? project) =>
-      everyDeviceFields(projectSettings(project).doc, app: _appDoc);
+  WireFields projectFields(String? project) => everyDeviceFields(
+    _projectAt(SettingsOrigin.here, project).doc,
+    app: _appDoc,
+  );
 
   /// Merges [fields] into [project]'s settings here, as [mergeMeta] does.
   /// Whether anything changed; the caller reports it.
@@ -789,17 +797,6 @@ class ChatRepository {
     await mergeMeta(state.id, meta, localWins: false);
   }
 
-  /// The settings document a chat's page edits here.
-  Future<SettingsDocument> _localMeta(String chatId) async {
-    final project = await _store.projectOf(chatId);
-    return _data.document(
-      SettingsOrigin.here,
-      DataNamespaces.chatMeta,
-      project: project,
-      chat: chatId,
-    );
-  }
-
   /// The app's settings document, which the gates on publishing read.
   SettingsDocument get _appDoc =>
       _data.document(SettingsOrigin.here, DataNamespaces.settings);
@@ -821,7 +818,7 @@ class ChatRepository {
     String? project,
     ProjectSettings settings,
   ) async {
-    await SettingsRepo(_data).writeAll(
+    await _repo.writeAll(
       settings.doc,
       SettingAddress.project(SettingsOrigin.here, project: project),
     );
@@ -929,7 +926,7 @@ class ChatRepository {
   /// have.
   Future<int> contextWindowOf(String chatId, {String? participant}) async {
     final origin = originOf(chatId);
-    final settings = _appAt(origin);
+    final settings = _appSettings(origin);
     final meta = await loadMeta(chatId);
     if (!origin.isHere) {
       return settings.contextWindow(_publishedWindow(meta, participant));
@@ -960,7 +957,7 @@ class ChatRepository {
     if (state == null) return;
     final project = state.project;
     final meta = await loadMeta(chatId);
-    final settings = _appAt(SettingsOrigin.here);
+    final settings = _appSettings(SettingsOrigin.here);
     final windows = <String, int>{};
     for (final participant in <String?>{
       null,
@@ -987,7 +984,7 @@ class ChatRepository {
       chat: chatId,
       change: (doc) {
         if (_deleting.contains(chatId)) return;
-        final held = doc.raw[_windowsKey];
+        final held = doc.rawOf(_windowsKey);
         if (held is Map &&
             held.length == windows.length &&
             windows.entries.every((e) => held[e.key] == e.value)) {
@@ -1011,7 +1008,7 @@ class ChatRepository {
     int used, {
     String? participant,
   }) async {
-    final limit = _appAt(
+    final limit = _appSettings(
       originOf(chatId),
     ).compactsAt(await contextWindowOf(chatId, participant: participant));
     return limit != null && used >= limit;
@@ -1056,7 +1053,7 @@ class ChatRepository {
     PlanReader? plan,
   }) async {
     final origin = originOf(chatId);
-    final settings = _appAt(origin);
+    final settings = _appSettings(origin);
     // Hiding the composer is not the only way a turn starts: a resume, a
     // paired device or a trigger reaches here too.
     final state = await loadState(chatId);
@@ -1166,7 +1163,7 @@ class ChatRepository {
     ProjectFolder? folder,
   ) async {
     final origin = originOf(chatId);
-    final settings = _appAt(origin);
+    final settings = _appSettings(origin);
     final meta = await loadMeta(chatId);
     final project = await projectOf(chatId);
     final projectSettings = _projectAt(origin, project);
@@ -1251,7 +1248,7 @@ class ChatRepository {
     return inheritedTempTtl(
       proj,
       own: _projectAt(origin, proj).tempChatTtl,
-      app: _appAt(origin).tempChatTtl,
+      app: _appSettings(origin).tempChatTtl,
     );
   }
 
@@ -1593,7 +1590,7 @@ const _ownWindow = "*";
 /// [meta]'s published window for [participant], or for the chat's own model
 /// where that user has none; null where none was published.
 int? _publishedWindow(ChatMeta meta, String? participant) {
-  final windows = meta.doc.raw[_windowsKey];
+  final windows = meta.doc.rawOf(_windowsKey);
   if (windows is! Map) return null;
   final window = windows[participant ?? _ownWindow] ?? windows[_ownWindow];
   return window is int ? window : null;

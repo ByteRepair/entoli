@@ -21,7 +21,7 @@ import "skill_validate.dart";
 List<String> promptTiers({
   required String? project,
   required SettingsRepo? settings,
-}) => tiersFor(
+}) => _tiersFor(
   project,
   omada: omadaFor(
     project,
@@ -53,7 +53,7 @@ List<({String path, bool executable})> promptDirsOf(
   ],
 ];
 
-List<String> tiersFor(String? project, {required bool omada}) => [
+List<String> _tiersFor(String? project, {required bool omada}) => [
   defaultProjectDir,
   if (omada && omadaBaseProject != project) omadaBaseProject,
   if (project != null && project != defaultProjectDir) project,

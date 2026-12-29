@@ -58,7 +58,10 @@ list (see "Triggers" in `triggers.md`); the boot receiver reads it with no engin
 hence the rename on write. `<dataDir>/instruction_files.json` holds the linked
 instruction files (see "Workspace instructions" in
 `packages/entoli_core/lib/agent/memory/AGENTS.md`); being this machine's paths, it is
-out of backups and sync. `<dataDir>/sync/offline/<device>/`
+out of backups and sync. `<dataDir>/sync/<deviceId>/settings.json` is the
+copy kept here of a paired device's app settings, out of every backup like
+the rest of `sync/` (see `packages/entoli_core/lib/model/settings/AGENTS.md`).
+`<dataDir>/sync/offline/<device>/`
 is a paired device's kept chats, laid out as `projects/` with a `copies/`
 ledger (see "A chat kept offline" in
 `packages/entoli_app/lib/data/sync/mirroring.md`). `<dataDir>/integrations.json`
@@ -99,12 +102,13 @@ each, held by `avoid_slow_async_io`; the one async exception is the profile
 page's linked-file check, which may sit on a stalled mount. Platform storage
 answers stay in `core/platform/`.
 
-`AppSettings.load` and `ProjectSettings.load` are synchronous and hot (the
-shell asks for the environment per command, the registry for providers per
-model call), so `Documents` keeps those two kinds of small JSON in memory:
-read on first ask, written through on save copy-first so the next line sees it
-while the rename lands. Nothing else is copied; the cost is that an external
-edit after first read is not seen until restart.
+The settings documents — `settings.json`, each project's `project.json`, each
+chat's `meta.json` — are read synchronously and hot (the shell asks for the
+environment per command, the registry for providers per model call): `AppData`
+keeps each one decoded once read, and `Documents` holds the text it was read
+from. A write is held against the document as it starts, so the next reader is
+answered from it while the rename lands. The cost is that an external edit
+after first read is not seen until restart.
 
 Writes go through a rename: `writeAsString` truncates then writes, so a read
 between finds an empty file — the title call renames a chat while a turn

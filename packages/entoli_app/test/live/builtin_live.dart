@@ -62,7 +62,7 @@ void main() {
     ]);
     final backend = BuiltinBackend(
       config: config,
-      settings: settings,
+      settingsRepo: settings,
       shell: LocalShell(environment: () => const {}),
       webSearch: DuckDuckGoSearch(),
       store: FileChatStore(config),

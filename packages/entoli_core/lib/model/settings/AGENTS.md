@@ -67,7 +67,7 @@ Everything the store, the pages and the sync layer know about a key is on its
   from anywhere else (`SettingsRepo.write`, `applyWrite`).
 - `sync` — whether it leaves the device at all: off for Settings > Sync's own
   keys, `environment` and `providerAliases`, and held back conditionally by
-  `publishWhile` (`mcpServers` unless `syncMcpServers`).
+  `publishWhile` (`mcpServers` and `mcpServersOff` unless `syncMcpServers`).
 - `away` — what a query for an absent device answers from.
 - `merge` — the `SyncedKind` (`settings_merge.dart`) the setting crosses as:
   `WholeValue` for one settled whole, or a kind merged item by item

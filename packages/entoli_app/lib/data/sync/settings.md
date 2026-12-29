@@ -75,30 +75,11 @@ another device (`Setting.reach`), and a test holds each to saying.
 
 ## The settings documents
 
-Every settings file is a document of the same store, addressed by the device it
-belongs to, the namespace it is held under, and its project and chat where it
-has them — `AppData`, with `SettingsRepo` as its typed face
-(`packages/entoli_core/lib/model/settings/`). The namespaces are
-`DataNamespaces`: `settings` (`settings.json`), `projectSettings`
-(`projects/<project>/project.json`) and `chatMeta` (`<chat>/meta.json`), one
-per settings level. The one namespace that is not a document is `chatLog`: a
-namespace's `replication` says how its data travels, and a log's is its own
-wire, which the chat mirror serves (`mirroring.md`). Adding a setting is one
-declaration in `keys.dart` and nothing else: what crosses, who may write it and
-what a device away answers are all fields of that declaration.
-
-- **`reach`** picks which value is used where two devices both hold one.
-  `everyDevice` is one shared value — the later change wins, a tie the pair's
-  precedence — and any device may write it. `thisDevice` is each device's own
-  slot: published, readable at that origin, and refused from anywhere else
-  (`applyWrite`). A chat's `approveMode` is its home device's; its `model` is
-  the two devices' one.
-- **`sync: false`** never leaves the device. That is Settings > Sync's own keys
-  and `environment`, and `publishWhile` holds a key back conditionally (MCP
-  servers, unless syncing them is on).
-- **`away`** is what a query for an absent device's setting answers: `cached`,
-  the replica last kept here; `defaulted`, the schema's fallback; `local`, this
-  device's value at the same address.
+Every settings file is a document of one store, `AppData` with `SettingsRepo`
+as its typed face: its namespaces, the declaration each key has in `keys.dart`
+(`reach`, `sync`, `away`) and what the merge functions do are in
+`packages/entoli_core/lib/model/settings/AGENTS.md`. What follows is how a
+document crosses the wire.
 
 A document crosses as a `dataOffer` of its fields — each key its wire value
 under `v` and the stamp it last changed at, `at` and the device `by` — and a

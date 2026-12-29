@@ -50,7 +50,6 @@ abstract interface class RemoteTurns {
     ChatState state, {
     required bool reanchor,
   });
-  Future<void> saveMeta(String chatId, ChatMeta meta);
   Future<void> retitle(String chatId, String title);
   Future<void> delete(String chatId);
 
@@ -65,7 +64,6 @@ abstract interface class RemoteTurns {
   /// A chat made in [project] with [meta] for a paired device to say the
   /// first thing in.
   Future<String> startChat(String? project, {ChatMeta? meta});
-  ProjectSettings projectSettings(String? project);
   AppSettings get appSettings;
 
   /// Whether this device's driver enforces the sandbox.

@@ -43,8 +43,9 @@ class RenameWriter {
       _writes.run(path, () => _writeOne(path, bytes));
 }
 
-/// `settings.json` and each project's `project.json`, read once and cached — a
-/// file edited behind the app's back waits for a restart.
+/// The files the app keeps as text — `settings.json`, each project's
+/// `project.json`, each chat's `meta.json` — read once and cached. A file
+/// edited behind the app's back waits for a restart.
 class Documents {
   Documents(this._fs) : _writes = RenameWriter(_fs);
 

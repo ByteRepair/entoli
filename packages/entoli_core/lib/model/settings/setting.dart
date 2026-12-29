@@ -267,17 +267,11 @@ class Setting<T extends Object> {
   bool publishedBy(SettingsDocument app) =>
       sync && (publishWhile == null || app.of(publishWhile!));
 
-  /// Why a write of this key into [scope]'s document is refused, or null where
-  /// it may land. [atOwner] is true for the device the document belongs to
-  /// writing it; a write from elsewhere must also clear [reach], [sync] and
-  /// the publication gates, which read the owner's app document [app].
-  SettingRefusal? refusal(
-    SettingScope scope, {
-    required bool atOwner,
-    required SettingsDocument app,
-  }) {
+  /// Why a write of this key into [scope]'s document from another device is
+  /// refused, or null where it may land. A write must clear [reach], [sync]
+  /// and the publication gates, which read the owner's app document [app].
+  SettingRefusal? refusal(SettingScope scope, {required SettingsDocument app}) {
     if (!scopes.contains(scope)) return SettingRefusal.notHere;
-    if (atOwner) return null;
     if (reach == SettingReach.thisDevice) return SettingRefusal.ownDevice;
     if (!sync) return SettingRefusal.unsynced;
     if (!publishedBy(app)) return SettingRefusal.notShared;
@@ -426,9 +420,6 @@ class SettingsDocument {
   /// absent and only stamped.
   bool has(String key) => _json.containsKey(key);
 
-  /// Every key that has a stamp, including one cleared to nothing.
-  Iterable<String> get stampedKeys => _modified.keys;
-
   /// When [key] last changed here, null where it never did.
   Stamp? stampOf(String key) => _modified[key];
 
@@ -437,17 +428,12 @@ class SettingsDocument {
   /// untimed. What [json] is is the caller's, so a key this build does not
   /// know is kept as it came.
   void putRaw(String key, Object? json, {Stamp? stamp}) {
-    if (json == null) {
-      _json.remove(key);
-    } else {
-      _json[key] = json;
-    }
+    _store(key, json);
     if (stamp == null) {
       _modified.remove(key);
     } else {
       _modified[key] = stamp;
     }
-    _cache.removeWhere((setting, _) => setting.key == key);
   }
 
   void set<T extends Object>(Setting<T> setting, T? value) {
@@ -466,12 +452,18 @@ class SettingsDocument {
   }
 
   void _put(Setting setting, Object? json) {
-    if (json == null) {
-      _json.remove(setting.key);
-    } else {
-      _json[setting.key] = json;
-    }
+    _store(setting.key, json);
     _cache.remove(setting);
+  }
+
+  /// Holds [json] under [key], dropping whatever was decoded for it.
+  void _store(String key, Object? json) {
+    if (json == null) {
+      _json.remove(key);
+    } else {
+      _json[key] = json;
+    }
+    _cache.removeWhere((setting, _) => setting.key == key);
   }
 
   void setAll(Map<Setting, Object?> values) {
@@ -513,10 +505,9 @@ class SettingsDocument {
   SettingsDocument without(Set<String> keys) {
     final copy = this.copy();
     for (final key in keys) {
-      copy._json.remove(key);
+      copy._store(key, null);
       copy._modified.remove(key);
     }
-    copy._cache.removeWhere((setting, _) => keys.contains(setting.key));
     return copy;
   }
 

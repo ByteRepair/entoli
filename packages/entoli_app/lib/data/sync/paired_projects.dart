@@ -34,11 +34,8 @@ class RemoteProject {
   /// say.
   final bool? sandboxed;
 
-  RemoteProject copyWith({PromptLibrary? library, bool? sandboxed}) =>
-      RemoteProject(
-        library: library ?? this.library,
-        sandboxed: sandboxed ?? this.sandboxed,
-      );
+  RemoteProject copyWith({PromptLibrary? library}) =>
+      RemoteProject(library: library ?? this.library, sandboxed: sandboxed);
 }
 
 /// A paired device's projects, both followed here and served for others.

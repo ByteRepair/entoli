@@ -55,7 +55,6 @@ void main() {
     FileChatStore(config),
     backend,
     AppData(config),
-    config,
     appSettings: (_) => settings,
     libraryFor: library == null ? null : (_) => library,
     projectFolders: (_) => projectFolders,
@@ -999,7 +998,6 @@ void main() {
         store,
         backend,
         AppData(config),
-        config,
         appSettings: (_) => AppSettings(),
       );
       repo.cards.move("c1", "call-1", {"page": 1});
@@ -1738,12 +1736,6 @@ class _OnDevice extends Fake implements RemoteChats {
 
   @override
   String? homeOf(String chatId) => home;
-
-  @override
-  ChatState? stateOf(String chatId) => null;
-
-  @override
-  Chat? chatOf(String chatId) => null;
 
   @override
   ChatMeta? metaOf(String chatId) => SettingsRepo(

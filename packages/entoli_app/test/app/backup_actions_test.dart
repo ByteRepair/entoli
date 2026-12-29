@@ -42,7 +42,6 @@ void main() {
             FakeChatStore(),
             FakeBackend(),
             AppData(config),
-            config,
             appSettings: (_) => AppSettings(),
           ),
         ),

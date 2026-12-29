@@ -191,7 +191,6 @@ class FileChatStore implements ChatStore {
       final delete = deleteTree;
       delete != null ? await delete(path) : await dir.delete(recursive: true);
     }
-    config.documents.forget(config.projectSettingsFile(project: name));
     _projects.removeWhere((_, project) => project == name);
   }
 
@@ -254,7 +253,6 @@ class FileChatStore implements ChatStore {
       await _place(workspace, config.workspaceDir(id, project: project));
     }
     _projects[id] = project;
-    _forgetMeta(id, project);
     // Only what a share packs: this one is someone else's, and may say more.
     await saveState(
       ChatState(

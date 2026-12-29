@@ -6,8 +6,6 @@ import "package:entoli_core/model/chat_repository.dart";
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/models.dart"
     show ArtifactPart, ChatState, ChatStateWithoutDraft;
-import "package:entoli_core/model/settings/address.dart";
-import "package:entoli_core/model/settings/origin.dart";
 import "package:entoli_core/model/sync/protocol.dart";
 import "package:entoli_core/store/chat_files.dart" show ChatFiles;
 
@@ -201,18 +199,11 @@ class ChatMirroring implements SyncFeature {
   void _onCardStatesPatch(LivePeer peer, SyncCardStatesPatch patch) => _chats
       .change(peer.deviceId, patch.chatId, (m) => m.cardStates = patch.states);
 
-  void _onMoved(LivePeer peer, SyncChatMoved moved) {
-    final was = _chats[moved.chatId]?.state.project;
-    _chats.change(
-      peer.deviceId,
-      moved.chatId,
-      (m) => m.state = m.state.copyWith(project: moved.project),
-    );
-    // The settings document is filed under the chat's project.
-    if (was != moved.project) {
-      unawaited(_chats.forgetSettings(peer.deviceId, moved.chatId, was));
-    }
-  }
+  void _onMoved(LivePeer peer, SyncChatMoved moved) => _chats.change(
+    peer.deviceId,
+    moved.chatId,
+    (m) => _chats.setState(m, m.state.copyWith(project: moved.project)),
+  );
 
   void _onDeleted(LivePeer peer, SyncChatDeleted deleted) =>
       _chats.drop(peer.deviceId, deleted.chatId);
@@ -265,8 +256,8 @@ class ChatMirroring implements SyncFeature {
     final from = _resumeFrom(records, open.fromLine, open.sharedHash);
     // The chat's settings go before its head, so the mirror holds them by the
     // time it reads the chat.
-    await _publishWindows(chatId);
-    await _shareMeta(peer, chatId, state.project);
+    await _host.publishWindows(chatId);
+    await _host.shareChatMeta(peer, chatId, state.project);
     // Queued in one go, so that nothing a turn appends meanwhile lands
     // between them; in pieces, so that the far end can say how far it is.
     await Future.wait([
@@ -328,36 +319,16 @@ class ChatMirroring implements SyncFeature {
     }
   }
 
-  /// [peer] is told the settings document of [chatId] in [project].
-  Future<void> _shareMeta(LivePeer peer, String chatId, String? project) =>
-      _host.shareSettings?.call(
-        peer.deviceId,
-        SettingAddress.chat(SettingsOrigin.here, chatId, project: project),
-      ) ??
-      Future.value();
-
-  /// The model windows the chat is measured against are this device's to
-  /// resolve, and travel in its settings document for a mirror to show them.
-  /// A write that did not land is the file's failure, not the chat's: the
-  /// settings still go, with the windows the document last held.
-  Future<void> _publishWindows(String chatId) async {
-    try {
-      await _host.repo?.publishContextWindows(chatId);
-    } catch (e) {
-      logFailure("sync", "$chatId's model windows were not kept", e);
-    }
-  }
-
   /// Every peer following [chatId] is told its settings document.
   Future<void> _shareMetaWithSubscribers(String chatId) async {
     final state = await _host.repo?.loadState(chatId);
     if (state == null) return;
-    await _publishWindows(chatId);
+    await _host.publishWindows(chatId);
     // One peer's sharing awaits; a peer connecting or dropping meanwhile
     // must not move the list under it.
     for (final peer in [..._host.peers.live]) {
       if (peer.subscriptions.contains(chatId)) {
-        await _shareMeta(peer, chatId, state.project);
+        await _host.shareChatMeta(peer, chatId, state.project);
       }
     }
   }

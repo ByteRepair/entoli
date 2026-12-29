@@ -1,4 +1,3 @@
-import "package:entoli_core/model/app_data.dart" show DataNamespaces;
 import "package:entoli_core/model/project.dart" show ProjectRef;
 import "package:entoli_core/model/settings/address.dart";
 import "package:entoli_core/model/settings/origin.dart";
@@ -107,13 +106,6 @@ sealed class SettingsScope {
   SettingsScope get root;
 
   SettingsScope? get parent;
-
-  SettingsDocument get document => repo.data.document(
-    origin,
-    DataNamespaces.of(level),
-    project: project,
-    chat: chat,
-  );
 
   /// Whether [setting] may be changed here: a paired device's own value is
   /// drawn, and only that device can change it.
@@ -253,9 +245,6 @@ final class ChatScope extends SettingsScope {
   @override
   ProjectScope get parent => _parent;
 
-  @override
-  SettingsDocument get document => _document;
-
   /// The draft's own values, which are this page's unsaved edits; what the
   /// device being away means is the declaration's, as at every level.
   @override
@@ -294,7 +283,6 @@ void _watch(
   SettingsOrigin origin,
   SettingScope scope, {
   String? project,
-  String? chat,
 }) {
   if (origin.isHere) {
     // This device's documents are the notifiers', which watch them.
@@ -309,9 +297,7 @@ void _watch(
     return;
   }
   reader.watch(
-    documentChangedProvider(
-      SettingAddress(origin, scope, project: project, chat: chat),
-    ),
+    documentChangedProvider(SettingAddress(origin, scope, project: project)),
   );
 }
 
@@ -323,20 +309,19 @@ ScopeAddress atOrigin(SettingReader reader, ScopeAddress at) {
   return at.origin.isHere && !device.isHere ? at.withOrigin(device) : at;
 }
 
-SettingsScope scopeAt(SettingReader reader, ScopeAddress address) =>
-    _scopeAt(reader, atOrigin(reader, address));
-
-SettingsScope _scopeAt(SettingReader reader, ScopeAddress address) =>
-    switch (address) {
-      AppAddress() => _appScope(reader, address.origin),
-      final ProjectAddress at => projectScopeAt(reader, at),
-      final ChatAddress at => ChatScope(
-        at.document,
-        projectScopeAt(reader, ProjectAddress(at.project, origin: at.origin)),
-        chat: at.chat,
-        onChange: at.onChange,
-      ),
-    };
+SettingsScope scopeAt(SettingReader reader, ScopeAddress address) {
+  final at = atOrigin(reader, address);
+  return switch (at) {
+    AppAddress() => _appScope(reader, at.origin),
+    final ProjectAddress at => _projectScopeAt(reader, at),
+    final ChatAddress at => ChatScope(
+      at.document,
+      _projectScopeAt(reader, ProjectAddress(at.project, origin: at.origin)),
+      chat: at.chat,
+      onChange: at.onChange,
+    ),
+  };
+}
 
 AppScope _appScope(SettingReader reader, SettingsOrigin origin) {
   _watch(reader, origin, SettingScope.app);
@@ -344,8 +329,10 @@ AppScope _appScope(SettingReader reader, SettingsOrigin origin) {
 }
 
 /// [at]'s scope, the app's above it on whichever device it is.
-ProjectScope projectScopeAt(SettingReader reader, ProjectAddress address) {
-  final at = atOrigin(reader, address) as ProjectAddress;
+ProjectScope projectScopeAt(SettingReader reader, ProjectAddress address) =>
+    _projectScopeAt(reader, atOrigin(reader, address) as ProjectAddress);
+
+ProjectScope _projectScopeAt(SettingReader reader, ProjectAddress at) {
   final app = _appScope(reader, at.origin);
   final repo = reader.read(settingsRepoProvider);
   ProjectScope of(String? project, {ProjectScope? base}) {

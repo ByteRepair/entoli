@@ -32,14 +32,11 @@ void main() {
         away: RegExp(
           r"away: SettingAway\.(\w+)",
         ).firstMatch(block.group(0)!)?.group(1),
-        scoped: block.group(0)!.contains("scopes:"),
       ),
   ];
 
   Set<String> keysWhere(
-    bool Function(
-      ({String key, String? reach, bool sync, String? away, bool scoped}) d,
-    )
+    bool Function(({String key, String? reach, bool sync, String? away}) d)
     test,
   ) => {
     for (final declaration in declarations)
@@ -49,8 +46,7 @@ void main() {
   test("every declaration states how far it reaches and whether it syncs", () {
     expect(declarations, isNotEmpty);
     expect([
-      for (final (key: key, :reach, sync: _, away: _, scoped: _)
-          in declarations)
+      for (final (key: key, :reach, sync: _, away: _) in declarations)
         if (reach == null) key,
     ], isEmpty);
   });

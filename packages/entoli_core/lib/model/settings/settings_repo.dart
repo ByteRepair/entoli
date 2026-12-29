@@ -106,10 +106,11 @@ class SettingsRepo {
   /// [setting]'s value at [at], walking the chain inside its origin.
   T? resolve<T extends Object>(Setting<T> setting, SettingAddress at) {
     final from = answerAt(setting, at);
-    if (from == null) return _fallback(setting);
-    for (final level in _chain(setting, from)) {
-      final value = _read(setting, level);
-      if (value != null) return value;
+    if (from != null) {
+      for (final level in _chain(setting, from)) {
+        final value = _read(setting, level);
+        if (value != null) return value;
+      }
     }
     return _fallback(setting);
   }
@@ -122,26 +123,17 @@ class SettingsRepo {
     T? value,
     SettingAddress at,
   ) async {
-    if (!setting.scopes.contains(at.scope)) {
-      return SettingWrite.refused("${setting.key} is not a setting here");
-    }
     if (at.origin.isHere) {
-      await data.write(
-        at.origin,
-        DataNamespaces.of(at.scope),
-        setting,
-        value,
-        project: at.project,
-        chat: at.chat,
-      );
-      return const SettingWrite.ok();
+      final refused = await putAll({setting: value}, at);
+      return refused == null
+          ? const SettingWrite.ok()
+          : SettingWrite.refused(refused);
     }
     final device = at.origin.deviceId!;
     final owner = data.document(at.origin, DataNamespaces.settings);
-    if (setting.refusal(at.scope, atOwner: false, app: owner)
-        case final refusal?) {
+    if (setting.refusal(at.scope, app: owner) case final refusal?) {
       return SettingWrite.refused(switch (refusal) {
-        SettingRefusal.notHere => "${setting.key} is not a setting here",
+        SettingRefusal.notHere => _notHere(setting),
         SettingRefusal.ownDevice =>
           "${setting.key} is $device's own; it can only be changed there",
         SettingRefusal.unsynced => "${setting.key} stays on $device",
@@ -175,9 +167,7 @@ class SettingsRepo {
     if (values.isEmpty) return null;
     if (at.origin.isHere) {
       for (final setting in values.keys) {
-        if (!setting.scopes.contains(at.scope)) {
-          return "${setting.key} is not a setting here";
-        }
+        if (!setting.scopes.contains(at.scope)) return _notHere(setting);
       }
       await data.writeAll(
         at.origin,
@@ -189,8 +179,7 @@ class SettingsRepo {
       return null;
     }
     for (final MapEntry(key: setting, value: value) in values.entries) {
-      final wire = value == null ? null : setting.codec.encode(value);
-      final refused = (await _writeWire(setting, wire, at)).refused;
+      final refused = (await write(setting, value, at)).refused;
       if (refused != null) return refused;
     }
     return null;
@@ -202,14 +191,19 @@ class SettingsRepo {
   Future<String?> writeAll(SettingsDocument desired, SettingAddress at) async {
     final held = _documentFor(at);
     final keys = {...desired.keys, ...held.raw.keys};
+    final moved = <Setting, Object?>{};
+    for (final key in keys) {
+      final setting = SettingKeys.byKey[key];
+      if (setting == null || !setting.scopes.contains(at.scope)) continue;
+      final next = desired.rawOf(key);
+      if (_deep.equals(next, held.rawOf(key))) continue;
+      moved[setting] = next;
+    }
+    if (moved.isEmpty) return null;
     if (at.origin.isHere) {
       // One write and one save: the page's settings are one document.
       final changes = <Setting, Object?>{};
-      for (final key in keys) {
-        final setting = SettingKeys.byKey[key];
-        if (setting == null || !setting.scopes.contains(at.scope)) continue;
-        final next = desired.rawOf(key);
-        if (_deep.equals(next, held.rawOf(key))) continue;
+      for (final MapEntry(key: setting, value: next) in moved.entries) {
         if (next == null) {
           changes[setting] = null;
           continue;
@@ -229,30 +223,23 @@ class SettingsRepo {
       );
       return null;
     }
-    for (final key in keys) {
-      final setting = SettingKeys.byKey[key];
-      if (setting == null || !setting.scopes.contains(at.scope)) continue;
-      final next = desired.rawOf(key);
-      if (_deep.equals(next, held.rawOf(key))) continue;
+    for (final MapEntry(key: setting, value: next) in moved.entries) {
       // A remote document is its owner's to bring in step: a key that moved
       // there since this draft was read keeps what the owner has, and one the
       // draft never held (or an untimed key the draft gave no time to) is not
       // the draft's to clear.
-      final draft = desired.stampOf(key);
-      final live = held.stampOf(key);
+      final draft = desired.stampOf(setting.key);
+      final live = held.stampOf(setting.key);
       if (draft == null || (live != null && draft.at <= live.at)) continue;
-      final refused = (await _writeWire(setting, next, at)).refused;
+      final refused = (await write(
+        setting,
+        setting.codec.decode(next),
+        at,
+      )).refused;
       if (refused != null) return refused;
     }
     return null;
   }
-
-  /// [write] for a value as a document holds it.
-  Future<SettingWrite> _writeWire(
-    Setting setting,
-    Object? wire,
-    SettingAddress at,
-  ) => write(setting, wire == null ? null : setting.codec.decode(wire), at);
 
   /// The levels [at]'s chain walks, from the address up to the app's,
   /// inside [at]'s origin: only the levels the declaration puts the key at.
@@ -260,30 +247,16 @@ class SettingsRepo {
   /// of the app's.
   List<SettingAddress> _chain(Setting setting, SettingAddress at) {
     final holds = setting.scopes.contains;
-    switch (at.scope) {
-      case SettingScope.app:
-        return [if (holds(SettingScope.app)) SettingAddress.app(at.origin)];
-      case SettingScope.project:
-        return [if (holds(SettingScope.project)) at, ..._above(setting, at)];
-      case SettingScope.chat:
-        return [
-          if (holds(SettingScope.chat)) at,
-          if (holds(SettingScope.project))
-            SettingAddress.project(at.origin, project: at.project),
-          ..._above(setting, at),
-        ];
+    if (at.scope == SettingScope.app) {
+      return [if (holds(SettingScope.app)) at];
     }
-  }
-
-  /// The levels above a project: the app's where the key is there, else the
-  /// default project — the tier a key only projects and chats hold builds on.
-  static List<SettingAddress> _above(Setting setting, SettingAddress at) {
-    final holdsApp = setting.scopes.contains(SettingScope.app);
     return [
-      if (holdsApp) SettingAddress.app(at.origin),
-      if (!holdsApp &&
-          setting.scopes.contains(SettingScope.project) &&
-          at.project != null)
+      if (holds(at.scope)) at,
+      if (at.scope == SettingScope.chat && holds(SettingScope.project))
+        SettingAddress.project(at.origin, project: at.project),
+      if (holds(SettingScope.app))
+        SettingAddress.app(at.origin)
+      else if (holds(SettingScope.project) && at.project != null)
         SettingAddress.project(at.origin),
     ];
   }
@@ -309,4 +282,7 @@ class SettingsRepo {
 
   T? _fallback<T extends Object>(Setting<T> setting) =>
       setting is DefaultedSetting<T> ? setting.fallback : null;
+
+  static String _notHere(Setting setting) =>
+      "${setting.key} is not a setting here";
 }

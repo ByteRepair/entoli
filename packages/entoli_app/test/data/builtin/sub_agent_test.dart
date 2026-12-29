@@ -144,7 +144,7 @@ void main() {
     ]);
     backend = BuiltinBackend(
       config: config,
-      settings: SettingsRepo(AppData(config)),
+      settingsRepo: SettingsRepo(AppData(config)),
       shell: shell,
       webSearch: FakeWebSearch(),
       store: store,
@@ -192,7 +192,6 @@ void main() {
       store,
       backend,
       AppData(config),
-      config,
       appSettings: (_) => AppSettings(
         defaultProviderId: "fake",
         defaultModelId: "fake-model",

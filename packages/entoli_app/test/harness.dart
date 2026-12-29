@@ -517,11 +517,6 @@ class TestApp {
   Future<void> listDevicesApart() =>
       seedSettings(AppSettings(combinedProjectView: false));
 
-  Future<void> seedGlobalDefault({String? providerId, String? modelId}) =>
-      seedSettings(
-        AppSettings(defaultProviderId: providerId, defaultModelId: modelId),
-      );
-
   Future<void> seedProviders(List<LlmProviderConfig> providers) =>
       seedSettings(AppSettings(llmProviders: providers));
 
@@ -1382,44 +1377,6 @@ Future<void> writePrompt(
     ),
   );
   await settleIo(tester);
-}
-
-/// [label] run from the settings list row titled [title]: a button where the
-/// row has one, its menu's item otherwise.
-Future<void> rowAction(
-  WidgetTester tester,
-  String title,
-  String label, {
-  bool settle = true,
-}) async {
-  final row = find.widgetWithText(ListTile, title);
-  await scrollTo(tester, row);
-  final button = find.descendant(
-    of: row,
-    matching: find.widgetWithText(TextButton, label),
-  );
-  if (button.evaluate().isNotEmpty) {
-    await tester.tap(button);
-  } else {
-    await openRowMenu(tester, title);
-    await tester.tap(find.text(label).last);
-  }
-  if (settle) {
-    await settleIo(tester);
-  } else {
-    await frames(tester);
-  }
-}
-
-/// Open the menu of the settings list row titled [title], where it has one.
-Future<void> openRowMenu(WidgetTester tester, String title) async {
-  final row = find.widgetWithText(ListTile, title);
-  await scrollTo(tester, row);
-  final menu = find.descendant(of: row, matching: find.byTooltip("More"));
-  if (menu.evaluate().isEmpty) return;
-  await tester.tap(menu);
-  await tester.pump();
-  await tester.pump(const Duration(milliseconds: 400));
 }
 
 /// An on-device voice model, by its catalog id, as a pick.

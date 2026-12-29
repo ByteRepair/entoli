@@ -265,11 +265,5 @@ class _RunsOn extends Fake implements RemoteChats {
   String? homeOf(String chatId) => home;
 
   @override
-  ChatState? stateOf(String chatId) => null;
-
-  @override
-  Chat? chatOf(String chatId) => null;
-
-  @override
   ChatMeta? metaOf(String chatId) => null;
 }

@@ -145,7 +145,7 @@ instead of every session. A section named in a cross-reference is listed below.
   What the Sync page can do about a peer
 - `packages/entoli_app/lib/data/sync/pairing.md` — The pairing flows as pages
 - `packages/entoli_app/lib/data/sync/settings.md` — Keeping the profile and
-  providers in step, Secrets at rest, Data dir layout
+  providers in step, The settings documents, Secrets at rest, Data dir layout
 - `packages/entoli_app/lib/data/sync/cloud/AGENTS.md` — Meeting through iCloud
 - `packages/entoli_app/lib/data/sync/signaling/AGENTS.md` — The relay, The LAN
   dialler, The pairing secret is not a valid base64 length

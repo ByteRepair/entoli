@@ -33,7 +33,7 @@ unchanged. `_watch` follows this device's notifiers for a local origin and
 ## Parts and filters
 
 `settings_part.dart` is what Settings is a tree of. A `SettingsPart` (a
-category, a section, a row) has an `id`, children, and two judgements read
+category, a section, a row) has an `id`, its `parts`, and two judgements read
 through a `SettingReader` — `supported` (whether this device can do it) and
 `advancedDrawn` (whether it is drawn as Advanced Settings stands) — which
 `settingsFiltersProvider` (`SupportedFilter`, `AdvancedFilter`) turns into a

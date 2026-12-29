@@ -217,8 +217,7 @@ class AppData {
     String? chat,
   }) {
     final key = _key(origin, namespace, project, chat);
-    final path = _path(origin, namespace, project, chat);
-    final text = path == null ? null : config.documents.read(path);
+    final text = _text(origin, namespace, project, chat);
     final held = _documents[key];
     if (held != null && held.text == text) return held.doc;
     final doc = _load(origin, namespace, text);
@@ -236,8 +235,19 @@ class AppData {
   }) {
     final key = _key(origin, namespace, project, chat);
     if (_documents.containsKey(key)) return true;
+    return _text(origin, namespace, project, chat) != null;
+  }
+
+  /// What the file at [origin]'s [namespace] document holds, or null where
+  /// there is none or the document lives in memory alone.
+  String? _text(
+    SettingsOrigin origin,
+    DataNamespace namespace,
+    String? project,
+    String? chat,
+  ) {
     final path = _path(origin, namespace, project, chat);
-    return path != null && config.documents.read(path) != null;
+    return path == null ? null : config.documents.read(path);
   }
 
   /// Sets [setting] to [value] in [origin]'s [namespace] document, persists
@@ -304,14 +314,7 @@ class AppData {
       // A change that made none is no write and no telling.
       if (doc.sameAs(before)) return;
       try {
-        await _writeHeld(
-          key,
-          doc,
-          origin,
-          namespace,
-          project: project,
-          chat: chat,
-        );
+        await _hold(key, _path(origin, namespace, project, chat), doc);
       } catch (_) {
         doc.restore(before);
         rethrow;
@@ -334,27 +337,10 @@ class AppData {
     final key = _key(origin, namespace, project, chat);
     return _persisting.run(_queueKey(key), () async {
       final doc = document(origin, namespace, project: project, chat: chat);
-      await _writeHeld(
-        key,
-        doc,
-        origin,
-        namespace,
-        project: project,
-        chat: chat,
-      );
+      await _hold(key, _path(origin, namespace, project, chat), doc);
       _notify(key);
     });
   }
-
-  /// [persist] for a caller already inside the document's turn.
-  Future<void> _writeHeld(
-    _DocumentKey key,
-    SettingsDocument doc,
-    SettingsOrigin origin,
-    DataNamespace namespace, {
-    String? project,
-    String? chat,
-  }) => _hold(key, _path(origin, namespace, project, chat), doc);
 
   /// Drops [origin]'s [namespace] document at [project]/[chat] and its file,
   /// as deleting a chat does. A write already on its way lands first, so it
@@ -484,7 +470,6 @@ class AppData {
     if (namespace.replication != DataReplication.document) {
       throw ArgumentError.value(namespace, "namespace", "not a document");
     }
-    final name = namespace.name;
     if (!origin.isHere) _checkName(origin.deviceId!, "device id");
     if (project != null) _checkName(project, "project");
     if (chat != null) _checkName(chat, "chat");
@@ -494,10 +479,10 @@ class AppData {
     final base = origin.isHere
         ? null
         : p.join(config.syncDir, origin.deviceId!);
-    if (name == DataNamespaces.settings.name) {
+    if (namespace == DataNamespaces.settings) {
       return base == null ? config.settingsFile : p.join(base, "settings.json");
     }
-    if (name == DataNamespaces.projectSettings.name) {
+    if (namespace == DataNamespaces.projectSettings) {
       return base == null
           ? config.projectSettingsFile(project: project)
           : p.join(
@@ -507,7 +492,7 @@ class AppData {
               "project.json",
             );
     }
-    if (name == DataNamespaces.chatMeta.name) {
+    if (namespace == DataNamespaces.chatMeta) {
       final id =
           chat ??
           (throw ArgumentError.value(

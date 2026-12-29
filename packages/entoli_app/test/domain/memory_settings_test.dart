@@ -27,7 +27,6 @@ void main() {
     FileChatStore(config),
     backend,
     AppData(config),
-    config,
     appSettings: (_) => settings,
   );
 

@@ -38,7 +38,6 @@ void main() {
     FileChatStore(config),
     FakeBackend(),
     AppData(config),
-    config,
     appSettings: (_) =>
         AppSettings(defaultProviderId: "anthropic", defaultModelId: "claude"),
   );

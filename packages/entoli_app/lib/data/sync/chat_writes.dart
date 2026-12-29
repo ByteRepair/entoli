@@ -97,7 +97,7 @@ class ChatWrites implements RemoteChats, SyncFeature {
     final home = _homeOf(chatId);
     final data = _data();
     if (home == null || data == null) return;
-    final name = _chats.deviceNameOf(chatId) ?? "The chat's device";
+    final name = _nameOf(chatId);
     if (_chats.hostOf(chatId) == null) {
       throw RemoteWriteFailed("$name did not answer.");
     }
@@ -128,7 +128,7 @@ class ChatWrites implements RemoteChats, SyncFeature {
   );
 
   /// Returns once the reply carrying the write's id is back, which the home
-  /// device sends after the state, meta or deletion the write caused, so
+  /// device sends after the state, retitle or deletion the write caused, so
   /// whoever awaits it draws the result rather than what was asked for. A
   /// home device gone, silent, or refusing the write throws, so the page says
   /// so instead of acting as if it landed.
@@ -141,10 +141,17 @@ class ChatWrites implements RemoteChats, SyncFeature {
       chatId,
       message,
     );
-    String name() => _chats.deviceNameOf(chatId) ?? "The chat's device";
-    if (reply == null) throw RemoteWriteFailed("${name()} did not answer.");
-    if (!reply.ok) throw RemoteWriteFailed("${name()} refused the change.");
+    if (reply == null) {
+      throw RemoteWriteFailed("${_nameOf(chatId)} did not answer.");
+    }
+    if (!reply.ok) {
+      throw RemoteWriteFailed("${_nameOf(chatId)} refused the change.");
+    }
   }
+
+  /// What the device holding [chatId] is called, for a failure's message.
+  String _nameOf(String chatId) =>
+      _chats.deviceNameOf(chatId) ?? "The chat's device";
 
   // ------------------------------------------------------- the home device
   // A paired device is the user's own, so no lock for these.
@@ -212,22 +219,15 @@ class ChatWrites implements RemoteChats, SyncFeature {
     if (repo == null) return;
     final state = await repo.loadState(chatId);
     if (state == null) return;
-    try {
-      await repo.publishContextWindows(chatId);
-    } catch (e) {
-      logFailure("sync", "$chatId's model windows were not kept", e);
-    }
-    await _host.shareSettings?.call(
-      peer.deviceId,
-      SettingAddress.chat(SettingsOrigin.here, chatId, project: state.project),
-    );
+    await _host.publishWindows(chatId);
+    await _host.shareChatMeta(peer, chatId, state.project);
     if (peer.subscriptions.contains(chatId)) return;
     await peer.send(
       SyncMessage.stateDiff(chatId: chatId, state: state.withoutDraft),
     );
   }
 
-  /// Answers the write once the state, meta or deletion it caused has gone
+  /// Answers the write once the state, retitle or deletion it caused has gone
   /// out. The repository reports a change from a microtask of its own, so
   /// yielding lets that broadcast reach the channel before this reply.
   Future<void> _reply(

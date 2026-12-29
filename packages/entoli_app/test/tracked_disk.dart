@@ -25,13 +25,11 @@ class TrackedDisk extends ForwardingFileSystem {
   /// disk refusing so a save that could not land is seen to say so.
   static String? refuseWriteTo;
 
-  static Object refuseWriteWith = StateError("the disk is full");
-
   static Object? _refusedWrite(String path) {
     final match = refuseWriteTo;
     if (match == null || !path.contains(match)) return null;
     refuseWriteTo = null;
-    return refuseWriteWith;
+    return StateError("the disk is full");
   }
 
   static bool get busy => _disks.any((disk) => disk._pending > 0);

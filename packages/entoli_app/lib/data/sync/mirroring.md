@@ -370,8 +370,8 @@ refused `projectOpen` needs no reply of its own.
 **The same page, either device.** `Project.settings` is
 `projectSettingsProvider` for this device's and
 `RemoteProjectSettingsNotifier` for a paired one's — the same setters, each
-sent as a `projectWrite` and waited on for its reply, the value put back where
-it was refused — and
+written at that device's origin as a `dataWrite` and waited on for its reply,
+the value put back where it was refused — and
 `Project.appSettings` is the inherited values the rows name, that device's.
 `ProjectSettingsNotifier.replace` is the home end of a write, re-anchoring the
 project's TTLs when that changed. The path, the workspace and the instructions
@@ -444,8 +444,8 @@ its id now that one answers more than one call.
 
 ### Requests and their reply
 
-`promptSend`, `chatStart`, `memoryCall`, `projectWrite`, `projectCreate`,
-`projectDelete`, `mcpSetup` and `dataWrite` carry a `requestId` and are
+`promptSend`, `chatStart`, `memoryCall`, `projectCreate`, `projectDelete`,
+`mcpSetup` and `dataWrite` carry a `requestId` and are
 answered by one `reply`: `ok`, the chat a start made, the entries a memory call
 read, whether a server set up from a mirror's card then wants a sign-in, and
 the owner's reason where it refused a setting. Chat writes (`stateWrite`,

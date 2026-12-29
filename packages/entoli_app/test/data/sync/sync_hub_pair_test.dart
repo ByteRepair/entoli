@@ -2636,10 +2636,6 @@ class _Turns implements RemoteTurns {
   }) => repo.saveState(state, reanchor: reanchor);
 
   @override
-  Future<void> saveMeta(String chatId, ChatMeta meta) =>
-      repo.saveMeta(chatId, meta);
-
-  @override
   Future<void> retitle(String chatId, String title) async {
     await beforeRetitle?.call();
     await repo.retitle(chatId, title);
@@ -2658,8 +2654,7 @@ class _Turns implements RemoteTurns {
   @override
   bool sandboxed = false;
 
-  @override
-  ProjectSettings projectSettings(String? project) =>
+  ProjectSettings _projectSettings(String? project) =>
       repo.projectSettings(project);
 
   @override
@@ -2694,7 +2689,7 @@ class _Turns implements RemoteTurns {
   @override
   Memories memories(String? project) {
     // The same store the real project resolves.
-    final owner = memoryOwner(project, projectSettings(project).memory);
+    final owner = memoryOwner(project, _projectSettings(project).memory);
     return MemoryStore(
       const LocalFileSystem(),
       config.memoryDir(project: owner),
@@ -2736,7 +2731,6 @@ class _Device {
       chats,
       backend,
       data,
-      config,
       appSettings: (origin) => SettingsRepo(data).appAt(origin),
     );
     if (attached) hub.attach(repo);

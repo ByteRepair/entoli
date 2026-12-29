@@ -536,9 +536,9 @@ Future<void> reloadAllPromptLibraries(
 /// A notifier over one of this device's settings documents: its state is what
 /// that document says, and a write of its own is not read back under it.
 abstract class DocumentNotifier<T> extends Notifier<T> {
-  /// Has [watch] tell [onChange] when this notifier's document changes here.
+  /// This device's document the notifier is over.
   @protected
-  void watch(AppData data, void Function() onChange);
+  SettingAddress get address;
 
   /// The document as this notifier hands it out.
   @protected
@@ -551,7 +551,21 @@ abstract class DocumentNotifier<T> extends Notifier<T> {
   @override
   T build() {
     final repo = ref.watch(settingsRepoProvider);
-    watch(ref.watch(appDataProvider), _reloaded);
+    // A scope's write and a peer's merge land in the one document this reads.
+    // Told rather than invalidated: invalidating would dispose this notifier
+    // and its listeners on its own write.
+    final at = address;
+    ref.onDispose(
+      ref
+          .watch(appDataProvider)
+          .watch(
+            at.origin,
+            DataNamespaces.of(at.scope),
+            project: at.project,
+            chat: at.chat,
+            onChange: _reloaded,
+          ),
+    );
     return current(repo);
   }
 
@@ -595,18 +609,7 @@ abstract class DocumentNotifier<T> extends Notifier<T> {
 
 class AppSettingsNotifier extends DocumentNotifier<AppSettings> {
   @override
-  void watch(AppData data, void Function() onChange) {
-    // A scope's write and a peer's merge land in the one document this reads.
-    // Told rather than invalidated: invalidating would dispose this notifier
-    // and its listeners on its own write.
-    ref.onDispose(
-      data.watch(
-        SettingsOrigin.here,
-        DataNamespaces.settings,
-        onChange: onChange,
-      ),
-    );
-  }
+  SettingAddress get address => SettingAddress.app(SettingsOrigin.here);
 
   @override
   AppSettings build() {
@@ -1022,7 +1025,9 @@ final deviceModelsAtProvider = Provider.autoDispose
         serving: [
           for (final config in settings.llmProviders) providerOf(config),
         ],
-        cutsUtterances: ref.watch(deviceModelsProvider).cutsUtterances,
+        cutsUtterances: ref.watch(
+          voiceProvider.select((voice) => voice.hasModelCatalog),
+        ),
       );
     });
 
@@ -1063,15 +1068,9 @@ final appSettingsProvider = NotifierProvider<AppSettingsNotifier, AppSettings>(
   AppSettingsNotifier.new,
 );
 
-/// This device's sync identity id, null where sync never runs.
-final syncIdentityIdProvider = Provider<String?>((ref) => null);
-
 /// The store every settings document is read and written through.
 final appDataProvider = Provider<AppData>((ref) {
-  return AppData(
-    ref.watch(appConfigProvider),
-    deviceId: ref.watch(syncIdentityIdProvider),
-  );
+  return AppData(ref.watch(appConfigProvider));
 });
 
 /// The typed face of [appDataProvider].
@@ -1604,11 +1603,9 @@ final chatRepositoryProvider = Provider<ChatRepository>((ref) {
     ref.watch(chatStoreProvider),
     ref.watch(agentBackendProvider),
     ref.read(appDataProvider),
-    ref.watch(appConfigProvider),
     // Read at the chat's own origin: a paired device's chat runs on that
     // device's settings, not this one's.
-    appSettings: (origin) =>
-        SettingsRepo(ref.read(appDataProvider)).appAt(origin),
+    appSettings: (origin) => ref.read(settingsRepoProvider).appAt(origin),
     // The library is resolved per project at compose time: the message is
     // composed against the project's library, not an app-wide one — see
     // "Skills and agents" in `packages/entoli_core/lib/model/AGENTS.md`. Read fresh each time
@@ -1952,22 +1949,9 @@ class ProjectSettingsNotifier extends DocumentNotifier<ProjectSettings> {
   final String? project;
 
   /// Where this project's settings live: this device's project.
+  @override
   SettingAddress get address =>
       SettingAddress.project(SettingsOrigin.here, project: project);
-
-  @override
-  void watch(AppData data, void Function() onChange) {
-    // Told rather than invalidated: a write of this notifier's own would
-    // otherwise dispose it.
-    ref.onDispose(
-      data.watch(
-        SettingsOrigin.here,
-        DataNamespaces.projectSettings,
-        project: project,
-        onChange: onChange,
-      ),
-    );
-  }
 
   @override
   ProjectSettings current(SettingsRepo repo) =>
@@ -2131,11 +2115,10 @@ class RemoteProjectSettingsNotifier extends ProjectSettingsNotifier {
     // Refused or unanswered: back to what the device last said.
     if (!await ref.read(syncHubProvider).writeRemoteProject(at, next) &&
         ref.mounted) {
-      final source = _source;
-      if (source == null) return;
+      final where = address;
       state = ref
           .read(settingsRepoProvider)
-          .projectAt(source.origin, project: source.project)
+          .projectAt(where.origin, project: where.project)
           .copy();
     }
   }

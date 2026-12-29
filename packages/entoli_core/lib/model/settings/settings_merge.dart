@@ -89,10 +89,9 @@ class SyncedProviders extends SyncedKind {
 
   static const _prefix = "provider:";
 
-  static String itemOf(String id) => "$_prefix$id";
+  static String itemOf(String id) => _prefixed(_prefix, id);
 
-  static String? idOf(String item) =>
-      item.startsWith(_prefix) ? item.substring(_prefix.length) : null;
+  static String? idOf(String item) => _unprefixed(_prefix, item);
 
   static const _modelPrefix = "$customModelsKey:";
 
@@ -140,38 +139,30 @@ class SyncedProviders extends SyncedKind {
   /// where it has neither.
   @override
   MergedSettings settle(SyncedItems items, {required SyncedItems winner}) {
-    final byName = items.keys
-        .where(owns)
-        .groupListsBy((key) => _nameOf(key, items[key]!));
-    final replaced = <String, String>{
-      for (final MapEntry(key: name, value: keys) in byName.entries)
-        if (keys.length > 1)
-          for (final gone in (keys..sort(_winnerFirst(name, winner))).skip(1))
-            idOf(gone)!: idOf(keys.first)!,
-    };
+    String nameOf(String key) => _nameOf(key, items[key]!);
+    final gone = _sameNames(
+      items.keys.where(owns),
+      nameOf,
+      // Kept where the winner holds it under the same name.
+      (key) => switch (winner[key]) {
+        final item? => _nameOf(key, item) == nameOf(key),
+        _ => false,
+      },
+    );
     return (
       items: {
         for (final MapEntry(:key, :value) in items.entries)
-          if (!replaced.containsKey(idOf(key))) key: value,
+          if (!gone.containsKey(key)) key: value,
       },
-      replaced: replaced,
+      replaced: {
+        for (final MapEntry(key: goneKey, value: kept) in gone.entries)
+          idOf(goneKey)!: idOf(kept)!,
+      },
     );
   }
 
   static String _nameOf(String key, Map<String, Object?> item) =>
       providerNameKey(item["name"] as String? ?? idOf(key)!);
-
-  /// The key the [winner] holds under [name] first, then by id.
-  static Comparator<String> _winnerFirst(String name, SyncedItems winner) {
-    int rank(String key) => switch (winner[key]) {
-      final item? when _nameOf(key, item) == name => 0,
-      _ => 1,
-    };
-    return (a, b) {
-      final byRank = rank(a).compareTo(rank(b));
-      return byRank != 0 ? byRank : a.compareTo(b);
-    };
-  }
 }
 
 /// The remote MCP servers, an item each; a server's sign-in is each device's
@@ -185,10 +176,9 @@ class SyncedMcpServers extends SyncedKind {
   /// The item a device that syncs its servers holds.
   static const optedIn = "mcp";
 
-  static String itemOf(String id) => "$_prefix$id";
+  static String itemOf(String id) => _prefixed(_prefix, id);
 
-  static String? idOf(String item) =>
-      item.startsWith(_prefix) ? item.substring(_prefix.length) : null;
+  static String? idOf(String item) => _unprefixed(_prefix, item);
 
   @override
   bool owns(String item) => item == optedIn || idOf(item) != null;
@@ -210,27 +200,47 @@ class SyncedMcpServers extends SyncedKind {
   /// id where it has neither.
   @override
   MergedSettings settle(SyncedItems items, {required SyncedItems winner}) {
-    final byName = items.keys
-        .where((key) => idOf(key) != null)
-        .groupListsBy((key) => items[key]!["name"]);
-    int rank(String key) => winner.containsKey(key) ? 0 : 1;
-    int winnerFirst(String a, String b) {
-      final byRank = rank(a).compareTo(rank(b));
-      return byRank != 0 ? byRank : a.compareTo(b);
-    }
-
-    final gone = {
-      for (final keys in byName.values)
-        if (keys.length > 1) ...(keys..sort(winnerFirst)).skip(1),
-    };
+    final gone = _sameNames(
+      items.keys.where((key) => idOf(key) != null),
+      (key) => items[key]!["name"],
+      winner.containsKey,
+    );
     return (
       items: {
         for (final MapEntry(:key, :value) in items.entries)
-          if (!gone.contains(key)) key: value,
+          if (!gone.containsKey(key)) key: value,
       },
       replaced: const {},
     );
   }
+}
+
+String _prefixed(String prefix, String id) => "$prefix$id";
+
+String? _unprefixed(String prefix, String item) =>
+    item.startsWith(prefix) ? item.substring(prefix.length) : null;
+
+/// Each of [keys] that another holds the same [nameOf] too, mapped to the one
+/// that stays: the first [wins] picks, or the first by id.
+Map<String, String> _sameNames(
+  Iterable<String> keys,
+  Object? Function(String key) nameOf,
+  bool Function(String key) wins,
+) {
+  int winnerFirst(String a, String b) {
+    final byRank = (wins(a) ? 0 : 1).compareTo(wins(b) ? 0 : 1);
+    return byRank != 0 ? byRank : a.compareTo(b);
+  }
+
+  final gone = <String, String>{};
+  for (final group in keys.groupListsBy(nameOf).values) {
+    if (group.length < 2) continue;
+    group.sort(winnerFirst);
+    for (final loser in group.skip(1)) {
+      gone[loser] = group.first;
+    }
+  }
+  return gone;
 }
 
 /// Who wins where both devices changed the same thing since they last agreed;
@@ -381,10 +391,10 @@ Map<String, Object?>? _mergeItem(
   SyncedKinds kinds,
 ) {
   if (mine == null || theirs == null) {
-    final present = mine ?? theirs;
+    final present = (mine ?? theirs)!;
     // Gone from one side: kept only where the other changed it since, and
     // then only if that side wins.
-    if (present == null || agreed == null) return present;
+    if (agreed == null) return present;
     if (const MapEquality<String, String>().equals(
       MergeBase.fieldsOf(present),
       agreed,

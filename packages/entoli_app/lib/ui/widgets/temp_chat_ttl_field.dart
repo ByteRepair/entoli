@@ -47,11 +47,11 @@ class TempChatTtlField extends ConsumerWidget {
         own: ref.watch(projectSettingsProvider(project)).tempChatTtl,
         app: ref.watch(appSettingsProvider).tempChatTtl,
       ),
-      ProjectAddress() => inheritedTempTtl(
+      final ProjectAddress address => inheritedTempTtl(
         project,
         app: scopeAt(
           WidgetReader(ref),
-          at!,
+          address,
         ).root.resolve(SettingKeys.tempChatTtl)!,
       ),
       final address => () {

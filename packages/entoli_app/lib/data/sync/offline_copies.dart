@@ -5,7 +5,6 @@ import "package:entoli_core/model/builtin_project.dart" show keepsOffline;
 import "package:entoli_core/model/chat_log.dart" show ChatRecord;
 import "package:entoli_core/model/chat_repository.dart";
 import "package:entoli_core/model/log.dart";
-import "package:entoli_core/model/models.dart" show ChatState;
 import "package:entoli_core/model/offline_project.dart";
 import "package:entoli_core/model/project.dart"
     show ProjectRef, isProjectDirName;
@@ -331,7 +330,7 @@ class OfflineCopies {
       if (_copies[chatId] == null) refresh(peerId, chatId);
       return;
     }
-    if (copy != null && (sent?.matches(answer) ?? false)) {
+    if (copy != null && sent!.matches(answer)) {
       return _takeProject(copy.project, answer);
     }
     final kept = copy ?? OfflineCopy(deviceId: peerId, state: state);
@@ -340,7 +339,7 @@ class OfflineCopies {
       kept.edits = 0;
       _link.copiesChanged();
     }
-    if (!await _take(kept, state, answer, sent)) {
+    if (!await _take(kept, answer, sent)) {
       // As far as it got, or what it took would look added here.
       if (copy != null && identical(_copies[chatId], copy)) {
         await _ledger.write(copy);
@@ -421,10 +420,10 @@ class OfflineCopies {
   /// went, or the copy was taken up, before it was done.
   Future<bool> _take(
     OfflineCopy copy,
-    ChatState state,
     SyncCopyIndex answer,
     SentCopy? sent,
   ) async {
+    final state = answer.state!;
     final chatId = state.id;
     final folder = _folder(copy);
     bool isOver() =>

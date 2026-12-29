@@ -144,7 +144,7 @@ page keeps the rows the two share and reads the copy kept here
 (`RemoteProjectSettingsNotifier`), or shows it read only.
 
 A paired device's app settings are drawn by `PairedDeviceSettingsPage`
-(`paired_device_settings_page.dart`), opened by `pairedDeviceSettingsRoute`
+(`paired_device_settings_page.dart`), opened by `openPairedDeviceSettings`
 from the Settings entry on `PairedDevicePage` — a route rather than an import
 because the settings pages it builds reach back to that page. It lists the
 app-level categories (`pairedCategories`: General, LLMs, Images, Memory) and

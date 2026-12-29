@@ -72,7 +72,7 @@ import "builtin_options.dart";
 class BuiltinBackend implements AgentBackend {
   BuiltinBackend({
     required this.config,
-    required this.settings,
+    required this.settingsRepo,
     required this.registry,
     required this.shell,
     required this.webSearch,
@@ -94,12 +94,12 @@ class BuiltinBackend implements AgentBackend {
   final AppConfig config;
 
   /// Where a turn reads its settings: this device's.
-  final SettingsRepo settings;
+  final SettingsRepo settingsRepo;
 
   final LlmRegistry registry;
   final Shell shell;
 
-  AppSettings get _app => settings.appAt(SettingsOrigin.here);
+  AppSettings get _app => settingsRepo.appAt(SettingsOrigin.here);
 
   /// Read only here; the pages write through their own.
   late final _linkedInstructions = LinkedInstructionsStore(config);
@@ -1259,7 +1259,7 @@ class BuiltinBackend implements AgentBackend {
       for (final dir in promptDirsOf(
         config,
         project: project,
-        settings: settings,
+        settings: settingsRepo,
       ))
         dir.path,
     ];

@@ -798,7 +798,6 @@ class _Device {
       FileChatStore(config),
       FakeBackend(),
       data,
-      config,
       appSettings: (_) => AppSettings(),
     );
     final turns = _Turns(repo);
