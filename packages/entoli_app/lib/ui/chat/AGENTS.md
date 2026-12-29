@@ -531,7 +531,10 @@ is open and dropped when it closes.
 
 A step to an occurrence in the message already on screen does not move its row:
 `revealHighlight` scrolls the occurrence itself into view, off the rect its
-emphasis was painted from. Where the reader has scrolled that row out of the
-list so it is no longer built, the step goes through `revealMessage` instead.
-A step to another message goes through `revealMessage` always. Both stop the
-turn's follow, and Jump to Latest is the way back to the end.
+emphasis was painted from, stopping any move in flight, and leaves the view
+alone where the occurrence already reads. Where the reader has scrolled that
+row out of the list so it is no longer built, the step goes through
+`revealMessage` instead, as a step to another message always does: those go for
+the occurrence in one move, bending onto it once the list has built its row,
+rather than stopping at the reply's top and then going on to the words. Both
+stop the turn's follow, and Jump to Latest is the way back to the end.

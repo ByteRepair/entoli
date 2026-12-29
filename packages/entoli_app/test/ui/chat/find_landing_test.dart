@@ -67,6 +67,39 @@ void main() {
   Rect viewport(WidgetTester tester) =>
       tester.getRect(find.byType(SuperListView));
 
+  /// The scroll offset after each frame until the view stops moving, for
+  /// telling one move from two.
+  Future<List<double>> offsetsWhileMoving(WidgetTester tester) async {
+    final position = tester
+        .state<ScrollableState>(
+          find.descendant(
+            of: find.byType(SuperListView),
+            matching: find.byType(Scrollable),
+          ),
+        )
+        .position;
+    final offsets = <double>[];
+    var still = 0;
+    for (var i = 0; i < 120 && still < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      final at = position.pixels;
+      still = offsets.isNotEmpty && offsets.last == at ? still + 1 : 0;
+      offsets.add(at);
+    }
+    expect(still, 10, reason: "the move never came to rest");
+    return offsets;
+  }
+
+  /// Asserts the view went one way and only that way.
+  void expectOneMoveUp(List<double> offsets) {
+    expect(offsets.last, lessThan(offsets.first));
+    // Up the conversation only: the view never went for the top of the reply
+    // and then came back down to the words.
+    for (var i = 1; i < offsets.length; i++) {
+      expect(offsets[i], lessThanOrEqualTo(offsets[i - 1] + 0.5));
+    }
+  }
+
   testWidgets("a match deep in a tall reply lands on screen", (tester) async {
     useWindow(tester, const Size(1400, 900));
     final id = await seed(tester, [
@@ -85,6 +118,30 @@ void main() {
     expect(rect!.top, greaterThanOrEqualTo(window.top));
     expect(rect.bottom, lessThanOrEqualTo(window.bottom));
     expect(find.text("1/1"), findsOneWidget);
+  });
+
+  testWidgets("a match above the view is gone to in one move", (tester) async {
+    useWindow(tester, const Size(1400, 900));
+    final id = await seed(tester, [
+      said("m0", MessageRole.user, "go"),
+      said("m1", MessageRole.assistant, lines(200, {150})),
+    ]);
+    await openChat(tester, id);
+    await openFind(tester);
+    await tester.enterText(findField(), "needle");
+    await tester.pump();
+
+    final window = viewport(tester);
+    final render = tester.renderObject<RenderFindHighlight>(
+      find.descendant(of: bubble("m1"), matching: find.byType(FindHighlight)),
+    );
+    // The chat opens at its newest, so the words are above the view.
+    expect(render.activeRect!.top, lessThan(window.top));
+
+    expectOneMoveUp(await offsetsWhileMoving(tester));
+    final rect = render.activeRect!;
+    expect(rect.top, inInclusiveRange(window.top, window.bottom));
+    expect(rect.bottom, lessThanOrEqualTo(window.bottom));
   });
 
   testWidgets("stepping within one reply scrolls the occurrence, not the row", (
@@ -161,8 +218,9 @@ void main() {
       find.widgetWithIcon(IconButton, Icons.keyboard_arrow_down),
     );
     await tester.pump();
-    await tester.pumpAndSettle();
-
+    // One move, up: the row and the occurrence in it arrive together, with
+    // no stop at the top of the reply on the way.
+    expectOneMoveUp(await offsetsWhileMoving(tester));
     expect(find.text("2/2"), findsOneWidget);
     final window = viewport(tester);
     final render = tester.renderObject<RenderFindHighlight>(

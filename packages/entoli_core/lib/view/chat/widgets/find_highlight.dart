@@ -115,11 +115,54 @@ class RenderFindHighlight extends RenderProxyBox {
   }
 
   /// The picked-out occurrence, in global coordinates; null where none is
-  /// being drawn.
-  Rect? get activeRect => switch (_activeRect) {
-    final rect? => MatrixUtils.transformRect(getTransformTo(null), rect),
-    null => null,
-  };
+  /// being drawn, or where this has not been laid out since the query or the
+  /// pick changed.
+  ///
+  /// Measured off the layout when the paint that would have measured it has
+  /// not run yet: a row the list has built in its cache area is laid out to
+  /// size the scrollbar and placed, but may not be drawn, and its words are
+  /// already where they belong. Nothing under it may be waiting on a layout,
+  /// which only a debug build can tell (Flutter's `debugNeedsLayout` is false
+  /// in a release one); `hasSize` holds in either.
+  Rect? get activeRect {
+    if (!_measured && !_laidOut) return null;
+    if (!_measured) _measure();
+    return switch (_activeRect) {
+      final rect? => MatrixUtils.transformRect(getTransformTo(null), rect),
+      null => null,
+    };
+  }
+
+  /// Whether this and every box under it are laid out, with nothing waiting
+  /// on a layout that has not run: the boxes can be read off them as they
+  /// are.
+  bool get _laidOut {
+    if (debugNeedsLayout) return false;
+    var clean = true;
+    _visitBoxes((box) {
+      if (box is RenderBox && (box.debugNeedsLayout || !box.hasSize)) {
+        clean = false;
+      }
+    });
+    return clean;
+  }
+
+  /// Visits each box under this one that a find reads, in draw order: all of
+  /// them but the chrome drawn over the words (`FindExcluded`) and a formula,
+  /// whose paragraph is TeX's placeholder rather than what it reads as. Stops
+  /// at a paragraph, its words being the text and not what it draws.
+  void _visitBoxes(void Function(RenderObject box) visit) {
+    void walk(RenderObject child) {
+      if (child is RenderFindExcluded || child is RenderSelectableFormula) {
+        return;
+      }
+      visit(child);
+      if (child is RenderParagraph) return;
+      child.visitChildren(walk);
+    }
+
+    if (child case final root?) walk(root);
+  }
 
   @override
   void performLayout() {
@@ -149,46 +192,33 @@ class RenderFindHighlight extends RenderProxyBox {
   }
 
   void _measure() {
-    _measured = true;
     final needle = findNeedle(query);
-    if (needle == null) {
-      _marks = const [];
-      _activeRect = null;
-      return;
-    }
-    final paragraphs = <RenderParagraph>[];
-    void visit(RenderObject child) {
-      if (child is RenderFindExcluded || child is RenderSelectableFormula) {
-        return;
-      }
-      if (child is RenderParagraph) {
-        paragraphs.add(child);
-        return;
-      }
-      child.visitChildren(visit);
-    }
-
-    if (child != null) child!.visitChildren(visit);
     final marks = <(Rect, bool)>[];
     Rect? picked;
-    var ordinal = 0;
-    for (final paragraph in paragraphs) {
-      final text = paragraph.text.toPlainText();
-      final transform = paragraph.getTransformTo(this);
-      for (final (start, end) in findOccurrences(text, needle)) {
-        final boxes = paragraph.getBoxesForSelection(
-          TextSelection(baseOffset: start, extentOffset: end),
-        );
-        final isPicked = ordinal == active;
-        for (final box in boxes) {
-          final rect = MatrixUtils.transformRect(transform, box.toRect());
-          marks.add((rect, isPicked));
-          if (isPicked) picked ??= rect;
+    if (needle != null) {
+      var ordinal = 0;
+      _visitBoxes((box) {
+        if (box is! RenderParagraph) return;
+        final hits = findOccurrences(box.text.toPlainText(), needle);
+        if (hits.isEmpty) return;
+        final transform = box.getTransformTo(this);
+        for (final (start, end) in hits) {
+          final isPicked = ordinal == active;
+          for (final textBox in box.getBoxesForSelection(
+            TextSelection(baseOffset: start, extentOffset: end),
+          )) {
+            final rect = MatrixUtils.transformRect(transform, textBox.toRect());
+            marks.add((rect, isPicked));
+            if (isPicked) picked ??= rect;
+          }
+          ordinal++;
         }
-        ordinal++;
-      }
+      });
     }
     _marks = marks;
     _activeRect = picked;
+    // Last, so a measurement that throws is tried again rather than kept as
+    // the answer.
+    _measured = true;
   }
 }

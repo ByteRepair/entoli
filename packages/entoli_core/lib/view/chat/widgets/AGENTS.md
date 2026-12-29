@@ -260,7 +260,12 @@ press takes over the first, and a pointer down or wheel on the list stops it. A
 row laid out at a height other than the one measured for it moves the view
 under the glide, and the glide carries that move rather than undoing it on the
 next tick. Landing on a steer whose bubble is built goes straight to it: going
-by the reply's row first showed the reply's top for a frame.
+by the reply's row first showed the reply's top for a frame. A glide's aim is
+read afresh on every tick, and an aim that comes to rest on something else —
+a find's row becoming its occurrence once the list has built the row — changes
+course from where the view is and eases out over the rest of the same clock,
+so the move bends onto the occurrence rather than stopping at the row's top
+and starting a second one.
 
 A chat opens at its latest message. `_settleAtBottom` jumps and then jumps
 again until the extent stops moving: a builder lays out only what shows, so the
@@ -314,7 +319,19 @@ must not be searched — the bullets and a code block's bar, the two things
 already `SelectionContainer.disabled` — and a formula is skipped, its paragraph
 being TeX's placeholder rather than what it reads as. The rects last measured
 are kept: `highlightRects`, and `activeRect` in global coordinates, which
-is how the view lands on an occurrence taller than the viewport. A step within
-the message already on screen goes through `revealHighlight`, which scrolls the
-occurrence about a third of the way down where it is off screen or too low to
-read; `revealMessage(highlight:)` does the same after landing a row.
+is how the view lands on an occurrence taller than the viewport. `activeRect`
+measures off the layout when the paint that would have has not run: a row in
+the list's cache area is laid out and placed without being drawn, and its
+words are already where they belong — and it answers null where a box under it
+is still waiting on a layout, which only a debug build can tell (Flutter's
+`debugNeedsLayout` is false in a release one; `hasSize` holds in either). A
+step within the message already on screen goes through `revealHighlight`,
+which scrolls the occurrence about a third of the way down where it is off
+screen or too low to read, and stops the glide it found in flight. A step that
+waits on the frame to lay out — a find's first aim, a step within the screen,
+a landing's follow-up, a retry at a row still building — is dropped where the
+reader has moved on in the meantime, which `_moves` counts.
+`revealMessage(highlight:)` does the same, but from anywhere in the
+conversation: the move is aimed at the occurrence, or at the reply's row until
+the row is built and the occurrence can be measured, and it stops where the
+occurrence reads — one move, never the reply's top first and the words after.
