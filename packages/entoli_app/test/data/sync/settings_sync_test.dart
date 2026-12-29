@@ -875,9 +875,7 @@ void main() {
   test(
     "the owner's withdrawal is stamped, so an older offer cannot undo it",
     () async {
-      await connect();
-      await a.sync.choose("B", "A");
-      await settle();
+      await joined();
       const at = SettingAddress.project(SettingsOrigin.here, project: "work");
       final project = a.data.document(
         SettingsOrigin.here,
@@ -973,9 +971,7 @@ void main() {
       await a.set(SettingKeys.syncMcpServers, true);
       await b.set(SettingKeys.syncMcpServers, true);
     });
-    await connect();
-    await a.sync.choose("B", "A");
-    await settle();
+    await joined();
     final replica = b.data.document(
       SettingsOrigin.device("A"),
       DataNamespaces.settings,

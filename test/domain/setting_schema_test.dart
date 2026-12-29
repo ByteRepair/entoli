@@ -187,7 +187,10 @@ void main() {
     () {
       final key = SettingKeys.mcpServersOff.key;
       final owner = SettingsDocument(tracking: true)
-        ..putRaw(key, ["r1"], stamp: const Stamp(at: 100, by: "device-a"));
+        ..putRaw(key, ["r1"], stamp: const Stamp(at: 100, by: "device-a"))
+        ..putRaw(SettingKeys.mcpServers.key, [
+          "r1",
+        ], stamp: const Stamp(at: 100, by: "device-a"));
       final replica = SettingsDocument(tracking: true)
         ..putRaw(key, ["r1"], stamp: const Stamp(at: 100, by: "device-a"));
       // An offer that leaves the key out says nothing of it: the owner declares
@@ -215,6 +218,11 @@ void main() {
       );
       final withdrawn = withdrawnFields(owner, app: app);
       expect(withdrawn, {
+        key: {"v": null, "at": 150, "by": "device-a"},
+        SettingKeys.mcpServers.key: {"v": null, "at": 150, "by": "device-a"},
+      });
+      // A key the caller encodes itself is its own to withdraw.
+      expect(withdrawnFields(owner, app: app, handled: {"mcpServers"}), {
         key: {"v": null, "at": 150, "by": "device-a"},
       });
       expect(

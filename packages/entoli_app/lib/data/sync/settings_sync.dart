@@ -400,8 +400,9 @@ class SettingsSync {
   /// [nodes]. A declaration says what it shares itself: its items are empty
   /// where this device does not share them, and a replica holds none of the
   /// gate's own key (it does not sync) for a reply to be gated on. A node key
-  /// carries [Setting.publishedStamp], so its items stamped by a reopened gate
-  /// land over the tombstone a closed one left.
+  /// carries [Setting.publishedStamp] as well, so the empty items a closed
+  /// gate sends and the items a reopened one sends are ordered by the gate's
+  /// stamp.
   WireFields _fieldsOf(SettingsDocument doc, {required SyncedItems nodeItems}) {
     final fields = _plainFields(doc);
     for (final setting in _nodeSettings) {
@@ -635,11 +636,11 @@ class SettingsSync {
         chat: at.chat,
         origin: selfId,
         // A node key is the node replicators': a project's local MCP servers
-        // are a program on this machine and do not travel in its document.
-        // A gated key this device stopped sharing goes as a withdrawal.
+        // are a program on this machine and do not travel in its document. A
+        // gated key this device stopped sharing goes as a withdrawal.
         fields: {
           ...offeredFields(doc, app: app, handled: _nodeKeys),
-          ...withdrawnFields(doc, app: app),
+          ...withdrawnFields(doc, app: app, handled: _nodeKeys),
         },
         precedence: state.precedence?.toJson(),
       ),

@@ -277,10 +277,11 @@ class Setting<T extends Object> {
     return own == null || gate.at >= own.at ? gate : own;
   }
 
-  /// Whether this key syncs while its publication gate is off in [app]: its
-  /// owner then declares it withdrawn in an offer, because a replica reading
-  /// an offer that left the key out cannot tell a clear from an older copy.
-  /// A key that never leaves the device is not withdrawn, it was never here.
+  /// Whether [app] withholds this key from the owner's offer: it syncs, but
+  /// its [publishWhile] gate is off. Its owner then declares it withdrawn,
+  /// because a replica reading an offer that left the key out cannot tell a
+  /// clear from an older copy. A key that never leaves the device is not
+  /// withdrawn: it was never here.
   bool withdrawnIn(SettingsDocument app) =>
       sync && publishWhile != null && !publishedBy(app);
 

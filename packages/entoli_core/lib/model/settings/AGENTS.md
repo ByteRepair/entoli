@@ -123,7 +123,9 @@ says nothing, so an owner that stops sharing a gated key declares it withdrawn
 with `v` null at `Setting.publishedStamp`: the later of the key's own stamp
 and its gate's. The replica keeps it as a tombstone, so an offer at an older
 stamp cannot bring the key back, and reopening the gate stamps the value past
-it. No protocol change: the arm already reads a null value as cleared at its
+it. A node key travels as its items, so its gate stamps that field instead:
+no items at the gate's stamp, which the replica takes as it does any value.
+No protocol change: the arm already reads a null value as cleared at its
 stamp. Only the owner declares a withdrawal; a replica's reply never clears
 the peer's own key.
 
