@@ -2009,7 +2009,7 @@ void main() {
             nowhere,
             ProjectSettings(omada: true),
           ),
-          isFalse,
+          contains("nowhere is not a project here"),
         );
 
         expect(away.hub.remoteProject(nowhere), isNull);
@@ -2583,6 +2583,92 @@ void main() {
         );
       },
     );
+
+    /// The chat its mirror holds in the default project moves to `work` in
+    /// the message [message] builds, and the settings replica filed under the
+    /// project it left goes with it.
+    ///
+    /// What the mirror holds came from the open it asked for; the home is
+    /// left alone after it, so nothing it shares names the old project behind
+    /// the move.
+    Future<void> movedBy(SyncMessage Function(ChatState moved) message) async {
+      await home.repo.createProject("work");
+      final origin = SettingsOrigin.device(home.identity.id);
+      final state = await mirrored();
+      await waitForSync(
+        () => away.data.has(origin, DataNamespaces.chatMeta, chat: state.id),
+      );
+      await waitForSync(() => away.hub.mirror(state.id)?.isLoading == false);
+
+      await home.hub.sendToForTest(
+        away.identity.id,
+        message(state.copyWith(project: "work")),
+      );
+
+      await waitForSync(
+        () => away.hub.mirror(state.id)?.state.project == "work",
+      );
+      await waitForSync(
+        () => !away.data.has(origin, DataNamespaces.chatMeta, chat: state.id),
+      );
+      expect(
+        away.data.has(
+          origin,
+          DataNamespaces.chatMeta,
+          project: "work",
+          chat: state.id,
+        ),
+        isFalse,
+      );
+    }
+
+    test(
+      "a move a snapshot carries leaves the old project's settings behind",
+      () => movedBy(
+        (moved) => SyncMessage.chatSnapshot(
+          chatId: moved.id,
+          state: moved,
+          fromLine: 0,
+          totalLines: 2,
+        ),
+      ),
+    );
+
+    test(
+      "a move a state diff carries leaves the old project's settings behind",
+      () => movedBy(
+        (moved) => SyncMessage.stateDiff(chatId: moved.id, state: moved),
+      ),
+    );
+
+    test(
+      "a move a copy index carries leaves the old project's settings behind",
+      () => movedBy(
+        (moved) => SyncMessage.copyIndex(requestId: "copy-1", state: moved),
+      ),
+    );
+
+    test("a chat's settings sent for another project are refused", () async {
+      await home.repo.createProject("work");
+      await home.repo.createProject("other");
+      final state = await mirrored();
+      await home.repo.moveChat(state.id, "work");
+      await waitForSync(
+        () => away.hub.mirror(state.id)?.state.project == "work",
+      );
+
+      final refused = await SettingsRepo(away.data).writeAll(
+        ChatMeta(model: "m").doc,
+        SettingAddress.chat(
+          SettingsOrigin.device(home.identity.id),
+          state.id,
+          project: "other",
+        ),
+      );
+
+      expect(refused, contains("${state.id} is not in other here"));
+      expect((await home.repo.loadMeta(state.id)).model, isNull);
+    });
   });
 }
 

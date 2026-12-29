@@ -95,11 +95,13 @@ class ChatWrites implements RemoteChats, SyncFeature {
   @override
   Future<void> saveMeta(String chatId, ChatMeta meta) async {
     final home = _homeOf(chatId);
-    final data = _data();
-    if (home == null || data == null) return;
     final name = _nameOf(chatId);
-    if (_chats.hostOf(chatId) == null) {
+    if (home == null || _chats.hostOf(chatId) == null) {
       throw RemoteWriteFailed("$name did not answer.");
+    }
+    final data = _data();
+    if (data == null) {
+      throw RemoteWriteFailed("settings are not loaded here.");
     }
     final refused = await SettingsRepo(data).writeAll(
       meta.doc,

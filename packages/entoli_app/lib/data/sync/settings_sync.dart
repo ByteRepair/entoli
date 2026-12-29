@@ -155,9 +155,10 @@ class SettingsSync {
   /// from before it is the last pairing's, which this device has forgotten.
   final Future<DateTime?> Function(String peerId) _pairedAt;
 
-  /// Which project holds [chatId] here, for a peer's write that names no
-  /// project of a chat's document.
-  final Future<String?> Function(String chatId)? projectOf;
+  /// Which project holds [chatId] here (`(project: null)` for the default
+  /// one), or null where it is not a chat of this device's: a peer's write
+  /// naming the chat is filed where it is, or refused.
+  final Future<({String? project})?> Function(String chatId)? projectOf;
 
   /// Whether a document a peer writes to is one of this device's own.
   final Future<bool> Function(SettingAddress at)? owns;
@@ -858,7 +859,16 @@ class SettingsSync {
     final scope = namespace.scope;
     if (scope == SettingScope.chat) {
       if (chat == null) return "a chat document needs its chat";
-      project ??= await projectOf?.call(chat);
+      // Where the chat is here, not where the sender said: a moved or stale
+      // chat's settings belong where this device reads them.
+      if (projectOf case final projectOf?) {
+        final here = await projectOf(chat);
+        if (here == null) return "$chat is not a chat on this device";
+        if (project != null && project != here.project) {
+          return "$chat is not in $project here";
+        }
+        project = here.project;
+      }
     }
     if (!_documentAt(namespace, project: project, chat: chat)) {
       return "not a document here";

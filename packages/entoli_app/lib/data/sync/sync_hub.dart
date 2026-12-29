@@ -92,7 +92,10 @@ class SyncHub implements ArtifactBytes, RemoteWriter {
       send: (id, message) async => _peers[id]?.send(message),
       pairedAt: (id) async => (await registry.byId(id))?.addedAt,
       projectOf: (chatId) async =>
-          (await _host.repo?.loadState(chatId))?.project,
+          switch (await _host.repo?.loadState(chatId)) {
+            final state? => (project: state.project),
+            null => null,
+          },
       owns: (at) async {
         if (at.scope == SettingScope.project) {
           return _host.isProject(at.project);
@@ -597,6 +600,12 @@ class SyncHub implements ArtifactBytes, RemoteWriter {
   Future<void> sendForTest(String chatId, SyncMessage message) async =>
       _chats.hostOf(chatId)?.send(message);
 
+  /// Any message straight to the paired device [deviceId], as this device
+  /// would send it.
+  @visibleForTesting
+  Future<void> sendToForTest(String deviceId, SyncMessage message) async =>
+      _peers[deviceId]?.send(message);
+
   // ------------------------------------------------------------ sub-agents
 
   Stream<({String chatId, String agentId})> get subAgentUpdates =>
@@ -620,7 +629,9 @@ class SyncHub implements ArtifactBytes, RemoteWriter {
   RemoteProject? remoteProject(ProjectRef project) => _projects.of(project);
   void followProject(ProjectRef project) => _projects.follow(project);
   void unfollowProject(ProjectRef project) => _projects.unfollow(project);
-  Future<bool> writeRemoteProject(
+
+  /// Null where the write landed, otherwise why its device refused it.
+  Future<String?> writeRemoteProject(
     ProjectRef project,
     ProjectSettings settings,
   ) => _projects.write(project, settings);

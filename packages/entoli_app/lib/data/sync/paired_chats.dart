@@ -2,6 +2,7 @@ import "dart:async";
 
 import "package:entoli_core/model/app_data.dart";
 import "package:entoli_core/model/chat_log.dart" show ChatRecord, chatFrom;
+import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/models.dart"
     show CardStates, Chat, ChatState, ToolApproval;
 import "package:entoli_core/model/project.dart" show ProjectRef;
@@ -327,15 +328,21 @@ class PairedChats {
 
   /// Drops the replica kept of [peerId]'s settings for [chatId] at [project]:
   /// its settings are the chat's, so they go with it or with its move.
-  void forgetSettings(String peerId, String chatId, String? project) =>
-      unawaited(
-        _data()?.remove(
-          SettingsOrigin.device(peerId),
-          DataNamespaces.chatMeta,
-          project: project,
-          chat: chatId,
-        ),
-      );
+  void forgetSettings(String peerId, String chatId, String? project) {
+    final drop = _data()?.remove(
+      SettingsOrigin.device(peerId),
+      DataNamespaces.chatMeta,
+      project: project,
+      chat: chatId,
+    );
+    if (drop == null) return;
+    unawaited(
+      drop.catchError(
+        (Object e) =>
+            logFailure("sync", "$chatId's cached settings were not dropped", e),
+      ),
+    );
+  }
 
   /// A kept chat whose device has not listed it since the app started is a
   /// mirror all the same, so that it is listed here.

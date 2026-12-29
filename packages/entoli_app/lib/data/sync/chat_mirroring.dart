@@ -134,17 +134,15 @@ class ChatMirroring implements SyncFeature {
   /// follow from: a resume asks from the line this mirror got to, so what
   /// follows is the tail.
   void _onSnapshot(LivePeer peer, SyncChatSnapshot snapshot) {
-    final mirror = _chats.change(
-      peer.deviceId,
-      snapshot.chatId,
-      (mirror) => mirror
-        ..state = mirror.stateAfterOpen(snapshot.state)
+    final mirror = _chats.change(peer.deviceId, snapshot.chatId, (mirror) {
+      _chats.setState(mirror, mirror.stateAfterOpen(snapshot.state));
+      mirror
         ..cardStates = snapshot.cardStates
         ..answered(
           fromLine: snapshot.fromLine,
           totalLines: snapshot.totalLines,
-        ),
-    );
+        );
+    });
     if (mirror == null) return;
     // A zip missing from the cache either never came or its refresh failed
     // before a disconnect; re-announcing it lets a mounted copy retry.
@@ -193,8 +191,11 @@ class ChatMirroring implements SyncFeature {
     }
   }
 
-  void _onStateDiff(LivePeer peer, SyncStateDiff diff) =>
-      _chats.change(peer.deviceId, diff.chatId, (m) => m.state = diff.state);
+  void _onStateDiff(LivePeer peer, SyncStateDiff diff) => _chats.change(
+    peer.deviceId,
+    diff.chatId,
+    (m) => _chats.setState(m, diff.state),
+  );
 
   void _onCardStatesPatch(LivePeer peer, SyncCardStatesPatch patch) => _chats
       .change(peer.deviceId, patch.chatId, (m) => m.cardStates = patch.states);
@@ -211,7 +212,11 @@ class ChatMirroring implements SyncFeature {
   /// A kept chat's index carries its head, which a mirror takes too.
   void _onCopyIndex(LivePeer peer, SyncCopyIndex index) {
     if (index case SyncCopyIndex(:final state?)) {
-      _chats.change(peer.deviceId, state.id, (mirror) => mirror.state = state);
+      _chats.change(
+        peer.deviceId,
+        state.id,
+        (mirror) => _chats.setState(mirror, state),
+      );
     }
   }
 
