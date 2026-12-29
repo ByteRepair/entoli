@@ -1,7 +1,6 @@
 import "dart:async";
 
 import "package:collection/collection.dart" show ListExtensions;
-import "package:entoli_core/model/app_data.dart" show DataNamespaces;
 import "package:entoli_core/model/chat_log.dart" show ChatRecord, PartRecord;
 import "package:entoli_core/model/chat_repository.dart";
 import "package:entoli_core/model/log.dart";
@@ -24,8 +23,8 @@ import "sync_host.dart";
 /// log from where it got to and taking what follows, and the home device
 /// answering and sending on everything written after.
 ///
-/// The replicator of [DataNamespaces.chatLog], which is what its arms carry
-/// and why they are not a settings document.
+/// The wire of a chat's log, which is what its arms carry and why they are
+/// not a settings document.
 class ChatMirroring implements SyncFeature {
   ChatMirroring(this._host, this._chats);
 
@@ -201,11 +200,18 @@ class ChatMirroring implements SyncFeature {
   void _onCardStatesPatch(LivePeer peer, SyncCardStatesPatch patch) => _chats
       .change(peer.deviceId, patch.chatId, (m) => m.cardStates = patch.states);
 
-  void _onMoved(LivePeer peer, SyncChatMoved moved) => _chats.change(
-    peer.deviceId,
-    moved.chatId,
-    (m) => m.state = m.state.copyWith(project: moved.project),
-  );
+  void _onMoved(LivePeer peer, SyncChatMoved moved) {
+    final was = _chats[moved.chatId]?.state.project;
+    _chats.change(
+      peer.deviceId,
+      moved.chatId,
+      (m) => m.state = m.state.copyWith(project: moved.project),
+    );
+    // The settings document is filed under the chat's project.
+    if (was != moved.project) {
+      unawaited(_chats.forgetSettings(peer.deviceId, moved.chatId, was));
+    }
+  }
 
   void _onDeleted(LivePeer peer, SyncChatDeleted deleted) =>
       _chats.drop(peer.deviceId, deleted.chatId);

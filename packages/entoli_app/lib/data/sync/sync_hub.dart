@@ -196,7 +196,7 @@ class SyncHub implements ArtifactBytes, RemoteWriter {
   late final _host = SyncHost(_peers);
 
   /// The paired devices' chats here: what every feature about a chat reads.
-  late final _chats = PairedChats(_peers);
+  late final _chats = PairedChats(_peers, () => settingsSync.data);
 
   final _transfers = ResourceTransfers();
 
