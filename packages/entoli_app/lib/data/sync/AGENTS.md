@@ -261,8 +261,8 @@ See `settings.md` — `SettingsSync`, `mergeSettings` and how profile and provid
 
 ## Secrets at rest
 
-See `settings.md` — the secret store, the TURN password and provider keys. Read it when changing how secrets are stored.
+See `storage.md` — the secret store, the TURN password and provider keys. Read it when changing how secrets are stored.
 
 ## Data dir layout
 
-See `settings.md` — what is under `<dataDir>/sync/`, what backups skip and `ensureDirs`. Read it when changing the sync data directory.
+See `storage.md` — what is under `<dataDir>/sync/`, what backups skip and `ensureDirs`. Read it when changing the sync data directory.

@@ -17,7 +17,9 @@ ordinary case for every test that predates sync. `ChatMirroring.heard` fans
 each one out to the peers subscribed to that chat. Deletions reach every peer
 rather than only subscribers: one holding a mirror of something gone has to be
 told even if it never opened the records. The log this serves is the chat's
-own, not a store document; a chat's settings are the `chatMeta` document, so a
+own, not a store document: `ChatMirroring` is the replicator the `chatLog`
+namespace names, and the hub routes that namespace's arms here by the table in
+`sync_feature.dart`. A chat's settings are the `chatMeta` document, so a
 `MetaChanged` asks the hub to offer that document (`SyncHost.shareSettings`)
 rather than sending a patch of its own.
 
@@ -354,11 +356,15 @@ a deletion's chats leave in that list rather than as a `chatDeleted` each.
 **Streamed, not cached.** `remoteProjectProvider(ref)` follows a project
 (`projectOpen`) while something watches it and closes it when the last watcher
 goes, taking what it read with it; the home device answers with a
-`projectSnapshot` — the project's `ProjectSettings` and the `AppSettings` they
-inherit from, whole, and whether its picked driver enforces the sandbox — and
-sends another on every change to any of them while it is followed
-(`RemoteTurnDriver` listens to the providers for `servedProjects`, the way it
-listens to controllers for `servedChats`). The sandbox answer is an optional
+`projectSnapshot` — the project as its device last said, and whether its picked
+driver enforces the sandbox — and sends another on every change to that while
+the project is followed (`RemoteTurnDriver` listens to the app settings and to
+the sandbox answer for `servedProjects`, the way it listens to controllers for
+`servedChats`). The project's settings are its `projectSettings` document,
+which crosses as every document does (`settings.md`): shared with a follower
+when the project opens and on every change to them, and kept in this device's
+store at that device's origin, outliving the follow. The sandbox answer is an
+optional
 field rather than a new arm, so it needs no protocol bump: an older build
 ignores it and sends none, and a project whose device said nothing keeps its
 sandbox controls, as before. A page waits on
@@ -370,9 +376,10 @@ refused `projectOpen` needs no reply of its own.
 **The same page, either device.** `Project.settings` is
 `projectSettingsProvider` for this device's and
 `RemoteProjectSettingsNotifier` for a paired one's — the same setters, each
-written at that device's origin as a `dataWrite` and waited on for its reply,
-the value put back where it was refused — and
-`Project.appSettings` is the inherited values the rows name, that device's.
+written at that device's origin as a `dataWrite` and waited on for its reply;
+one refused or unanswered puts the value back and throws `RemoteWriteFailed`,
+which the page shows — and `Project.appSettings` is what the rows inherit
+from: that device's own app settings, read at its origin.
 `ProjectSettingsNotifier.replace` is the home end of a write, re-anchoring the
 project's TTLs when that changed. The path, the workspace and the instructions
 are left off a paired device's page: they are files there, and nothing here

@@ -919,6 +919,39 @@ void main() {
     );
   });
 
+  group("a composer draft", () {
+    test("comes back with the text and the files it was saved with", () async {
+      final repo = repoWith(AppSettings());
+      final chat = await repo.createChat();
+      await writeChatVia(repo, chat);
+
+      await repo.setDraft(chat.state.id, (
+        text: "half written",
+        attachments: [testAttachment("notes.txt")],
+      ));
+
+      final draft = await repo.loadDraft(chat.state.id);
+      expect(draft?.text, "half written");
+      expect(draft?.attachments.single.filename, "notes.txt");
+    });
+
+    // A state naming files that are gone leaves nothing worth putting back in
+    // the composer, which is a null rather than an empty draft.
+    test("whose files are listed but unreadable is nothing", () async {
+      final repo = repoWith(AppSettings());
+      final chat = await repo.createChat();
+      await writeChatVia(repo, chat);
+      await repo.setDraft(chat.state.id, (
+        text: "",
+        attachments: [testAttachment("notes.txt")],
+      ));
+      final dir = Directory(config.draftDir(chat.state.id));
+      if (dir.existsSync()) dir.deleteSync(recursive: true);
+
+      expect(await repo.loadDraft(chat.state.id), isNull);
+    });
+  });
+
   // The library is user-editable, so a reference's meaning is recorded at
   // compose time.
   test("a composed prompt records what its references meant", () async {

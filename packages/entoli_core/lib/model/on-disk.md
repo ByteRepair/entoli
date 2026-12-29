@@ -47,8 +47,8 @@ from the embedded data at startup (a drifted file re-written by checksum, a
 stray deleted). It sits beside `skills/` so deleting one's own skill cannot
 reach the presets.
 
-`settings.json` holds the app-level model default, title model, classifier
-model, `approveMode`, `environment`, `appTheme` and `llmProviders` (whose
+`settings.json` is this device's app settings document: every app-scope key
+`keys.dart` declares, among them the model defaults and `llmProviders` (whose
 entries carry no key: provider API keys and the TURN password live in the
 secret store beside the sync identity, `AppSecrets`, out of a backup zip —
 see "Backing it all up" in `packages/entoli_app/lib/ui/settings/AGENTS.md`).
@@ -63,6 +63,8 @@ kept here of a paired device's documents — `settings/settings.json` for its
 app settings, `projectSettings/<project>.json` for a project's — out of every
 backup like the rest of `sync/` (see
 `packages/entoli_core/lib/model/settings/AGENTS.md`).
+A paired device's chats' settings are not filed there: their replica is held in
+memory alone, a mirrored chat's files being its home device's own.
 `<dataDir>/sync/offline/<device>/`
 is a paired device's kept chats, laid out as `projects/` with a `copies/`
 ledger (see "A chat kept offline" in
