@@ -16,6 +16,7 @@ import "package:entoli_core/agent/memory/instructions.dart";
 import "package:entoli_core/agent/memory/store.dart";
 import "package:entoli_core/agent/tools/memory_tools.dart";
 import "package:entoli_core/agent/llm/llm_client.dart";
+import "package:entoli_core/agent/projection.dart" show ToolResultElision;
 import "package:entoli_core/model/agent_backend.dart";
 import "package:entoli_core/model/artifact.dart";
 import "package:entoli_core/model/ask.dart";
@@ -85,6 +86,8 @@ void main() {
     Asked? asked,
     ContextBudget? context,
     Summarize? summarize,
+    int userTailTokens = 0,
+    int? toolResultsKept,
     TodoList? todosBefore,
   }) {
     final tempDir = Directory.systemTemp.createTempSync("agent-test");
@@ -131,6 +134,8 @@ void main() {
       delegation: delegation,
       context: context,
       summarize: summarize,
+      userTailTokens: userTailTokens,
+      toolResultsKept: toolResultsKept,
       todosBefore: todosBefore,
       goal: goal,
       plan: plan,
@@ -3425,6 +3430,54 @@ void main() {
       required bool folds,
     }) async => const Summarized("The work so far.");
 
+    test(
+      "the user's own message is kept word for word above the summary",
+      () async {
+        final client = FakeLlmClient([
+          [ranWithUsage(950)],
+          [saidOnly("done")],
+        ]);
+        await agentOver(
+          client,
+          context: budget,
+          outputLimit: reply,
+          userTailTokens: 100000,
+          summarize: answers,
+        ).run(userMessage("run it")).toList();
+
+        final next = client.sent[1];
+        expect(next.where((m) => m.role != LlmRole.system).map((m) => m.role), [
+          LlmRole.user,
+          LlmRole.user,
+        ]);
+        expect(next[next.length - 2].text, contains("run it"));
+        expect(next.last.text, contains("The work so far."));
+      },
+    );
+
+    test("a second compaction keeps the message once, never the summary "
+        "as mail", () async {
+      final client = FakeLlmClient([
+        [ranWithUsage(950)],
+        [ranWithUsage(950, id: "call-2")],
+        [finish],
+      ]);
+      final events = await agentOver(
+        client,
+        context: budget,
+        outputLimit: reply,
+        userTailTokens: 100000,
+        summarize: answers,
+      ).run(userMessage("run it")).toList();
+
+      expect(events.whereType<CompactionEvent>(), hasLength(2));
+      final next = client.sent.last;
+      final said = next.where((m) => m.role == LlmRole.user).toList();
+      expect(said, hasLength(2));
+      expect(said.first.text, contains("run it"));
+      expect(said.last.text, contains("The work so far."));
+    });
+
     test("the next request is the summary, and the turn goes on", () async {
       final client = FakeLlmClient([
         [ranWithUsage(950)],
@@ -3448,7 +3501,13 @@ void main() {
       // result, the prompt behind them.
       expect(read.single.last.role, LlmRole.tool);
       // The next request is the system prompt and the summary, nothing of the
-      // exchange the summary stands in for.
+      // exchange the summary stands in for. The prompt is the one the turn
+      // started with, so a rule held there outlives the cut.
+      List<String> systemOf(List<LlmMessage> sent) => [
+        for (final m in sent.takeWhile((m) => m.role == LlmRole.system)) m.text,
+      ];
+      expect(systemOf(client.sent[1]), hasLength(2));
+      expect(systemOf(client.sent[1]), systemOf(client.sent[0]));
       expect(
         client.sent[1]
             .where((m) => m.role != LlmRole.system)
@@ -3582,6 +3641,81 @@ void main() {
       },
     );
 
+    test(
+      "a model whose own window is past Total Context compacts at the threshold",
+      () async {
+        final client = FakeLlmClient([
+          [ranWithUsage(1000)],
+          [saidOnly("done")],
+        ]);
+        // 1000 of conversation plus the 1000-token reply ceiling would pass
+        // Total Context, but the model reads a million: nothing asks for a
+        // compaction below the 1900 threshold.
+        final events = await agentOver(
+          client,
+          context: const ContextBudget(
+            window: 2000,
+            modelWindow: 1000000,
+            compactAt: 1900,
+          ),
+          outputLimit: reply,
+          summarize: answers,
+        ).run(userMessage("run it")).toList();
+
+        expect(events.whereType<CompactionEvent>(), isEmpty);
+        expect(events.whereType<DoneEvent>(), hasLength(1));
+      },
+    );
+
+    test(
+      "a model whose own window is the smaller one compacts before the threshold",
+      () async {
+        final client = FakeLlmClient([
+          [ranWithUsage(25000)],
+          [saidOnly("done")],
+        ]);
+        // 25000 is under the 29491 mark, and with the 8192-token default
+        // ceiling it leaves a 32k model no room for the reply.
+        final events = await agentOver(
+          client,
+          context: const ContextBudget(
+            window: 32768,
+            modelWindow: 32768,
+            compactAt: 29491,
+          ),
+          outputLimit: const LlmOutputLimit(),
+          summarize: answers,
+        ).run(userMessage("run it")).toList();
+
+        expect(events.whereType<CompactionEvent>(), hasLength(1));
+      },
+    );
+
+    test(
+      "a model window smaller than the capped one is no window to measure on",
+      () async {
+        final client = FakeLlmClient([
+          [ranWithUsage(500)],
+          [saidOnly("done")],
+        ]);
+        // A count of zero from the catalog: 500 plus the 1000-token reply
+        // ceiling still fits the 2000-token window, so nothing compacts.
+        final events = await agentOver(
+          client,
+          context: const ContextBudget(
+            window: 2000,
+            modelWindow: 0,
+            compactAt: 1900,
+          ),
+          outputLimit: reply,
+          summarize: answers,
+        ).run(userMessage("run it")).toList();
+
+        expect(events.whereType<CompactionEvent>(), isEmpty);
+        expect(events.whereType<DoneEvent>(), hasLength(1));
+      },
+    );
+
     test("an open task list rides the summary, as a reload words it", () async {
       final client = FakeLlmClient([
         [ranWithUsage(950)],
@@ -3598,6 +3732,58 @@ void main() {
       expect(events.whereType<CompactionEvent>(), hasLength(1));
       expect(client.sent[1].last.text, contains("Your task list"));
       expect(client.sent[1].last.text, contains("one"));
+    });
+  });
+
+  group("eliding old tool results", () {
+    test("the request reads the old result as the note, the session keeping "
+        "it whole", () async {
+      final client = FakeLlmClient([
+        [bashCall("one", id: "c1")],
+        [bashCall("two", id: "c2")],
+        [finish],
+      ]);
+      final agent = agentOver(
+        client,
+        toolResultsKept: 1,
+        respond: (command) => ok("ran $command"),
+      );
+
+      await agent.run(userMessage("look")).toList();
+
+      // The third request holds both results: the first elided, the second
+      // whole.
+      final results = client.sent[2]
+          .where((m) => m.role == LlmRole.tool)
+          .map((m) => m.text)
+          .toList();
+      expect(results, [ToolResultElision.note, contains("ran two")]);
+      // What the turn holds is untouched: a reload words the same, and the
+      // next step may elide one result more.
+      expect(
+        session.conversation
+            .where((m) => m.role == LlmRole.tool)
+            .map((m) => m.text),
+        everyElement(isNot(ToolResultElision.note)),
+      );
+    });
+
+    test("off, every result reaches the model", () async {
+      final client = FakeLlmClient([
+        [bashCall("one", id: "c1")],
+        [bashCall("two", id: "c2")],
+        [finish],
+      ]);
+
+      await agentOver(
+        client,
+        respond: (command) => ok("ran $command"),
+      ).run(userMessage("look")).toList();
+
+      expect(
+        client.sent[2].where((m) => m.role == LlmRole.tool).map((m) => m.text),
+        [contains("ran one"), contains("ran two")],
+      );
     });
   });
 }

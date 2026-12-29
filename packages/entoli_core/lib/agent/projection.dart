@@ -15,6 +15,7 @@ import "../model/todo.dart";
 import "../model/tool_arg.dart";
 import "../model/wired_skill.dart";
 import "../model/shell.dart" show bashToolName;
+import "compact_prompt.dart" show estimateTokens;
 import "llm/llm_client.dart";
 import "templates.dart";
 
@@ -108,6 +109,15 @@ TodoList? _carriedTodos(
 /// too, except where the marker cuts inside it: [ConversationCompaction
 /// .coveredParts] says how many of that reply's parts it covered, and the rest
 /// of the reply — written after the summary was taken — is read verbatim.
+///
+/// [userTailTokens] is the budget the summary keeps the user's own recent
+/// messages word for word above itself in, as Codex does: the messages a
+/// summary is likeliest to hand back re-worded. They read above the summary,
+/// which is then the last thing before what follows the cut. Zero keeps none.
+///
+/// [mail] collects the viewer's own messages the projection emitted, in order,
+/// which is what a compaction inside a running turn keeps verbatim: the
+/// session has no log to read them out of again.
 Future<List<LlmMessage>> projectionOf(
   List<Message> messages, {
   bool first = true,
@@ -116,6 +126,8 @@ Future<List<LlmMessage>> projectionOf(
   PromptLibrary? library,
   String? viewer,
   List<ConversationCompaction> compactions = const [],
+  int userTailTokens = 0,
+  List<LlmMessage>? mail,
 }) async {
   // Decided before the bytes are read, which is the point: the attachments of
   // the summarized span are the expensive half of what the summary replaces,
@@ -131,22 +143,99 @@ Future<List<LlmMessage>> projectionOf(
     return marker!.coveredParts ?? parts;
   }
 
+  // The conversation's first own message is the one dressed as the task,
+  // wherever the walk meets it: one a summary keeps above it words as it was
+  // said, and one the summary swallows is not restated for the message after
+  // the cut.
+  int? task;
+  // What [message] says where it is the viewer's own written turn, and null
+  // where it is another's mail, a reaction, taken back before it was read, or
+  // says nothing.
+  String? ownText(Message message) {
+    if (!isMailTo(message, viewer) ||
+        message.reaction != null ||
+        message.retraction == Retraction.beforeItsTurn) {
+      return null;
+    }
+    final text = _userText(message, resourcesDir, library);
+    return text.isEmpty ? null : text;
+  }
+
+  if (first) {
+    for (final (index, message) in messages.indexed) {
+      if (ownText(message) != null) {
+        task = index;
+        break;
+      }
+    }
+  }
+
+  // [text] as the viewer's own turn at [index] reads, with the files riding it.
+  LlmMessage ownTurn(
+    int index,
+    String text,
+    Map<String, LlmAttachment> files,
+  ) => LlmMessage(
+    role: LlmRole.user,
+    text: userTurnText(
+      text,
+      at: messages[index].createdAt,
+      first: first && index == task,
+    ),
+    attachments: files.values.toList(),
+    skill: _sentSkill(messages[index], library),
+  );
+
+  // The user's own recent messages a summary keeps word for word above itself,
+  // walking back from the cut while their words alone fit [budget] tokens, in
+  // the order they were said. What their files cost is settled below, once
+  // they have been read.
+  List<(int, LlmMessage)> keptCandidates(int budget) {
+    final candidates = <(int, LlmMessage)>[];
+    var left = budget;
+    for (var index = from - 1; index >= 0; index--) {
+      final text = ownText(messages[index]);
+      if (text == null) continue;
+      final said = ownTurn(index, text, const {});
+      final cost = estimateTokens([said]);
+      if (cost > left) break;
+      left -= cost;
+      candidates.add((index, said));
+    }
+    return candidates.reversed.toList();
+  }
+
+  final candidates = marker == null || userTailTokens <= 0
+      ? const <(int, LlmMessage)>[]
+      : keptCandidates(userTailTokens);
+  final kept = {for (final (index, _) in candidates) index};
+
   // Every resource at once rather than a message at a time, so a long
-  // conversation's reads overlap rather than queue. Only the verbatim half's bytes
-  // are read — the summarized span's are what the summary replaced.
+  // conversation's reads overlap rather than queue. Only the verbatim half's
+  // bytes are read — the summarized span's are what the summary replaced —
+  // and those of the messages it keeps word for word.
   // A reply's are the images its tools made, which ride their results.
   final files = await Future.wait(
     messages.asMap().entries.map(
       (e) =>
-          coveredIn(e.key) < e.value.parts.length &&
+          (coveredIn(e.key) < e.value.parts.length || kept.contains(e.key)) &&
               _filesOf(e.value).isNotEmpty
           ? attachmentsOf(e.value, load)
           : _noFiles,
     ),
   );
   final projected = <LlmMessage>[];
-  // Whether the viewer's first mail has gone by: the dress is once per walk.
-  var myMailSeen = false;
+  // What the summary keeps reads above it, in the order it was said: the
+  // summary is the last thing before what follows the cut.
+  for (final said in keptMailWithin([
+    for (final (index, said) in candidates)
+      files[index].isEmpty
+          ? said
+          : said.copyWith(attachments: files[index].values.toList()),
+  ], userTailTokens)) {
+    projected.add(said);
+    mail?.add(said);
+  }
   if (marker != null) {
     projected.add(
       summaryTurn(
@@ -188,32 +277,24 @@ Future<List<LlmMessage>> projectionOf(
       case MessageRole.user:
         final text = _userText(message, resourcesDir, library);
         if (text.isEmpty) break;
-        // The dress is the viewer's first mail: in [first], once. A call
-        // that worded a delta or a live prompt already decided it is that
-        // message, and a fragment (first false) dresses nothing.
+        // Somebody else's mail: who it was for rides the wording, the way a
+        // peer reply's author does.
         final mine = addressedTo(message, viewer);
-        final wording = mine
-            ? userTurnText(
-                text,
-                at: message.createdAt,
-                first: first && !myMailSeen,
-              )
-            // Somebody else's mail: who it was for rides the wording, the
-            // way a peer reply's author does.
-            : addressedUserTurnText(
-                text,
-                to: message.addressees.join(", "),
-                at: message.createdAt,
+        final said = mine
+            ? ownTurn(index, text, files[index])
+            : LlmMessage(
+                role: LlmRole.user,
+                text: addressedUserTurnText(
+                  text,
+                  to: message.addressees.join(", "),
+                  at: message.createdAt,
+                ),
+                attachments: files[index].values.toList(),
               );
-        if (mine) myMailSeen = true;
-        projected.add(
-          LlmMessage(
-            role: LlmRole.user,
-            text: wording,
-            attachments: files[index].values.toList(),
-            skill: _sentSkill(message, library),
-          ),
-        );
+        projected.add(said);
+        // A reaction is the app's phrasing of the user's, not something they
+        // wrote, so a summary never keeps it word for word.
+        if (mine && message.reaction == null) mail?.add(said);
       case MessageRole.assistant:
         // Someone else's reply reaches this viewer labeled as theirs: an
         // assistant message is, by provider convention, the model's own words,
@@ -266,6 +347,74 @@ Future<List<LlmMessage>> projectionOf(
     }
   }
   return projected;
+}
+
+/// The newest of [mail] — oldest first, as it was said — that fits [budget]
+/// tokens, whole messages only: one too big for what [budget] has left is not
+/// kept, nor is anything older than it. Counted on everything a message
+/// carries, its files included, so the live turn and a reload keep the same
+/// ones.
+List<LlmMessage> keptMailWithin(Iterable<LlmMessage> mail, int budget) {
+  final kept = <LlmMessage>[];
+  var left = budget;
+  for (final said in mail.toList().reversed) {
+    final cost = estimateTokens([said]);
+    if (cost > left) break;
+    left -= cost;
+    kept.add(said);
+  }
+  return kept.reversed.toList();
+}
+
+/// What a request leaves out of a long conversation to keep it inside the
+/// context: every tool result but the last [keep], replaced by a note saying
+/// so. Nothing is lost — the log keeps every result, and a call again gives
+/// the same answer — so it is done to the request on its way out and the
+/// session keeps every result as it was.
+final class ToolResultElision {
+  const ToolResultElision(this.keep);
+
+  /// How many of the newest results are sent whole. Zero is a value: every
+  /// result is elided.
+  final int keep;
+
+  /// What a result nobody may read any more says in the result's place.
+  static const note =
+      "This result was dropped to keep the conversation within the context. "
+      "Call the tool again if you need what it said.";
+
+  /// [messages] as the setting leaves them: [keep] results whole, null for a
+  /// chat that elides nothing. The one reading of what a request carries, for
+  /// the request itself and for the size a compaction records.
+  static List<LlmMessage> applyTo(List<LlmMessage> messages, int? keep) =>
+      keep == null ? messages : ToolResultElision(keep).apply(messages);
+
+  /// [messages] with every tool result but the newest [keep] worded as
+  /// [note], and the images one carried dropped with the text they rode.
+  List<LlmMessage> apply(List<LlmMessage> messages) {
+    final results = [
+      for (final (index, message) in messages.indexed)
+        if (message.role == LlmRole.tool) index,
+    ];
+    if (results.length <= keep) return messages;
+    final asked = {
+      for (final message in messages)
+        for (final call in message.toolCalls)
+          if (call.name == askToolName) call.id,
+    };
+    final elided = <int>{
+      for (final index in results.take(results.length - keep))
+        if (!asked.contains(messages[index].toolCallId)) index,
+    };
+    if (elided.isEmpty) return messages;
+    return [
+      for (final (index, message) in messages.indexed)
+        if (!elided.contains(index))
+          message
+        else
+          message.copyWith(text: note, attachments: const []),
+    ];
+  }
 }
 
 /// Where a resource's bytes are, given the name a [FilePart] holds. Null for

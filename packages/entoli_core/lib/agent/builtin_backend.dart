@@ -729,6 +729,7 @@ class BuiltinBackend implements AgentBackend {
         profile: seat.ifAttended(() => settings.profile),
         tone: settings.tone,
         citations: settings.citations,
+        madeUsingEntoli: settings.madeUsingEntoli,
         rateLimitGate: rateLimitGate,
         // Where a bundled note is the whole instruction half, the nested walk
         // on a read — the one memory answer the agent itself consults — is
@@ -740,6 +741,7 @@ class BuiltinBackend implements AgentBackend {
         largeInstructions: largeInstructions,
         context: ContextBudget(
           window: window,
+          modelWindow: target.info?.context,
           compactAt: app.compactsAt(window),
         ),
         // Claims what a mid-turn read pulls in against the same set the
@@ -817,6 +819,8 @@ class BuiltinBackend implements AgentBackend {
           target,
           chatId,
         ).summarize(conversation, folds: folds),
+        userTailTokens: app.userTailTokens,
+        toolResultsKept: app.toolResultsKept,
         todosBefore: TodoList.latestIn(history, viewer: participant),
       );
       unawaited(stop.future.then((_) => agent.cancel()));
@@ -1000,6 +1004,7 @@ class BuiltinBackend implements AgentBackend {
           first: dress,
           viewer: participant,
           library: library,
+          mail: session.mail,
         ),
       )
       ..addAll(assistantMessages([part]));
@@ -1031,18 +1036,14 @@ class BuiltinBackend implements AgentBackend {
       BuiltinSession.new,
     );
     if (rebuild || session.isFresh) {
-      session.replaceWith(
-        await _projected(
-          chatId,
-          history,
-          viewer: viewer,
-          compactions: compactions,
-          library: library,
-        ),
+      await _fill(
+        session,
+        chatId,
+        history,
+        viewer: viewer,
+        library: library,
+        compactions: compactions,
       );
-      session.coveredBy(history);
-      session.opensWithSummary =
-          verbatimFrom(history, compactions).marker != null;
       return session;
     }
     await _syncSession(
@@ -1146,6 +1147,7 @@ class BuiltinBackend implements AgentBackend {
         first: !ownBefore,
         viewer: viewer,
         library: library,
+        mail: session.mail,
       );
       session.messages.addAll(wordings);
       confirmedIds.addAll([for (final message in fresh) message.id]);
@@ -1164,18 +1166,43 @@ class BuiltinBackend implements AgentBackend {
   }) async {
     final replayed = replayTree(await store.readRecords(chatId));
     if (replayed.messages.isEmpty) return;
+    await _fill(
+      session,
+      chatId,
+      replayed.messages,
+      viewer: viewer,
+      library: library,
+      compactions: replayed.compactions,
+    );
+  }
+
+  /// Word [messages] onto [session] whole: the conversation a marker left, and
+  /// the viewer's own messages among it that a compaction inside a turn keeps
+  /// word for word. The one place a whole re-projection lands, so neither list
+  /// can be put back without the other.
+  Future<void> _fill(
+    BuiltinSession session,
+    String chatId,
+    List<Message> messages, {
+    required String viewer,
+    required PromptLibrary? library,
+    List<ConversationCompaction> compactions = const [],
+  }) async {
+    final mail = <LlmMessage>[];
     session.replaceWith(
       await _projected(
         chatId,
-        replayed.messages,
+        messages,
         viewer: viewer,
-        compactions: replayed.compactions,
+        compactions: compactions,
         library: library,
+        mail: mail,
       ),
+      mail: mail,
     );
-    session.coveredBy(replayed.messages);
+    session.coveredBy(messages);
     session.opensWithSummary =
-        verbatimFrom(replayed.messages, replayed.compactions).marker != null;
+        verbatimFrom(messages, compactions).marker != null;
   }
 
   /// Byte-for-byte the same conversation entry: two independently built
@@ -1233,6 +1260,10 @@ class BuiltinBackend implements AgentBackend {
 
   /// [messages] of this chat as the model reads them, the attachments read and
   /// named from its own `resources/`: the one way the backend projects.
+  ///
+  /// The recent-messages budget is read here rather than handed in, so a call
+  /// that forgets to pass it cannot word the same summary differently from the
+  /// one that took it. A span with no marker keeps nothing, so it is not asked.
   Future<List<LlmMessage>> _projected(
     String chatId,
     List<Message> messages, {
@@ -1240,6 +1271,7 @@ class BuiltinBackend implements AgentBackend {
     required String viewer,
     required PromptLibrary? library,
     List<ConversationCompaction> compactions = const [],
+    List<LlmMessage>? mail,
   }) async {
     final project = await store.projectOf(chatId);
     return projectionOf(
@@ -1250,6 +1282,10 @@ class BuiltinBackend implements AgentBackend {
       load: _resourcesOf(chatId),
       resourcesDir: config.resourcesDir(chatId, project: project),
       library: library,
+      userTailTokens: compactions.isEmpty
+          ? 0
+          : AppSettings.load(config).userTailTokens,
+      mail: mail,
     );
   }
 
@@ -1410,7 +1446,12 @@ class BuiltinBackend implements AgentBackend {
           compactions: [...compactions, marker],
           library: library,
         );
-        return Compacted(marker.copyWith(chatTokens: estimateTokens(after)));
+        final keep = AppSettings.load(config).toolResultsKept;
+        return Compacted(
+          marker.copyWith(
+            chatTokens: estimateTokens(ToolResultElision.applyTo(after, keep)),
+          ),
+        );
     }
   }
 

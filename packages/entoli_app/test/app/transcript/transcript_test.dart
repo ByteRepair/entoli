@@ -112,6 +112,53 @@ void main() {
     expect((part as IntegrationAnswerPart).answer, isNull);
   });
 
+  test("a marker that cut a reply inside it is the reply's own divider", () {
+    Chat withCut(int? covered) => Chat(
+      state: makeState("c"),
+      messages: [
+        said("u", MessageRole.user, "Go."),
+        Message(
+          id: "r",
+          role: MessageRole.assistant,
+          createdAt: DateTime(2026),
+          parts: const [
+            MessagePart.text(text: "working"),
+            MessagePart.text(text: "done"),
+          ],
+        ),
+      ],
+      compactions: [
+        ConversationCompaction(
+          upToMessageId: "r",
+          summary: "The work so far.",
+          coveredParts: covered,
+        ),
+      ],
+    );
+
+    // A reply of two parts cut after the first: the divider splits the reply
+    // rather than standing under the whole of it.
+    final inside = Transcript.of("c", withCut(1)).rows;
+    expect(inside.whereType<CompactionRow>(), isEmpty);
+    final row = inside.whereType<MessageRow>().last;
+    expect(row.cut?.summary, "The work so far.");
+    expect(row.cut?.covered, 1);
+
+    // A marker taken between turns covers no part of the reply: it is a row
+    // under the whole of it.
+    final whole = Transcript.of("c", withCut(null)).rows;
+    expect(whole.whereType<MessageRow>().last.cut, isNull);
+    expect(whole.last, isA<CompactionRow>());
+
+    // A cut the reply has not written past yet is held at its end, so the
+    // divider keeps its place as the rest of the reply streams in.
+    for (final covered in [2, 3]) {
+      final rows = Transcript.of("c", withCut(covered)).rows;
+      expect(rows.whereType<CompactionRow>(), isEmpty);
+      expect(rows.whereType<MessageRow>().last.cut?.covered, 2);
+    }
+  });
+
   test("a notification is drawn without its tags", () {
     expect(
       systemNotificationBody(systemNotification(["Job 1 ended."])),

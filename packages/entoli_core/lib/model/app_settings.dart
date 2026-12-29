@@ -110,6 +110,7 @@ class AppSettings {
     bool? providerSet,
     bool? tutorialFinished,
     bool? autoUpdate,
+    bool? updateIndicators,
     String? agentBrowser,
     bool? agentBrowserVisible,
     BrowserIdle? agentBrowserIdle,
@@ -200,6 +201,7 @@ class AppSettings {
       ..set(SettingKeys.providerSet, providerSet)
       ..set(SettingKeys.tutorialFinished, tutorialFinished)
       ..set(SettingKeys.autoUpdate, autoUpdate)
+      ..set(SettingKeys.updateIndicators, updateIndicators)
       ..set(SettingKeys.agentBrowser, agentBrowser)
       ..set(SettingKeys.agentBrowserVisible, agentBrowserVisible)
       ..set(SettingKeys.agentBrowserIdle, agentBrowserIdle)
@@ -470,6 +472,21 @@ class AppSettings {
   int get totalContext => doc.of(SettingKeys.totalContext);
   set totalContext(int value) => doc.set(SettingKeys.totalContext, value);
 
+  int get userTailTokens => doc.of(SettingKeys.userTailTokens);
+  set userTailTokens(int value) => doc.set(SettingKeys.userTailTokens, value);
+
+  bool get elideToolResults => doc.of(SettingKeys.elideToolResults);
+  set elideToolResults(bool value) =>
+      doc.set(SettingKeys.elideToolResults, value);
+
+  int get elideToolResultsKeep => doc.of(SettingKeys.elideToolResultsKeep);
+  set elideToolResultsKeep(int value) =>
+      doc.set(SettingKeys.elideToolResultsKeep, value);
+
+  /// How many of the newest tool results a request keeps whole, null where
+  /// none is elided at all.
+  int? get toolResultsKept => elideToolResults ? elideToolResultsKeep : null;
+
   /// The context a model of [window] tokens is let fill: its own held to
   /// [totalContext], or [totalContext] where the catalog does not know it.
   int contextWindow(int? window) =>
@@ -499,6 +516,10 @@ class AppSettings {
 
   bool get autoUpdate => doc.of(SettingKeys.autoUpdate);
   set autoUpdate(bool value) => doc.set(SettingKeys.autoUpdate, value);
+
+  bool get updateIndicators => doc.of(SettingKeys.updateIndicators);
+  set updateIndicators(bool value) =>
+      doc.set(SettingKeys.updateIndicators, value);
 
   bool get showAdvanced => doc.of(SettingKeys.showAdvanced);
 
@@ -546,6 +567,11 @@ class AppSettings {
   static const defaultTotalContext = SettingKeys.defaultTotalContext;
   static const minTotalContext = SettingKeys.minTotalContext;
   static const maxTotalContext = SettingKeys.maxTotalContext;
+  static const defaultUserTailTokens = SettingKeys.defaultUserTailTokens;
+  static const maxUserTailTokens = SettingKeys.maxUserTailTokens;
+  static const defaultElideToolResultsKeep =
+      SettingKeys.defaultElideToolResultsKeep;
+  static const maxElideToolResultsKeep = SettingKeys.maxElideToolResultsKeep;
   static const defaultResponseLength = SettingKeys.defaultResponseLength;
   static const minResponseLength = SettingKeys.minResponseLength;
   static const maxResponseLength = SettingKeys.maxResponseLength;

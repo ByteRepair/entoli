@@ -77,146 +77,29 @@ and "The DMG" in `macos/AGENTS.md`.
 
 ## External Files
 
-`pigeons/external_files.dart` is the one contract both phones answer, being
-asked the same, with one Dart class over it (`PhoneFiles`). A path crosses as
-the names below the picked folder, so neither side splits on a separator,
-and a failure crosses as a code the Dart side words for the agent
-(`not-found` is the core's `NothingAt`).
-
-On iOS a folder is picked with `UIDocumentPickerViewController` for `.folder`
-and kept as a bookmark, which carries its security scope: every call
-resolves it and opens the scope for the call's length. Every read and write
-goes through `NSFileCoordinator`, which is what has a file provider download
-a file that is only a placeholder, and runs on a concurrent queue of its
-own (a pool of four threads on Android), so one slow download holds up
-nothing else. A file
-iCloud has not downloaded may be listed as `.name.icloud`; it is named as
-itself, and every other hidden file left out. A stale bookmark still
-resolves, and is not refreshed: a folder that stops opening is the user's to
-pick again.
-
-On Android a folder is an `ACTION_OPEN_DOCUMENT_TREE` tree URI whose grant is
-taken persistent. The Storage Access Framework addresses a document by id, so
-a path is walked by display name one folder's children at a time, and
-writing makes the folders it is missing. The picker answers through the
-activity (`ActivityResultListener`), and a picker the activity takes with it
-is answered as cancelled. A removed folder's grant is not released: Android
-keeps up to 128 at once (512 from Android 11), and a folder picked again
-reuses its own.
+See `files.md` — the one contract both phones answer, the iOS bookmark and the
+Android tree URI, how a path crosses and what a failure is worded as. Read it
+when changing External Files on either phone.
 
 ## Health
 
-`pigeons/health.dart` is one contract both phones answer, with one Dart class
-over it (`PhoneHealth`). A type crosses as the core's `HealthType.id` and an
-entry as one flat message in the core's units, which `PhoneHealth`'s two
-exhaustive switches turn to and from the core's entries; a failure crosses
-as a code and what was being done, which `PhoneHealth` words for the model,
-the one place that names where each phone's user allows it. Each platform has one `HealthKind` per type, which
-knows how its store holds it, reads a record of it and writes an entry of
-it, so adding a type is one entry in `HealthKind.ALL` (Kotlin) and
-`HealthKinds.all` (Swift); the class answering the contract only finds the
-kind and hands it the work.
-
-On Android it is Health Connect (`androidx.health.connect:connect-client`,
-the plugin's one Maven dependency), available only where `getSdkStatus` says
-so: built in from Android 14, an app of its own before. Its permissions are
-asked on its own screen, an activity result (`PermissionController`'s
-contract) rather than a runtime prompt, and it shows that screen only to an
-app declaring an activity that explains why it asks: `HealthRationale`, which
-hands the privacy policy on byterepair.io to the browser, under the action Android 13 and
-older send and under an alias for the one 14 sends. The manifest declares a
-read and a write permission per type, and the history past the 30 days
-before the first grant. A session holds no totals of its own, so a workout is
-logged as its session with an active-energy and a distance record over the
-same span, and read back with what the store has over its span. `HealthAccess` asks: Health Connect stops showing its screen after two
-refusals, so a first is remembered to tell the two apart, as
-`RuntimePermission` does. Its calls are suspending and run on the main scope.
-What it logs is marked a manual entry.
-
-On iOS it is HealthKit — its entitlement and usage strings are in "Privacy
-declarations" in `ios/AGENTS.md`. It is asked through HealthKit's async API,
-and every answer is sent back on the main thread. A blood pressure is a correlation of two quantities,
-so its permission is asked for and checked on those. A workout is logged
-through `HKWorkoutBuilder`, its energy and distance added as samples so they
-are its own statistics, as a watch's are.
+See `health.md` — the one contract both phones answer, the two stores and
+`HealthKind`, Health Connect's screen and HealthKit's entitlement. Read it when
+changing a health type, an entry or a store.
 
 ## Linux
 
-Linux's halves are Dart over the session bus (`package:dbus`), no plugin code.
-
-**The calendar is Evolution Data Server** (`src/linux/eds.dart`), the store
-GNOME Calendar, Evolution and GNOME's online accounts share. Its bus names
-carry a version (`org.gnome.evolution.dataserver.Sources5`, `Calendar8`), and
-the newest each side offers is used; from `Calendar8` every write takes a flags
-argument. The source registry lists the sources, each a keyfile whose
-`[Calendar]` or `[Task List]` section makes it one; the calendar factory opens
-one, starting its backend, and the opened book is kept, opened again only after
-a failure. Without EDS the integration is not available.
-
-EDS speaks iCalendar text, as CalDAV does, so what is shared lives in
-`src/ical/`: the calendar itself (`IcalCalendar`, `IcalTasks`, over the
-`IcalBook`s an `IcalBooks` lists, which `Eds` and `CalDav` both are), and
-`ical.dart`, which reads and writes just enough of the format,
-keeping every property it does not understand as it came, and a repeating
-event is expanded here (`recurrence.dart`): `GetObjectList` answers the
-series, not its occurrences. The rule parts beyond the common ones (`BYSETPOS`,
-`BYWEEKNO`, finer than a day) are not expanded: such an event is listed once,
-as repeating. An event written in a zone other than the device's is placed
-through the system's tz database (`zoneinfo.dart`, TZif and its POSIX footer),
-since Dart knows only the device's zone; where there is none on disk
-(Windows), the copy `package:timezone` carries. An occurrence is changed alone as an
-object of its own, built from the series where EDS keeps none
-(`RECURRENCE-ID`, mod `this`). Ids are the source, UID and recurrence id,
-base64url, so they stay opaque to the model.
-
-**The music player is MPRIS**, whichever player is running, the one playing
-first. Its library is searched as far as MPRIS shares one: the playlists, where
-the player offers them.
+See `linux.md` — Evolution Data Server over D-Bus, the iCalendar text and
+recurrence shared with CalDAV, and MPRIS. Read it when changing the Linux
+calendar, its task lists or the music player.
 
 ## Windows
 
-**The music player is the Global System Media Transport Controls**, a C++/WinRT
-plugin half over `pigeons/windows_music.dart`, which generates C++ beside the
-Dart (`windows/music/`, under the namespace `entoli_integrations::windows_music`
-so a later contract's helpers do not clash). Whichever app has a media session,
-the one playing first, else the one Windows calls current; the app is named by
-`AppInfo` where its AUMID has one. A timeline's position is as of its last
-update, which a playing app need not refresh, so the time since is added. No
-library is shared, so nothing is searched or played by name, and no permission
-is asked.
-
-A WinRT `.get()` may not block the UI's single-threaded apartment, so
-`PlatformThread` runs each call on a thread of its own in the multithreaded
-apartment and posts the reply back to the top-level window, whose proc
-delegate answers the channel on the platform thread. The window is found per
-call: plugins register before the runner parents the view. The plugin does not
-take `apply_standard_settings`, which pins C++17 and turns the standard
-library's exceptions off; C++/WinRT wants C++20 and both.
+See `windows.md` — the Global System Media Transport Controls over C++/WinRT,
+and `PlatformThread`. Read it when changing the Windows plugin or its music.
 
 ## The accounts
 
-Where a platform has no source of its own, email and the calendar reach the
-user's account (`src/accounts/`), set up under the integration's pencil (see
-"Settings" in `packages/entoli_core/lib/agent/integrations/AGENTS.md`).
-
-**Email is IMAP and SMTP** (`AccountMail`, over `package:enough_mail`), on
-Linux and Windows. A connection is opened per call and closed after it. Ports
-993 and 465 are TLS from the first byte; any other is upgraded with STARTTLS,
-and a server that offers none is refused rather than sent the password in
-the clear. A draft is appended to the folder flagged `\Drafts`; a sent
-message is appended to the one flagged `\Sent`, except on Gmail
-(`X-GM-EXT-1`), which files what its SMTP sent by itself. A message id is
-`<uid>:<mailbox path>`, the path last since it may hold anything.
-
-**The calendar is CalDAV** (`CalDav`, over `package:http` and
-`package:xml`), on Windows. The address the user gives is asked for its
-principal, the principal for its calendar home, and the home for its
-collections, each with the component types it takes and whether the user may
-write it; a bare host is tried again at `/.well-known/caldav`. Only https is
-spoken. `package:http` follows redirects for GET alone, so a PROPFIND or
-REPORT follows them here. A resource holds one UID — the series and every
-occurrence changed on its own — so changing or removing one occurrence
-rewrites the whole resource, read afresh and put back under `If-Match` with
-its ETag; removing one is an `EXDATE` on the series. iCloud keeps its
-reminders out of CalDAV, so Tasks finds none there, and Google's CalDAV wants
-OAuth, which this does not speak.
+See `accounts.md` — where a platform has no source of its own, IMAP and SMTP
+over `enough_mail` and CalDAV over HTTP. Read it when changing the account
+fallbacks or the servers they reach.

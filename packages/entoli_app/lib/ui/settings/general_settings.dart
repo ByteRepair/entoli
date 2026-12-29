@@ -14,6 +14,7 @@ import "../../app/settings/scope.dart";
 import "../../core/l10n/translation.dart";
 import "../../providers.dart";
 import "../widgets/destructive_button.dart";
+import "../widgets/enabled_rows.dart";
 import "../widgets/section_header.dart";
 import "advanced_row.dart";
 import "scoped.dart";
@@ -265,25 +266,40 @@ class _AdvancedSection extends StatelessWidget {
   );
 }
 
-class _UpdatesSection extends StatelessWidget {
+class _UpdatesSection extends ConsumerWidget {
   const _UpdatesSection();
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      SectionHeader(
-        context.tr.common.update,
-        description: context.tr.settings.checkedWhenTheAppStarts,
-      ),
-      ScopedSwitch(
-        setting: SettingKeys.autoUpdate,
-        at: _app,
-        title: context.tr.settings.automaticallyUpdate,
-        subtitle: context.tr.settings.lookForANewerRelease,
-      ),
-    ],
-  );
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tr = context.tr;
+    final automatic = scopeOf(ref, _app).resolve(SettingKeys.autoUpdate)!;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SectionHeader(
+          tr.common.update,
+          description: tr.settings.checkedWhenTheAppStarts,
+        ),
+        ScopedSwitch(
+          setting: SettingKeys.autoUpdate,
+          at: _app,
+          title: tr.settings.automaticallyUpdate,
+          subtitle: tr.settings.lookForANewerRelease,
+        ),
+        // What the indicators show is an update that never starts with the
+        // automatic check off.
+        EnabledRows(
+          enabled: automatic,
+          child: ScopedSwitch(
+            setting: SettingKeys.updateIndicators,
+            at: _app,
+            title: tr.settings.updateIndicators,
+            subtitle: tr.settings.showUpdateProgress,
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 class _DeleteAllChats extends ConsumerWidget {

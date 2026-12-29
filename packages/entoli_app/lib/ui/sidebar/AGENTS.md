@@ -111,34 +111,8 @@ sub-sessions, and one that does not is shown for the sub-sessions that do.
 
 ## Pinned chats
 
-A chat can be pinned from its sidebar context menu. Pinned chats sit under a
-"Pinned" heading ahead of every date group, newest first among themselves, and
-a single pinned chat still gets the heading — the pin is a fact the user set,
-not a date the reader has to place. `SidebarProject.sections` partitions on
-`ChatState.pinned` before it groups by date, so the pinned group is always
-drawn first and the date groups follow in the order they were already in.
-
-`pinned` lives on `ChatState` rather than `ChatMeta` for the same reason
-`tempTtlExpiresAt` does: the sidebar holds `SidebarChat`s over `ChatState` and
-reads the flag off them without loading `meta.json` per chat per refresh. Pinning is not
-a setting override — it is a state of the chat, like the TTL anchor — so it
-belongs beside it.
-
-**A pinned chat cannot be temporary.** `ChatRepository.pinChat` clears the
-TTL anchor and sets the chat's `meta.tempChatTtl` override to `off` in the same
-write, the way `keepExpiredChat` does — so `saveState`'s TTL resolution keeps
-the chat non-temporary even if the app or project default later widens. The
-chat settings page replaces the TTL combobox with "This chat is pinned and
-cannot be temporary" while `state.pinned` is set, so the user is told rather
-than left to find the field gone. The chat page title bar shows a pin in the
-slot the hourglass countdown takes on a temporary chat; the two are mutually
-exclusive, since pinning clears the expiry.
-
-Unpinning clears `pinned` and leaves the TTL override at `off`, so the chat
-stays non-temporary and the combobox returns with `Off` selected — the user
-can re-enable temporary from there. Restoring the prior TTL state across a
-pin/unpin was rejected: it is more state to track for a case nobody asked for,
-and `off` is the honest answer for a chat that was just unpinned.
+See `pinned-chats.md` beside this file — the "Pinned" heading, why `pinned` is
+on `ChatState`, and the rule that a pinned chat cannot be temporary.
 
 ## The bottom block
 
@@ -168,70 +142,13 @@ reach.
 
 ## A chat that is running
 
-The leading slot of a chat's row is `SidebarChatIndicator`
-(`chat_indicator.dart`), a view over `SidebarChatMeta`, which `SidebarData`
-builds from the backend's `runningTurns`, the browser's open tabs and the
-backend's `chatActivities` — and for a mirror from `RemoteChatEntry.running`,
-the home device's turn state. What it draws, in order of precedence:
-
-- an approval or question waits on the user, with background work still
-  running: a spinner with `?` in its centre;
-- an approval or question waits on the user: a question mark;
-- background jobs or sub-agents run, including alongside a turn: a spinner
-  with their count in its centre. `ChatActivity.background` is the chat's
-  non-blocking jobs plus the sub-agent turns running for it; one waiting for a
-  slot is not counted;
-- a turn (or browser tab) is running: a plain spinner;
-- the chat finished its last piece of work since it was last opened: a green
-  ball (`SidebarChatMeta.done`);
-- otherwise the slot is empty.
-
-The slot is reserved whether or not anything is in it, so a turn starting or
-ending never moves the title; the docked sidebar is `sidebarWidth` wide to make
-up the room.
-
-**The green ball is the view model's.** The backend forgets a finished task
-the moment it ends, so `SidebarData` keeps the chats that finished since they
-were last opened: a chat that stops being busy for reasons other than being
-the one on screen is marked done, and selecting it (`opened`, from
-`selectedChatIdProvider`) clears the mark. Starting work again clears it too.
-A chat that finishes while on screen earns no mark.
+See `chat-indicator.md` beside this file — what `SidebarChatIndicator` draws,
+in order, and the green ball `SidebarData` keeps.
 
 ## A chat's pull requests
 
-The badge at the end of a row, ahead of the offline and temporary ones, says
-the chat's work is in a pull request: green while one is open, purple once all
-that are not closed are merged, grey where every one was closed unmerged, with
-how many there are. The row menu lists them above its commands, and picking one
-opens its page.
-
-**The app looks them up; the agent does not report them.** An agent forgets to,
-and most merges happen on the host after its turn is over. Three classes do it,
-one job each:
-
-- `GitHubCli` (`packages/entoli_app/lib/data/pull_requests/`) asks `gh`, so a
-  desktop with it installed and signed in has them and nothing else does. A
-  branch with no PR of its own is asked about by the commit a worktree has
-  checked out, and only a PR whose head is that commit claims it, so a review
-  checkout named for the review still finds its PR while a base commit claims
-  none.
-- `PullRequestFinder`, beside it, knows which to ask about: the branch of each
-  worktree in the chat's workspace (see "Project folder" in
-  `packages/entoli_app/lib/ui/settings/AGENTS.md`), or its head commit where
-  that branch is a local alias, and by address those found before whose
-  worktree is gone or on another branch. A worktree more than five directories
-  down is not looked for, a workspace being free to hold a whole dependency
-  tree.
-- `PullRequestWatch` (`packages/entoli_app/lib/app/pull_request_watch.dart`)
-  knows when: as a turn starts, for what was merged since the last one, as it
-  ends, for what it opened, as a chat is opened once thirty seconds have passed
-  since its last lookup, and every three minutes for the five most recently
-  updated chats. One chat is looked up at a time.
-
-They are on `ChatState` for the reason `pinned` is, and reach a paired device
-with it. `ChatRepository.setPullRequests` is their only writer: `saveState`
-keeps what is on disk, as it does a title, or a turn opening from the copy its
-room holds would undo the last lookup.
+See `pull-requests.md` beside this file — the row badge, the three classes that
+look them up, and how they are stored.
 
 ## A chat kept offline
 
@@ -245,74 +162,10 @@ until it is left), and its projects with none kept the switcher
 
 ## The combined project view
 
-Settings > General > Combined project view, on by default, makes a project of
-one name one project across this device and the paired ones: one badge for it
-on the start page with no line per device, one row for it in the switcher, and
-every device's chats of it in one sidebar list. Off, each device's projects are
-listed apart under it, as the sections around this one describe.
-
-It is `ProjectListing` (`packages/entoli_app/lib/app/project_groups.dart`) and
-nothing else: the start page, the switcher and the sidebar read its
-`ProjectGroup`s, and only how it groups depends on the setting: one subclass
-per view. A group is selected by its `home`, this device's project where there
-is one, so a new chat in it is made here unless another of the group's places
-was picked on the new-chat screen (`NewChatSession.place`, session state since
-this view holds the selection to the home); a name only a paired device has is
-that device's. `placeSelectedProjectProvider` holds the selection to that,
-whatever set it. The copies on the other devices keep their own settings and
-memories, so those two buttons beside the switcher are a menu of the devices
-where the group is on several.
-
-The memories button follows the shown project's memory setting: **Own** opens
-that project's own store, **Shared** opens its device's default project's store
-(the one its turns read), and **Off** leaves the button out altogether, as a
-built-in with no memory does.
+See `combined-project-view.md` beside this file — `ProjectListing`, the
+selection's home, and the memories button.
 
 ## The project palette
 
-The switcher at the top of the sidebar opens `project_palette.dart`, and so does
-Ctrl+K (Cmd+K on Apple's platforms). It is the whole screen below `compactWidth`
-and a box in the middle above it, moving between the two as the window is
-resized — `openPalette`
-(`packages/entoli_app/lib/ui/widgets/palette_drawer.dart`), a `DrawerRoute` on
-the centre anchor, which the share dialog is framed in too. The default project
-and the built-ins sit above a rule, the user's projects below it, other devices'
-projects under their own heading; each row is a spinner slot, the icon, the name
-and its chat count. Below another rule are the chats of every project, the
-paired devices' included whichever way projects are listed, each tagged with
-its own: running ones first, then by when each was last touched.
-Typing narrows both, projects by name and chats by title, the chats kept in the
-same order. It reads the same `SidebarData` as the sidebar, so a project's count
-and running dot agree with the list behind it. Picking a chat switches to its
-project first, since the sidebar lists one project and would otherwise deny the
-chat on screen.
-
-A pick is returned to the opener rather than run in the palette: the palette's
-ref is disposed by then, and the drawer a picked chat closes is the opener's.
-The shortcut is a `HardwareKeyboard` handler in `AppShell` rather than a
-`Shortcuts` widget, which hears nothing once focus has fallen back to the
-route's scope above it. It is `Destination.switchProject` — see "The app's
-commands" in `packages/entoli_app/lib/ui/AGENTS.md`. Deleting a project is on
-its settings page alone.
-
-New Project makes the project on the device the sidebar is showing, a paired
-one included, from a page — name, description, the Omada switch, and under it
-the project folder where this device's shell offers one — opened as a
-palette of its own over the list rather than in its place, so back, Esc, the
-system back key and iOS's edge swipe all return to the list with nothing
-vetoing a pop: a page that refuses one loses the swipe outright. A blank
-description is left unset, which is the default question; an empty string
-would be a project that asks nothing. Create is the one pick run in the
-palette: it waits there, spinning, until the project is made — on a paired
-device, until that device lists it — and the palette closes after, or says it
-could not be made.
-
-The rows, the list they make, the New Project button and the new-project
-page's controls carry the tutorial's anchors (`ui/anchor_ids.dart`), so a step
-can point at any of them without the palette knowing the steps. So do the
-switcher itself, the workspace, memories and settings buttons beside it, and
-the project settings page — its body and its Delete Project button. The page
-lays its rows out whole rather than lazily, so the delete button below the fold
-is there to point at. The new-project page publishes whether the typed name is
-one a project can be made with (`NewProjectNamed`), for what sits under it and
-for the Create button alike.
+See `project-palette.md` beside this file — what the palette lists, how a pick
+runs, and the New Project page.

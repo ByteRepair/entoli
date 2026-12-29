@@ -7,104 +7,24 @@ and approves. The exception is a chat kept offline while that device is away.
 
 ## The threat model and how it is answered
 
-| Threat | Answer |
-|---|---|
-| Passive eavesdropping (Wi-Fi, ISP) | DTLS (mandatory in WebRTC, no opt-out) + app-layer libsodium `crypto_secretstream_xchacha20poly1305` on every message. Defense in depth: a libwebrtc regression leaks nothing readable. |
-| Malicious signaling relay / TURN | Relays shuttle opaque ciphertext. After the handshake everything is AEAD — chat records, titles, even signaling envelopes — under keys the relay never sees. |
-| MITM during pairing | The pairing secret travels out-of-band (QR / typed code, 128-bit). The handshake mixes it, as the key of a BLAKE2b hash (`crypto_generichash`), over the `crypto_kx` keys derived from both ephemeral X25519 keys; the transcript both sides sign carries both ephemeral and both Ed25519 identity keys. Both screens show the resulting SAS; an altered key changes it visibly. |
-| Impersonation on reconnect | Each device has a persistent Ed25519 keypair. Peer keys are pinned in `devices.json`; reconnects verify the peer's identity via signed transcript, the handshake refuses an id that is not the hash of the signing key, and `requirePeerId` refuses a different key. |
-| Stolen/replayed pairing payload | Pairing secrets are single-use for fresh pairs; reconnect tokens are derived per-pair. Channel keys are per-connection via ephemeral `crypto_kx` keys. |
-| Message injection/replay/ordering | secretstream numbers every message in a direction; a replayed or reordered frame fails its tag. Role enforcement at dispatch disconnects on violation. |
-| The cloud account's provider | iCloud holds public keys, signed, and SDP; the pairing secret is worked out from them on each device and never put there. A provider that swapped a whole card for one of its own would be paired with: comparing the fingerprints is what shows it. |
-| Somebody else in the user's Apple Account | Not answered: with iCloud Sync on, a device signed in to the account is the user's. |
-| Compromised paired device | Devices are individually revocable. Mirrors are RAM-only on the viewing device, and a chat kept offline is under `sync/`, which no backup carries and unpairing deletes. |
-
-Key hygiene: secrets never enter logs, errors, or `conv.jsonl`. The first wire
-message is the handshake itself — no plaintext `hello` before it.
+See `protocol.md` — every threat and sync's answer, what is not answered, and
+key hygiene. Read it when changing the handshake or anything carrying a secret.
 
 ## The handshake
 
-`handshake.dart` runs over a fresh `ByteChannel` before any application
-message. Three plaintext messages:
-
-    initiator -> joiner  {"v","min","role":"i","id","pk","eph","name"}
-    joiner -> initiator  {"v","min","role":"j", ...same..., "sig"}
-    initiator -> joiner  {"v","min","role":"i","sig"}
-
-Both sides sign the transcript (both version ranges, the agreed version, both
-ephemeral keys, both identity keys, in fixed role order) with their Ed25519
-identity key (`crypto_sign`). Channel keys are `crypto_kx` over the two ephemeral X25519
-keys, under a BLAKE2b hash keyed by the pairing secret
-(`crypto_generichash`); the pairing secret never crossed the network. The SAS
-(sixteen base32 characters in four groups, eighty bits) is derived beside the
-keys, keyed by the same secret, for human confirmation — two 40-bit integers
-read out five bits at a time.
-
-The handshake and the channel are all libsodium's, through `SyncCrypto`
-(`crypto.dart`): the `Sodium` instance, the signing and exchange keys seeded
-from the identity, and the one place `crypto_kx` roles are chosen. The identity
-seed itself is still `package:cryptography`'s (`entoli_core`), and
-`package:crypto` stays for plain hashes — device id, relay room, reconnect
-token, LAN probe proof.
-
-**`v` and `min` are the protocol versions a build speaks, and they are read
-before anything else.** `SyncIdentity.protocolVersion` is the highest, bumped
-by any change an older build could not read; `minProtocolVersion` is the
-oldest it still speaks, raised with it when this build can no longer speak the
-older one at all. The two devices use the highest version both ranges contain,
-and both ranges and the agreed version are signed with the transcript, so a
-build that only adds what an older one ignores still connects to a device that
-has not updated yet. `parse` reads the range before any other field, so a peer whose range
-does not meet ours is told it is a mismatch rather than what field it lacks;
-the side that finds it sends back a bare `{"v","min","role"}` before giving
-up, so the other side refuses too instead of timing out. Both throw
-`ProtocolMismatchException`, whose message — "Protocol version mismatch, please
-update Entoli on both devices" — is what the pairing page and the device's row
-show.
-
-Role order in that transcript is the whole of what makes the two signatures
-comparable: signing local-then-remote has each side hashing its own ordering
-and every handshake failing to verify. It shipped that way in Phase 1 and was
-caught by the first test to run two hubs against each other.
-
-The handshake initiator is always the WebRTC *answer* side (`!weOffered`),
-so whichever route brought the two together needs no extra message to decide
-who speaks first.
+See `protocol.md` — the plaintext messages, the signed transcript, `crypto_kx`
+keys, the SAS and protocol version negotiation. Read it when changing the
+handshake or `protocolVersion`.
 
 ## The peer connection
 
-Every route ends in the same two calls: a `PeerLink`
-(`entoli_core/model/sync/peer_link.dart`) negotiates SDP and hands over a
-`ByteChannel` (`model/sync/channel.dart`), the whole message, in order and
-reliably, that everything here is written over. The hub never names WebRTC:
-`SyncHub` takes a `PeerLinkFactory`, `main` binds `RtcLink.create` from
-`entoli_sync_transport` (see its `lib/AGENTS.md`), and `testSyncHub` binds
-one that throws. The ICE config is built here, in `PeerConnections.iceServers`:
-the public STUN servers in `defaultStun`, then the TURN server from settings
-with its password read from the secret store per dial, so an edit reaches the
-next connection.
+See `protocol.md` — `PeerLink`/`ByteChannel`, the `PeerLinkFactory` and the
+ICE servers. Read it when changing how a peer connection is made.
 
 ## The framing layer
 
-`framing.dart` wraps a `ByteChannel` in libsodium's
-`crypto_secretstream_xchacha20poly1305`: one stream each way, from the two keys
-the handshake derived. The first message of a direction is its 24-byte header;
-every message after it is one cipher message — the nonce, counter and tag the
-library's own, on a 64-bit counter that never needs a rekey.
-
-A message past 48KB is several cipher messages, the `continued` bit set in the
-leading byte of all but the last — see "A conversation does not fit in one
-frame" in `mirroring.md`. That leading byte is inside the encrypted plaintext,
-so it is authenticated with the piece.
-
-**Frames leave in the order they were handed over.** Sealing is asynchronous
-and callers do not wait for each other — a turn publishes what it is doing
-while the records it wrote are still going out — so `send` chains the
-producers and the cipher messages chain onto `_sending`. Without that, two
-sends in flight at once interleave, and the far end closes with
-`FrameAuthenticationException` — which is also what a replayed, reordered or
-spliced frame gets. `SecureChannel` exposes `sendJson` / `jsonIncoming` for the
-NDJSON protocol; resource bytes ride `resourceChunk` messages as base64.
+See `protocol.md` — secretstream per direction, 48KB pieces, frame ordering
+and `SecureChannel`. Read it when changing `framing.dart`.
 
 ## Two rendezvous transports
 
@@ -178,37 +98,9 @@ answering a message and `_on…` the mirror taking one.
   and a kept chat's files), `SharedWorkspaces`, `OfflineChats` and
   `SettingsSync`, each the same way.
 
-What they share is `SyncHost` (`sync_host.dart`): the peers, this device's
-repository and turns once attached, `PeerRequests` (`peer_requests.dart`; see
-"Requests and their reply" in `mirroring.md`), and `ChatListing`, what the peers were last told this device has.
-Following anything across reconnects is `Follows` (`follows.dart`): a chat, a
-sub-agent's transcript and a project are each a set of keys asked for again
-whenever the peer holding them is back, and the feature says how to ask.
-
-**A feature takes its own messages.** Each is a `SyncFeature`, whose
-`handle` switches over the arms it is given and decides which of them hold up
-what that peer sent next: one it leaves running is a deliberate exception,
-said beside it. `SyncHub._featureFor` is the table of which arm goes to
-which feature, and is exhaustive, so a new arm still stops the build until it
-is given to one. The connection's own arms — ping, a reply, a chunk, the
-listing that three features read — `_dispatch` answers itself.
-
-`PeerConnections` owns the three decisions above the wire:
-
-- **Who speaks first.** Handshake initiator = `!weOffered`, per route.
-- **Who may dial again.** A pairing window arms its one-time code; every
-  completed pair also arms a reconnect token derived from the pair's secret
-  under its own label — not as the relay room's name — so paired devices
-  redial without re-pairing while the app's server is up, and a proof of the
-  token is what an offer carries.
-- **What the relay learns.** Nothing readable. Rooms are derived from pairing
-  secrets; SDP blobs are opaque; channel keys come from material that never
-  crossed any network.
-
-`SyncHub` lives in `AppSession`, torn down in `dispose` beside the sweep and
-the backend. It is built in `main` after the config and store, reads settings
-through a closure deferred to the container, and is injected via
-`syncHubProvider` (throw-unimplemented, overridden in main, faked in tests).
+The host the features share, how a feature takes its own messages,
+`PeerConnections`' three decisions above the wire and `SyncHub` in the app are
+in `pieces.md`.
 
 The `RelayDial` seam that keeps the hub off any rendezvous class, and the relay itself, are in `signaling/AGENTS.md`.
 

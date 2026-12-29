@@ -108,13 +108,27 @@ abstract final class SettingKeys {
 
   static const defaultTurnMaxSteps = 80;
 
-  /// Auto-compact's defaults: on, at eighty percent — low enough that the
-  /// summary itself and the turn that follows still fit above the window.
+  /// Auto-compact's defaults: on, at ninety percent — the share of the 400k
+  /// Total Context a chat is let grow to before it is summarized.
   static const defaultAutoCompact = true;
 
-  static const defaultAutoCompactPercent = 80;
+  static const defaultAutoCompactPercent = 90;
 
   static const autoCompactPercentStops = [60, 70, 80, 90];
+
+  /// How many tokens of the user's own recent messages a summary keeps word
+  /// for word above itself, as Codex does: the messages most likely to come
+  /// back re-worded by a summary.
+  static const defaultUserTailTokens = 20000;
+
+  static const maxUserTailTokens = 1000000;
+
+  /// How many of the newest tool results are sent whole once
+  /// [elideToolResults] is on: the rest are replaced by a note that says so.
+  /// Zero elides every one of them.
+  static const defaultElideToolResultsKeep = 3;
+
+  static const maxElideToolResultsKeep = 50;
 
   /// How many layers of sub-agents may run below a chat, as Claude Code's
   /// `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH`: 1 is a chat's own and no more.
@@ -481,8 +495,8 @@ abstract final class SettingKeys {
     fallback: false,
   );
 
-  /// Whether the coding skill credits github.com/Entoli as a co-author on
-  /// commits. Off, it adds no attribution at all. App-level only: it is the
+  /// Whether a turn credits github.com/Entoli as a co-author on the commits it
+  /// writes. Off, it adds no attribution at all. App-level only: it is the
   /// user's say, not a project's.
   static const madeUsingEntoli = DefaultedSetting<bool>(
     "madeUsingEntoli",
@@ -870,7 +884,7 @@ abstract final class SettingKeys {
   );
 
   /// The share of the context window auto-compact acts at. A named constant
-  /// so the settings row's "Default (80%)" and the controller's check are one
+  /// so the settings row's "Default (90%)" and the controller's check are one
   /// number.
   static const autoCompactPercent = DefaultedSetting<int>(
     "autoCompactPercent",
@@ -888,6 +902,36 @@ abstract final class SettingKeys {
     "totalContext",
     IntCodec(min: minTotalContext, max: maxTotalContext),
     fallback: defaultTotalContext,
+    advancedAt: _advancedInApp,
+  );
+
+  /// How many tokens of the user's own recent messages a summary keeps word
+  /// for word above itself. Zero lets the summary stand for all of them, as
+  /// every compaction did before there was a budget for them.
+  static const userTailTokens = DefaultedSetting<int>(
+    "userTailTokens",
+    IntCodec(min: 0, max: maxUserTailTokens),
+    fallback: defaultUserTailTokens,
+    advancedAt: _advancedInApp,
+  );
+
+  /// Whether a tool result older than the last [elideToolResultsKeep] is
+  /// replaced by a note that it was elided, so a long chat's old output stops
+  /// filling the context. The log keeps every result: this is the projection,
+  /// and calling the tool again brings the result back.
+  static const elideToolResults = DefaultedSetting<bool>(
+    "elideToolResults",
+    BoolCodec(),
+    fallback: false,
+    advancedAt: _advancedInApp,
+  );
+
+  /// How many of the newest tool results are sent whole while
+  /// [elideToolResults] is on. Zero is a value: every result is elided.
+  static const elideToolResultsKeep = DefaultedSetting<int>(
+    "elideToolResultsKeep",
+    IntCodec(min: 0, max: maxElideToolResultsKeep),
+    fallback: defaultElideToolResultsKeep,
     advancedAt: _advancedInApp,
   );
 
@@ -946,6 +990,14 @@ abstract final class SettingKeys {
   /// for what the check does.
   static const autoUpdate = DefaultedSetting<bool>(
     "autoUpdate",
+    BoolCodec(),
+    fallback: true,
+  );
+
+  /// Whether the update's progress notice is shown while a newer release is
+  /// downloaded. Written only when off, like [autoUpdate].
+  static const updateIndicators = DefaultedSetting<bool>(
+    "updateIndicators",
     BoolCodec(),
     fallback: true,
   );

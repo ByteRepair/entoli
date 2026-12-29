@@ -59,7 +59,7 @@ void main() {
     // One bar each, its parts laid end to end and named under it.
     expect(find.text("Instructions"), findsNWidgets(2));
     expect(find.text("3K"), findsOneWidget);
-    expect(find.text("Auto-compact 80%"), findsNWidgets(2));
+    expect(find.text("Auto-compact 90%"), findsNWidgets(2));
     expect(find.byTooltip("Instructions: 3K tokens"), findsOneWidget);
     expect(find.textContaining("four characters a token"), findsOneWidget);
     expect(find.byIcon(Icons.warning_amber_rounded), findsNothing);

@@ -764,6 +764,7 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
           : null,
       isSpeaking: reading == message.id,
       steerKey: steerKey,
+      cut: row.cut,
     );
   }
 

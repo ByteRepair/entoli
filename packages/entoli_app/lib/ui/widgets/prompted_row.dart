@@ -3,6 +3,7 @@ import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/busy.dart";
 import "package:entoli_core/view/widgets/dialogs.dart";
 
+import "enabled_rows.dart";
 import "resettable_field.dart";
 
 /// A value set by typing it into a prompt, under its caption; [captioned] off
@@ -43,27 +44,31 @@ class PromptedRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final enabled = EnabledRows.of(context);
     final row = ResettableField(
       reset: reset,
       child: ListTile(
+        enabled: enabled,
         title: Text(shown),
         subtitle: subtitle == null ? null : Text(subtitle!),
         trailing: trailing,
-        onTap: () async {
-          final text = await promptForText(
-            context,
-            title: label,
-            initial: initial,
-            hint: hint,
-            helper: helper,
-            minLines: minLines,
-            maxLines: maxLines,
-            confirmLabel: context.tr.common.save,
-            allowBlank: allowBlank,
-          );
-          if (text == null || !context.mounted) return;
-          await guarded(context, () => onSaved(text));
-        },
+        onTap: !enabled
+            ? null
+            : () async {
+                final text = await promptForText(
+                  context,
+                  title: label,
+                  initial: initial,
+                  hint: hint,
+                  helper: helper,
+                  minLines: minLines,
+                  maxLines: maxLines,
+                  confirmLabel: context.tr.common.save,
+                  allowBlank: allowBlank,
+                );
+                if (text == null || !context.mounted) return;
+                await guarded(context, () => onSaved(text));
+              },
       ),
     );
     return captioned ? LabelledField(label: label, child: row) : row;

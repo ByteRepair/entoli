@@ -295,7 +295,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
   List<Widget> _credit(ProfileDraft draft) => [
     SectionHeader(
       context.tr.library.credit,
-      description: context.tr.library.inTheCommitsTheCodingSkill,
+      description: context.tr.library.inEveryCommitMessage,
     ),
     ResettableSwitch(
       title: context.tr.library.madeUsingEntoli,

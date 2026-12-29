@@ -84,3 +84,17 @@ from an
 AppImage has nothing under `$APPIMAGE` to point the rename at; the check says
 so in a line and moves on. See "Putting the update in place" in
 `packages/entoli_app/lib/core/platform/AGENTS.md`.
+
+## Building and testing
+
+- Build/test Linux desktop inside the `flutter-dev` toolbox (host lacks
+  cmake/ninja/clang++): `toolbox run --container flutter-dev flutter build linux --debug`.
+- UI runs forwarded to host: `toolbox run --container flutter-dev flutter run -d linux --debug`.
+- Voice mode on Linux needs a recorder on `PATH` — see "Hearing and speaking"
+  in `packages/entoli_voice/lib/AGENTS.md`.
+- Package the Linux build:
+  `tool/linux/make-appimage.sh build/linux/x64/release/bundle dist/entoli.AppImage`.
+  No toolbox needed; it downloads `appimagetool`.
+- The Linux model server: `tool/linux/build-llama.sh`, native (host cmake,
+  ninja, glslc), pinned by `tool/android/versions.sh`. See "The Linux AppImage"
+  above for staging and install.

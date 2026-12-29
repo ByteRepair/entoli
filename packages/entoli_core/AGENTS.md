@@ -33,3 +33,10 @@ depends on, so a front end has only what it chose.
 
 No path exists in both core and app, so a path names one file. App, core,
 adapters and viewer are one pub workspace with one `pubspec.lock`.
+
+## Dependency note
+
+Freezed 3.x requires `abstract class Foo with _$Foo` (not just `class`).
+Build runner capped at `^2.15.1` to stay compatible with freezed 3.2.5's
+analyzer constraint. riverpod_generator dropped due to analyzer conflict with
+freezed; we use manual Riverpod providers.
