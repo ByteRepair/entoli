@@ -1027,7 +1027,6 @@ class _ChatTitleActions extends ConsumerWidget {
         // one menu.
         final compact = MediaQuery.sizeOf(context).width < compactWidth;
         return PageAction.overflow(
-          icon: Icons.menu,
           spread: !compact,
           items: [
             // The rail is only offered where it is closed into a drawer, which

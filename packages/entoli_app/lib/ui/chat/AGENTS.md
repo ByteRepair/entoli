@@ -462,8 +462,9 @@ which is why it is in Settings > Shortcuts and in the Chat menu too, and it is
 the last of the bar's actions, after the plan's, so its slot stays put whether
 or not the chat has a plan. The bar's own actions — chapters, the plan with its
 progress, find — are one list (`_ChatTitleActions`) handed to
-`PageAction.overflow`: buttons where the bar has room, else a labelled
-hamburger (tooltip "More") in a window narrower than `compactWidth`. The
+`PageAction.overflow`: buttons where the bar has room, else the labelled More
+menu in a window narrower than `compactWidth` — three dots, the glyph the
+editor's More menu draws too, so it is not the sidebar's hamburger. The
 running-turn spinner stays outside either. Chat
 settings stays the title strip's tap and delete stays at the bottom of chat
 settings, so neither moves into the menu. It is drawn on any chat on screen, as

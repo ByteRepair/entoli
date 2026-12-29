@@ -402,6 +402,6 @@ sidebar) and a More menu where there is not, over `icon` where the caller
 gives one. `PageAction.item` is one such item, a button either way.
 `PageAction.build` draws one wherever the bar is not a `PageBar`: the chat
 title bar lays out its own, folded in a window narrower than `compactWidth`
-into a hamburger, and keeps the running-turn spinner beside them. A bar that
+into the More menu, and keeps the running-turn spinner beside them. A bar that
 would hide its secondary actions in a menu takes it rather than choosing
 between the two itself; the workspace explorer's editor is the first.
