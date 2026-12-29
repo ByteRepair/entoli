@@ -3,6 +3,7 @@ import "dart:io";
 import "package:flutter/material.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/view/widgets/drawer_route.dart";
+import "package:entoli_core/model/app_data.dart";
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/chat_meta.dart";
 import "package:entoli_core/model/confinement.dart";
@@ -10,10 +11,13 @@ import "package:entoli_core/model/conversation_ref.dart";
 import "package:entoli_core/model/permission.dart";
 import "package:entoli_core/model/project_settings.dart";
 import "package:entoli_core/model/settings/address.dart";
+import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/settings/origin.dart";
 import "package:entoli_core/model/tristate.dart";
+import "package:entoli_app/providers.dart";
 import "package:entoli_app/ui/chat/chat_settings_page.dart";
 import "package:entoli_app/ui/chat/context_page.dart";
+import "package:entoli_app/ui/widgets/thinking_slider.dart";
 import "package:entoli_core/view/workspace/workspace_page.dart";
 
 import "../fakes.dart";
@@ -401,6 +405,7 @@ void main() {
         context,
         initial: initial,
         project: null,
+        origin: SettingsOrigin.here,
         onSave: (meta) => kept = meta,
       ),
     );
@@ -415,5 +420,66 @@ void main() {
     expect(kept?.sandbox, isFalse);
     expect(initial.sandbox, isNull);
     expect(find.byType(NewChatSettingsPage), findsNothing);
+  });
+
+  testWidgets("a new chat on a paired device's project is that device's", (
+    tester,
+  ) async {
+    // That device thinks high, this one low.
+    await io(
+      tester,
+      () => app.container
+          .read(appSettingsProvider.notifier)
+          .setReasoningEffort(ReasoningEffort.low),
+    );
+    await io(
+      tester,
+      () => app.container.read(appDataProvider).writeAll(
+        SettingsOrigin.device("d1"),
+        DataNamespaces.settings,
+        {SettingKeys.reasoningEffort: ReasoningEffort.high},
+      ),
+    );
+    ChatMeta? kept;
+    await host(
+      tester,
+      (context) => openNewChatSettings(
+        context,
+        initial: ChatMeta(),
+        project: null,
+        origin: SettingsOrigin.device("d1"),
+        onSave: (meta) => kept = meta,
+      ),
+    );
+
+    expect(
+      tester
+          .widget<ThinkingSlider<ReasoningEffort>>(
+            find.byType(ThinkingSlider<ReasoningEffort>),
+          )
+          .value,
+      ReasoningEffort.high,
+    );
+    // Running commands is that device's own: drawn, not changeable here.
+    await scrollTo(tester, find.text("Running commands"));
+    expect(
+      tester
+          .widget<DropdownButtonFormField<ApproveMode?>>(
+            find.byType(DropdownButtonFormField<ApproveMode?>),
+          )
+          .onChanged,
+      isNull,
+    );
+
+    // What the page changes is the meta the chat is made with there.
+    await scrollTo(tester, find.text("Project memory"));
+    await tester.tap(find.text("Project memory"));
+    await tester.pump();
+    await save(tester);
+    expect(kept?.memoryOff, isTrue);
+    expect(
+      app.container.read(appSettingsProvider).reasoningEffort,
+      ReasoningEffort.low,
+    );
   });
 }

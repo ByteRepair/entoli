@@ -258,7 +258,9 @@ chat.
 `NewChatSettingsPage` (`chat_settings_page.dart`) is the settings of a chat
 that does not exist yet: the model, the approve mode, the sandbox, the
 permission rules, the memory switch and the TTL, which are values and need
-nothing to hang on. Save hands
+nothing to hang on. It is the settings of the device the screen's place names:
+a paired device's project is its app and project values, with the rows only
+that device changes drawn and not changeable. Save hands
 a `ChatMeta` back rather than writing a file, and the new-chat session holds
 it until `createChat` spends it. Its `ChatSettingsDraft` edits a copy, so a
 page backed out of leaves the screen with what it had.

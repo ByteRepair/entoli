@@ -6,6 +6,7 @@ import "bundled_project_prompts.dart";
 import "bundled_prompt_file.dart";
 import "l10n/translation.dart";
 import "offline_project.dart";
+import "settings/origin.dart";
 
 /// A project is a directory holding its chats and a shared workspace; `null` is
 /// the default project, and a built-in's name is refused so one cannot be
@@ -37,6 +38,12 @@ String get offlineCopyNote => bundledPromptFileOf(
 )!.content;
 
 ProjectRef localProject(String? project) => (device: null, project: project);
+
+/// Where a project's settings live: its device's, or this one's for its own.
+extension ProjectRefOrigin on ProjectRef {
+  SettingsOrigin get origin =>
+      device == null ? SettingsOrigin.here : SettingsOrigin.device(device!);
+}
 
 String projectLabel(String? project) => projectName(englishWords, project);
 

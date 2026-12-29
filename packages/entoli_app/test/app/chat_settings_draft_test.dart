@@ -4,10 +4,12 @@ import "package:flutter_test/flutter_test.dart";
 import "package:entoli_app/app/chat_settings_draft.dart";
 import "package:entoli_app/app/settings/scope.dart";
 import "package:entoli_core/transcript/reader.dart";
+import "package:entoli_core/model/app_data.dart";
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/chat_meta.dart";
 import "package:entoli_core/model/permission.dart";
 import "package:entoli_core/model/settings/keys.dart";
+import "package:entoli_core/model/settings/origin.dart";
 import "package:entoli_core/model/temp_chat_ttl.dart";
 import "package:entoli_app/providers.dart";
 
@@ -106,6 +108,30 @@ void main() {
     ).write(SettingKeys.sandbox, false);
     expect(draft.meta.sandbox, isFalse);
     expect(initial.sandbox, isNull);
+  });
+
+  test("a new chat's draft is the device it will be made on", () async {
+    await app.container.read(appDataProvider).writeAll(
+      SettingsOrigin.device("d1"),
+      DataNamespaces.settings,
+      {SettingKeys.reasoningEffort: ReasoningEffort.high},
+    );
+    final draft = ChatSettingsDraft.newChat(
+      ChatMeta(),
+      origin: SettingsOrigin.device("d1"),
+    );
+    final at = scopeAt(ContainerReader(app.container), draft.at);
+    expect(at.origin, SettingsOrigin.device("d1"));
+    expect(at.resolve(SettingKeys.reasoningEffort), ReasoningEffort.high);
+
+    // What the page changes is the meta that device is asked to make the
+    // chat with; nothing of this device's moves.
+    await at.write(SettingKeys.memoryOff, true);
+    expect(draft.meta.memoryOff, isTrue);
+    expect(
+      app.container.read(appSettingsProvider).reasoningEffort,
+      ReasoningEffort.auto,
+    );
   });
 
   test("a chat with no state to read loads, and is deleted", () async {

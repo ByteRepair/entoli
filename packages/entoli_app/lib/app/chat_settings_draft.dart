@@ -22,9 +22,13 @@ class ChatSettingsDraft extends ChangeNotifier {
   }) : meta = meta.copy();
 
   /// A chat not made yet: [initial] copied, so backing out leaves it as it
-  /// was.
-  ChatSettingsDraft.newChat(ChatMeta initial, {String? project})
-    : this._(null, initial, project: project);
+  /// was. [origin] is the device it will be made on: its project and app
+  /// settings are that device's.
+  ChatSettingsDraft.newChat(
+    ChatMeta initial, {
+    String? project,
+    SettingsOrigin origin = SettingsOrigin.here,
+  }) : this._(null, initial, project: project, origin: origin);
 
   final String? chatId;
   final ChatMeta meta;

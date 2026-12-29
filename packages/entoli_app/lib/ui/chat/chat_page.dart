@@ -98,10 +98,12 @@ class _NewChatState extends ConsumerState<_NewChat> {
 
   void _openSettings() {
     final session = _session;
+    final at = _at;
     openNewChatSettings(
       context,
       initial: session.meta.value,
-      project: _at.project,
+      project: at.project,
+      origin: at.origin,
       onSave: (meta) => session.meta.value = meta,
     );
   }
@@ -159,14 +161,14 @@ class _NewChatState extends ConsumerState<_NewChat> {
         title: const _AppBrand(),
         actions: [
           const SyncIndicator(),
-          // A paired device's chat takes its settings once it is there:
-          // these name this device's models.
-          if (ref.watch(projectProvider(at)).startsHere)
-            IconButton(
-              icon: const Icon(Icons.tune),
-              tooltip: context.tr.chat.chatSettings,
-              onPressed: _openSettings,
-            ),
+          // A paired device's chat is made there, so its page is that
+          // device's settings, read here and saved into the meta it is made
+          // with.
+          IconButton(
+            icon: const Icon(Icons.tune),
+            tooltip: context.tr.chat.chatSettings,
+            onPressed: _openSettings,
+          ),
         ],
       ),
       body: ReadableColumn(

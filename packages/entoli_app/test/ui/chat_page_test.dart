@@ -11,6 +11,7 @@ import "package:entoli_core/model/cards/plan_card.dart";
 import "package:entoli_core/view/chat/cards/card_frame.dart";
 import "package:entoli_app/data/sync/sync_hub.dart";
 import "package:entoli_core/model/agent_backend.dart";
+import "package:entoli_core/model/app_data.dart";
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/builtin_project.dart";
 import "package:entoli_core/model/chat_log.dart";
@@ -22,7 +23,10 @@ import "package:entoli_core/model/permission.dart";
 import "package:entoli_core/model/plan.dart";
 import "package:entoli_core/model/project.dart";
 import "package:entoli_core/model/prompt_library.dart";
+import "package:entoli_core/model/settings/keys.dart";
+import "package:entoli_core/model/settings/origin.dart";
 import "package:entoli_app/providers.dart";
+import "package:entoli_app/app/new_chat_session.dart";
 import "package:entoli_core/view/chat/widgets/omada_separator.dart";
 import "package:entoli_core/view/widgets/agent_picture.dart"
     show AgentPictureImage;
@@ -39,6 +43,7 @@ import "package:entoli_app/ui/chat/widgets/paired_project_badges.dart";
 import "package:entoli_app/ui/chat/widgets/devices_drawer.dart";
 import "package:entoli_app/ui/chat/widgets/sync_indicator.dart";
 import "package:entoli_app/ui/widgets/paired_device_row.dart";
+import "package:entoli_app/ui/widgets/thinking_slider.dart";
 import "package:entoli_app/ui/settings/sync_settings.dart";
 import "package:entoli_app/ui/selection.dart";
 import "package:entoli_core/view/theme.dart";
@@ -191,8 +196,8 @@ void main() {
       expect(find.byType(ActionChip), findsWidgets);
     });
 
-    // A paired device's project is a new chat there: the composer and that
-    // device's library, and none of what names this device's own models.
+    // A paired device's project is a new chat there: the composer, that
+    // device's library, and a settings page of that device's own.
     testWidgets("a paired device's project offers a chat there", (
       tester,
     ) async {
@@ -234,7 +239,7 @@ void main() {
       await app.pump(tester, const ChatPage());
 
       expect(find.byType(Composer), findsOneWidget);
-      expect(find.byTooltip("Chat settings"), findsNothing);
+      expect(find.byTooltip("Chat settings"), findsOneWidget);
       // This device's badges stay, none ticked, as the way back.
       expect(
         find.widgetWithText(ChoiceChip, anonProjectLabel.english),
@@ -268,6 +273,77 @@ void main() {
 
       expect(find.byType(Composer), findsNothing);
       expect(find.byType(ViewOnlyBar), findsOneWidget);
+    });
+
+    testWidgets("the settings before a chat there are that device's", (
+      tester,
+    ) async {
+      app.dispose();
+      app = TestApp.create(
+        remotes: [
+          RemoteChatEntry(
+            chatId: "r1",
+            deviceId: "phone",
+            deviceName: "Phone",
+            state: ChatState(
+              id: "r1",
+              title: "On the phone",
+              createdAt: DateTime.utc(2026, 1, 1),
+              updatedAt: DateTime.utc(2026, 1, 1),
+            ),
+            online: true,
+          ),
+        ],
+      );
+      app.listDevicesApart();
+      // The phone thinks high; this device low.
+      await io(
+        tester,
+        () => app.container
+            .read(appSettingsProvider.notifier)
+            .setReasoningEffort(ReasoningEffort.low),
+      );
+      await io(
+        tester,
+        () => app.container.read(appDataProvider).writeAll(
+          SettingsOrigin.device("phone"),
+          DataNamespaces.settings,
+          {SettingKeys.reasoningEffort: ReasoningEffort.high},
+        ),
+      );
+      app.container.read(selectedProjectProvider.notifier).select((
+        device: "phone",
+        project: null,
+      ));
+      await app.pump(tester, const ChatPage());
+
+      await tester.tap(find.byTooltip("Chat settings"));
+      await settleIo(tester);
+
+      expect(
+        tester
+            .widget<ThinkingSlider<ReasoningEffort>>(
+              find.byType(ThinkingSlider<ReasoningEffort>),
+            )
+            .value,
+        ReasoningEffort.high,
+      );
+      await scrollTo(tester, find.text("Project memory"));
+      await tester.tap(find.text("Project memory"));
+      await tester.pump();
+      await tester.tap(find.widgetWithText(FilledButton, "Save"));
+      await settleIo(tester);
+
+      // Held for the chat the phone is asked to make; this device's own
+      // settings stay as they were.
+      expect(
+        app.container.read(newChatSessionProvider).meta.value.memoryOff,
+        isTrue,
+      );
+      expect(
+        app.container.read(appSettingsProvider).reasoningEffort,
+        ReasoningEffort.low,
+      );
     });
 
     /// The project list is read with no spinner to settle on, so a badge
