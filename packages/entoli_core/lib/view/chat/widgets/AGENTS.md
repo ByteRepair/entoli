@@ -263,15 +263,22 @@ next tick. Landing on a steer whose bubble is built goes straight to it: going
 by the reply's row first showed the reply's top for a frame. A glide's aim is
 read afresh on every tick, and an aim that comes to rest on something else —
 a find's row becoming its occurrence once the list has built the row — changes
-course from where the view is and eases out over the rest of the same clock,
-so the move bends onto the occurrence rather than stopping at the row's top
-and starting a second one.
+course from where the view is over a leg of its own, so the move bends onto
+the occurrence rather than stopping at the row's top and starting a second
+one. The clock is unbounded and counts the seconds the move has run, so a leg
+is given the time its own distance wants: the first eases in and out, one
+taking over mid-move adds its own time to the same run and eases out from the
+speed the view already has, rather than spending what was left of the first
+leg's and snapping the rest of the way.
 
 A chat opens at its latest message. `_settleAtBottom` jumps and then jumps
 again until the extent stops moving: a builder lays out only what shows, so the
 extent any one frame reports is an estimate and a single jump lands short of the
-end. **Jump to latest goes through it too**, after its glide — the extent it
-read when the button was pressed was that same estimate, so on its own the
+end. A hand on the list ends the settle, and so does a step the reader asked
+for (`_moves`): a settle still going after a find jumped to the end every frame
+and the match never came into view. **Jump to latest goes through it too**,
+after its glide — the extent it read when the button was pressed was that same
+estimate, so on its own the
 button left the reader a little above the last message, by an amount that
 depended on how tall the messages happened to be. Not
 `reverse: true`, which would land at the end exactly and for free — in a

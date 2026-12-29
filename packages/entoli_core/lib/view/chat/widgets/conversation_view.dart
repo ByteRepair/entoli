@@ -141,6 +141,20 @@ final _measureAll = _MeasureAll();
 /// rests on.
 typedef _Goal = ({double at, _Aim on});
 
+/// A glide's clock: its value is the seconds the move has run, so a leg can
+/// be given the time its own distance wants and a leg taking over mid-move
+/// adds its time to the same run.
+class _GlideClock extends Simulation {
+  @override
+  double x(double time) => time;
+
+  @override
+  double dx(double time) => 1;
+
+  @override
+  bool isDone(double time) => false;
+}
+
 /// What a glide's aim rests on. A find goes for a reply's row first and for
 /// the occurrence in it once the row is built, and the glide changes course
 /// when the aim comes to rest on something else.
@@ -232,17 +246,23 @@ class ConversationViewState extends ConsumerState<ConversationView>
   final ListController _list = ListController();
 
   /// The one move the page makes on its own: to a chapter, or to the latest.
-  /// One controller, so a second press takes over from the first rather than
-  /// both pulling at the view.
-  late final AnimationController _glide = AnimationController(vsync: this)
-    ..addListener(_glideTick)
-    ..addStatusListener(_glideStatus);
+  /// One clock, so a second press takes over from the first rather than both
+  /// pulling at the view. Its value is the seconds the move has run.
+  late final AnimationController _glide = AnimationController.unbounded(
+    vsync: this,
+  )..addListener(_glideTick);
   double _glideFrom = 0;
   double _glideAt = 0;
 
-  /// The controller's value where the leg now running began: 0 for the leg
-  /// the glide was started with, later for one that takes over mid-move.
-  double _glideLeg = 0;
+  /// The clock value the leg now running began at and how long it takes: a
+  /// leg that takes over mid-move is given the time its own distance wants,
+  /// so the rest of the way is not snapped through in the frames that are
+  /// left of the first leg's.
+  double _glideLegStart = 0;
+  double _glideLegSpan = 0;
+
+  /// The clock value at the last tick.
+  double _glideLast = 0;
   _Goal Function()? _glideGoal;
   _Aim? _glideOn;
   VoidCallback? _glideLanded;
@@ -582,47 +602,57 @@ class ConversationViewState extends ConsumerState<ConversationView>
     final aim = goal();
     final position = _scroll.position;
     _glideFrom = _glideAt = position.pixels;
-    _glideLeg = 0;
     _glideOn = aim.on;
-    final screens =
-        (aim.at - _glideFrom).abs() / math.max(position.viewportDimension, 1);
-    _glide.duration = Duration(
-      milliseconds: (220 + 90 * math.min(screens, 3)).round(),
-    );
-    _glide.forward(from: 0);
+    _glideLegStart = _glideLast = 0;
+    _glideLegSpan = _spanFor(aim.at - _glideFrom, position.viewportDimension);
+    _glide.animateWith(_GlideClock());
+  }
+
+  /// How long a leg over [distance] pixels takes: a little longer for a longer
+  /// trip, never past half a second.
+  double _spanFor(double distance, double viewport) {
+    final screens = distance.abs() / math.max(viewport, 1);
+    return (220 + 90 * math.min(screens, 3)) / 1000;
   }
 
   void _glideTick() {
     final goal = _glideGoal;
-    if (goal == null || !_scroll.hasClients) return;
+    if (goal == null || !_scroll.hasClients) {
+      _stopGlide();
+      return;
+    }
     final position = _scroll.position;
+    final now = _glide.value;
     // A row laid out at a height other than the one measured for it moves the
     // view by the difference; carried, or the next tick puts the view back.
     _glideFrom += position.pixels - _glideAt;
     final aim = goal();
     if (aim.on != _glideOn) {
       // A find's row becoming its occurrence, a steer's bubble coming to be:
-      // the move goes on from where it is rather than stop at the row's top.
-      _glideFrom = _glideAt = position.pixels;
-      _glideLeg = _glide.value;
+      // the move goes on from where it is, over a leg of its own, rather
+      // than stop at the row's top or snap the rest of the way at once.
       _glideOn = aim.on;
+      _glideFrom = position.pixels;
+      _glideLegStart = _glideLast;
+      _glideLegSpan = _spanFor(aim.at - _glideFrom, position.viewportDimension);
     }
     final to = aim.at.clamp(position.minScrollExtent, position.maxScrollExtent);
-    final t = _glide.value == 1
+    final t = _glideLegSpan <= 0
         ? 1.0
-        : ((_glide.value - _glideLeg) / (1 - _glideLeg)).clamp(0.0, 1.0);
+        : ((now - _glideLegStart) / _glideLegSpan).clamp(0.0, 1.0);
     // A leg that takes over mid-move starts at speed: the view is already
     // going that way, and easing in again would read as a stop.
-    final curve = _glideLeg == 0 ? Curves.easeInOutCubic : Curves.easeOutCubic;
+    final curve = _glideLegStart == 0
+        ? Curves.easeInOutCubic
+        : Curves.easeOutCubic;
     _scroll.jumpTo(_glideFrom + (to - _glideFrom) * curve.transform(t));
     _glideAt = position.pixels;
-  }
-
-  void _glideStatus(AnimationStatus status) {
-    if (status != AnimationStatus.completed) return;
-    final landed = _glideLanded;
-    _stopGlide();
-    landed?.call();
+    _glideLast = now;
+    if (t >= 1) {
+      final landed = _glideLanded;
+      _stopGlide();
+      landed?.call();
+    }
   }
 
   /// Jumps to [at], held within the list's extent.
@@ -655,14 +685,19 @@ class ConversationViewState extends ConsumerState<ConversationView>
   /// Land at the end, and keep landing until the end stops moving: a builder
   /// lays out only what shows, and the rows it has not built are measured a
   /// frame's budget at a time after it, so the extent any one frame reports is
-  /// an estimate. A hand on the list ends the settle.
-  void _settleAtBottom([int tries = 60, double? lastMax]) =>
-      _afterLayout((position) {
-        if (position.isScrollingNotifier.value) return;
-        final max = position.maxScrollExtent;
-        if (position.pixels < max) position.jumpTo(max);
-        if (tries > 0 && max != lastMax) _settleAtBottom(tries - 1, max);
-      });
+  /// an estimate. A hand on the list ends the settle, and so does a step the
+  /// reader asked for: otherwise the settle kept jumping back to the end over
+  /// a find's move and the match never came into view.
+  void _settleAtBottom([int tries = 60, double? lastMax]) {
+    final move = _moves;
+    _afterLayout((position) {
+      if (move != _moves) return;
+      if (position.isScrollingNotifier.value) return;
+      final max = position.maxScrollExtent;
+      if (position.pixels < max) position.jumpTo(max);
+      if (tries > 0 && max != lastMax) _settleAtBottom(tries - 1, max);
+    });
+  }
 
   @override
   Widget build(BuildContext context) {

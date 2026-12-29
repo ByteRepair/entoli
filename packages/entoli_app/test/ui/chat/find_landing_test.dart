@@ -90,13 +90,24 @@ void main() {
     return offsets;
   }
 
-  /// Asserts the view went one way and only that way.
+  /// Asserts the view went one way and only that way, without coming to rest
+  /// on the way.
   void expectOneMoveUp(List<double> offsets) {
     expect(offsets.last, lessThan(offsets.first));
-    // Up the conversation only: the view never went for the top of the reply
-    // and then came back down to the words.
-    for (var i = 1; i < offsets.length; i++) {
-      expect(offsets[i], lessThanOrEqualTo(offsets[i - 1] + 0.5));
+    // The frames between setting off and coming to rest: the ones ahead of
+    // the first that moved are the wait for the frame to lay out, the ones
+    // after the first that arrived are the view sitting still.
+    final moved = offsets.sublist(
+      offsets.indexWhere((at) => at != offsets.first),
+      offsets.indexOf(offsets.last) + 1,
+    );
+    expect(moved.length, greaterThan(1));
+    for (var i = 1; i < moved.length; i++) {
+      // Up the conversation only, and never a frame still: the view did not
+      // go for the top of the reply and come back down to the words, nor
+      // stop at the reply's top before setting off again.
+      expect(moved[i], lessThan(moved[i - 1] + 0.5));
+      expect(moved[i], isNot(moved[i - 1]));
     }
   }
 
@@ -225,6 +236,37 @@ void main() {
     final window = viewport(tester);
     final render = tester.renderObject<RenderFindHighlight>(
       find.descendant(of: bubble("m1"), matching: find.byType(FindHighlight)),
+    );
+    final rect = render.activeRect!;
+    expect(rect.top, inInclusiveRange(window.top, window.bottom));
+    expect(rect.bottom, lessThanOrEqualTo(window.bottom));
+  });
+
+  testWidgets("a match found while the chat is still settling is reached", (
+    tester,
+  ) async {
+    useWindow(tester, const Size(1400, 900));
+    final id = await seed(tester, [
+      said("m0", MessageRole.user, "the needle is here"),
+      for (var i = 1; i < 200; i++) said("m$i", MessageRole.user, "filler $i"),
+    ]);
+    // Opened and searched at once, before the settle that lands a chat at its
+    // end has finished measuring the rows: it must not keep pulling the view
+    // back to the end over the move to the match.
+    app.container.read(selectedChatIdProvider.notifier).select(id);
+    await app.pump(tester, const ChatPage(), settle: false);
+    await pumpUntil(tester, find.byTooltip("Find in conversation"));
+    await tester.tap(find.byTooltip("Find in conversation"));
+    await tester.pump();
+    await tester.pump();
+    await tester.enterText(findField(), "needle");
+    await tester.pump();
+
+    expectOneMoveUp(await offsetsWhileMoving(tester));
+    expect(find.text("1/1"), findsOneWidget);
+    final window = viewport(tester);
+    final render = tester.renderObject<RenderFindHighlight>(
+      find.descendant(of: bubble("m0"), matching: find.byType(FindHighlight)),
     );
     final rect = render.activeRect!;
     expect(rect.top, inInclusiveRange(window.top, window.bottom));
