@@ -4,7 +4,9 @@ import "dart:convert";
 import "package:clock/clock.dart";
 import "package:entoli_app/data/sync/settings_sync.dart";
 import "package:entoli_core/model/app_data.dart";
+import "package:entoli_core/model/mcp_server_config.dart";
 import "package:entoli_core/model/profile.dart";
+import "package:entoli_core/model/settings/address.dart";
 import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/settings/origin.dart";
 import "package:entoli_core/model/settings/setting.dart";
@@ -51,18 +53,28 @@ class _Nodes implements SyncedNodes {
   @override
   Future<void> renewed(Setting setting) async => renewals.add(setting);
 
-  /// The providers as the other device's document keeps them, through the
-  /// same codec the driver uses: the list its reader decodes, each item back
-  /// under its id.
+  /// The providers and servers as the other device's document keeps them,
+  /// through the same codecs the driver uses: the lists its readers decode,
+  /// none where that device shares none.
   @override
   Map<String, Object?> replicaFields(Setting setting, SyncedItems items) =>
-      setting == SettingKeys.llmProviders
-      ? {
+      switch (setting) {
+        SettingKeys.llmProviders => {
           SettingKeys.llmProviders.key: SettingKeys.llmProviders.codec.encode(
             SettingKeys.llmProviders.portable!.decode(items)!,
           ),
-        }
-      : const {};
+        },
+        SettingKeys.mcpServers => {
+          SettingKeys.mcpServers.key: SettingKeys.mcpServers.codec.encode([
+            for (final MapEntry(:key, :value) in items.entries)
+              if (SyncedMcpServers.idOf(key) != null)
+                if (McpServerConfig.fromJson(value)
+                    case final RemoteMcpServer server)
+                  server,
+          ]),
+        },
+        _ => const {},
+      };
 }
 
 class _Device {
@@ -671,4 +683,222 @@ void main() {
     await settle();
     expect(a.read(SettingKeys.autoUpdate), isFalse);
   });
+
+  test("an in-flight app offer survives a project offer", () async {
+    final ledger = _Ledger();
+    final sent = <SyncMessage>[];
+    final data = AppData(memoryConfig(), deviceId: "A");
+    final sync = SettingsSync(
+      selfId: "A",
+      ledger: ledger,
+      send: (_, message) async => sent.add(message),
+    )..data = data;
+    await sync.greet("B");
+    await sync.choose("B", "A");
+    // An app offer is out to B, unanswered.
+    final before = ledger.states["B"];
+
+    await sync.received(
+      "B",
+      SyncDataOffer(
+        namespace: DataNamespaces.projectSettings.name,
+        origin: "B",
+        project: "work",
+        fields: {
+          SettingKeys.description.key: {
+            "v": "Work",
+            "at": DateTime.utc(2026, 2, 1).millisecondsSinceEpoch,
+            "by": "B",
+          },
+        },
+        // A later choice than any this device made, which would be the
+        // pair's were it the app's settings.
+        precedence: SyncPrecedence(
+          winner: "B",
+          decidedAt: DateTime.utc(2100),
+        ).toJson(),
+      ),
+    );
+    // A project's settings travel whatever the pair chose about its own, and
+    // are no choice of the pair's to make.
+    expect(ledger.states["B"], before);
+    expect(sync.precedences.value["B"]?.winner, "A");
+    expect(
+      data
+          .document(
+            SettingsOrigin.device("B"),
+            DataNamespaces.projectSettings,
+            project: "work",
+          )
+          .read(SettingKeys.description),
+      "Work",
+    );
+
+    // The app offer is still out: a change waits for its reply.
+    final offers = sent.whereType<SyncDataOffer>().length;
+    data
+        .document(SettingsOrigin.here, DataNamespaces.settings)
+        .set(SettingKeys.tone, Tone.formal);
+    sync.changed();
+    await sync.settle();
+    expect(sent.whereType<SyncDataOffer>().length, offers);
+  });
+
+  test("a non-app reply naming this device is refused", () async {
+    await connect();
+    await a.sync.choose("B", "A");
+    await settle();
+    await b.sync.received(
+      "A",
+      SyncDataOffer(
+        namespace: DataNamespaces.projectSettings.name,
+        origin: "B",
+        project: "work",
+        fields: {
+          SettingKeys.description.key: {
+            "v": "planted",
+            "at": DateTime.utc(2026, 1, 9).millisecondsSinceEpoch,
+            "by": "A",
+          },
+        },
+        reply: true,
+      ),
+    );
+    await settle();
+    // Only an app offer is ever answered; a reply naming this device's own
+    // document files nothing under its id and writes nothing of its own.
+    expect(
+      b.data.has(
+        SettingsOrigin.device("B"),
+        DataNamespaces.projectSettings,
+        project: "work",
+      ),
+      isFalse,
+    );
+    expect(
+      b.data
+          .document(
+            SettingsOrigin.here,
+            DataNamespaces.projectSettings,
+            project: "work",
+          )
+          .read(SettingKeys.description),
+      isNull,
+    );
+  });
+
+  test(
+    "turning MCP sharing off clears the shared servers from the replica",
+    () async {
+      const servers = <String, Map<String, Object?>>{
+        "mcp": {"on": true},
+        "mcp:r1": {
+          "id": "r1",
+          "name": "github",
+          "type": "http",
+          "url": "https://mcp.example/mcp",
+        },
+      };
+      a.nodes.items = {...a.nodes.items, ...servers};
+      b.nodes.items = {...a.nodes.items};
+      await a.set(SettingKeys.syncMcpServers, true);
+      await b.set(SettingKeys.syncMcpServers, true);
+      await connect();
+      await a.sync.choose("B", "A");
+      await settle();
+      final replica = b.data.document(
+        SettingsOrigin.device("A"),
+        DataNamespaces.settings,
+      );
+      final shared = RemoteMcpServer(
+        id: "r1",
+        name: "github",
+        url: Uri.parse("https://mcp.example/mcp"),
+      );
+      expect(replica.read(SettingKeys.mcpServers), [shared]);
+
+      // A stops sharing them: its node reports none, as turning the gate off
+      // makes it.
+      a.nodes.items = {
+        for (final MapEntry(:key, :value) in a.nodes.items.entries)
+          if (!key.startsWith("mcp")) key: value,
+      };
+      a.sync.changed();
+      await settle();
+      expect(replica.read(SettingKeys.mcpServers), isEmpty);
+    },
+  );
+
+  test("a project key the owner stops sharing goes from the replica", () async {
+    await connect();
+    await a.sync.choose("B", "A");
+    await settle();
+    await a.set(SettingKeys.syncMcpServers, true);
+    final project = a.data.document(
+      SettingsOrigin.here,
+      DataNamespaces.projectSettings,
+      project: "work",
+    );
+    project.set(SettingKeys.mcpServersOff, ["r1"]);
+    await a.data.persist(
+      SettingsOrigin.here,
+      DataNamespaces.projectSettings,
+      project: "work",
+    );
+    const at = SettingAddress.project(SettingsOrigin.here, project: "work");
+    await a.sync.offer("B", at);
+    await settle();
+    final replica = b.data.document(
+      SettingsOrigin.device("A"),
+      DataNamespaces.projectSettings,
+      project: "work",
+    );
+    expect(replica.read(SettingKeys.mcpServersOff), ["r1"]);
+
+    // The owner stops sharing its servers: the key leaves its offer, and the
+    // replica holds only what the owner shares.
+    await a.set(SettingKeys.syncMcpServers, false);
+    await a.sync.offer("B", at);
+    await settle();
+    expect(replica.read(SettingKeys.mcpServersOff), isNull);
+  });
+
+  test(
+    "an offer waits for the store, and then carries the node items",
+    () async {
+      final ledger = _Ledger()
+        ..states["B"] = jsonEncode(
+          SettingsPairState(
+            precedence: SyncPrecedence(
+              winner: "A",
+              decidedAt: DateTime.utc(2026, 1, 1),
+            ),
+          ).toJson(),
+        );
+      final sent = <SyncMessage>[];
+      const providers = {
+        "provider:x": {
+          "name": "X",
+          "baseUrl": "https://x.example",
+          "key": "kx",
+        },
+      };
+      final sync = SettingsSync(
+        selfId: "A",
+        ledger: ledger,
+        send: (_, message) async => sent.add(message),
+      )..nodes = _Nodes(providers);
+      // Nothing is offered before the store is here: no empty offer goes out,
+      // which would leave the reply merged against node items never sent.
+      await sync.greet("B");
+      await sync.settle();
+      expect(sent, isEmpty);
+
+      sync.data = AppData(memoryConfig(), deviceId: "A");
+      await sync.settle();
+      final offer = sent.single as SyncDataOffer;
+      expect(offer.namespace, DataNamespaces.settings.name);
+      expect(offer.fields[SettingKeys.llmProviders.key]?["v"], providers);
+    },
+  );
 }

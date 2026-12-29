@@ -165,6 +165,18 @@ class _McpNode extends _Node {
     };
   }
 
+  /// The servers this device shares as its document keeps them: the list its
+  /// settings page reads, with no header's value, which is no part of it.
+  /// Empty once it stops sharing them, so the replica of it holds none.
+  @override
+  Map<String, Object?> replicaFields(SyncedItems items) => {
+    SettingKeys.mcpServers.key: SettingKeys.mcpServers.codec.encode([
+      for (final MapEntry(:key, :value) in items.entries)
+        if (SyncedMcpServers.idOf(key) != null)
+          if (McpServerConfig.fromJson(value) case final RemoteMcpServer s) s,
+    ]),
+  };
+
   @override
   Future<void> write(SyncedItems items, Map<String, String> replaced) async {
     // The other device does not sync them, or this one: each keeps its own.

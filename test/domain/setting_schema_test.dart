@@ -115,6 +115,34 @@ void main() {
     expect(replica.stampOf("futureKey"), const Stamp(at: 10, by: "device-a"));
   });
 
+  test("a key the owner stopped sharing goes from the replica", () {
+    final key = SettingKeys.mcpServersOff.key;
+    final replica = SettingsDocument(tracking: true)
+      ..putRaw(key, ["r1"], stamp: const Stamp(at: 100, by: "device-a"));
+    // The owner's offer without the gated key: it shares its servers no more.
+    expect(
+      mergeIntoReplica(
+        replica,
+        const {},
+        scope: SettingScope.project,
+        localWins: false,
+      ),
+      isTrue,
+    );
+    expect(replica.has(key), isFalse);
+    expect(replica.stampOf(key), isNull);
+    // A key the replica never held is nothing to withdraw.
+    expect(
+      mergeIntoReplica(
+        replica,
+        const {},
+        scope: SettingScope.project,
+        localWins: false,
+      ),
+      isFalse,
+    );
+  });
+
   test("the later change wins when two documents meet", () {
     final here = SettingsDocument(
       root: true,

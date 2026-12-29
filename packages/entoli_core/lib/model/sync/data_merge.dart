@@ -95,20 +95,65 @@ bool _itsOwn(Setting? setting, SettingScope scope) =>
 /// decides. [scope] is the level [target] is, so a key that only belongs to
 /// another is not written into it. Keys in [handled] are the node replicators',
 /// a key this build knows is unsynced stays out, and a key this build does not
-/// know is kept as it came. Whether [target] changed.
+/// know is kept as it came. [offered] is the owner's whole published document:
+/// a gated key it leaves out is one the owner stopped sharing, and goes from
+/// [target] ([_withdrawGated]). Whether [target] changed.
 bool mergeIntoReplica(
   SettingsDocument target,
   WireFields offered, {
   required SettingScope scope,
   required bool localWins,
   Set<String> handled = const {},
-}) => _mergeFields(
-  target,
-  offered,
-  localWins: localWins,
-  handled: handled,
-  allowed: (setting) => (setting?.sync ?? true) && _itsOwn(setting, scope),
-);
+}) {
+  final merged = _mergeFields(
+    target,
+    offered,
+    localWins: localWins,
+    handled: handled,
+    allowed: (setting) => (setting?.sync ?? true) && _itsOwn(setting, scope),
+  );
+  final withdrawn = _withdrawGated(
+    target,
+    offered,
+    scope: scope,
+    handled: handled,
+  );
+  return merged || withdrawn;
+}
+
+/// The declarations a publication gate ([Setting.publishWhile]) may keep out
+/// of their owner's offer.
+final _gated = [
+  for (final setting in SettingKeys.all)
+    if (setting.publishWhile != null) setting,
+];
+
+/// Clears from [target] the keys [scope]'s document holds that its owner
+/// stopped sharing: a publication gate keeps a key out of the owner's offer,
+/// and a replica holds only what the owner shares. A key the replica never
+/// held is left as it is — never set is not shared either. Whether [target]
+/// changed.
+bool _withdrawGated(
+  SettingsDocument target,
+  WireFields offered, {
+  required SettingScope scope,
+  required Set<String> handled,
+}) {
+  var changed = false;
+  for (final setting in _gated) {
+    if (handled.contains(setting.key) ||
+        !_itsOwn(setting, scope) ||
+        offered.containsKey(setting.key)) {
+      continue;
+    }
+    if (!target.has(setting.key) && target.stampOf(setting.key) == null) {
+      continue;
+    }
+    target.putRaw(setting.key, null);
+    changed = true;
+  }
+  return changed;
+}
 
 /// Merges the `everyDevice` keys of [offered] into [target], this device's own
 /// document: one shared value, the later change's. [scope] is the level

@@ -188,6 +188,9 @@ class SettingsSync {
       DataNamespaces.settings,
       onChange: changed,
     );
+    // Nothing could be offered before the store was here: what this device
+    // holds goes out now.
+    if (value != null) changed();
   }
 
   /// Bound by the container once the providers and secrets can be read; null
@@ -335,7 +338,8 @@ class SettingsSync {
   });
 
   void changed() {
-    if (_data == null && nodes == null) return;
+    // Nothing to offer before the store is here; binding it calls here.
+    if (_data == null) return;
     if (_merging > 0) {
       _dirty = true;
       return;
@@ -414,18 +418,17 @@ class SettingsSync {
     final state = _states[peerId]!;
     if (!state.syncs) return _tell(peerId, state, reply: false);
     final data = _data;
-    if (data == null && nodes == null) return;
+    // Nothing is offered before the store is here: what this device holds
+    // goes out once it is bound ([data]).
+    if (data == null) return;
     final nodeItems = _allNodes();
-    final fields = data == null
-        ? <String, Map<String, Object?>>{}
-        : _fieldsOf(_ownDoc(data), nodeItems: nodeItems);
-    _sent[peerId] = data == null ? const {} : nodeItems;
+    _sent[peerId] = nodeItems;
     await send(
       peerId,
       SyncMessage.dataOffer(
         namespace: DataNamespaces.settings.name,
         origin: selfId,
-        fields: fields,
+        fields: _fieldsOf(_ownDoc(data), nodeItems: nodeItems),
         precedence: state.precedence?.toJson(),
       ),
     );
@@ -469,11 +472,25 @@ class SettingsSync {
           );
           return;
         }
+        // A project's or a chat's settings are its home device's: they
+        // travel from the pairing on, whatever the pair chose about
+        // conflicting edits to the app's own, and none is ever a reply. The
+        // app pair's own state is theirs alone to change.
+        if (offer.namespace != DataNamespaces.settings.name) {
+          if (offer.reply) {
+            logFailure(
+              "sync",
+              "a reply from $peerId was for ${offer.namespace}, ignored",
+            );
+            return;
+          }
+          await _landing(() => _receiveDocument(offer));
+          return;
+        }
         final state = await _state(peerId);
-        final isApp = offer.namespace == DataNamespaces.settings.name;
-        // Only an app-level reply answers an offer of this device's; the
-        // document offers go the other way.
-        final offered = offer.reply && isApp ? _sent.remove(peerId) : null;
+        // Only a reply answers an offer of this device's; the document offers
+        // go the other way.
+        final offered = offer.reply ? _sent.remove(peerId) : null;
         final theirs = await _fresh(peerId, offer.precedence);
         if (_decide(
           peerId,
@@ -483,18 +500,14 @@ class SettingsSync {
           await ledger.write(peerId, state);
         }
         _show(peerId);
-        final data = _data;
-        if (!isApp) {
-          // A project's or a chat's settings are its home device's: they
-          // travel from the pairing on, whatever the pair chose about
-          // conflicting edits to the app's own.
-          await _landing(() => _receiveDocument(offer));
-          return;
-        }
-        if (!state.syncs || (data == null && nodes == null)) {
+        if (!state.syncs) {
           if (!offer.reply) await _tell(peerId, state, reply: true);
           return;
         }
+        final data = _data;
+        // Without the store there is nothing to merge into: what the peer
+        // sent is answered from [changed] once the store is bound here.
+        if (data == null) return;
         // Made before they knew the pair syncs: this device's offer goes
         // instead, which they answer.
         if (!(theirs?.syncs ?? false)) {

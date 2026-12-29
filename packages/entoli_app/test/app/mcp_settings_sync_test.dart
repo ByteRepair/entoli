@@ -91,6 +91,27 @@ void main() {
     );
   });
 
+  test(
+    "a device's replica holds the servers it shares, and none once it stops",
+    () async {
+      List<McpServerConfig>? replica() => SettingKeys.mcpServers.codec.decode(
+        driver.replicaFields(
+          SettingKeys.mcpServers,
+          driver.read(SettingKeys.mcpServers),
+        )[SettingKeys.mcpServers.key],
+      );
+      expect(replica(), isEmpty);
+      await syncOn();
+      // The local server and the sign-in are neither's to share.
+      expect(replica(), [_remote]);
+      await scopeAt(
+        ContainerReader(app.container),
+        const AppAddress(),
+      ).write(SettingKeys.syncMcpServers, false);
+      expect(replica(), isEmpty);
+    },
+  );
+
   test("a remote server goes with its headers; a local one and a sign-in "
       "stay", () async {
     await syncOn();
