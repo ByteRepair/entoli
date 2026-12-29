@@ -1,6 +1,7 @@
 # Skills and agents
 
-See `AGENTS.md` for the section index.
+See `AGENTS.md` for the section index. Invocation and mentions have their own
+notes beside this one.
 
 ## Skills and agents
 
@@ -34,8 +35,9 @@ with. Its frontmatter is held to the [Agent Skills spec](https://agentskills.io)
 (name, description, license, compatibility, metadata, allowed-tools) at the
 top level. Entoli's own keys (`argument-hint`, `user-invocable`,
 `disable-model-invocation`, `invocation`, `listing`) live under the spec's `metadata:` map, which is
-its extension point for per-client settings — see below in this section for
-what the flags do. `skillProblems`, in
+its extension point for per-client settings — see "Skill invocation and
+listing" in `skills-and-agents-invocation.md` for what the flags do.
+`skillProblems`, in
 `packages/entoli_core/lib/store/prompts/skill_validate.dart`, is the one
 validator, and it runs everywhere a skill comes in: a `.skill` import refuses a
 non-conformant package with the reasons, `create_skill` refuses a draft the same
@@ -63,106 +65,22 @@ The picture a project shows is read over the same tier walk the library answers
 mentions with — a project's own answering over an inherited one — by
 `readAgentPicture`, which answers an `AgentFace` and the `agentPictureProvider`
 serves and the agents list, the editor and the Omada reply's avatar read. A
-bundled agent has no picture until the user's own agent of the same name carries
-one.
+bundled agent carries its own face, embedded as `<name>.avatar.json` from beside
+its `.md` (Athena, General and Explore do); a face on disk wins over it, so a
+user who gives one a picture of their own sees theirs.
 
-A skill has two halves to being reachable, and they are separate. **User
-invocation** is a `/name` in the composer, offered while the skill is
-`user-invocable` (the default); **model invocation** is the `skill` tool,
-offered while it is not `disable-model-invocation: true`. A skill can be the
-model's alone, the user's alone, or both: `user-invocable: false` drops it from
-the `/` menu, and `disable-model-invocation: true` keeps it out of the tool and
-of the system-prompt listing, so the model reaches it only because the user sent
-it.
+See `skills-and-agents-invocation.md` — "Skill invocation and listing": the two
+halves of being reachable (`user-invocable`, `disable-model-invocation`),
+`SkillListing` and `metadata.listing`, `PromptDocument`/`Frontmatter` and the
+mention syntax, and `/name args`, `/server:prompt` and `@name`. Read it when
+changing what the `/` and `@` menus offer, how a skill body is listed or
+expanded, or the patterns that find a name.
 
-**How much of a skill the prompt lists** is its `SkillListing`
-(`skill_listing.dart`), which words the line: `full`, `short` (the description's
-first sentence), `name-only` or `hidden`. A bundled skill picks with
-`metadata.listing`, `full` where it says nothing, since a model does not search
-for what it cannot see was cut. The key is ignored on every other skill, the
-user's and the marketplace's alike, and they get `SkillListing.installed`: each
-is a cost in every prompt, so none may claim more of it. The rest of a
-description is what `skill_search` answers with.
-
-`PromptDocument` reads only the top-level scalars and the `metadata:` map —
-`description` and the metadata keys are all the menu and the tool gates need.
-The parsing itself is `Frontmatter`, in `frontmatter.dart`, its own file so the
-build-time generators can read a skill's frontmatter without dragging the
-freezed models into a checkout that has not run build_runner yet. The syntax is `_skillReference` and `_mention`, in
-`prompt_library.dart`, beside the library they are read against rather than in
-whichever layer happened to need them first. `activeCompletionToken` in
-`CompletionField` has to agree with those two patterns: anything the menu
-offers has to dispatch.
-
-`/name args` expands to the skill's body with `$ARGUMENTS` substituted (or
-appended); a name the library does not know is left alone, because it is more
-likely a path. `/server:prompt args` is an MCP server's prompt instead,
-fetched as the message is sent and kept on it (see "Prompts" in
-`packages/entoli_core/lib/agent/mcp/AGENTS.md`). The `skill` tool hands the model the same body through the same
-`withArguments`, so the two routes put the same words in front of it. `@name`
-hands the work to that agent: `/` puts words in front of whoever answers,
-`@` names who should do it.
-
-**What a message named is resolved once, where it is composed; what each name
-means is read off the library every time.** `ChatRepository.composeUserPrompt`
-is the only place a user's message is made, and it calls `promptReferences`:
-the skill and agents the text names that the library knows go into the message
-as `references`, as written — `/review`, `@researcher`, sigil included, so a
-skill and an agent of the same name do not collide. A name the library did not
-know is not recorded, so a path stays prose on every later reading even if a
-skill of that name turns up.
-
-It is on the repository rather than in `LocalChatHost` because that is what
-makes it unskippable. The host was the only sender when this landed, and a
-second one — a headless entry point, a share target that sends rather than
-prefills — would have compiled perfectly while quietly sending the four
-characters the user typed. Composing a message is now the same kind of thing as
-resolving which model answers it: something the repository does for a turn, with
-nowhere else to get one.
-
-The names alone, not what they meant. A message used to carry a copy of each
-body, so a year-old turn read the words it was sent with. That was half right
-for an agent, whose body nothing read back — whoever runs as it is looked up in
-the library when it runs — and wrong for a skill, which is a directory of
-files: a copy of `SKILL.md` alone is a part of the skill out of step with the
-scripts and references beside it, which the model is told to run and read as
-they are now. So `/skill` is expanded at read time, by the projection, from the
-turn's library — the project's as it stood when the turn began
-(`expandedPrompt`). What that costs is said here rather than discovered:
-editing a skill rewords every turn begun after it — a provider's prompt cache
-misses once — and a skill since deleted leaves the turn reading as the `/name`
-the user typed; a turn already running keeps the library it started with.
-Flipping "Made using Entoli" does the same to every turn begun after it: the
-turn's `TurnSettings.madeUsingEntoli` carries the answer, and
-`PromptLibrary.withAttribution` resolves a skill body's `{{#signed}}` block by
-it. The co-author trailer itself is the turn prompt's rather than a skill's: a
-compaction rewrites the conversation below the two system messages, so a rule
-a skill carried was gone by the time the commit was written.
-
-`mentionedAgents` reads the same list for the `@agent` half, which is why a
-resumed turn is still handed to the agents its message named. Only the names:
-the sub-agent runs under its file as the library has it when `task` runs. The
-mentions stay in the text and are not stripped, so what the user reads and
-what the model reads name the same agent.
-
-**A mention of an agent not in the room is a delegation** (see "The room and
-its participants" in `packages/entoli_core/lib/model/room/AGENTS.md`): the
-participant answering is told so in the per-turn system message; the reply is
-still theirs. The agent's prompt is not put under theirs: that runs its words
-with none of its `tools:` limits and does the work in the conversation, when
-`@` is what a user types to ask for a sub-agent. A turn with no `task` (a
-headless chat, a device with no shell, an agent whose file has a `tools:`
-list) is told nothing, and the mention is prose. In an Omada room every
-library agent is a member, so mentions talk to members and `task` is for a
-sub-agent that is not a room turn. Who is in the room, and so who a mention
-promotes rather than delegates to, is the room's `Roster`.
-
-`completions` is therefore **not** on `AgentBackend`: `completionsProvider`
-is a family keyed by project, reading the project's library directly and
-synchronous. The composer and the trigger editor pass the project they are in;
-the repository's `composeUserPrompt` resolves the project's library through
-`libraryFor`, so a message is composed against the same set the chat it lands
-in will offer.
+See `skills-and-agents-mentions.md` — "Mentions, expansion and completions":
+`promptReferences` at compose time and why composition is on the repository,
+`expandedPrompt` at read time and the attribution block, `mentionedAgents`, a
+mention as a delegation, and `completionsProvider`. Read it when changing how a
+named skill or agent is recorded, expanded, delegated to, or completed.
 
 ## Tools per agent
 

@@ -121,130 +121,14 @@ reply and the drawer behind them; the bubble walks the parts and asks the
 
 ## A drawer
 
-`openDrawer` pushes a page as a `DrawerRoute`: slid in from the right over
-what it is about, which stays in sight under the scrim and takes no input. A
-tap on it, or Escape, is the back key: `Navigator.maybePop`, so a
-`DiscardGuard` inside still asks. Escape is the drawer's own shortcut, not
-the app's `DismissIntent`, which a `Scaffold` in the page claims for its own
-drawer and, disabled, still swallows while a field in it has focus. It is a
-route rather than a `Scaffold`'s end drawer so `Navigator.pop`, `popUntil`
-and `toConversation` treat it as any page, and a page pushed from inside
-goes over the whole window. Wide,
-the drawer is a raised `Sheet` 480 wide, the page's own margin, corners and
-shadow; narrower, the same sheet flat and square against the edge. Below
-`compactWidth` (600: a phone, an iPad's narrowest split) it is a plain page,
-the theme's transition and a clear barrier that still keeps the page beneath
-from input and from a screen reader, decided by the window rather than the
-device. A resize moves between the three while it is open: the page is built
-once under a `GlobalKey`, so it keeps its state and is not rebuilt as the
-window changes, and whether it is a drawer is one field on the route, set
-by the layout and handed to the route's scope by `changedInternalState` when
-it flips. `InDrawer` says so to what is inside, which is how `PageBar` draws
-a close in a drawer and a back arrow on a page, with no flag on the page.
-A drawer pushed straight over another is stacked (`didChangePrevious`): no
-scrim of its own, since the one below already dims the page, and a back
-arrow, since leaving it returns to that drawer. A page between them breaks
-the stack, so a drawer over a full page closes and dims again.
-The chat's, a new chat's and a project's settings, the memories, a chat's
-plan and context, a project's instructions, skills and agents, and the paired
-devices open in one; one
-opened from inside another stacks over it.
-
-Where a drawer sits is its `DrawerAnchor` (`drawer_anchor.dart`), a sealed
-class whose two cases each place the page and bring it in: `RightAnchor`, the
-sheet above (`right`, or `narrow` at 360 for a short list, as the devices'
-is), and `center`, a lifted box at most 560 square in the middle,
-faded and grown in, which the project palette and the share dialog use.
-Where the right sheet goes flat (narrower than `navBreakpoint`), or where the
-window is too short to float it, the box runs top to bottom, square, the
-change animated as the sheet's margin is. Whether a drawer stacks is its
-anchor's to say (`stacksOver`): only over one in the same place, so a box
-over a right sheet dims it and closes. The
-route owns everything else — the barrier, stacking, the page below
-`compactWidth` — so an anchor is only a layout and a transition, and a third
-is one more case.
+See `packages/entoli_core/lib/view/widgets/drawer.md` — "A drawer". Read it
+when changing `openDrawer`, `DrawerRoute` or `DrawerAnchor`.
 
 ## The editor's parts
 
-A `TextFileView` is given an `EditorDocument`, an `EditorKind` and a
-`CompletionSource` (below). Each is an object that answers for itself, so the
-view never asks which kind it holds.
-
-The document is what is edited: a `FileDocument` or a `DraftDocument`
-(`editor_document.dart`). It saves itself, reporting back through
-`DocumentHost`, which the view implements: a file is written in place
-(`savedInPlace`), a draft handed back to whoever opened it (`handBack`). It
-says what Copy takes, and where on this device another app can open it
-(`pathOnDevice`, null for a draft).
-
-The kind (`editor_kind.dart`) is four parts, composed:
-
-- `EditorToolbar` (`editor_toolbar.dart`) lists its buttons, each an
-  `EditorTool` that says what it looks like now, or null for nothing, and acts
-  through `EditorControls`, which the view implements. A new button is a new
-  tool; an editor with fewer is a shorter list, as a message's Insert, Copy and
-  Send are.
-- `EditorLook` (`editor_look.dart`) is how the text is set: its font, its
-  gutter and its padding, which go together. `CodeLook` is a code block's font
-  with numbered lines; `ProseLook` a chat bubble's prose (`replyProseStyle`)
-  with none.
-- `EditorTyping` (`editor_typing.dart`) is how it is typed, and brings the
-  More menu's items for changing it (`EditorKind.actions` adds them).
-  `PreferredTyping` wraps and corrects as `EditorPreferences` say, offering
-  Auto-correct and Wrap lines, with Alt+W for the wrapping. `ComposerTyping`
-  always wraps and corrects, as the composer does, and offers nothing, so no
-  kind can show a toggle that does nothing.
-- `Caret` (`editor_caret.dart`) is where the caret starts: `Caret.start`, or
-  `Caret.end` to carry on writing. It only moves the caret; the view scrolls
-  to it once the editor is laid out.
-
-`EditorKind.file` is a file's: code, its preferences, the caret at the start.
-`EditorKind.prompt` is what `PromptEditor` opens a prompt or instructions in:
-a file's buttons and typing, set as prose. `EditorKind.message` is a chat
-message's: its own three buttons, set as prose, typed as the composer types,
-the caret at the end.
-
-A toggle out of the More menu, as a button in the bar, draws its on state in
-the accent through its own `ButtonStyle`. An app bar's icon colour
-(`appBarTheme.foregroundColor`) reaches its buttons through `IconTheme`, which
-`IconButton` turns into one foreground colour for every state, so `isSelected`
-alone showed nothing; a theme-wide fix cannot reach it, the bar overriding
-that colour. Auto-correct is in the More menu, ticked there.
-
-`re_editor` asks for its keyboard with auto-correct off and has no parameter
-for it, so `KeyboardAutocorrect` marks a field that wants it and
-`AutocorrectMessenger`, installed by the app's `EntoliBinding`, changes the
-request on its way to the platform. It holds from the next time the keyboard
-opens, which a tap on the button, being outside the field, closes.
-
-## Autocomplete in the editor
-
-`editor_completion.dart` gives `DocumentEditor` a completion menu the way a
-customisable editor takes a completion provider, and the whole of it is that
-one file. A `CompletionSource` is what a kind of text completes: asked with a
-`CompletionRequest` (the document and the caret as an offset), it answers
-`CompletionItem`s, each a row and the `TextEdit` taking it makes, and may
-offer `CompletionStarter`s for the editor's Insert menu. It knows nothing of
-the editor, so a source is a few lines over whole strings
-(`TextEdit.between` turns a before and after into the one edit).
-`EditorCompletion` runs a source against one `CodeLineEditingController`:
-it asks again on every edit and caret move, holds the rows and the highlight,
-turns offsets into the editor's line positions and applies the edit as one
-replacement. Escape shuts the menu until the text or the caret moves.
-`CompletionMenu` draws it, unfolding under the text.
-
-The keys go through `CodeEditor.shortcutOverrideActions`: while the menu is
-open `keyActions` puts up and down, return, tab and escape on it, and while
-it is shut it is null, so every key is the editor's again. That is also why
-it is ours and not `re_editor`'s own `CodeAutocomplete`, whose dismissal is
-private, so escape and tab could not reach it. `re_editor` reads keys through
-its shortcuts only on a desktop; a phone's menu is tapped. `TextFileView`
-takes a source as `completions`, and the app's `PromptCompletions` is the one
-there is (see "Shared UI" in `packages/entoli_app/lib/ui/widgets/AGENTS.md`).
-
-While editing, `DocumentEditor`'s own `Focus` does not autofocus, since it
-would win the focus from the editor under it and a draft, opened into
-editing, would take no typing until clicked.
+See `packages/entoli_core/lib/view/widgets/editor.md` — "The editor's parts"
+and "Autocomplete in the editor". Read it when changing the document, the
+kind and its parts, or the editor's completion menu.
 
 ## Notices
 
@@ -266,67 +150,6 @@ message or progress while it stays up and telling whether it still is
 
 ## The side panel frame
 
-`SidePanelFrame`, `NavDrawer` and `navBreakpoint` are the core's, so the
-workspace explorer can draw its sidebar the way the chat page does, in the
-app and in the share viewer alike. A pushed page's panel is built from
-`side_panel_bars.dart`: `SidePanelHeader`, the way out and the title, and
-`SidePanelBar` under it, a row of buttons over a hairline whose actions are
-icons named by their tooltips unless `iconButtons` is off: the workspace's
-three are icons, the providers editor's one Add provider is labelled. The
-workspace explorer and
-the providers editor compose them; a row in either is a `PaperSlip`.
-
-`SidePanelFrame` is a navigation panel beside a page where the window is wide
-enough and the panel shown, and, where it is narrow, what its `narrow` says:
-the page's drawer (`SidePanelNarrow.drawer()`, the shell's sidebar), a page
-of its own with the content opened in front of it while the host's
-`contentShown` says so (`SidePanelNarrow.page(...)`, settings' categories),
-back returning to it through `onHideContent`, or nowhere, the content alone
-the page and back leaving the route (`SidePanelNarrow.none()`, the providers
-editor, whose list would repeat the one Settings opened it from).
-`SidePanelNarrow` is a sealed class rather than an enum so that what only the
-page needs is the page variant's to carry, and each variant answers its own
-narrow `mode`. A `bar` builder gives the frame's Scaffold a bar for the mode
-it is in, which is how settings titles a category in front of the list. The
-page is at the same place in the tree in every mode, so a toggle or a resize
-keeps whatever it holds; that is the frame's whole reason over a `Row` here
-and a drawer there, which rebuilt the page each time the window crossed the
-breakpoint. Whether the panel is shown is
-the host's to keep — `shown`, and `onShow` for the frame's own button — so a
-menu command and the button drive the same state. A page below reads where
-the panel is with `SidePanelFrame.of` and puts `SidePanelButton.leadingOf`
-in its bar: the menu button, opening the drawer narrow and docking the panel
-again where it is hidden, and nothing where it is docked or a page — a page's
-way back is its bar's back button. The panel slides in
-and out, pushing the page over.
-
-Wide, the frame is Morning Edition's desk and sheet: its Scaffold is the
-desk, and its bar with it, since the theme's bars are clear and show their
-Scaffold. The panel is clear over it, and the page lies on a `Sheet` raised
-off it, with no divider between them. `Sheet` is in `desk.dart`, next to
-`DeskScaffold`, which gives a pushed page the same two depths with no panel.
-That page's `header` (a search box) lies on the desk above the sheet.
-Narrow, the same sheet is flat and square, so crossing the breakpoint
-rebuilds nothing below it. A panel in the frame is therefore a clear
-`Material`. A row picked in it is a `PaperSlip`, which paints the selection
-itself: paper laid on the desk, not a tinted tile. Where the list is a page
-of its own (narrow settings, the workspace tree on a phone) it lies on the
-sheet, and there the picked row is a tint instead. One Scaffold holds the
-drawer — the frame's — so a page under it carries none of its own.
-
-As pages, the content is pushed over the panel and popped off it by the
-theme's own page transition — `pageTransitionsTheme.buildTransitions`, handed
-the route the frame is on and run for that route's durations — so it moves as
-any page pushed on this platform does, Cupertino's slide on the Apples and the
-fade forwards or zoom elsewhere. Each page is under a `RepaintBoundary`
-of its own, as a route's page is, because a transition may paint from the
-canvas origin rather than its offset, as the zoom's snapshot does. Where that
-slide is Cupertino's, the content is left by iOS's swipe from the leading
-edge too, the slide following the
-finger and deciding at the end as a route's swipe does (past halfway, or a
-fling back). The route's own swipe cannot be it: the content's `PopScope`
-turns it off while the content is in front, and on it would pop settings
-whole rather than the category. Not a nested Navigator: a category pushes its
-editors with `Navigator.of`, and they belong over the whole window, not inside
-the frame. Docked, a pick switches the content at once, and a resize across
-the breakpoint jumps to where the pages are rather than sliding there.
+See `packages/entoli_core/lib/view/widgets/side_panel_frame.md` — "The side
+panel frame". Read it when changing `SidePanelFrame`, its narrow modes, its
+bars or the desk and sheet it lies on.

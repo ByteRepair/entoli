@@ -16,75 +16,11 @@ lists the protocols this build speaks, `Mcp2026Protocol` then
 `Mcp2025Protocol`. A later revision is another `McpProtocol` beside it, and
 nothing above the session changes.
 
-What the 2026 handler does that a reader of the code may not expect:
-
-- **Every request carries the client.** `params._meta` holds the protocol
-  version, the client's capabilities and its info; `server/discover` is the
-  one question asked before anything else, and its answer is the
-  `McpDiscovery` the connection keeps.
-- **A server asks mid-call by answering.** An `input_required` result names
-  what it wants (`inputRequests`) and a `requestState`; the call is sent again
-  with the answers and the state echoed, up to eight rounds. Elicitation is
-  the one input this client answers, and it declares the capability only
-  where there is someone to ask (an `McpAsker`): an unattended turn, a
-  scheduled one, says nothing, so a server does not ask what nobody will see.
-- **Lists are cached for their `ttlMs`** and listed a page at a time, at most
-  a hundred.
-- **HTTP names the request in its headers.** `Mcp-Method`, `Mcp-Name`, and a
-  `Mcp-Param-*` for each argument a tool's schema marks `x-mcp-header`. A tool
-  whose marks break the rules (not reached through `properties` alone, not a
-  string, integer or boolean, a name that is not a token or repeats ignoring
-  case) is left out rather than called wrongly: `McpInvalidTool`.
-
-The 2025 session shares the lists, calls, prompts and reads with the 2026 one
-(`McpSessionBase`), but begins with `initialize` and
-`notifications/initialized`, verifies the `2025-06-18` version the server
-answers, and leaves its params bare: no `_meta`, no request-name headers, no
-elicitation capability and no list-change subscription. Its lists have no
-`ttlMs`, so they are read fresh, and a turn with its skill loaded lists its
-tools again in the background. Its HTTP transport carries the `Mcp-Session-Id` the
-server assigns and cancels with a `notifications/cancelled`, a closed stream
-not being a cancellation in that version. A ping a local server sends is
-answered, as that version requires. A session the server has forgotten (a
-404 answer to that id, or a local program that has been started again) is begun
-again by the session itself and the request sent once more.
-
-`McpNegotiator` finds the version: it asks in each, in order, over one
-transport, so a local program is started once. What sends it on to the next is
-an `McpVerdict` of refused: any JSON-RPC error, any 4xx but a timeout or a
-rate limit, and no answer at all, as the specification's dual-era rules have
-it, since older servers refuse a request sent before `initialize` each in their
-own way (the Python SDK with -32602). Anything else is the connection's own
-failure. Each `McpProtocol` judges its own handshake (`verdictOn`): an error
-only a 2026 server gives is final, since the specification has such a server
-asked in no older version.
-
-- **Silence is not a refusal.** A silent server may only be slow to start, as
-  `npx` downloading is, so after ten seconds it is asked in the next version
-  while the first question stays open, and whichever is answered counts. The
-  specification asks for "a reasonable timeout" and names none. One that never
-  answers fails after about seventy seconds.
-- **`initialize` is asked alone** (`McpProtocol.opensAlone`): nothing may follow
-  it until it is answered, and it commits a program to the older version. So
-  where the newer version is answered late, after `initialize` was sent, the
-  program is started over and asked in the newer one only.
-- **A program upset by the first question** refuses the next too, or ended, so
-  `McpTransport.restart` gives that version a program nothing was asked of. One
-  that names the versions it speaks is not upset, and is not started over.
-
-`McpVersionMemory` keeps the version of a server that the usual order is slow to
-find (`<dataDir>/mcp_versions.json`): an older one that refused the newer, or
-one that speaks the newer but is slow to start, which would be started over at
-every connection. An older one whose newer was only met with silence is not
-kept. A version kept is asked first and alone, the others following only where
-it is refused. It is a hint that must not outlive an update, since an updated
-server may go on answering the old version: the entry goes when the server gives
-another version of itself, when its configuration or the app's version changes,
-when a connection begun with it fails, and after a week.
-
-The user may name the version on the server's page
-(`McpServerConfig.protocolVersion`), which is then the only one asked
-(`McpNegotiator.speaking`). One this build does not know is found out instead.
+What the 2026 handler does, the 2025 session, and how a version is negotiated
+and remembered: see
+`packages/entoli_core/lib/agent/mcp/protocol/AGENTS.md` — "The 2026 handler",
+"The 2025 session", "Negotiation" and "Remembering a version". Read it when
+changing a protocol revision, `McpNegotiator` or `McpVersionMemory`.
 
 The transports (`transport/`) are HTTP, with SSE where the server streams,
 and stdio, newline-delimited JSON to a program this machine runs, which is
@@ -173,20 +109,11 @@ would not give is said to the user rather than sent (`UnsentPrompt`). Settings
 ## Signing in
 
 A remote server that answers 401 is signed in to with OAuth, in the user's
-browser (`auth/`): its protected-resource metadata, then its authorization
-server's, which must offer S256. The client is, in order, the one the user
-typed in the server's form, Entoli's client document where the server takes
-one (`https://mcp.entoli.byterepair.io/oauth/client.json`), or one
-registered on the spot. That document's one source is
-`tool/mcp/oauth-client.json`: `ByteRepair/entoli-mcp` holds only a workflow
-that reads it from this repository at the latest release, daily, and deploys
-it to Pages, so it names the ports released apps listen on. A change to it is
-live once a release carries it, or sooner by running that workflow with a
-ref. The redirect is
-a loopback port of three fixed ones, the document naming all three. The
-`resource` parameter names the server, the issuer is checked, and the tokens
-are kept in the secret store under `<server>.oauth`, renewed one request at a
-time. A 403 asking for more scope is a sign-in again.
+browser (`auth/`), the tokens kept in the secret store under `<server>.oauth`.
+The flow, the client Entoli is and the redirect: see
+`packages/entoli_core/lib/agent/mcp/auth/AGENTS.md` — "Signing in". Read it
+when changing a sign-in, the client metadata document or how tokens are
+renewed.
 
 ## The agent adding one
 
