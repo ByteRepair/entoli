@@ -1397,12 +1397,33 @@ void main() {
 
   test("revoking a device takes its mirrors and its row with it", () async {
     final state = _seedChat(home);
+    await home.data.write(
+      SettingsOrigin.here,
+      DataNamespaces.settings,
+      SettingKeys.totalContext,
+      1000000,
+    );
     final links = loopbackPair();
     await pair(links.$1, links.$2);
     away.hub.followChat(state.id);
-    await waitForSync(() => away.hub.mirror(state.id) != null);
-    // The copy kept of the device's settings goes with the rest of it.
     final homeId = home.identity.id;
+    // The chat's settings are held here in memory, and the copy kept of the
+    // device's app settings is filed under `sync/<deviceId>/`; both go with
+    // the rest of it.
+    await waitForSync(
+      () =>
+          away.hub.mirror(state.id) != null &&
+          away.data.has(
+            SettingsOrigin.device(homeId),
+            DataNamespaces.chatMeta,
+            chat: state.id,
+          ),
+    );
+    // Home choosing sends its document, which is what away keeps a copy of.
+    await waitForSync(
+      () => home.hub.settingsSync.undecided.value.contains(away.identity.id),
+    );
+    await home.hub.settingsSync.choose(away.identity.id, homeId);
     final replica = "${away.config.syncDir}/$homeId";
     await waitForSync(() => away.config.fs.directory(replica).existsSync());
 
@@ -1415,6 +1436,14 @@ void main() {
     expect(away.config.fs.directory(replica).existsSync(), isFalse);
     expect(
       away.data.has(SettingsOrigin.device(homeId), DataNamespaces.settings),
+      isFalse,
+    );
+    expect(
+      away.data.has(
+        SettingsOrigin.device(homeId),
+        DataNamespaces.chatMeta,
+        chat: state.id,
+      ),
       isFalse,
     );
   });

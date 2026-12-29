@@ -102,8 +102,11 @@ A document crosses as a `dataOffer` of its fields — each key its wire value
 under `v` and the stamp it last changed at, `at` and the device `by` — and a
 project's or a chat's is offered to a peer when it is followed and on every
 change while it is. The receiver merges the offer into the copy it keeps of
-the sender's document, under `sync/<deviceId>/`, so an absent device is still
-answered from its last one. A peer names the file its offer is filed under, so
+the sender's document: its app settings under `sync/<deviceId>/settings.json`,
+so an absent device is still answered from its last one, and its project's
+and its chats' in memory alone (`ReplicaStorage.memory`), as a followed
+project and a mirrored chat always were — their files are the device's own and
+nothing of them is kept here. A peer names the file its offer is filed under, so
 a namespace that is not a settings document, a level that does not match, or a
 project or chat that is not a document name is dropped unread. A node kind
 arrives as its items: the replica of an app document keeps those the owner
@@ -194,10 +197,11 @@ stays in `settings.json` beside the TURN URL.
 <dataDir>/sync/secrets.json    # private: only where no keyring answered
 <dataDir>/sync/settings/<id>.json  # per peer: precedence, agreed hashes
 <dataDir>/sync/<deviceId>/settings.json                        # that device's app settings
-<dataDir>/sync/<deviceId>/projects/<project>/project.json      # its project settings
-<dataDir>/sync/<deviceId>/chats/<project>/<chat>/meta.json     # its chat settings
 <dataDir>/sync/offline/<deviceId>/projects/<project>/          # chats kept for when it is away
 ```
+
+A paired device's project and chat settings have no file under `sync/<deviceId>/`:
+they are replicas held in memory while this device runs.
 
 Backups skip `sync/` entirely (`writeBackup` passes `skipDir` to `archiveOf`):
 a backup must not carry private keys, and a restore wipes the data directory

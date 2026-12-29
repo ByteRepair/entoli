@@ -12,13 +12,16 @@ its `DataNamespace`, its project and its chat. The namespaces are
 (`projects/<p>/project.json`) and `chatMeta` (`<chat>/meta.json`), each a
 `SnapshotReplicator`; `chatLog` is the one that is not a document, an append
 log whose wire is the chat mirror's (`mirroring.md` in
-`packages/entoli_app/lib/data/sync/`).
+`packages/entoli_app/lib/data/sync/`). A namespace also declares where the
+replica of a paired device's document is kept (`DataNamespace.replica`):
+`ReplicaStorage.disk` for `settings`, `ReplicaStorage.memory` for a project's
+and a chat's, whose files are the device's own and are never kept here.
 
 This device's origin reads and writes the files the app always had. A paired
-device's origin, `SettingsOrigin.device(id)`, is the replica under
-`sync/<deviceId>/` — `settings.json`, `projects/<project>/project.json`,
-`chats/<project>/<chat>/meta.json` — that the sync layer fills; a write aimed
-at that device goes through `RemoteWriter` to its owner.
+device's origin, `SettingsOrigin.device(id)`, is the replica the sync layer
+fills — `sync/<deviceId>/settings.json` for its app settings, memory alone for
+its projects and chats; a write aimed at that device goes through
+`RemoteWriter` to its owner.
 
 `AppData` holds each document once, keyed by origin, namespace, project and
 chat, and reloads it when the text under it changes (a notifier's save through

@@ -1628,9 +1628,11 @@ void main() {
         final app = TestApp.create();
         addTearDown(app.dispose);
         final data = app.container.read(appDataProvider);
-        await data.putReplica(home, DataNamespaces.chatMeta, {
-          "contextWindows": {"*": 200000, "researcher": 32000},
-        }, chat: chatId);
+        data.document(home, DataNamespaces.chatMeta, chat: chatId).putRaw(
+          "contextWindows",
+          {"*": 200000, "researcher": 32000},
+        );
+        await data.persist(home, DataNamespaces.chatMeta, chat: chatId);
         await data.writeAll(home, DataNamespaces.settings, {
           SettingKeys.totalContext: 400000,
         });
@@ -1662,9 +1664,11 @@ void main() {
       final app = TestApp.create();
       addTearDown(app.dispose);
       final data = app.container.read(appDataProvider);
-      await data.putReplica(home, DataNamespaces.chatMeta, {
-        "contextWindows": {"*": 200000},
-      }, chat: chatId);
+      data.document(home, DataNamespaces.chatMeta, chat: chatId).putRaw(
+        "contextWindows",
+        {"*": 200000},
+      );
+      await data.persist(home, DataNamespaces.chatMeta, chat: chatId);
       await data.writeAll(home, DataNamespaces.settings, {
         SettingKeys.totalContext: 400000,
         SettingKeys.autoCompactPercent: 50,

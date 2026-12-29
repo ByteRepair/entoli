@@ -225,9 +225,10 @@ void main() {
         config.settingsFile,
         jsonEncode({"awayLocal": "here"}),
       );
-      await data.putReplica(_home, DataNamespaces.settings, {
-        "awayLocal": "there",
-      });
+      data
+          .document(_home, DataNamespaces.settings)
+          .putRaw("awayLocal", "there");
+      await data.persist(_home, DataNamespaces.settings);
 
       data.connect("home");
       expect(repo.resolve(setting, const SettingAddress.app(_home)), "there");
@@ -489,7 +490,16 @@ void main() {
           "totalContext": {"at": 123, "by": "home"},
         },
       };
-      await data.putReplica(_home, DataNamespaces.settings, json);
+      data.document(_home, DataNamespaces.settings)
+        ..putRaw(
+          "totalContext",
+          1000000,
+          stamp: const Stamp(at: 123, by: "home"),
+        )
+        ..putRaw("futureKey", {
+          "nested": [1, 2],
+        });
+      await data.persist(_home, DataNamespaces.settings);
       final file = config.fs.file(
         _replicaFile(config, "home", ["settings.json"]),
       );
@@ -596,9 +606,10 @@ void main() {
   });
 
   test("forgetting a device drops its replica from the cache", () async {
-    await data.putReplica(_home, DataNamespaces.settings, {
-      "totalContext": 1000000,
-    });
+    data
+        .document(_home, DataNamespaces.settings)
+        .putRaw("totalContext", 1000000);
+    await data.persist(_home, DataNamespaces.settings);
     data.forget("home");
     config.fs
         .directory(p.join(config.syncDir, "home"))
@@ -607,32 +618,33 @@ void main() {
     expect(repo.appAt(_home).totalContext, isNot(1000000));
   });
 
-  test("a project's and a chat's replicas keep to their files", () async {
-    await data.putReplica(_home, DataNamespaces.projectSettings, {
-      "turnMaxSteps": 20,
-    }, project: "work");
-    await data.putReplica(
+  test("a project's and a chat's replicas are held in memory only", () async {
+    data
+        .document(_home, DataNamespaces.projectSettings, project: "work")
+        .set(SettingKeys.turnMaxSteps, 20);
+    await data.persist(_home, DataNamespaces.projectSettings, project: "work");
+    data
+        .document(_home, DataNamespaces.chatMeta, project: "work", chat: "c1")
+        .set(SettingKeys.keepOffline, true);
+    await data.persist(
       _home,
       DataNamespaces.chatMeta,
-      {"keepOffline": true},
       project: "work",
       chat: "c1",
     );
-    for (final rest in [
-      ["projects", "work", "project.json"],
-      ["chats", "work", "c1", "meta.json"],
-    ]) {
-      expect(
-        config.fs.file(_replicaFile(config, "home", rest)).existsSync(),
-        isTrue,
-        reason: rest.join("/"),
-      );
-    }
+
+    expect(repo.projectAt(_home, project: "work").turnMaxSteps, 20);
+    expect(repo.chatAt(_home, project: "work", chat: "c1").keepOffline, isTrue);
+    // Nothing of another device's chat or project is ever filed here.
+    expect(
+      config.fs.directory(p.join(config.syncDir, "home")).existsSync(),
+      isFalse,
+    );
     final fresh = SettingsRepo(AppData(config));
-    expect(fresh.projectAt(_home, project: "work").turnMaxSteps, 20);
+    expect(fresh.projectAt(_home, project: "work").turnMaxSteps, isNull);
     expect(
       fresh.chatAt(_home, project: "work", chat: "c1").keepOffline,
-      isTrue,
+      isNull,
     );
   });
 }
