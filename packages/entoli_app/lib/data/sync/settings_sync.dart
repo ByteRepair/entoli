@@ -263,11 +263,7 @@ class SettingsSync {
 
   /// Waits for the queued work to finish, so a closing hub leaves no write
   /// landing after its files are gone.
-  Future<void> settle() async {
-    do {
-      await _queue.done;
-    } while (_queue.length > 0);
-  }
+  Future<void> settle() => _queue.settle();
 
   Future<SettingsPairState> _state(String peerId) async =>
       _states[peerId] ??= await ledger.read(peerId);
@@ -583,7 +579,7 @@ class SettingsSync {
     for (final setting in _nodeSettings) {
       final field = fields[setting.key];
       if (field == null) continue;
-      final stamp = wireStamp(field);
+      final stamp = Stamp.fromJson(field);
       for (final MapEntry(:key, :value)
           in bound.replicaFields(setting, _itemFields(field["v"])).entries) {
         final mine = replica.stampOf(key);
@@ -765,16 +761,14 @@ class SettingsSync {
     // through the reply, so only a document value changed since the offer
     // went out — or a change made while it was out — is worth sending again.
     final mineNow = _plainFields(own);
-    if (missed || !sameFields(mineNow, _withoutNodes(offer.fields))) {
+    if (missed ||
+        !sameFields(mineNow, {
+          for (final MapEntry(:key, :value) in offer.fields.entries)
+            if (!_nodeKeys.contains(key)) key: value,
+        })) {
       await _offer(peerId);
     }
   }
-
-  /// [fields] without the keys the item-merged settings encode.
-  static WireFields _withoutNodes(WireFields fields) => {
-    for (final MapEntry(:key, :value) in fields.entries)
-      if (!_nodeKeys.contains(key)) key: value,
-  };
 
   /// Merges the item-merged settings an offer carried with this device's and
   /// writes what it settles here. [agreedIsTheirs] is true where the peer's
@@ -916,7 +910,7 @@ class SettingsSync {
         }
         // The sender names the stamp it read the key under: an owner that has
         // moved it since would drop the sender's item and answer ok.
-        if (target.stampOf(key) != wireStamp(value)) {
+        if (target.stampOf(key) != Stamp.fromJson(value)) {
           return "$key changed here since it was read";
         }
         merged[key] = value;

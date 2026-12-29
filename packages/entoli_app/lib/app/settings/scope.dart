@@ -15,7 +15,10 @@ sealed class ScopeAddress {
 
   /// The project these settings belong to, on whichever device it is; the
   /// app's level is that device's default project's.
-  ProjectRef get ref => (device: origin.deviceId, project: null);
+  ProjectRef get ref => (device: origin.deviceId, project: project);
+
+  /// The project this level is in, where it is below the app's.
+  String? get project => null;
 
   /// This same address at [origin].
   ScopeAddress withOrigin(SettingsOrigin origin);
@@ -35,10 +38,8 @@ final class ProjectAddress extends ScopeAddress {
   }) : super(origin);
 
   /// Null is the default project.
-  final String? project;
-
   @override
-  ProjectRef get ref => (device: origin.deviceId, project: project);
+  final String? project;
 
   @override
   ProjectAddress withOrigin(SettingsOrigin origin) =>
@@ -64,11 +65,9 @@ final class ChatAddress extends ScopeAddress {
 
   /// The chat's id, where it has one: a chat not made yet has none.
   final String? chat;
+  @override
   final String? project;
   final void Function() onChange;
-
-  @override
-  ProjectRef get ref => (device: origin.deviceId, project: project);
 
   @override
   ChatAddress withOrigin(SettingsOrigin origin) => ChatAddress(
@@ -103,7 +102,7 @@ sealed class SettingsScope {
   SettingAddress get address =>
       SettingAddress(origin, level, project: project, chat: chat);
 
-  SettingsScope get root;
+  SettingsScope get root => parent?.root ?? this;
 
   SettingsScope? get parent;
 
@@ -121,11 +120,8 @@ sealed class SettingsScope {
   /// at the top for it, where nothing held means the built-in default.
   SettingsScope? above(Setting setting) => parent;
 
-  T? inherited<T extends Object>(Setting<T> setting) {
-    final level = above(setting);
-    if (level != null) return level.resolve(setting);
-    return setting is DefaultedSetting<T> ? setting.fallback : null;
-  }
+  T? inherited<T extends Object>(Setting<T> setting) =>
+      above(setting)?.resolve(setting) ?? SettingsRepo.fallbackOf(setting);
 
   T? resolve<T extends Object>(Setting<T> setting) =>
       repo.resolve(setting, address);
@@ -158,13 +154,11 @@ sealed class SettingsScope {
 
   /// Sets each of [values] here in one write, so a pair is never half
   /// written. Throws where the device refused one, with its reason.
-  Future<void> writeAll(Map<Setting, Object?> values) async =>
-      _orThrow(await repo.putAll(values, address));
-}
-
-/// Throws [reason] where a paired device refused a write: what the page says.
-void _orThrow(String? reason) {
-  if (reason != null) throw StateError(reason);
+  Future<void> writeAll(Map<Setting, Object?> values) async {
+    if (await repo.putAll(values, address) case final reason?) {
+      throw StateError(reason);
+    }
+  }
 }
 
 /// The app's `settings.json`, the top of every chain.
@@ -173,9 +167,6 @@ final class AppScope extends SettingsScope {
 
   @override
   SettingScope get level => SettingScope.app;
-
-  @override
-  SettingsScope get root => this;
 
   @override
   SettingsScope? get parent => null;
@@ -189,7 +180,7 @@ final class ProjectScope extends SettingsScope {
     super.repo,
     super.origin,
     this.project,
-    this._parent, {
+    this.parent, {
     this.base,
   });
 
@@ -200,7 +191,8 @@ final class ProjectScope extends SettingsScope {
   /// The default project's, for a project that is not it.
   final ProjectScope? base;
 
-  final AppScope _parent;
+  @override
+  final AppScope parent;
 
   /// A key only projects hold follows the default project's, which is the
   /// top for it.
@@ -210,22 +202,15 @@ final class ProjectScope extends SettingsScope {
 
   @override
   SettingScope get level => SettingScope.project;
-
-  @override
-  SettingsScope get root => _parent;
-
-  @override
-  AppScope get parent => _parent;
 }
 
 /// A chat's `meta.json` as it is being edited: written here as the page
 /// changes it, and saved whole by the page's Save.
 final class ChatScope extends SettingsScope {
-  ChatScope(this._document, this._parent, {this.chat, required this.onChange})
-    : super(_parent.repo, _parent.origin);
+  ChatScope(this._document, this.parent, {this.chat, required this.onChange})
+    : super(parent.repo, parent.origin);
 
   final SettingsDocument _document;
-  final ProjectScope _parent;
 
   /// The chat's id, where it has one: a draft of a chat not made yet has none.
   @override
@@ -234,16 +219,13 @@ final class ChatScope extends SettingsScope {
   final void Function() onChange;
 
   @override
-  String? get project => _parent.project;
+  String? get project => parent.project;
 
   @override
   SettingScope get level => SettingScope.chat;
 
   @override
-  SettingsScope get root => _parent.root;
-
-  @override
-  ProjectScope get parent => _parent;
+  final ProjectScope parent;
 
   /// The draft's own values, which are this page's unsaved edits; what the
   /// device being away means is the declaration's, as at every level.
@@ -258,15 +240,14 @@ final class ChatScope extends SettingsScope {
   @override
   T? resolve<T extends Object>(Setting<T> setting) {
     final from = repo.answerAt(setting, address);
-    if (from == null) return _defaultOf(setting);
+    if (from == null) return SettingsRepo.fallbackOf(setting);
     if (from != address) {
-      return chat == null ? _defaultOf(setting) : repo.resolve(setting, from);
+      return chat == null
+          ? SettingsRepo.fallbackOf(setting)
+          : repo.resolve(setting, from);
     }
     return own(setting) ?? inherited(setting);
   }
-
-  static T? _defaultOf<T extends Object>(Setting<T> setting) =>
-      setting is DefaultedSetting<T> ? setting.fallback : null;
 
   @override
   Future<void> writeAll(Map<Setting, Object?> values) {

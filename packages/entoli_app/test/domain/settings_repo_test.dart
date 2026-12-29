@@ -15,7 +15,7 @@ import "package:entoli_core/model/tone.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:path/path.dart" as p;
 
-import "../harness.dart" show memoryConfig;
+import "../harness.dart" show memoryConfig, settingsIn;
 
 class _Writer implements RemoteWriter {
   final calls = <(SettingAddress, WireFields)>[];
@@ -590,7 +590,7 @@ void main() {
       expect(file.existsSync(), isTrue);
       expect(jsonDecode(file.readAsStringSync()), json);
 
-      final fresh = SettingsRepo(AppData(config));
+      final fresh = settingsIn(config);
       expect(
         fresh.resolve(
           SettingKeys.totalContext,
@@ -725,7 +725,7 @@ void main() {
             .existsSync(),
         isTrue,
       );
-      final fresh = SettingsRepo(AppData(config));
+      final fresh = settingsIn(config);
       expect(fresh.projectAt(_home, project: "work").turnMaxSteps, 20);
     },
   );
@@ -768,7 +768,7 @@ void main() {
       config.fs.directory(p.join(config.syncDir, "home")).existsSync(),
       isFalse,
     );
-    final fresh = SettingsRepo(AppData(config));
+    final fresh = settingsIn(config);
     expect(
       fresh.chatAt(_home, project: "work", chat: "c1").keepOffline,
       isNull,

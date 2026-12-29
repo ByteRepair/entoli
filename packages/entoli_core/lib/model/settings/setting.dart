@@ -395,7 +395,7 @@ class SettingsDocument {
 
   /// When each key last changed, and on which device.
   final Map<String, Stamp> _modified;
-  final _cache = <Setting, Object?>{};
+  final _cache = <String, Object?>{};
 
   /// The stamp each key held when this copy was taken: what a save of a draft
   /// compares the owner's document against. Null on a document that is not a
@@ -403,8 +403,8 @@ class SettingsDocument {
   Map<String, Stamp?>? _read;
 
   T? read<T extends Object>(Setting<T> setting) {
-    if (_cache.containsKey(setting)) return _cache[setting] as T?;
-    return _cache[setting] = setting.codec.decode(_json[setting.key]);
+    if (_cache.containsKey(setting.key)) return _cache[setting.key] as T?;
+    return _cache[setting.key] = setting.codec.decode(_json[setting.key]);
   }
 
   T of<T extends Object>(DefaultedSetting<T> setting) =>
@@ -467,12 +467,7 @@ class SettingsDocument {
         by: by,
       );
     }
-    _put(setting, to);
-  }
-
-  void _put(Setting setting, Object? json) {
-    _store(setting.key, json);
-    _cache.remove(setting);
+    _store(setting.key, to);
   }
 
   /// Holds [json] under [key], dropping whatever was decoded for it.
@@ -482,7 +477,7 @@ class SettingsDocument {
     } else {
       _json[key] = json;
     }
-    _cache.removeWhere((setting, _) => setting.key == key);
+    _cache.remove(key);
   }
 
   void setAll(Map<Setting, Object?> values) {

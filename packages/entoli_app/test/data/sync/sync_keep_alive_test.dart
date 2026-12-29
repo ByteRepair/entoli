@@ -4,12 +4,10 @@ import "dart:io";
 import "package:flutter_test/flutter_test.dart";
 import "package:entoli_app/data/sync/sync_keep_alive.dart";
 import "package:entoli_app/data/sync/sync_hub.dart";
-import "package:entoli_core/model/app_data.dart";
 import "package:entoli_core/model/background_work.dart";
 import "package:entoli_core/model/settings/address.dart";
 import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/settings/origin.dart";
-import "package:entoli_core/model/settings/settings_repo.dart";
 
 import "../../fakes.dart";
 import "../../harness.dart";
@@ -103,7 +101,7 @@ void main() {
   group("the setting", () {
     test("survives save and load, and off writes nothing", () async {
       final config = tempConfig("sync_keep_alive_test_");
-      final settings = SettingsRepo(AppData(config));
+      final settings = settingsIn(config);
       const at = SettingAddress.app(SettingsOrigin.here);
       await settings.write(SettingKeys.syncKeepAlive, true, at);
       expect(settings.appAt(SettingsOrigin.here).syncKeepAlive, isTrue);

@@ -260,16 +260,7 @@ class OfflineCopies {
   Future<bool> writeSettings(ProjectRef at, ProjectSettings to) async {
     final copy = _anyIn(at);
     if (copy == null) return false;
-    if (await _repo.mergeProjectSettings(
-      copy.project,
-      _repo.projectFieldsOf(to),
-      localWins: false,
-    )) {
-      await _link.writeProject(
-        copy.project,
-        _repo.projectSettings(copy.project),
-      );
-    }
+    await _takeSettings(copy.project, _repo.projectFieldsOf(to));
     return true;
   }
 

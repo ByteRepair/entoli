@@ -33,8 +33,8 @@ abstract class _Node {
 
   /// [items] as the other device's own document keeps this kind of setting,
   /// for the replica of it: what that device shares, in the shape a reader
-  /// here knows. Empty for a kind that is that device's own.
-  Map<String, Object?> replicaFields(SyncedItems items) => const {};
+  /// here knows.
+  Map<String, Object?> replicaFields(SyncedItems items);
 
   /// Grants this device's agents the servers it keeps enabled.
   Future<void> renewed() async {}
@@ -284,16 +284,14 @@ class SettingsSyncDriver implements SyncedNodes {
   final SettingsSync _sync;
   late final ProviderSubscription<AppSettings> _watch;
   late final AppData _data;
-  late final _providers = _ProviderNode(_ref);
   late final _mcp = _McpNode(_ref);
-  late final _profile = _ProfileNode(_ref);
 
   /// The codec for each item-by-item setting the schema declares, by the key
   /// it is kept under; one with no codec here travels as no items.
   late final _nodes = <String, _Node>{
-    SettingKeys.llmProviders.key: _providers,
+    SettingKeys.llmProviders.key: _ProviderNode(_ref),
     SettingKeys.mcpServers.key: _mcp,
-    SettingKeys.profile.key: _profile,
+    SettingKeys.profile.key: _ProfileNode(_ref),
   };
 
   /// A merge landing, which the peer it came from already holds; a change

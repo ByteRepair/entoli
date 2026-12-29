@@ -33,9 +33,6 @@ class RemoteProject {
   /// Whether its device enforces the sandbox; null where the device did not
   /// say.
   final bool? sandboxed;
-
-  RemoteProject copyWith({PromptLibrary? library}) =>
-      RemoteProject(library: library ?? this.library, sandboxed: sandboxed);
 }
 
 /// A paired device's projects, both followed here and served for others.
@@ -209,8 +206,9 @@ class PairedProjects implements SyncFeature {
     final ProjectRef ref = (device: peer.deviceId, project: prompts.project);
     final held = _held[ref];
     if (held == null || !_follows.contains(ref)) return;
-    _held[ref] = held.copyWith(
+    _held[ref] = RemoteProject(
       library: PromptLibrary(prompts.documents.map(PromptDocument.fromJson)),
+      sandboxed: held.sandboxed,
     );
     _updates.add(ref);
   }
@@ -296,14 +294,6 @@ class PairedProjects implements SyncFeature {
           .catchError((Object _) {})
           .then((_) => send());
 
-  /// [peer] is told what this device holds of [project]'s settings document.
-  Future<void> _shareProject(LivePeer peer, String? project) =>
-      _host.shareSettings?.call(
-        peer.deviceId,
-        SettingAddress.project(SettingsOrigin.here, project: project),
-      ) ??
-      Future.value();
-
   Future<void> _send(
     LivePeer peer,
     String? project, {
@@ -313,7 +303,11 @@ class PairedProjects implements SyncFeature {
     final turns = _host.turns;
     if (turns == null) return;
     if (settings) {
-      await _shareProject(peer, project);
+      // [peer] is told what this device holds of [project]'s settings document.
+      await _host.shareSettings?.call(
+        peer.deviceId,
+        SettingAddress.project(SettingsOrigin.here, project: project),
+      );
       await peer.send(
         SyncMessage.projectSnapshot(
           project: project,

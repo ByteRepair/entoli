@@ -681,17 +681,23 @@ class ChatRepository {
     if (_deleting.contains(chatId) || await _store.loadState(chatId) == null) {
       return;
     }
-    final refused = await _repo.writeAll(
+    await _writeAll(
       meta.doc,
       SettingAddress.chat(SettingsOrigin.here, chatId, project: project),
+      "a change to $chatId's settings",
     );
-    if (refused != null) {
-      logFailure(
-        "chat",
-        "a change to $chatId's settings did not land: $refused",
-      );
-    }
     _changes.add(MetaChanged(chatId, meta));
+  }
+
+  /// Writes [doc] at [at] here, logging a refusal as [about].
+  Future<void> _writeAll(
+    SettingsDocument doc,
+    SettingAddress at,
+    String about,
+  ) async {
+    if (await _repo.writeAll(doc, at) case final refused?) {
+      logFailure("chat", "$about did not land: $refused");
+    }
   }
 
   /// Reports a chat's settings written here by a paired device, the way
@@ -830,16 +836,11 @@ class ChatRepository {
     String? project,
     ProjectSettings settings,
   ) async {
-    final refused = await _repo.writeAll(
+    await _writeAll(
       settings.doc,
       SettingAddress.project(SettingsOrigin.here, project: project),
+      "${project ?? "the default project"}'s settings",
     );
-    if (refused != null) {
-      logFailure(
-        "chat",
-        "${project ?? "the default project"}'s settings did not land: $refused",
-      );
-    }
     _changes.add(ProjectSettingsChanged(project));
   }
 
@@ -954,16 +955,25 @@ class ChatRepository {
     }
     final project = participant == null ? null : await projectOf(chatId);
     return settings.contextWindow(
-      _backend.contextWindowOf(
-        _modelFor(
-          meta: meta,
-          settings: settings,
-          project: project,
-          participant: participant,
-        ),
-      ),
+      _windowOf(meta, settings, project: project, participant: participant),
     );
   }
+
+  /// The model window [participant]'s preferred LLM has where the catalog here
+  /// knows it, for [meta]'s chat in [project].
+  int? _windowOf(
+    ChatMeta meta,
+    AppSettings settings, {
+    required String? project,
+    required String? participant,
+  }) => _backend.contextWindowOf(
+    _modelFor(
+      meta: meta,
+      settings: settings,
+      project: project,
+      participant: participant,
+    ),
+  );
 
   /// Puts the model windows [chatId]'s turns are measured against into its
   /// settings document here, for a device mirroring it to read: the chat's
@@ -985,13 +995,11 @@ class ChatRepository {
       for (final doc in libraryOf(project).entries(CompletionKind.agent))
         if (AgentDefinition.mayPreferLlm(doc.name)) doc.name,
     }) {
-      final window = _backend.contextWindowOf(
-        _modelFor(
-          meta: meta,
-          settings: settings,
-          project: project,
-          participant: participant,
-        ),
+      final window = _windowOf(
+        meta,
+        settings,
+        project: project,
+        participant: participant,
       );
       if (window != null) windows[participant ?? _ownWindow] = window;
     }

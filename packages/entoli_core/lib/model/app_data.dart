@@ -396,11 +396,7 @@ class AppData {
 
   /// Waits for every write started here to land: a closing hub calls it so
   /// none outlives the files it wrote to.
-  Future<void> settle() async {
-    do {
-      await _persisting.done;
-    } while (_persisting.length > 0);
-  }
+  Future<void> settle() => _persisting.settle();
 
   /// Told when [origin]'s [namespace] document at [project]/[chat] changes
   /// here. The returned function stops listening.

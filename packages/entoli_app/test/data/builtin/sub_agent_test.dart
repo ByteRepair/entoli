@@ -26,7 +26,6 @@ import "package:entoli_core/model/room/sub_agent_rooms.dart";
 import "package:entoli_core/model/settings/address.dart";
 import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/settings/origin.dart";
-import "package:entoli_core/model/settings/settings_repo.dart";
 import "package:entoli_core/model/shell.dart";
 import "package:entoli_core/model/sub_agents.dart";
 import "package:entoli_core/model/sub_sessions.dart";
@@ -144,7 +143,7 @@ void main() {
     ]);
     backend = BuiltinBackend(
       config: config,
-      settingsRepo: SettingsRepo(AppData(config)),
+      settingsRepo: settingsIn(config),
       shell: shell,
       webSearch: FakeWebSearch(),
       store: store,
@@ -348,7 +347,7 @@ void main() {
         [saidOnly("from below")],
         [saidOnly("from the middle")],
       ]);
-      await SettingsRepo(AppData(config)).write(
+      await settingsIn(config).write(
         SettingKeys.subAgentMaxDepth,
         2,
         SettingAddress.app(SettingsOrigin.here),

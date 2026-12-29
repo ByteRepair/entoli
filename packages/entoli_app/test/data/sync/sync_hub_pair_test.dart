@@ -672,7 +672,7 @@ void main() {
       await Directory(
         config.projectDir(project: project),
       ).create(recursive: true);
-      await SettingsRepo(AppData(config)).write(
+      await settingsIn(config).write(
         SettingKeys.omada,
         true,
         SettingAddress.project(SettingsOrigin.here, project: project),

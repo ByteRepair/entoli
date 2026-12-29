@@ -11,7 +11,6 @@ import "package:entoli_core/model/mcp_server_config.dart" show mcpSignInKey;
 import "package:entoli_core/model/settings/address.dart";
 import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/settings/origin.dart";
-import "package:entoli_core/model/settings/settings_repo.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:path/path.dart" as p;
@@ -81,7 +80,7 @@ void main() {
     "carries the provider keys only where asked, and restores them",
     () async {
       final config = container.read(appConfigProvider);
-      final settings = SettingsRepo(AppData(config));
+      final settings = settingsIn(config);
       const at = SettingAddress.app(SettingsOrigin.here);
       await settings.write(SettingKeys.llmProviders, const [
         LlmProviderConfig(
@@ -118,7 +117,7 @@ void main() {
       await busy.run(busy.export);
       expect((await openBackup(handoff.saved.last.path)).mcpSecrets, isEmpty);
 
-      await SettingsRepo(AppData(config)).write(
+      await settingsIn(config).write(
         SettingKeys.backupMcpSecrets,
         true,
         SettingAddress.app(SettingsOrigin.here),

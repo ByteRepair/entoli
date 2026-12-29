@@ -162,10 +162,7 @@ class SyncedProviders extends SyncedKind {
       },
     );
     return (
-      items: {
-        for (final MapEntry(:key, :value) in items.entries)
-          if (!gone.containsKey(key)) key: value,
-      },
+      items: _withoutGone(items, gone),
       replaced: {
         for (final MapEntry(key: goneKey, value: kept) in gone.entries)
           idOf(goneKey)!: idOf(kept)!,
@@ -222,15 +219,15 @@ class SyncedMcpServers extends SyncedKind {
       (key) => items[key]!["name"],
       winner.containsKey,
     );
-    return (
-      items: {
-        for (final MapEntry(:key, :value) in items.entries)
-          if (!gone.containsKey(key)) key: value,
-      },
-      replaced: const {},
-    );
+    return (items: _withoutGone(items, gone), replaced: const {});
   }
 }
+
+/// [items] without the keys [gone] maps to the entry that stays in their place.
+SyncedItems _withoutGone(SyncedItems items, Map<String, String> gone) => {
+  for (final MapEntry(:key, :value) in items.entries)
+    if (!gone.containsKey(key)) key: value,
+};
 
 String _prefixed(String prefix, String id) => "$prefix$id";
 

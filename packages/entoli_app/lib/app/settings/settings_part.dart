@@ -46,10 +46,9 @@ mixin SettingsRowPart on SettingsPart {
   /// A paired device's page draws the rows whose keys travel: a key that
   /// never leaves its device has nothing to show there.
   @override
-  bool supported(SettingReader reader) {
-    if (atOrigin(reader, at).origin.isHere) return true;
-    return values.any((v) => v.settings.any((s) => s.sync));
-  }
+  bool supported(SettingReader reader) =>
+      atOrigin(reader, at).origin.isHere ||
+      values.any((v) => v.settings.any((s) => s.sync));
 
   AdvancedSight sight(SettingReader reader) => AdvancedSight.of(
     values,

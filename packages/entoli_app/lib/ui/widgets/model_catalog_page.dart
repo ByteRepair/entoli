@@ -173,6 +173,8 @@ class _ModelCatalogPageState extends ConsumerState<ModelCatalogPage> {
     final listed =
         ref.watch(sortedModelsProvider).value ?? const <ModelOption>[];
     final refreshing = ref.read(modelCatalogRefresherProvider).refreshing;
+    // Only this device's own list has models to add to it.
+    final canAdd = providers.isNotEmpty && origin.isHere;
     return ValueListenableBuilder(
       valueListenable: ModelCatalog.notifier,
       builder: (context, catalog, _) {
@@ -262,13 +264,13 @@ class _ModelCatalogPageState extends ConsumerState<ModelCatalogPage> {
               ),
             ),
           ),
-          floatingActionButton: providers.isEmpty || !origin.isHere
-              ? null
-              : FloatingActionButton.extended(
+          floatingActionButton: canAdd
+              ? FloatingActionButton.extended(
                   onPressed: _addModel,
                   icon: const Icon(Icons.add),
                   label: Text(tr.models.addModel),
-                ),
+                )
+              : null,
           body: _Readable(
             CustomScrollView(
               slivers: [
@@ -319,9 +321,7 @@ class _ModelCatalogPageState extends ConsumerState<ModelCatalogPage> {
                     child: _Empty(
                       title: view.noneTitle,
                       note: view.emptyNote,
-                      onAdd: providers.isEmpty || !origin.isHere
-                          ? null
-                          : _addModel,
+                      onAdd: canAdd ? _addModel : null,
                     ),
                   )
                 else

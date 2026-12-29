@@ -23,13 +23,6 @@ Map<String, Object?> wireFieldOf(Object? wireValue, Stamp? stamp) => {
   "by": ?stamp?.by,
 };
 
-/// The stamp [field] carries, null where it carries none.
-Stamp? wireStamp(Map<String, Object?> field) {
-  final at = field["at"];
-  final by = field["by"];
-  return at is int ? Stamp(at: at, by: by is String ? by : null) : null;
-}
-
 /// [doc]'s published values, key by key with the stamp each last changed at.
 ///
 /// [app] is the document the conditional publication gates read. [handled]
@@ -80,7 +73,7 @@ bool sameFields(WireFields a, WireFields b) => _deep.equals(a, b);
 SettingsDocument documentOf(WireFields fields) {
   final doc = SettingsDocument(tracking: true);
   for (final MapEntry(key: key, value: field) in fields.entries) {
-    doc.putRaw(key, field["v"], stamp: wireStamp(field));
+    doc.putRaw(key, field["v"], stamp: Stamp.fromJson(field));
   }
   return doc;
 }
@@ -219,7 +212,7 @@ bool _mergeGroup(
   WireFields offered, {
   required bool localWins,
 }) {
-  int? mine, theirs;
+  int? mine;
   // The stamp the group travels on: what a member the offer leaves out is
   // cleared under, so an older offer cannot bring it back.
   Stamp? taken;
@@ -233,16 +226,13 @@ bool _mergeGroup(
     final field = offered[key];
     if (field == null) continue;
     offeredAny = true;
-    final stamp = wireStamp(field);
+    final stamp = Stamp.fromJson(field);
     final there = stamp?.at;
-    if (there != null && (theirs == null || there > theirs)) {
-      theirs = there;
-      taken = stamp;
-    }
+    if (there != null && (taken == null || there > taken.at)) taken = stamp;
   }
   // An offer with none of the group says nothing of it, not that it went.
   if (!offeredAny) return false;
-  if (!_takes(mine, theirs, holds: holdsAny, localWins: localWins)) {
+  if (!_takes(mine, taken?.at, holds: holdsAny, localWins: localWins)) {
     return false;
   }
   var changed = false;
@@ -253,7 +243,7 @@ bool _mergeGroup(
       target,
       key,
       field?["v"],
-      field == null ? taken : wireStamp(field),
+      field == null ? taken : Stamp.fromJson(field),
     )) {
       changed = true;
     }
@@ -295,7 +285,7 @@ bool _mergeOne(
   required bool localWins,
 }) {
   final value = field["v"];
-  final theirs = wireStamp(field);
+  final theirs = Stamp.fromJson(field);
   final mine = target.stampOf(key);
   if (!_takes(
     mine?.at,
@@ -321,8 +311,8 @@ String? peerWriteRefusal(Setting setting, {required SettingScope scope}) =>
 
 /// Applies a peer's write of [fields] to [target], this device's own document,
 /// each key's value stamped [at] by the device [by]. A field carries the stamp
-/// the sender read the key at ([wireStamp]); a key that has moved here since
-/// is refused rather than overwritten, so the sender is told its page is
+/// the sender read the key at; a key that has moved here since is refused
+/// rather than overwritten, so the sender is told its page is
 /// stale. The group lands whole or not at all: every key is checked before any
 /// is written. Null where it landed, or the reason it was refused.
 String? applyWrite(
@@ -339,7 +329,7 @@ String? applyWrite(
       final refusal = peerWriteRefusal(setting, scope: scope);
       if (refusal != null) return refusal;
     }
-    if (target.stampOf(key) != wireStamp(field)) {
+    if (target.stampOf(key) != Stamp.fromJson(field)) {
       return "$key changed here since it was read";
     }
     writes.add((key, field["v"]));

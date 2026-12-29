@@ -196,6 +196,13 @@ void main() {
     await settle();
   }
 
+  /// Both devices up and settled, with A winning what the two conflict over.
+  Future<void> joined() async {
+    await connect();
+    await a.sync.choose("B", "A");
+    await settle();
+  }
+
   test("nothing is synced until a precedence is chosen", () async {
     await connect();
     expect(a.sync.undecided.value, {"B"});
@@ -235,9 +242,7 @@ void main() {
   );
 
   test("a later edit on either side reaches the other", () async {
-    await connect();
-    await a.sync.choose("B", "A");
-    await settle();
+    await joined();
     await withClock(
       Clock.fixed(DateTime.utc(2026, 1, 2)),
       () => b.set(SettingKeys.tone, Tone.formal),
@@ -260,9 +265,7 @@ void main() {
   });
 
   test("a conflict goes to the winner", () async {
-    await connect();
-    await a.sync.choose("B", "A");
-    await settle();
+    await joined();
     // Both edit the same field before either hears of the other's.
     await withClock(Clock.fixed(DateTime.utc(2026, 1, 3)), () async {
       a.nodes.items = {
@@ -301,9 +304,7 @@ void main() {
     await withClock(Clock.fixed(DateTime.utc(2026, 1, 5)), () async {
       await a.set(SettingKeys.deviceName, "Ann's laptop");
       await a.set(SettingKeys.totalContext, 1000000);
-      await connect();
-      await a.sync.choose("B", "A");
-      await settle();
+      await joined();
     });
     final offers = pair.offersOf("A")..removeWhere((o) => o.fields.isEmpty);
     expect(offers, isNotEmpty);
@@ -316,9 +317,7 @@ void main() {
   });
 
   test("a replica keeps the node items its device shares", () async {
-    await connect();
-    await a.sync.choose("B", "A");
-    await settle();
+    await joined();
     final replica = b.data.document(
       SettingsOrigin.device("A"),
       DataNamespaces.settings,
@@ -388,9 +387,7 @@ void main() {
   });
 
   test("a peer's write to a shared key lands here and goes out", () async {
-    await connect();
-    await a.sync.choose("B", "A");
-    await settle();
+    await joined();
     await b.sync.receivedWrite(
       "A",
       SyncDataWrite(
@@ -429,9 +426,7 @@ void main() {
   });
 
   test("a second edit made before the first's reply is kept", () async {
-    await connect();
-    await a.sync.choose("B", "A");
-    await settle();
+    await joined();
     await withClock(Clock.fixed(DateTime.utc(2026, 1, 8)), () async {
       a.hold(SettingKeys.tone, Tone.formal);
       a.sync.changed();
@@ -490,9 +485,7 @@ void main() {
     b.nodes.items = {...a.nodes.items};
     await a.set(SettingKeys.syncMcpServers, true);
     await b.set(SettingKeys.syncMcpServers, true);
-    await connect();
-    await a.sync.choose("B", "A");
-    await settle();
+    await joined();
     expect(a.nodes.renewals, isEmpty);
     expect(b.nodes.renewals, isEmpty);
 
@@ -518,9 +511,7 @@ void main() {
   });
 
   test("an offer naming another device's document is ignored", () async {
-    await connect();
-    await a.sync.choose("B", "A");
-    await settle();
+    await joined();
     final late = DateTime.utc(2026, 1, 9).millisecondsSinceEpoch;
     // A peer naming this device's own document, and one naming a third
     // device's: neither is the document it may send.
@@ -553,9 +544,7 @@ void main() {
   });
 
   test("an edit from a device whose clock is behind lands", () async {
-    await connect();
-    await a.sync.choose("B", "A");
-    await settle();
+    await joined();
     final day = DateTime.utc(2026, 1, 10);
     await withClock(Clock.fixed(day), () async {
       await a.set(SettingKeys.totalContext, 500000);
@@ -590,9 +579,7 @@ void main() {
   });
 
   test("a key the owner moved since it was read is refused", () async {
-    await connect();
-    await a.sync.choose("B", "A");
-    await settle();
+    await joined();
     final day = DateTime.utc(2026, 1, 10);
     await withClock(Clock.fixed(day), () async {
       await a.set(SettingKeys.totalContext, 500000);
@@ -623,9 +610,7 @@ void main() {
   });
 
   test("an item key the owner moved since it was read is refused", () async {
-    await connect();
-    await a.sync.choose("B", "A");
-    await settle();
+    await joined();
     final day = DateTime.utc(2026, 1, 10);
     a.doc.putRaw(
       SettingKeys.llmProviders.key,
@@ -655,9 +640,7 @@ void main() {
   });
 
   test("a group with one stale key lands whole or not at all", () async {
-    await connect();
-    await a.sync.choose("B", "A");
-    await settle();
+    await joined();
     final day = DateTime.utc(2026, 1, 10);
     await withClock(Clock.fixed(day), () async {
       await a.set(SettingKeys.tone, Tone.formal);
@@ -777,9 +760,7 @@ void main() {
   });
 
   test("a non-app reply naming this device is refused", () async {
-    await connect();
-    await a.sync.choose("B", "A");
-    await settle();
+    await joined();
     await b.sync.received(
       "A",
       SyncDataOffer(
@@ -835,9 +816,7 @@ void main() {
       b.nodes.items = {...a.nodes.items};
       await a.set(SettingKeys.syncMcpServers, true);
       await b.set(SettingKeys.syncMcpServers, true);
-      await connect();
-      await a.sync.choose("B", "A");
-      await settle();
+      await joined();
       final replica = b.data.document(
         SettingsOrigin.device("A"),
         DataNamespaces.settings,
@@ -862,9 +841,7 @@ void main() {
   );
 
   test("a project key the owner stops sharing goes from the replica", () async {
-    await connect();
-    await a.sync.choose("B", "A");
-    await settle();
+    await joined();
     await a.set(SettingKeys.syncMcpServers, true);
     final project = a.data.document(
       SettingsOrigin.here,

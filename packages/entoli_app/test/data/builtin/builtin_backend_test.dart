@@ -40,7 +40,6 @@ import "package:entoli_core/model/prompt_library.dart";
 import "package:entoli_core/model/settings/address.dart";
 import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/settings/origin.dart";
-import "package:entoli_core/model/settings/settings_repo.dart";
 import "package:entoli_core/model/shell.dart";
 import "package:entoli_core/agent/builtin_options.dart";
 import "package:entoli_core/agent/templates.dart" show entoliCreditTrailer;
@@ -87,7 +86,7 @@ void main() {
     shell = FakeShell(respond ?? okEmpty);
     final backend = BuiltinBackend(
       config: config,
-      settingsRepo: SettingsRepo(AppData(config)),
+      settingsRepo: settingsIn(config),
       shell: shell,
       webSearch: FakeWebSearch(),
       store: FileChatStore(config),
@@ -1009,7 +1008,7 @@ void main() {
           final backend = backendOver([
             [finish],
           ]);
-          await SettingsRepo(AppData(config)).write(
+          await settingsIn(config).write(
             SettingKeys.totalContext,
             32000,
             SettingAddress.app(SettingsOrigin.here),
@@ -3075,7 +3074,7 @@ void main() {
         "the next", () async {
       // A window the model's catalog does not know is the settings' guess,
       // small enough here that the two big messages cannot share an ask.
-      await SettingsRepo(AppData(config)).write(
+      await settingsIn(config).write(
         SettingKeys.totalContext,
         8192,
         SettingAddress.app(SettingsOrigin.here),
@@ -3128,7 +3127,7 @@ void main() {
 
     test("a step too big for an ask alone keeps its ends and says what was "
         "cut", () async {
-      await SettingsRepo(AppData(config)).write(
+      await settingsIn(config).write(
         SettingKeys.totalContext,
         8192,
         SettingAddress.app(SettingsOrigin.here),

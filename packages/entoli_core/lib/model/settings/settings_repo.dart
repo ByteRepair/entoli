@@ -82,7 +82,10 @@ class SettingsRepo {
   }) {
     final doc = data.document(origin, namespace, project: project, chat: chat);
     if (data.isConnected(origin)) return doc;
-    final away = doc.keys.where(_awayKeys.contains).toSet();
+    final away = {
+      for (final key in _awayKeys)
+        if (doc.has(key) || doc.stampOf(key) != null) key,
+    };
     return away.isEmpty ? doc : doc.without(away);
   }
 
@@ -116,8 +119,13 @@ class SettingsRepo {
         if (value != null) return value;
       }
     }
-    return _fallback(setting);
+    return fallbackOf(setting);
   }
+
+  /// What [setting] answers where no document holds it: its declaration's
+  /// fallback, or null where it has none.
+  static T? fallbackOf<T extends Object>(Setting<T> setting) =>
+      setting is DefaultedSetting<T> ? setting.fallback : null;
 
   /// Sets [setting] to [value] at [at]. At this device's origin the
   /// document is written and persisted; at a paired device's the owner is
@@ -146,13 +154,7 @@ class SettingsRepo {
       for (final setting in values.keys) {
         if (!setting.scopes.contains(at.scope)) return _notHere(setting);
       }
-      await data.writeAll(
-        at.origin,
-        DataNamespaces.of(at.scope),
-        values,
-        project: at.project,
-        chat: at.chat,
-      );
+      await _writeHere(at, values);
       return null;
     }
     final held = _documentFor(at);
@@ -196,13 +198,7 @@ class SettingsRepo {
         if (value != null) changes[setting] = value;
       }
       if (changes.isEmpty) return null;
-      await data.writeAll(
-        at.origin,
-        DataNamespaces.of(at.scope),
-        changes,
-        project: at.project,
-        chat: at.chat,
-      );
+      await _writeHere(at, changes);
       return null;
     }
     // What the draft holds that the owner does not is the page's change, sent
@@ -299,6 +295,15 @@ class SettingsRepo {
     chat: at.chat,
   );
 
+  Future<void> _writeHere(SettingAddress at, Map<Setting, Object?> values) =>
+      data.writeAll(
+        at.origin,
+        DataNamespaces.of(at.scope),
+        values,
+        project: at.project,
+        chat: at.chat,
+      );
+
   /// [at] on this device: what `away: local` answers from. Only an absent
   /// device reaches here, so the origin is always this one.
   SettingAddress _local(SettingAddress at) => SettingAddress(
@@ -307,9 +312,6 @@ class SettingsRepo {
     project: at.project,
     chat: at.chat,
   );
-
-  T? _fallback<T extends Object>(Setting<T> setting) =>
-      setting is DefaultedSetting<T> ? setting.fallback : null;
 
   static String _notHere(Setting setting) =>
       "${setting.key} is not a setting here";

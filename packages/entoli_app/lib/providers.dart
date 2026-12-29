@@ -636,9 +636,8 @@ class AppSettingsNotifier extends DocumentNotifier<AppSettings> {
       _presetsOver(repo.appAt(SettingsOrigin.here).copy());
 
   @override
-  Future<void> save(AppSettings next) => ref
-      .read(settingsRepoProvider)
-      .writeAll(next.doc, SettingAddress.app(SettingsOrigin.here));
+  Future<void> save(AppSettings next) =>
+      ref.read(settingsRepoProvider).writeAll(next.doc, address);
 
   Future<void> toggleFavourite(ModelRef model) => _update((s) {
     s.favouriteModels = s.favouriteModels.contains(model)
@@ -2115,23 +2114,21 @@ class RemoteProjectSettingsNotifier extends ProjectSettingsNotifier {
   @override
   Future<void> reanchor() async {}
 
+  /// What its device last said, which a refused write leaves on the page.
   @override
-  Future<void> commit(ProjectSettings next) async {
-    state = next;
-    final refused = await ref
-        .read(syncHubProvider)
-        .writeRemoteProject(at, next);
-    if (refused == null) return;
-    // Refused or unanswered: back to what the device last said, and the page
-    // is told why.
-    if (ref.mounted) {
-      final where = address;
-      state = ref
-          .read(settingsRepoProvider)
-          .projectAt(where.origin, project: where.project)
-          .copy();
+  ProjectSettings current(SettingsRepo repo) {
+    final source = this.source;
+    return repo.projectAt(source.origin, project: source.project).copy();
+  }
+
+  /// Refused or unanswered: the page is told why, and the commit puts back
+  /// what the device last said.
+  @override
+  Future<void> save(ProjectSettings next) async {
+    if (await ref.read(syncHubProvider).writeRemoteProject(at, next)
+        case final refused?) {
+      throw RemoteWriteFailed(refused);
     }
-    throw RemoteWriteFailed(refused);
   }
 }
 

@@ -4,14 +4,12 @@ import "package:entoli_core/agent/mcp/mcp_servers.dart";
 import "package:entoli_core/agent/mcp/protocol/mcp_session.dart";
 import "package:entoli_core/agent/mcp/transport/http_transport.dart";
 import "package:entoli_core/agent/projection.dart";
-import "package:entoli_core/model/app_data.dart";
 import "package:entoli_core/model/mcp_server_config.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/server_prompts.dart";
 import "package:entoli_core/model/settings/address.dart";
 import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/settings/origin.dart";
-import "package:entoli_core/model/settings/settings_repo.dart";
 import "package:flutter_test/flutter_test.dart";
 
 import "../../../fakes.dart";
@@ -67,7 +65,7 @@ void main() {
 
     setUp(() async {
       final config = tempConfig();
-      final settings = SettingsRepo(AppData(config));
+      final settings = settingsIn(config);
       await settings.write(SettingKeys.mcpServers, [
         _github,
       ], SettingAddress.app(SettingsOrigin.here));
