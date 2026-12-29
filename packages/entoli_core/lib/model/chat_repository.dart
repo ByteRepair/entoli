@@ -738,6 +738,11 @@ class ChatRepository {
     app: _appDoc,
   );
 
+  /// [settings] as they cross, like [projectFields], where they were read
+  /// from a document other than the one kept here.
+  WireFields projectFieldsOf(ProjectSettings settings) =>
+      everyDeviceFields(settings.doc, app: _appDoc);
+
   /// Merges [fields] into [project]'s settings here, as [mergeMeta] does.
   /// Whether anything changed; the caller reports it.
   Future<bool> mergeProjectSettings(
@@ -818,10 +823,16 @@ class ChatRepository {
     String? project,
     ProjectSettings settings,
   ) async {
-    await _repo.writeAll(
+    final refused = await _repo.writeAll(
       settings.doc,
       SettingAddress.project(SettingsOrigin.here, project: project),
     );
+    if (refused != null) {
+      logFailure(
+        "chat",
+        "${project ?? "the default project"}'s settings did not land: $refused",
+      );
+    }
     _changes.add(ProjectSettingsChanged(project));
   }
 

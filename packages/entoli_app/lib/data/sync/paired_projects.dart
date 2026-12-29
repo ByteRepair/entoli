@@ -114,15 +114,16 @@ class PairedProjects implements SyncFeature {
     );
   }
 
-  /// Whether [settings] landed; a follower has the document first.
-  Future<bool> write(ProjectRef project, ProjectSettings settings) async {
+  /// Null where [settings] landed, otherwise why they did not; a follower has
+  /// the document first.
+  Future<String?> write(ProjectRef project, ProjectSettings settings) async {
     if (!_host.peers.hasLive(project.device!) &&
         await _offline().writeSettings(project, settings)) {
       _updates.add(project);
-      return true;
+      return null;
     }
     final data = _data();
-    if (data == null) return false;
+    if (data == null) return "settings are not loaded here";
     final refused = await SettingsRepo(data).writeAll(
       settings.doc,
       SettingAddress.project(
@@ -136,7 +137,7 @@ class PairedProjects implements SyncFeature {
         "${project.project}'s settings would not change: $refused",
       );
     }
-    return refused == null;
+    return refused;
   }
 
   /// Whether [name] was made, with [settings] where given; its listing has

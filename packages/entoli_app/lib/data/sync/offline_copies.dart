@@ -254,12 +254,22 @@ class OfflineCopies {
     null => null,
   };
 
-  /// Changes them until that device is back to hear of it: whether there were
-  /// any to change.
+  /// Changes them until that device is back to hear of it: whether it may.
+  /// The copy's own file is merged key by key, as a change heard from the
+  /// device is, so an older draft does not undo a newer value.
   Future<bool> writeSettings(ProjectRef at, ProjectSettings to) async {
     final copy = _anyIn(at);
     if (copy == null) return false;
-    await _link.writeProject(copy.project, to);
+    if (await _repo.mergeProjectSettings(
+      copy.project,
+      _repo.projectFieldsOf(to),
+      localWins: false,
+    )) {
+      await _link.writeProject(
+        copy.project,
+        _repo.projectSettings(copy.project),
+      );
+    }
     return true;
   }
 

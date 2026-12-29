@@ -618,7 +618,7 @@ void main() {
     final there = kept();
     expect(
       await away.hub.writeRemoteProject(at, there..turnMaxSteps = 60),
-      isTrue,
+      isNull,
     );
     await home.repo.saveProjectSettings(
       "work",
@@ -629,6 +629,23 @@ void main() {
     await until(() => kept().omada);
     expect(home.repo.projectSettings("work").omada, isTrue);
     expect(kept().turnMaxSteps, 60);
+  });
+
+  test("a draft read before another change does not undo it", () async {
+    await keptInProject(ProjectSettings());
+    await disconnect();
+    final at = (device: home.id, project: "work");
+    final draft = kept();
+    expect(
+      await away.hub.writeRemoteProject(at, kept().copy()..turnMaxSteps = 60),
+      isNull,
+    );
+    expect(
+      await away.hub.writeRemoteProject(at, draft.copy()..omada = true),
+      isNull,
+    );
+    expect(kept().turnMaxSteps, 60);
+    expect(kept().omada, isTrue);
   });
 
   test("two projects of a device keep their settings apart", () async {

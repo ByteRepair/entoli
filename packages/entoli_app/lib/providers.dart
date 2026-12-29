@@ -2112,15 +2112,20 @@ class RemoteProjectSettingsNotifier extends ProjectSettingsNotifier {
   @override
   Future<void> commit(ProjectSettings next) async {
     state = next;
-    // Refused or unanswered: back to what the device last said.
-    if (!await ref.read(syncHubProvider).writeRemoteProject(at, next) &&
-        ref.mounted) {
+    final refused = await ref
+        .read(syncHubProvider)
+        .writeRemoteProject(at, next);
+    if (refused == null) return;
+    // Refused or unanswered: back to what the device last said, and the page
+    // is told why.
+    if (ref.mounted) {
       final where = address;
       state = ref
           .read(settingsRepoProvider)
           .projectAt(where.origin, project: where.project)
           .copy();
     }
+    throw RemoteWriteFailed(refused);
   }
 }
 
