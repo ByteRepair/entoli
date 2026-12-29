@@ -71,9 +71,10 @@ Everything the store, the pages and the sync layer know about a key is on its
 - `away` — what a query for an absent device answers from.
 - `merge` — the `SyncedKind` (`settings_merge.dart`) the setting crosses as:
   `WholeValue` for one settled whole, or a kind merged item by item
-  (`SyncedProviders`, `SyncedMcpServers`) whose `perItem` says the app carries
-  it through its `SettingsSyncDriver`. `SettingKeys.mergeKinds` collects them
-  from the schema, so a new kind is one declaration.
+  (`SyncedProfile`, `SyncedProviders`, `SyncedMcpServers`) whose `perItem`
+  says the app carries it through its `SettingsSyncDriver`.
+  `SettingKeys.mergeKinds` collects them from the schema, so a new kind is one
+  declaration.
 - `portable` — the wire codec where it differs from `codec`: `llmProviders`
   without this machine's `id`, `command` and `env`.
 - `advancedAt` — the levels where Settings draws the row only under Advanced

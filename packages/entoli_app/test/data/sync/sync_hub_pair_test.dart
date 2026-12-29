@@ -29,6 +29,7 @@ import "package:entoli_core/model/chat_repository.dart";
 import "package:entoli_core/model/chat_store.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/permission.dart" show ApproveMode;
+import "package:entoli_core/model/profile.dart";
 import "package:entoli_core/model/project.dart" show ProjectRef;
 import "package:entoli_core/model/project_settings.dart";
 import "package:entoli_core/model/prompt_library.dart";
@@ -39,8 +40,11 @@ import "package:entoli_core/model/sync/identity.dart";
 import "package:entoli_core/model/sync/protocol.dart";
 import "package:entoli_core/model/sync/workspace_call.dart";
 import "package:entoli_core/model/workspace.dart" show WorkspaceText;
-import "package:entoli_app/providers.dart" show syncHubProvider;
+import "package:entoli_app/providers.dart"
+    show syncHubProvider, appDataProvider, appSettingsProvider;
 import "package:entoli_app/app/chat/chat_providers.dart";
+import "package:entoli_app/app/settings_sync.dart"
+    show settingsSyncDriverProvider;
 import "package:archive/archive.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_test/flutter_test.dart";
@@ -2257,6 +2261,66 @@ void main() {
             contextOf(homeData, SettingsOrigin.here) == 1000000 &&
             contextOf(awayData, SettingsOrigin.here) == 1000000,
       );
+    });
+
+    test("two devices editing different profile fields keep both", () async {
+      // The real driver, over the device's own store, as the app binds it.
+      TestApp withDriver(_Device device) {
+        final app = TestApp.create(
+          hub: device.hub,
+          config: device.config,
+          overrides: [appDataProvider.overrideWithValue(device.data)],
+        );
+        addTearDown(app.dispose);
+        app.container.read(settingsSyncDriverProvider);
+        return app;
+      }
+
+      final homeApp = withDriver(home);
+      final awayApp = withDriver(away);
+      Future<void> putProfile(TestApp app, Profile profile) => app.container
+          .read(appSettingsProvider.notifier)
+          .put(SettingKeys.profile, profile);
+      Profile? profileOf(TestApp app) =>
+          app.container.read(appSettingsProvider).profile;
+
+      const agreed = Profile(name: "Old name", profession: "Old trade");
+      await putProfile(homeApp, agreed);
+      await putProfile(awayApp, agreed);
+
+      final links = loopbackPair();
+      await pair(links.$1, links.$2);
+      await waitForSync(
+        () => home.hub.settingsSync.undecided.value.contains(away.identity.id),
+      );
+      await home.hub.settingsSync.choose(away.identity.id, home.identity.id);
+      // Both hold what the pair last agreed on the profile before either edit.
+      await waitForSync(() => profileOf(awayApp) == agreed);
+      await links.$1.close();
+      await links.$2.close();
+      await waitForSync(
+        () =>
+            away.hub.peers.value[home.identity.id]?.status ==
+            PeerStatus.offline,
+      );
+
+      // One edits the name, the other the profession, neither having heard
+      // of the other's edit.
+      await putProfile(
+        homeApp,
+        const Profile(name: "Ann", profession: "Old trade"),
+      );
+      await putProfile(
+        awayApp,
+        const Profile(name: "Old name", profession: "PhD student"),
+      );
+      await redial();
+      const both = Profile(name: "Ann", profession: "PhD student");
+      await waitForSync(
+        () => profileOf(homeApp) == both && profileOf(awayApp) == both,
+      );
+      expect(profileOf(homeApp), both);
+      expect(profileOf(awayApp), both);
     });
 
     test("a setting changed from a paired device lands on its owner", () async {

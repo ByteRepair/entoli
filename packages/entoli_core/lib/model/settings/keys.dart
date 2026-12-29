@@ -19,7 +19,7 @@ import "../tone.dart";
 import "../tristate.dart";
 import "setting.dart";
 import "settings_merge.dart"
-    show SyncedKinds, SyncedMcpServers, SyncedProviders;
+    show SyncedKinds, SyncedMcpServers, SyncedProfile, SyncedProviders;
 
 // A name this build does not know asks, the cautious answer.
 ApproveMode? _decodeApproveMode(Object? raw) => raw is String
@@ -648,11 +648,13 @@ abstract final class SettingKeys {
 
   /// The user's profile, injected at the end of the system prompt. App-level
   /// only: a profile is the user's, not a project's. Null means nothing is
-  /// injected.
+  /// injected. Its fields merge one by one ([SyncedProfile]), so a field
+  /// edited on each device both stay.
   static const profile = Setting<Profile>(
     "profile",
     _profileCodec,
     reach: SettingReach.everyDevice,
+    merge: SyncedProfile(),
   );
 
   /// How the agent words its replies. App-level default; a project can

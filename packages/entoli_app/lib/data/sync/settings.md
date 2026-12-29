@@ -61,11 +61,12 @@ chose to settle conflicts.
 `SettingsSyncDriver` (`packages/entoli_app/lib/app/settings_sync.dart`) is the
 app's side of the `SyncedNodes` port: it reads each setting the schema merges
 item by item (`SettingKeys.itemMerged`, which it must carry — a test holds
-that) — the providers (`_ProviderNode`, each with its key from
-`appSecretsProvider`) and the remote MCP servers (`_McpNode`, each with its
-headers and its grant) — and writes merged items back (the providers'
-setting and the secret store's keys, the MCP servers' list), telling the
-exchange of every change to either. A CLI provider's `command` and `env` are
+that) — the profile (`_ProfileNode`, one item whose fields merge one by one),
+the providers (`_ProviderNode`, each with its key from `appSecretsProvider`)
+and the remote MCP servers (`_McpNode`, each with its headers and its grant) —
+and writes merged items back (the profile, the providers' setting and the
+secret store's keys, the MCP servers' list), telling the exchange of every
+change to either. A CLI provider's `command` and `env` are
 this machine's, so they are not synced and a merged provider keeps the local
 ones: `LlmProviderConfig.toPortableJson` and `fromPortable` say which fields
 those are.

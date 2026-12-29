@@ -8,6 +8,7 @@ import "package:entoli_core/model/app_secrets.dart";
 import "package:entoli_core/model/llm_provider.dart";
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/mcp_server_config.dart";
+import "package:entoli_core/model/profile.dart";
 import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/settings/setting.dart" show Setting;
 import "package:entoli_core/model/settings/settings_merge.dart";
@@ -37,6 +38,39 @@ abstract class _Node {
 
   /// Grants this device's agents the servers it keeps enabled.
   Future<void> renewed() async {}
+}
+
+/// The user's profile, its fields the one item's, so two devices editing
+/// different fields both keep their edit.
+class _ProfileNode extends _Node {
+  const _ProfileNode(super.ref);
+
+  @override
+  SyncedItems read() => switch (_settings.profile) {
+    final profile? when !profile.isEmpty => {
+      SyncedProfile.item: profile.toJson(),
+    },
+    _ => const {},
+  };
+
+  @override
+  Map<String, Object?> replicaFields(SyncedItems items) => {
+    SettingKeys.profile.key: switch (SettingKeys.profile.codec.decode(
+      items[SyncedProfile.item],
+    )) {
+      final profile? => SettingKeys.profile.codec.encode(profile),
+      null => null,
+    },
+  };
+
+  @override
+  Future<void> write(SyncedItems items, Map<String, String> replaced) async {
+    final profile = Profile.fromJson(items[SyncedProfile.item]);
+    if (profile == _settings.profile) return;
+    await _ref
+        .read(appSettingsProvider.notifier)
+        .put(SettingKeys.profile, profile);
+  }
 }
 
 /// The providers, each one's key in the secret store and its fields here.
@@ -240,12 +274,14 @@ class SettingsSyncDriver implements SyncedNodes {
   late final AppData _data;
   late final _providers = _ProviderNode(_ref);
   late final _mcp = _McpNode(_ref);
+  late final _profile = _ProfileNode(_ref);
 
   /// The codec for each item-by-item setting the schema declares, by the key
   /// it is kept under; one with no codec here travels as no items.
   late final _nodes = <String, _Node>{
     SettingKeys.llmProviders.key: _providers,
     SettingKeys.mcpServers.key: _mcp,
+    SettingKeys.profile.key: _profile,
   };
 
   /// A merge landing, which the peer it came from already holds; a change

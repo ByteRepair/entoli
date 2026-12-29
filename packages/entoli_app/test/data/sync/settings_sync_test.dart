@@ -202,18 +202,21 @@ void main() {
   test(
     "the chosen device's profile is kept, and providers are joined",
     () async {
-      final now = DateTime.utc(2026, 1, 1, 12);
-      await withClock(Clock.fixed(now), () async {
-        await a.set(SettingKeys.profile, const Profile(name: "Ann"));
-        await b.set(SettingKeys.profile, const Profile(name: "Bob"));
-        await connect();
-        await b.sync.choose("A", "B");
-        await settle();
-      });
+      a.nodes.items = {
+        ...a.nodes.items,
+        SyncedProfile.item: const Profile(name: "Ann").toJson(),
+      };
+      b.nodes.items = {
+        ...b.nodes.items,
+        SyncedProfile.item: const Profile(name: "Bob").toJson(),
+      };
+      await connect();
+      await b.sync.choose("A", "B");
+      await settle();
       expect(a.sync.undecided.value, isEmpty);
       expect(b.sync.undecided.value, isEmpty);
-      expect(a.read(SettingKeys.profile), const Profile(name: "Bob"));
-      expect(b.read(SettingKeys.profile), const Profile(name: "Bob"));
+      expect(a.nodes.items[SyncedProfile.item], {"name": "Bob"});
+      expect(b.nodes.items[SyncedProfile.item], {"name": "Bob"});
       expect(sameSyncedItems(a.nodes.items, b.nodes.items), isTrue);
       expect(a.nodes.items.keys, containsAll(["provider:x", "provider:y"]));
     },
@@ -250,14 +253,21 @@ void main() {
     await settle();
     // Both edit the same field before either hears of the other's.
     await withClock(Clock.fixed(DateTime.utc(2026, 1, 3)), () async {
-      a.hold(SettingKeys.profile, const Profile(name: "Ann A"));
-      b.hold(SettingKeys.profile, const Profile(name: "Ann B"));
+      a.nodes.items = {
+        ...a.nodes.items,
+        SyncedProfile.item: const Profile(name: "Ann A").toJson(),
+      };
+      b.nodes.items = {
+        ...b.nodes.items,
+        SyncedProfile.item: const Profile(name: "Ann B").toJson(),
+      };
       a.sync.changed();
       b.sync.changed();
       await settle();
     });
-    expect(a.read(SettingKeys.profile), const Profile(name: "Ann A"));
-    expect(b.read(SettingKeys.profile), const Profile(name: "Ann A"));
+    expect(a.nodes.items[SyncedProfile.item], {"name": "Ann A"});
+    expect(b.nodes.items[SyncedProfile.item], {"name": "Ann A"});
+    expect(sameSyncedItems(a.nodes.items, b.nodes.items), isTrue);
   });
 
   test("No Sync keeps each device's own", () async {

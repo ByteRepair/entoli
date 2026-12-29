@@ -81,6 +81,18 @@ class WholeValue extends SyncedKind {
   bool get perItem => false;
 }
 
+/// The user's profile: one item, whose fields — the name, profession and the
+/// rest — merge one by one, so a field edited on each device both stay.
+class SyncedProfile extends SyncedKind {
+  const SyncedProfile();
+
+  /// The one item a profile is: its fields are the profile's own.
+  static const item = "profile";
+
+  @override
+  bool owns(String item) => item == SyncedProfile.item;
+}
+
 /// The providers, an item each; two left sharing a name are one too many, and
 /// a hand-added model is merged a model at a time, so one added on each
 /// device leaves both.
