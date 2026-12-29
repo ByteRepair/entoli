@@ -873,6 +873,183 @@ void main() {
   });
 
   test(
+    "the owner's withdrawal is stamped, so an older offer cannot undo it",
+    () async {
+      await connect();
+      await a.sync.choose("B", "A");
+      await settle();
+      const at = SettingAddress.project(SettingsOrigin.here, project: "work");
+      final project = a.data.document(
+        SettingsOrigin.here,
+        DataNamespaces.projectSettings,
+        project: "work",
+      );
+      final opened = DateTime.utc(2026, 1, 1).millisecondsSinceEpoch;
+      final closed = DateTime.utc(2026, 1, 2).millisecondsSinceEpoch;
+      final reopened = DateTime.utc(2026, 1, 3).millisecondsSinceEpoch;
+      await withClock(Clock.fixed(DateTime.utc(2026, 1, 1)), () async {
+        await a.set(SettingKeys.syncMcpServers, true);
+        project.set(SettingKeys.mcpServersOff, ["r1"]);
+      });
+      await a.data.persist(
+        SettingsOrigin.here,
+        DataNamespaces.projectSettings,
+        project: "work",
+      );
+      await a.sync.offer("B", at);
+      await settle();
+      final replica = b.data.document(
+        SettingsOrigin.device("A"),
+        DataNamespaces.projectSettings,
+        project: "work",
+      );
+      expect(replica.read(SettingKeys.mcpServersOff), ["r1"]);
+
+      // The gate closes: the owner declares the key cleared at the gate's
+      // stamp, and keeps its own value.
+      await withClock(
+        Clock.fixed(DateTime.utc(2026, 1, 2)),
+        () => a.set(SettingKeys.syncMcpServers, false),
+      );
+      await a.sync.offer("B", at);
+      await settle();
+      expect(replica.has(SettingKeys.mcpServersOff.key), isFalse);
+      expect(
+        replica.stampOf(SettingKeys.mcpServersOff.key),
+        Stamp(at: closed, by: "A"),
+      );
+      expect(project.read(SettingKeys.mcpServersOff), ["r1"]);
+
+      // An offer of the value at an older stamp does not bring it back.
+      await b.sync.received(
+        "A",
+        SyncDataOffer(
+          namespace: DataNamespaces.projectSettings.name,
+          origin: "A",
+          project: "work",
+          fields: {
+            SettingKeys.mcpServersOff.key: {
+              "v": ["r1"],
+              "at": opened,
+              "by": "A",
+            },
+          },
+        ),
+      );
+      expect(replica.has(SettingKeys.mcpServersOff.key), isFalse);
+      expect(
+        replica.stampOf(SettingKeys.mcpServersOff.key),
+        Stamp(at: closed, by: "A"),
+      );
+
+      // The gate reopens: the key is offered again past the tombstone.
+      await withClock(
+        Clock.fixed(DateTime.utc(2026, 1, 3)),
+        () => a.set(SettingKeys.syncMcpServers, true),
+      );
+      await a.sync.offer("B", at);
+      await settle();
+      expect(replica.read(SettingKeys.mcpServersOff), ["r1"]);
+      expect(
+        replica.stampOf(SettingKeys.mcpServersOff.key),
+        Stamp(at: reopened, by: "A"),
+      );
+    },
+  );
+
+  test("a node key a closed gate cleared cannot be brought back by an older "
+      "offer, and no reply declares a withdrawal", () async {
+    const servers = <String, Map<String, Object?>>{
+      "mcp": {"on": true},
+      "mcp:r1": {
+        "id": "r1",
+        "name": "github",
+        "type": "http",
+        "url": "https://mcp.example/mcp",
+      },
+    };
+    a.nodes.items = {...a.nodes.items, ...servers};
+    await withClock(Clock.fixed(DateTime.utc(2026, 1, 1)), () async {
+      await a.set(SettingKeys.syncMcpServers, true);
+      await b.set(SettingKeys.syncMcpServers, true);
+    });
+    await connect();
+    await a.sync.choose("B", "A");
+    await settle();
+    final replica = b.data.document(
+      SettingsOrigin.device("A"),
+      DataNamespaces.settings,
+    );
+    final shared = RemoteMcpServer(
+      id: "r1",
+      name: "github",
+      url: Uri.parse("https://mcp.example/mcp"),
+    );
+    expect(replica.read(SettingKeys.mcpServers), [shared]);
+    final opened = DateTime.utc(2026, 1, 1).millisecondsSinceEpoch;
+    expect(replica.stampOf(SettingKeys.mcpServers.key), isNotNull);
+
+    // The gate closes: the node reports none, and the field's stamp is the
+    // gate's, past the items the replica holds.
+    a.nodes.items = {
+      for (final MapEntry(:key, :value) in a.nodes.items.entries)
+        if (!key.startsWith("mcp")) key: value,
+    };
+    final closed = DateTime.utc(2026, 1, 2).millisecondsSinceEpoch;
+    await withClock(Clock.fixed(DateTime.utc(2026, 1, 2)), () async {
+      await a.set(SettingKeys.syncMcpServers, false);
+      a.sync.changed();
+      await settle();
+    });
+    expect(replica.read(SettingKeys.mcpServers), isEmpty);
+    expect(
+      replica.stampOf(SettingKeys.mcpServers.key),
+      Stamp(at: closed, by: "A"),
+    );
+
+    // An offer of the items at an older stamp does not bring them back, and
+    // the reply this device answers with declares no withdrawal of its own.
+    await b.sync.received(
+      "A",
+      SyncDataOffer(
+        namespace: DataNamespaces.settings.name,
+        origin: "A",
+        fields: {
+          SettingKeys.mcpServers.key: {"v": servers, "at": opened, "by": "A"},
+        },
+      ),
+    );
+    await settle();
+    expect(replica.read(SettingKeys.mcpServers), isEmpty);
+    expect(
+      replica.stampOf(SettingKeys.mcpServers.key),
+      Stamp(at: closed, by: "A"),
+    );
+    final reply = pair.offersOf("B").lastWhere((o) => o.reply);
+    for (final key in [
+      SettingKeys.mcpServers.key,
+      SettingKeys.mcpServersOff.key,
+    ]) {
+      if (reply.fields[key] case final field?) {
+        expect(field["v"], isNotNull, reason: key);
+      }
+    }
+
+    // The gate reopens: the servers come back at the gate's later stamp.
+    a.nodes.items = {...a.nodes.items, ...servers};
+    await withClock(Clock.fixed(DateTime.utc(2026, 1, 3)), () async {
+      await a.set(SettingKeys.syncMcpServers, true);
+      a.sync.changed();
+      await settle();
+    });
+    expect(replica.read(SettingKeys.mcpServers), [shared]);
+    expect(
+      replica.stampOf(SettingKeys.mcpServers.key),
+      Stamp(at: DateTime.utc(2026, 1, 3).millisecondsSinceEpoch, by: "A"),
+    );
+  });
+
+  test(
     "an offer waits for the store, and then carries the node items",
     () async {
       final ledger = _Ledger()

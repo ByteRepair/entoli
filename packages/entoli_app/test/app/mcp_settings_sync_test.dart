@@ -109,6 +109,11 @@ void main() {
         const AppAddress(),
       ).write(SettingKeys.syncMcpServers, false);
       expect(replica(), isEmpty);
+      // Sharing stops; the user's own servers stay.
+      expect(
+        {for (final s in lists.own(const AppAddress())) s.name},
+        {"files", "github"},
+      );
     },
   );
 
