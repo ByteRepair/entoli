@@ -140,7 +140,7 @@ class ChatMirroring implements SyncFeature {
       peer.deviceId,
       snapshot.chatId,
       (mirror) => mirror
-        ..state = snapshot.state
+        ..state = mirror.stateAfterOpen(snapshot.state)
         ..cardStates = snapshot.cardStates
         ..answered(
           fromLine: snapshot.fromLine,

@@ -591,6 +591,30 @@ void main() {
     );
   });
 
+  test("a retitle while a chat opens is not undone by its snapshot", () async {
+    final store = _HoldableStore();
+    await home.hub.dispose();
+    home = await _Device.create("${tempDir.path}/held", store: store);
+    final state = _seedChat(home);
+    final heldRecords = Completer<void>();
+    store.onRecordsHeld = heldRecords.complete;
+    final release = store.holdNextRecords();
+    final links = loopbackPair();
+    await pair(links.$1, links.$2);
+    away.hub.followChat(state.id);
+    // Home has read the state it will send and is held reading the log: the
+    // retitle reaches the mirror ahead of the snapshot answering that open.
+    await heldRecords.future;
+    await home.repo.retitle(state.id, "Renamed");
+    await waitForSync(
+      () => away.hub.mirror(state.id)?.state.title == "Renamed",
+    );
+
+    release();
+    await waitForSync(() => away.hub.mirror(state.id)?.isLoading == false);
+    expect(away.hub.mirror(state.id)?.state.title, "Renamed");
+  });
+
   test(
     "deleting the home chat drops the mirror but not the row's owner",
     () async {
@@ -2632,6 +2656,32 @@ class _HoldableStore extends FakeChatStore with HeldStateReads {
 
     addTearDown(release);
     return release;
+  }
+
+  Completer<void>? _heldRecords;
+
+  /// Told the moment a held read of a log begins, so a test can act while it
+  /// waits.
+  void Function()? onRecordsHeld;
+
+  /// Holds the next read of a chat's log until what this returns is called.
+  void Function() holdNextRecords() {
+    final held = _heldRecords = Completer();
+    void release() {
+      if (!held.isCompleted) held.complete();
+    }
+
+    addTearDown(release);
+    return release;
+  }
+
+  @override
+  Future<List<ChatRecord>> readRecords(String chatId) async {
+    final held = _heldRecords;
+    _heldRecords = null;
+    if (held != null) onRecordsHeld?.call();
+    await held?.future;
+    return super.readRecords(chatId);
   }
 
   /// Listings being read now, and the most there were at once.

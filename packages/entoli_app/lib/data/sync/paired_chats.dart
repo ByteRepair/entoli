@@ -54,11 +54,22 @@ class MirrorChat {
           _ => 0,
         };
 
+  /// The state the last open went out with, so the snapshot answering it does
+  /// not undo a state diff that arrived while the open was on its way.
+  ChatState? _openedWith;
+
   /// Asked for from its home device, from what is held of it.
   void opening() {
     _loading = true;
     _total = null;
+    _openedWith = state;
   }
+
+  /// The state a snapshot answering the open leaves: [sent] where nothing
+  /// moved here since the open went out, what is held otherwise, since a
+  /// state diff that came after the open is newer than the snapshot.
+  ChatState stateAfterOpen(ChatState sent) =>
+      state == _openedWith ? sent : state;
 
   /// Where nothing is held, starts it from what a copy kept here shares with
   /// its home device.
