@@ -69,7 +69,7 @@ class ReadAloudPlayback extends ChangeNotifier {
   int? _held;
 
   /// Whether the bar shows: a message, being read, and not a settings preview.
-  bool get shown => _barred && _session != null;
+  bool get shown => _barred;
 
   /// How far through the message reading has got, 0 to 1.
   double get progress => _progress;
@@ -97,7 +97,7 @@ class ReadAloudPlayback extends ChangeNotifier {
     // what the engine answers for it is the rate it already had. The speed is
     // the one picked for the last reading: it is the user's, not the message's.
     if (_speed != ReadAloudSpeed.normal) await session.setRate(_speed.rate);
-    if (_session != session || _run != run) return;
+    if (_stale(session, run)) return;
     await _sayFrom(0);
   }
 
@@ -157,11 +157,16 @@ class ReadAloudPlayback extends ChangeNotifier {
     final at = _wordAt((share * _text.length).round());
     if (_paused) {
       // Where it will be read from when it goes on, which is all a seek can be
-      // while nothing is being said.
-      if (_held == null) await session.stopSpeaking();
+      // while nothing is being said. Said before the stop, so a resume landing
+      // while the engine is still stopping reads the rest from here, rather
+      // than asking an engine just told to stop to carry on.
+      final stopped = _held == null;
       _held = at;
       _progress = _share(at);
+      // Whatever was still being handed over belongs to the word before.
+      _run++;
       _notify();
+      if (stopped) await session.stopSpeaking();
       return;
     }
     await _restart(at);
@@ -174,9 +179,12 @@ class ReadAloudPlayback extends ChangeNotifier {
     _notify();
     final session = _session;
     if (session == null) return;
+    final run = _run;
     // True is the engine taking it under what it is already playing.
     if (await session.setRate(speed.rate)) return;
-    if (_session != session) return;
+    // A seek or a stop while the rate was being asked for has said where to
+    // read from already, at the rate this set.
+    if (_stale(session, run)) return;
     if (_paused) {
       // Nothing is playing to say again: the word it starts from on resume is
       // what carries the new rate.
@@ -193,13 +201,16 @@ class ReadAloudPlayback extends ChangeNotifier {
     final session = _session;
     if (session == null) return;
     final run = ++_run;
-    await session.stopSpeaking();
-    // A second seek, or a stop, while the engine was being stopped has said
-    // where to read from already.
-    if (_session != session || _run != run) return;
+    // Before the stop rather than after it: the session clears its own progress
+    // as it stops, and read through the old [_from] that would draw the wave
+    // back at where the last batch started for a frame.
     _from = at;
     _progress = _share(at);
     _notify();
+    await session.stopSpeaking();
+    // A second seek, or a stop, while the engine was being stopped has said
+    // where to read from already.
+    if (_stale(session, run)) return;
     await _sayFrom(at);
   }
 
@@ -210,17 +221,21 @@ class ReadAloudPlayback extends ChangeNotifier {
     if (session == null) return;
     final run = _run;
     final sentences = SentenceSplitter();
-    final rest = _text.substring(at);
-    final pieces = [
-      ...sentences.add(rest),
-      sentences.flush(),
-    ].where((s) => s.trim().isNotEmpty);
-    for (final sentence in pieces) {
+    for (final sentence in sentences.add(_text.substring(at), ended: true)) {
       // Stopped, paused or replaced while handing the rest over.
-      if (_session != session || _run != run) return;
+      if (_stale(session, run)) return;
       await session.speak(sentence);
     }
+    final rest = sentences.flush();
+    if (rest.isEmpty) return;
+    if (_stale(session, run)) return;
+    await session.speak(rest);
   }
+
+  /// Whether the reading this call was for has been replaced since — by a
+  /// seek, a stop, or another [start].
+  bool _stale(VoiceSession session, int run) =>
+      _session != session || _run != run;
 
   /// Nothing is being read: what [start] and [clear] both begin from.
   void _reset() {

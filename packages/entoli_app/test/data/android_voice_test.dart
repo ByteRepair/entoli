@@ -1,3 +1,5 @@
+import "dart:async";
+
 import "package:flutter/services.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:entoli_app/data/model_host/model_process.dart";
@@ -313,6 +315,41 @@ void main() {
     expect(
       "${signals.whereType<SpeechFailed>().single.message}",
       "Speech playback keeps failing.",
+    );
+  });
+
+  testWidgets("a refusal from a batch a stop let go is not the next one's", (
+    tester,
+  ) async {
+    final tts = NativeTextToSpeech();
+    addTearDown(tts.dispose);
+    final signals = <SpeechSignal>[];
+    tts.signals.listen(signals.add);
+    final refused = Completer<void>();
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+          invoked.add(call);
+          if (call.method == "speak" && call.arguments["text"] == "first") {
+            await refused.future;
+            throw PlatformException(code: "refused");
+          }
+          return null;
+        });
+    await tester.pump();
+    await incoming("speechReady");
+
+    final stale = tts.speak("first");
+    await tester.pump();
+    await tts.stop();
+    await tts.speak("second");
+    refused.complete();
+    await stale;
+    await tester.pump();
+
+    expect(
+      signals,
+      isEmpty,
+      reason: "the sentence the engine holds now is still being said",
     );
   });
 

@@ -6,6 +6,7 @@ import "package:entoli_app/app/voice/voice_slots.dart" show readingPick;
 import "package:entoli_app/providers.dart";
 import "package:entoli_app/ui/chat/chat_page.dart";
 import "package:entoli_app/ui/chat/widgets/composer.dart";
+import "package:entoli_app/ui/chat/widgets/imported_bar.dart";
 import "package:entoli_app/ui/chat/widgets/read_aloud_bar.dart";
 import "package:entoli_app/ui/chat/widgets/resume_bar.dart";
 import "package:entoli_app/ui/chat/widgets/turn_surface.dart";
@@ -293,4 +294,42 @@ void main() {
       lessThanOrEqualTo(tester.getRect(find.byType(Composer)).top),
     );
   });
+
+  testWidgets(
+    "an imported chat has the bar over what stands in for the composer",
+    (tester) async {
+      final chat = await io(tester, () async {
+        final chat = await app.seedChat(title: "shared");
+        await app.writeChat(
+          Chat(
+            state: chat.state,
+            messages: [
+              Message(
+                id: "m1",
+                role: MessageRole.user,
+                createdAt: DateTime(2026, 1, 1),
+                parts: [const TextPart(text: "One two. Three four.")],
+              ),
+            ],
+          ),
+        );
+        await app.repo.saveState(chat.state.copyWith(imported: true));
+        return chat;
+      });
+      app.container.read(selectedChatIdProvider.notifier).select(chat.state.id);
+      await app.pump(tester, const ChatPage(), settle: false);
+      await pumpUntil(tester, find.byType(ImportedBar));
+      await settleIo(tester);
+
+      await read(tester, "One two. Three four.");
+      await tester.pumpAndSettle();
+
+      expect(find.byType(TurnSurface), findsNothing);
+      expect(_wave(), findsOneWidget);
+      expect(
+        tester.getRect(find.byType(ReadAloudBar)).bottom,
+        lessThanOrEqualTo(tester.getRect(find.byType(ImportedBar)).top),
+      );
+    },
+  );
 }

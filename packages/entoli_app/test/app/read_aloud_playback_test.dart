@@ -18,6 +18,19 @@ class _GatedSession extends FakeVoiceSession {
   }
 }
 
+/// A session slow to stop, so a resume can land while the engine is still
+/// being stopped.
+class _SlowStopper extends FakeVoiceSession {
+  Completer<void>? stopping;
+
+  @override
+  Future<void> stopSpeaking() async {
+    final held = stopping;
+    if (held != null) await held.future;
+    await super.stopSpeaking();
+  }
+}
+
 void main() {
   late FakeVoiceSession session;
   late ReadAloudPlayback playback;
@@ -319,4 +332,32 @@ void main() {
     expect(said(), ["First one.", "Second two."]);
     expect(playback.progress, 0);
   });
+
+  test(
+    "a seek a resume overtook says the rest from where it was put",
+    () async {
+      final slow = _SlowStopper();
+      await session.dispose();
+      session = slow;
+      await playback.start(
+        text: "First one. Second two.",
+        session: slow,
+        barred: true,
+      );
+      await playback.togglePause();
+      slow.spoken.clear();
+
+      slow.stopping = Completer<void>();
+      final seeking = playback.seekTo(0.9);
+      await pumpEventQueue();
+      // Put back on while the engine was being stopped.
+      await playback.togglePause();
+      slow.stopping!.complete();
+      await seeking;
+
+      expect(playback.paused, isFalse);
+      expect(slow.spoken, ["two."], reason: "the word the seek landed on");
+      expect(slow.resumes, 0, reason: "an engine being stopped is not resumed");
+    },
+  );
 }

@@ -215,7 +215,6 @@ class NativeTextToSpeech implements Speaker {
   final _progress = SpeechProgress();
 
   final _queue = <(int, String)>[];
-  int _pending = 0;
   int _generation = 0;
 
   /// What the engine still has — the first of which is being said. The engine
@@ -278,11 +277,7 @@ class NativeTextToSpeech implements Speaker {
         if ((call.arguments as int? ?? 0) != _generation) return;
         _failures.spoke();
         _spoke();
-        _pending--;
-        if (_pending <= 0) {
-          _pending = 0;
-          _signals.add(const SpeechSilent());
-        }
+        if (_saying.isEmpty) _signals.add(const SpeechSilent());
       case "speechUtteranceError":
         if ((call.arguments as int? ?? -1) != _generation) return;
         _untaken(null);
@@ -302,7 +297,6 @@ class NativeTextToSpeech implements Speaker {
     _failed = true;
     _watchdog?.cancel();
     _queue.clear();
-    _pending = 0;
     _clearProgress();
     _signals.add(SpeechFailed(message));
   }
@@ -319,39 +313,44 @@ class NativeTextToSpeech implements Speaker {
   /// taken by it, which is [token]'s to name. See [SpeechFailures] for how many
   /// of these in a row is an engine rather than a sentence.
   void _untaken(int? token) {
-    if (_saying.isNotEmpty) {
-      final at = token == null
-          ? 0
-          : _saying.indexWhere((entry) => entry.token == token);
-      final gone = _saying.removeAt(at < 0 ? 0 : at);
-      _progress.untaken(gone.chars);
-    }
-    _elapsed = Duration.zero;
+    if (_closed) return;
+    // Without a token the engine names only the batch it refused, and the one
+    // it was on is the first. An utterance no longer held answers for a batch
+    // that has already been let go, and is nobody's to count.
+    final at = token == null
+        ? (_saying.isEmpty ? -1 : 0)
+        : _saying.indexWhere((entry) => entry.token == token);
+    if (at < 0) return;
+    _progress.untaken(_saying.removeAt(at).chars);
+    // Only the utterance being said has been going for [_elapsed]: one queued
+    // behind it has not started.
+    if (at == 0) _elapsed = Duration.zero;
     _report();
     _settled();
-    if (_pending > 0) _pending--;
     if (_failures.dropped()) {
       _fatal(Phrase((tr) => tr.model.speechPlaybackKeepsFailing));
-    } else if (_pending == 0) {
+    } else if (_saying.isEmpty) {
       _signals.add(const SpeechSilent());
     }
   }
 
   Future<void> _dispatch(int token, String text) async {
-    _pending++;
     // [_elapsed] is how long the utterance being said has been going: one
     // queued behind it starts its own count when that one is done.
     _saying.add((token: token, chars: text.length));
     _ticking();
+    final batch = _generation;
     try {
       await voiceChannel.invokeMethod<String>("speak", {
         "text": text,
-        "generation": _generation,
+        "generation": batch,
         "rate": _rate,
       });
     } catch (_) {
       // The engine never took the utterance — the same shape a
-      // `speechUtteranceError` reports from the other side.
+      // `speechUtteranceError` reports from the other side. One from a batch a
+      // `stop` has since let go is not this batch's to count.
+      if (batch != _generation) return;
       _untaken(token);
     }
   }
@@ -384,9 +383,7 @@ class NativeTextToSpeech implements Speaker {
 
   void _clearProgress() {
     _saying.clear();
-    _elapsed = Duration.zero;
-    _ticker?.cancel();
-    _ticker = null;
+    _settled();
     _progress.clear();
   }
 
@@ -412,7 +409,6 @@ class NativeTextToSpeech implements Speaker {
   @override
   Future<void> stop() async {
     _generation++;
-    _pending = 0;
     _failures.spoke();
     _queue.clear();
     _clearProgress();

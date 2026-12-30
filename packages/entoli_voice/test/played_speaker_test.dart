@@ -1,4 +1,5 @@
 import "dart:async";
+import "dart:io";
 import "dart:typed_data";
 
 import "package:audioplayers_platform_interface/audioplayers_platform_interface.dart";
@@ -23,6 +24,23 @@ class _Players extends AudioplayersPlatformInterface {
   /// The players let go, by id.
   final released = <String>[];
 
+  /// A clip whose preparation is held until [release]: a `play` still under way.
+  Completer<void>? _held;
+  Completer<void>? _entered;
+
+  /// Makes the next clip wait to be prepared, answering once it is waiting.
+  Future<void> hold() {
+    _entered = Completer<void>();
+    _held = Completer<void>();
+    return _entered!.future;
+  }
+
+  /// Lets the held clip be prepared, or fail if its player was let go.
+  void unhold() {
+    _held?.complete();
+    _held = null;
+  }
+
   @override
   Future<void> create(String playerId) async {
     _streams[playerId] = StreamController<AudioEvent>.broadcast();
@@ -42,6 +60,11 @@ class _Players extends AudioplayersPlatformInterface {
     bool? isLocal,
     String? mimeType,
   }) async {
+    if (_held case final held?) {
+      _entered?.complete();
+      await held.future;
+      _held = null;
+    }
     // The real player answers a second clip by waiting on an observation the
     // teardown invalidated: it never reports the clip ready.
     if (_clipOf.containsKey(playerId)) return Completer<void>().future;
@@ -96,6 +119,22 @@ class _Global extends GlobalAudioplayersPlatformInterface {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+/// Waits for the sentence just said to reach the queue: a clip is written to a
+/// file before it joins one, and nothing outside says when the write has landed.
+Future<void> _queued() async {
+  final speech = Directory(
+    "${Directory.systemTemp.path}${Platform.pathSeparator}entoli-speech",
+  );
+  bool written() =>
+      speech.existsSync() &&
+      speech.listSync().any((file) => file.statSync().size == 3);
+  while (!written()) {
+    await Future<void>.delayed(const Duration(milliseconds: 1));
+  }
+  // The write's continuation runs off the IO event, not off this timer.
+  await Future<void>.delayed(const Duration(milliseconds: 10));
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -114,5 +153,29 @@ void main() {
     await speaker.dispose();
     expect(players.heard, hasLength(3));
     expect(players.released, hasLength(3));
+  });
+
+  test("a clip queued while the last one was starting is read next", () async {
+    // A stop lands while the first clip's `play` is still under way, and the
+    // clip said after it arrives while that play still holds the loop: a loop
+    // that took its queue as it found it would leave the clip queued for a
+    // caller that believed a play was already on.
+    final players = _Players();
+    AudioplayersPlatformInterface.instance = players;
+    GlobalAudioplayersPlatformInterface.instance = _Global();
+    final speaker = RemoteSpeaker((_) async => Uint8List.fromList([1, 2, 3]));
+    final end = speaker.signals.firstWhere((signal) => signal is SpeechSilent);
+
+    final starting = players.hold();
+    await speaker.speak("One.");
+    await starting;
+    await speaker.stop();
+    await speaker.speak("Two.");
+    await _queued().timeout(const Duration(seconds: 5));
+    players.unhold();
+
+    await end.timeout(const Duration(seconds: 5));
+    await speaker.dispose();
+    expect(players.heard, hasLength(1));
   });
 }

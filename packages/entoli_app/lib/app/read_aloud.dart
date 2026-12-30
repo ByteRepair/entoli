@@ -47,6 +47,7 @@ class ReadAloud extends Notifier<String?> {
     final reading = state;
     await stop();
     if (reading == id) return null;
+    if (!ref.mounted) return null;
 
     final settings = ref.read(resolvedSettingsProvider);
     final speaking = speakingOf(

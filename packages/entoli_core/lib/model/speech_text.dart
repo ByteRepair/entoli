@@ -367,11 +367,11 @@ class SentenceSplitter {
       if (_terminators.contains(c)) {
         final last = i + 1 == _text.length;
         final next = last ? _space : _text.codeUnitAt(i + 1);
-        if ((!last || _ended) && _isSpace(next) && !_abbreviates(i)) {
+        if ((!last || _ended) && isSpeechSpace(next) && !_abbreviates(i)) {
           return i + 1;
         }
       }
-      final space = _isSpace(c);
+      final space = isSpeechSpace(c);
       if (!space) said = true;
       // Somewhere to break a sentence that has run on past what is worth
       // waiting for — a paragraph with no full stop in it should not hold up
@@ -391,7 +391,7 @@ class SentenceSplitter {
     if (_text.codeUnitAt(at) != _stop) return false;
     var start = at;
     var inner = false;
-    while (start > 0 && !_isSpace(_text.codeUnitAt(start - 1))) {
+    while (start > 0 && !isSpeechSpace(_text.codeUnitAt(start - 1))) {
       start--;
       if (_text.codeUnitAt(start) == _stop) inner = true;
     }
@@ -415,6 +415,4 @@ class SentenceSplitter {
 
   /// Past this, break at the last comma or space rather than wait.
   static const _most = 300;
-
-  static bool _isSpace(int c) => isSpeechSpace(c);
 }

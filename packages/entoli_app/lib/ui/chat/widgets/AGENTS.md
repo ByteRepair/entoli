@@ -104,7 +104,10 @@ call in the reply is a label (`TodoActivity`) reading as the task it moved to,
 the message being read aloud, the approvals, what the browser needs, what is
 running, the says the turn has not read, the task list, and the goal. Every
 strip on it sits on `StripSurface` — the margin, the wash and `Corners.row` — a
-`Material`, so the ink of a tap lands on the wash rather than under it.
+`Material`, so the ink of a tap lands on the wash rather than under it. A chat
+that draws no `TurnSurface` — imported, or read from a device not running it —
+still has messages to read out, so `chat_page.dart` puts `ReadAloudBar` above
+the composer's slot there itself.
 
 `RunningStrip` is one row in `TurnSurface` above the composer. What is on it
 comes from `runningSources` in `packages/entoli_app/lib/app/running.dart`, a
