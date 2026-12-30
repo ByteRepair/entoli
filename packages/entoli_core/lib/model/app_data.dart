@@ -15,13 +15,10 @@ import "sync/data_merge.dart" show WireFields;
 /// and the settings level it holds. Only these may a peer's offer or write
 /// name.
 enum DataNamespace {
-  /// The app's settings, `settings.json`.
   settings(SettingScope.app),
 
-  /// Each project's settings, `project.json`.
   projectSettings(SettingScope.project),
 
-  /// Each chat's settings, `meta.json`.
   chatMeta(SettingScope.chat);
 
   const DataNamespace(this.scope);
@@ -34,7 +31,6 @@ enum DataNamespace {
     SettingScope.chat => chatMeta,
   };
 
-  /// Null where [name] is none this build writes a document for.
   static DataNamespace? named(String name) => values.asNameMap()[name];
 }
 
@@ -66,17 +62,8 @@ abstract interface class RemoteWriter {
 
 /// The store every settings document is read and written through: this
 /// device's, and the copy it keeps of each paired device's.
-///
-/// This device's documents are `settings.json`,
-/// `projects/<project>/project.json` and `<chat>/meta.json`. A paired device's
-/// replica is filed under `sync/<deviceId>/<namespace>/`, out of every backup,
-/// except a chat's, which is held in memory alone: a chat's files are its home
-/// device's.
-///
-/// A document is kept, keyed by the text it was read from, so a write made
-/// through [AppConfig.documents] (a notifier's save, a restore) is picked up
-/// the next time it is asked for. A write here persists at once and tells the
-/// address's listeners.
+/// A paired device's chat replica is held in memory alone: a chat's files are
+/// its home device's.
 class AppData {
   AppData(this.config, {String? deviceId, this.remoteWriter}) {
     this.deviceId = deviceId;
@@ -84,8 +71,6 @@ class AppData {
 
   final AppConfig config;
 
-  /// This device's id, stamped on each change made here; null before the
-  /// sync identity is known.
   String? get deviceId => _deviceId;
 
   set deviceId(String? value) {
@@ -101,8 +86,6 @@ class AppData {
 
   String? _deviceId;
 
-  /// Where a write to a paired device's document is sent; null while no hub
-  /// is bound.
   RemoteWriter? remoteWriter;
 
   final Map<SettingAddress, _Held> _documents = {};
@@ -114,15 +97,12 @@ class AppData {
   final _persisting = KeyedQueue();
   final Set<String> _connected = {};
 
-  /// Marks [deviceId]'s documents as reachable: what is in the replica is
-  /// what that device says now.
   void connect(String deviceId) => _reach(deviceId, reachable: true);
 
   /// Marks [deviceId] as away: a query for one of its settings answers by the
   /// setting's `away` policy.
   void disconnect(String deviceId) => _reach(deviceId, reachable: false);
 
-  /// Whether [origin]'s device is reachable; this device always is.
   bool isConnected(SettingsOrigin origin) =>
       origin.isHere || _connected.contains(origin.deviceId);
 
@@ -228,8 +208,6 @@ class AppData {
   /// none outlives the files it wrote to.
   Future<void> settle() => _persisting.settle();
 
-  /// Told when [at]'s document changes here. The returned function stops
-  /// listening.
   void Function() watch(
     SettingAddress at, {
     required void Function() onChange,

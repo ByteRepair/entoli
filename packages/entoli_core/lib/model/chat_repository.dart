@@ -158,11 +158,8 @@ class ChatRepository {
   /// Whether a chat's own pick names a model that is here; see [chatModelOf].
   final bool Function(ModelChoice pick) _modelHere;
 
-  /// The store a chat's, project's and the app's settings documents live in:
-  /// this device's own, and the replica of each paired device's.
   final AppData _data;
 
-  /// Where this device's files live: the store's own config.
   AppConfig get _config => _data.config;
 
   /// Resolves the library a message's references are composed against. See
@@ -174,8 +171,6 @@ class ChatRepository {
 
   late final _write = RenameWriter(_config.fs);
 
-  /// The typed face of [_data], through which every settings document here
-  /// is read and written.
   late final _repo = SettingsRepo(_data);
 
   /// Draft saves for one chat take turns, so one's cleanup cannot remove the
@@ -205,7 +200,6 @@ class ChatRepository {
   SettingsOrigin originOf(String chatId) =>
       SettingsOrigin.of(remote?.homeOf(chatId));
 
-  /// [project]'s settings at [origin], null [project] being the default.
   ProjectSettings _projectAt(SettingsOrigin origin, String? project) =>
       _repo.projectAt(origin, project: project);
 

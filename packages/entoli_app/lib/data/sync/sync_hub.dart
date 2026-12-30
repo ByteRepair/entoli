@@ -130,8 +130,6 @@ class SyncHub implements ArtifactBytes, RemoteWriter {
 
   late final SettingsSync settingsSync;
 
-  /// The store the settings documents live in: bound by the container once
-  /// the app data exists, and shared with the hub's features.
   set data(AppData? data) => settingsSync.data = data;
 
   late final SyncPeers _peers = SyncPeers(registry);
@@ -349,8 +347,6 @@ class SyncHub implements ArtifactBytes, RemoteWriter {
     ),
   };
 
-  /// Sends [fields] as one write to the device [at] names, waiting for the
-  /// owner to apply the whole group or say why it will not.
   @override
   Future<String?> writeRemote(SettingAddress at, WireFields fields) async {
     final device = at.origin.deviceId;

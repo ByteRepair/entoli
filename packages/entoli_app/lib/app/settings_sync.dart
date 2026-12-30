@@ -32,17 +32,11 @@ abstract class _Node {
 
   Future<void> write(SyncedItems items, Map<String, String> replaced);
 
-  /// [items] as the other device's own document keeps this kind of setting,
-  /// for the replica of it: what that device shares, in the shape a reader
-  /// here knows.
   Map<String, Object?> replicaFields(SyncedItems items);
 
-  /// Grants this device's agents the servers it keeps enabled.
   Future<void> renewed() async {}
 }
 
-/// The user's profile, its fields the one item's, so two devices editing
-/// different fields both keep their edit.
 class _ProfileNode extends _Node {
   const _ProfileNode(super.ref);
 
@@ -293,7 +287,6 @@ class SettingsSyncDriver implements SyncedNodes {
     SettingKeys.profile.key: _ProfileNode(_ref),
   };
 
-  /// Whether this driver carries [setting]'s items.
   bool carries(Setting setting) => _nodes.containsKey(setting.key);
 
   _Node? _node(Setting setting) => _nodes[setting.key];

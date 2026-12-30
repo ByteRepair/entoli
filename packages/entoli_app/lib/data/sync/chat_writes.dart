@@ -131,7 +131,6 @@ class ChatWrites implements RemoteChats, SyncFeature {
     }
   }
 
-  /// What the device holding [chatId] is called, for a failure's message.
   String _nameOf(String chatId) =>
       _chats.deviceNameOf(chatId) ?? "The chat's device";
 

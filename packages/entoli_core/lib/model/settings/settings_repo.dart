@@ -12,30 +12,19 @@ import "setting.dart";
 
 const _deep = DeepCollectionEquality();
 
-/// The keys a device that is away answers only the schema's default for.
 final _awayKeys = {
   for (final setting in SettingKeys.all)
     if (setting.away == SettingAway.defaulted) setting.key,
 };
 
 /// The typed face of [AppData]: each value read and written through its
-/// declaration in the schema, at the origin its address names.
-///
-/// A read walks chat → project → default project → app inside one origin,
-/// starting at the address's level and ending at the setting's fallback. A
-/// paired device's replica answers as its device's own document; when the
-/// device is away, the setting's `away` policy decides what an answer is:
-/// the last replica kept here, or the schema fallback.
-///
-/// A write lands here at this device's origin. A write aimed at a paired
-/// device is its owner's to apply: `thisDevice` keys and keys it does not
-/// sync are refused here, and a shared key is sent through [AppData.remoteWriter].
+/// declaration in the schema, at the origin its address names. A write aimed
+/// at a paired device is its owner's to apply.
 class SettingsRepo {
   SettingsRepo(this.data);
 
   final AppData data;
 
-  /// The app's settings at [origin].
   AppSettings appAt(SettingsOrigin origin) =>
       AppSettings.of(_readable(SettingAddress.app(origin)));
 
@@ -45,14 +34,11 @@ class SettingsRepo {
         _readable(SettingAddress.project(origin, project: project)),
       );
 
-  /// This device's app settings.
   AppSettings get app => appAt(SettingsOrigin.here);
 
-  /// This device's settings of [name]; null is the default project.
   ProjectSettings project(String? name) =>
       projectAt(SettingsOrigin.here, project: name);
 
-  /// A chat's settings at [origin].
   ChatMeta chatAt(
     SettingsOrigin origin, {
     String? project,
@@ -93,7 +79,6 @@ class SettingsRepo {
     return from == null ? null : data.document(from).read(setting);
   }
 
-  /// [setting]'s value at [at], walking the chain inside its origin.
   T? resolve<T extends Object>(Setting<T> setting, SettingAddress at) {
     final from = answerAt(setting, at);
     if (from != null) {
@@ -105,8 +90,6 @@ class SettingsRepo {
     return fallbackOf(setting);
   }
 
-  /// What [setting] answers where no document holds it: its declaration's
-  /// fallback, or null where it has none.
   static T? fallbackOf<T extends Object>(Setting<T> setting) =>
       setting is DefaultedSetting<T> ? setting.fallback : null;
 
@@ -219,9 +202,6 @@ class SettingsRepo {
     return _send(at, fields);
   }
 
-  /// Why [setting] may not be written from here to [at]'s owner, or null
-  /// where it may: what the declaration allows, the device being reachable,
-  /// and a writer being bound.
   String? _remoteRefusal(Setting setting, SettingAddress at) {
     final device = at.origin.deviceId!;
     if (writeRefusal(setting, scope: at.scope, owner: device)
@@ -233,7 +213,6 @@ class SettingsRepo {
     return null;
   }
 
-  /// Sends [fields] to [at]'s owner as one write.
   Future<String?> _send(SettingAddress at, WireFields fields) async =>
       fields.isEmpty ? null : data.remoteWriter!.writeRemote(at, fields);
 

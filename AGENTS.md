@@ -25,8 +25,7 @@ instead of every session. A section named in a cross-reference is listed below.
 - `packages/entoli_core/lib/model/AGENTS.md` — The conversation log, Starting a
   chat, and naming it, Skills and agents, Resending a message, Reactions,
   Attachments, Triggers, On-disk layout, Read-only directories, Migrations,
-  Projects, The data store, The automatic update, Settings, Importing from
-  other tools
+  Projects, The automatic update, Settings, Importing from other tools
 - `packages/entoli_core/lib/model/settings/AGENTS.md` — The store, Origins and
   addresses, The declaration, Away, Merging
 - `packages/entoli_core/lib/store/import/AGENTS.md` — Importing from other
@@ -49,8 +48,6 @@ instead of every session. A section named in a cross-reference is listed below.
   agent's own, Who a fire addresses, What a fire says
 - `packages/entoli_core/lib/model/on-disk.md` — On-disk layout, Read-only
   directories, Migrations, Projects
-- `packages/entoli_core/lib/model/data.md` — The store, A node, `DocumentNode`,
-  `ChatLogNode`, What owns what
 - `packages/entoli_core/lib/model/update.md` — The automatic update
 - `packages/entoli_core/lib/model/sync/AGENTS.md` — Merging two logs
 - `packages/entoli_core/lib/model/l10n/AGENTS.md` — The app's languages
@@ -97,8 +94,8 @@ instead of every session. A section named in a cross-reference is listed below.
   Model, Model sources, Commands
 - `packages/entoli_app/lib/app/chat/AGENTS.md` — A chat's model, sources and
   commands
-- `packages/entoli_app/lib/app/settings/AGENTS.md` — Scopes over the store, The
-  settings parts and their filters
+- `packages/entoli_app/lib/app/settings/AGENTS.md` — Scopes over the store,
+  Parts and filters
 - `packages/entoli_app/lib/core/platform/AGENTS.md` — Putting the update in
   place
 - `packages/entoli_app/lib/ui/AGENTS.md` — Opening a link, Links into Entoli,

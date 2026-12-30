@@ -69,8 +69,6 @@ class PairedDeviceSettingsPage extends StatelessWidget {
   );
 }
 
-/// One category of a paired device's settings, its page drawn at that device's
-/// origin.
 class PairedDeviceCategoryPage extends StatelessWidget {
   const PairedDeviceCategoryPage({
     super.key,

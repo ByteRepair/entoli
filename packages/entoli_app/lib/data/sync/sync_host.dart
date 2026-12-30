@@ -21,7 +21,6 @@ class SyncHost {
 
   final SyncPeers peers;
 
-  /// The settings documents' exchange, which holds the store once bound.
   final SettingsSync settings;
   final requests = PeerRequests();
   late final listing = ChatListing(this);

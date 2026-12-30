@@ -47,7 +47,7 @@ namespace: `settings/settings.json` for its app settings and
 `projectSettings/<project>.json` for a project's, so an absent device answers
 its last-known settings across a restart. A chat's settings are not filed: that
 replica is held in memory while this device runs, a mirrored chat's files being
-its home device's own (see "The settings documents" in `settings.md`).
+its home device's own.
 
 Backups skip `sync/` entirely (`writeBackup` passes `skipDir` to `archiveOf`):
 a backup must not carry private keys, and a restore wipes the data directory

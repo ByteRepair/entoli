@@ -10,7 +10,6 @@ typedef WireFields = Map<String, Map<String, Object?>>;
 
 const _deep = DeepCollectionEquality();
 
-/// A wire field holding [wireValue] under the [stamp] it changed at.
 Map<String, Object?> wireFieldOf(Object? wireValue, Stamp? stamp) => {
   "v": wireValue,
   "at": ?stamp?.at,
@@ -83,8 +82,6 @@ WireFields everyDeviceFields(
     if (SettingKeys.byKey[key]?.reach == SettingReach.everyDevice) key: field,
 };
 
-/// Whether [a] and [b] hold the same fields: the same value at each key, with
-/// the same stamp.
 bool sameFields(WireFields a, WireFields b) => _deep.equals(a, b);
 
 /// A document holding [fields] as they came: each value under the stamp it
@@ -105,13 +102,8 @@ bool _itsOwn(Setting? setting, SettingScope scope) =>
 
 /// Merges [offered] into [target] key by key, for a replica of the document
 /// they came from: the later stamp wins, and on the same instant [localWins]
-/// decides. [scope] is the level [target] is, so a key that only belongs to
-/// another is not written into it. An item-merged key is the app's codecs',
-/// a key this build knows is unsynced stays out, and a key this build does not
-/// know is kept as it came. Only a field [offered] carries changes [target]: a
-/// key it leaves out says nothing, and a key its owner stopped sharing comes
-/// as a withdrawal ([withdrawnFields]) at a stamp rather than as an absence.
-/// Whether [target] changed.
+/// decides. Only a field [offered] carries changes [target]: a key it leaves
+/// out says nothing. Whether [target] changed.
 bool mergeIntoReplica(
   SettingsDocument target,
   WireFields offered, {
@@ -125,9 +117,7 @@ bool mergeIntoReplica(
 );
 
 /// Merges the `everyDevice` keys of [offered] into [target], this device's own
-/// document: one shared value, the later change's. [scope] is the level
-/// [target] is. [app] is the app document this device's gates read. Whether
-/// [target] changed.
+/// document: one shared value, the later change's. Whether [target] changed.
 bool mergeEveryDevice(
   SettingsDocument target,
   WireFields offered, {
@@ -170,7 +160,6 @@ bool _mergeFields(
   return changed;
 }
 
-/// The keys that only mean something together, which travel whole.
 final _grouped = {
   for (final group in SettingKeys.groups)
     for (final setting in group) setting.key,
@@ -223,7 +212,6 @@ bool _mergeGroup(
   return changed;
 }
 
-/// [target] holding [value] under [stamp] at [key], whether it changed.
 bool _putField(
   SettingsDocument target,
   String key,

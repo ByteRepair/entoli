@@ -5,38 +5,40 @@ See `../AGENTS.md` for the rest of the model notes.
 ## The store
 
 `AppData` (`packages/entoli_core/lib/model/app_data.dart`) is what every
-settings document and chat log is read and written through — this device's and
-the copy kept of each paired device's. A document is addressed by its
-`SettingAddress`: its `SettingsOrigin`, its level, its project and its chat.
-The namespaces are the `DataNamespace` enum, one per level
-(`DataNamespace.of(scope)`): `settings` (`settings.json`), `projectSettings`
-(`projects/<p>/project.json`) and `chatMeta` (`<chat>/meta.json`). The store
-holds the documents only (`DataNamespace.documents`), and only they are what a
-peer's offer or write may name (`DataNamespace.named`): a document crosses as
-stamped keys, and the one namespace that is not a document, `chatLog`, crosses
-on its own wire, which the chat mirror serves (`mirroring.md` in
-`packages/entoli_app/lib/data/sync/`; `SyncHub._featureFor` routes those arms to
-it). What else a pair shares — a chat kept offline, a chat's resources, the
-secret store — is its own feature's, not a document here. `AppData.holds` is
-whether an address is one the store can hold: each name one a file may be filed
-under, and the level the address says.
+settings document is read and written through, this device's and the replica
+kept of each paired device's. A chat's log is not a document and not the
+store's: `conv.jsonl` is the chat store's, and crosses on the chat mirror's own
+wire (`mirroring.md` in `packages/entoli_app/lib/data/sync/`). What else a pair
+shares (a chat kept offline, its resources, the secret store) is its own
+feature's too.
 
-Where each namespace's bytes live, how they are made and which copy is kept are
-the node's: `DocumentNode` for the three levels above, `ChatLogNode` for
-`chatLog` — see `../data.md`. A paired device's origin,
-`SettingsOrigin.device(id)`, is the replica the sync layer fills, so
-`away: cached` answers the last value it sent across a restart; a write aimed
-at that device goes through `RemoteWriter` to its owner.
+A document is addressed by its `SettingAddress`. The namespaces are the
+`DataNamespace` enum, one per level (`DataNamespace.of(scope)`): `settings`
+(`settings.json`), `projectSettings` (`projects/<p>/project.json`) and
+`chatMeta` (`<chat>/meta.json`), and only these may a peer's offer or write
+name (`DataNamespace.named`). `AppData.holds` is whether an address is one the
+store can hold: each name one a file may be filed under, and the level the
+address says.
 
-`AppData` holds each document once, keyed by origin, namespace, project and
-chat, and reloads it when the text under it changes (a notifier's save through
-`AppConfig.documents`, a restore). A change and its write are one turn per
-document (`_persisting`, a `KeyedQueue`), and the text is held against the
-document as the write starts: a reader during a write is answered with the
-same document, never a second one loaded from the text the write has already
-cached, whose separate copy one of the two changes would then be lost from. A
-write that fails puts the document and the held text back, so a page told the
-save failed reads what was there before.
+A paired device's origin, `SettingsOrigin.device(id)`, is the replica the sync
+layer fills, filed under `sync/<id>/<namespace>/` except a chat's, held in
+memory alone. So `away: cached` answers the last value it sent across a
+restart, and a write aimed at that device goes through `RemoteWriter` to its
+owner. A replica's document stamps no `by`: a change merged into it keeps the
+stamps it came with. `forget(deviceId)` drops what was held of the device and
+removes `sync/<deviceId>` whole; `remove` drops one document and its file, as
+deleting a chat does.
+
+`AppData` holds each document once, keyed by its address, and reloads it when
+the text under it changes (a notifier's save through `AppConfig.documents`, a
+restore). A change and its write are one turn per document (`_persisting`, a
+`KeyedQueue`; `settle` waits for them all), and the text is held against the
+document as the write starts, with nothing awaited before it is the file's: a
+reader during a write is answered with the same document, never a second one
+loaded from the text the write has already cached, whose separate copy one of
+the two changes would then be lost from. A write that fails puts the document
+and the held text back, so a page told the save failed reads what was there
+before.
 
 `SettingsRepo` (`settings_repo.dart`) is the typed face: `appAt`, `projectAt`
 and `chatAt` give `AppSettings`, `ProjectSettings` or `ChatMeta` over a
@@ -66,20 +68,20 @@ Everything the store, the pages and the sync layer know about a key is on its
 - `reach` — `everyDevice` is one shared value (the later change wins, a tie
   the pair's precedence) and a paired device may write it; `thisDevice` is
   each device's own slot, published and readable at its origin and refused
-  from anywhere else (`SettingsRepo._remoteRefusal`, `applyWrite`).
+  from anywhere else (`SettingsRepo._remoteRefusal`, and the owner's check of
+  a write in `SettingsSync`).
 - `sync` — whether it leaves the device at all: off for Settings > Sync's own
   keys, `environment` and `providerAliases`, and held back conditionally by
   `publishWhile` (`mcpServers` and `mcpServersOff` unless `syncMcpServers`).
   A key whose gate is off is not merely withheld: its owner declares it
-  withdrawn (`Setting.withdrawnIn`), and closing the gate never touches the
+  withdrawn (`withdrawnFields`), and closing the gate never touches the
   owner's own value.
 - `away` — what a query for an absent device answers from.
-- `merge` — the `SyncedKind` (`settings_merge.dart`) the setting crosses as:
-  `WholeValue` for one settled whole, or a kind merged item by item
-  (`SyncedProfile`, `SyncedProviders`, `SyncedMcpServers`) whose `perItem`
-  says the app carries it through its `SettingsSyncDriver`.
-  `SettingKeys.mergeKinds` collects them from the schema, so a new kind is one
-  declaration.
+- `merge` — null for a value settled whole, the later change's; else the
+  `SyncedKind` (`settings_merge.dart`) whose items are merged one at a time
+  (`SyncedProfile`, `SyncedProviders`, `SyncedMcpServers`), which the app
+  carries through its `SettingsSyncDriver`. A new kind goes in
+  `SyncedKind.all`.
 - `portable` — the wire codec where it differs from `codec`: `llmProviders`
   without this machine's `id`, `command` and `env`.
 - `advancedAt` — the levels where Settings draws the row only under Advanced
@@ -104,9 +106,8 @@ The merge is `packages/entoli_core/lib/model/sync/data_merge.dart`:
 wire value under `v` and the stamp it last changed at), `withdrawnFields` (the
 keys its owner stopped sharing, cleared at a stamp), `everyDeviceFields`
 (its `everyDevice` keys alone, for a kept copy's meta), `mergeIntoReplica` (a
-peer's offer into the replica kept of its document), `mergeEveryDevice` (one
-shared value, the later change's) and `applyWrite` (a write sent to the owner,
-refused for a `thisDevice` key or one that does not sync). Each takes the
+peer's offer into the replica kept of its document) and `mergeEveryDevice` (one
+shared value, the later change's). Each takes the
 `SettingScope` of the document it writes into: a key that only belongs to
 another level is not written there, and an unknown key is kept as it came.
 
@@ -116,11 +117,10 @@ says nothing, so an owner that stops sharing a gated key declares it withdrawn
 with `v` null at `Setting.publishedStamp`: the later of the key's own stamp
 and its gate's. The replica keeps it as a tombstone, so an offer at an older
 stamp cannot bring the key back, and reopening the gate stamps the value past
-it. A node key travels as its items, so its gate stamps that field instead:
-no items at the gate's stamp, which the replica takes as it does any value.
-No protocol change: the arm already reads a null value as cleared at its
-stamp. Only the owner declares a withdrawal; a replica's reply never clears
-the peer's own key.
+it. A key merged item by item travels as its items, so its gate stamps that
+field instead: no items at the gate's stamp, which the replica takes as it
+does any value. Only the owner declares a withdrawal; a replica's reply never
+clears the peer's own key.
 
 An offer carries a value only where it has one: a group (a model and its
 provider) says nothing where the offer names none of it, and where neither

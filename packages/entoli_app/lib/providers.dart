@@ -536,15 +536,12 @@ Future<void> reloadAllPromptLibraries(
 /// A notifier over one of this device's settings documents: its state is what
 /// that document says, and a write of its own is not read back under it.
 abstract class DocumentNotifier<T> extends Notifier<T> {
-  /// This device's document the notifier is over.
   @protected
   SettingAddress get address;
 
-  /// The document as this notifier hands it out.
   @protected
   T current(SettingsRepo repo);
 
-  /// Writes [next] to the document.
   @protected
   Future<void> save(T next);
 
@@ -564,8 +561,6 @@ abstract class DocumentNotifier<T> extends Notifier<T> {
   var _committing = 0;
   var _missedReload = false;
 
-  /// The document changed under this notifier: a merge from a peer, or a
-  /// scope's write of its own.
   void _reloaded() {
     if (!ref.mounted) return;
     if (_committing > 0) {
@@ -620,7 +615,6 @@ class AppSettingsNotifier extends DocumentNotifier<AppSettings> {
     return super.build();
   }
 
-  /// What the local document says, as this notifier hands it out.
   @override
   AppSettings current(SettingsRepo repo) => _presetsOver(repo.app.copy());
 
@@ -989,7 +983,6 @@ final pairedSettingsOriginProvider = Provider<SettingsOrigin>(
   (ref) => SettingsOrigin.here,
 );
 
-/// A model setting at one device: its keys, and whose settings answer them.
 typedef ModelRoleAt = ({ModelRoleKeys keys, SettingsOrigin origin});
 
 /// The app settings at [origin]: this device's notifier, or a paired device's
@@ -1063,12 +1056,10 @@ final appSettingsProvider = NotifierProvider<AppSettingsNotifier, AppSettings>(
   AppSettingsNotifier.new,
 );
 
-/// The store every settings document is read and written through.
 final appDataProvider = Provider<AppData>((ref) {
   return AppData(ref.watch(appConfigProvider));
 });
 
-/// The typed face of [appDataProvider].
 final settingsRepoProvider = Provider<SettingsRepo>(
   (ref) => SettingsRepo(ref.watch(appDataProvider)),
 );
@@ -1923,7 +1914,6 @@ class ProjectSettingsNotifier extends DocumentNotifier<ProjectSettings> {
 
   final String? project;
 
-  /// Where this project's settings live: this device's project.
   @override
   SettingAddress get address =>
       SettingAddress.project(SettingsOrigin.here, project: project);

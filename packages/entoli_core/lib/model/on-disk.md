@@ -58,14 +58,9 @@ list (see "Triggers" in `triggers.md`); the boot receiver reads it with no engin
 hence the rename on write. `<dataDir>/instruction_files.json` holds the linked
 instruction files (see "Workspace instructions" in
 `packages/entoli_core/lib/agent/memory/AGENTS.md`); being this machine's paths, it is
-out of backups and sync. `<dataDir>/sync/<deviceId>/<namespace>/` is the copy
-kept here of a paired device's documents — `settings/settings.json` for its
-app settings, `projectSettings/<project>.json` for a project's — out of every
-backup like the rest of `sync/` (see
-`packages/entoli_core/lib/model/settings/AGENTS.md`).
-A paired device's chats' settings are not filed there: their replica is held in
-memory alone, a mirrored chat's files being its home device's own.
-`<dataDir>/sync/offline/<device>/`
+out of backups and sync. `<dataDir>/sync/<deviceId>/` is the replica kept of a
+paired device's settings (see "Data dir layout" in
+`packages/entoli_app/lib/data/sync/storage.md`). `<dataDir>/sync/offline/<device>/`
 is a paired device's kept chats, laid out as `projects/` with a `copies/`
 ledger (see "A chat kept offline" in
 `packages/entoli_app/lib/data/sync/mirroring.md`). `<dataDir>/integrations.json`

@@ -11,8 +11,6 @@ abstract interface class SyncedNodes {
   /// does not share them.
   SyncedItems read(Setting setting);
 
-  /// Makes [items] what this device holds for [setting]. [replaced] is a
-  /// provider gone for another of its name, the removed id to the kept one.
   Future<void> write(
     Setting setting,
     SyncedItems items, {
@@ -30,17 +28,13 @@ abstract interface class SyncedNodes {
 }
 
 /// The settings the schema merges an item at a time
-/// ([SettingKeys.itemMerged]): each one's items go through the app's codec
-/// for it ([SyncedNodes]) under the declaration's own key, and the two
-/// devices' items settle together ([mergeSettings]). Every other setting a
-/// document carries is merged as one value, in the document itself.
+/// ([SettingKeys.itemMerged]). Every other setting a document carries is
+/// merged as one value, in the document itself.
 class NodeFields {
   /// Bound by the container once the providers and secrets can be read; null
   /// until then, which offers nothing.
   SyncedNodes? nodes;
 
-  /// The declarations the schema merges an item at a time: each travels
-  /// through the app's codec for it, under its own key.
   static final _settings = SettingKeys.itemMerged;
 
   /// Every item the bound codec holds: what an offer of this device's carries.
@@ -68,7 +62,6 @@ class NodeFields {
     return fields;
   }
 
-  /// What two devices last agreed [items] were, for the next merge's base.
   MergeBase baseOf(SyncedItems items) => MergeBase.of(items);
 
   /// The item-merged settings [fields] carry written into [replica], the copy
@@ -159,7 +152,6 @@ class NodeFields {
         }
       : const {};
 
-  /// Every item an offer's fields carry.
   SyncedItems _itemsIn(WireFields fields) => {
     for (final setting in _settings) ..._itemFields(fields[setting.key]?["v"]),
   };

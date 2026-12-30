@@ -10,14 +10,12 @@ import "../../providers.dart";
 sealed class ScopeAddress {
   const ScopeAddress(this.origin);
 
-  /// The device whose settings these are: this one's, or a paired device's.
   final SettingsOrigin origin;
 
   /// The project these settings belong to, on whichever device it is; the
   /// app's level is that device's default project's.
   ProjectRef get ref => (device: origin.deviceId, project: project);
 
-  /// The project this level is in, where it is below the app's.
   String? get project => null;
 }
 
@@ -61,15 +59,12 @@ final class ChatAddress extends ScopeAddress {
 sealed class SettingsScope {
   SettingsScope(this.repo, this.origin);
 
-  /// The store this level reads through, which carries the device's `away`
-  /// policy and its chain inside one origin.
   final SettingsRepo repo;
 
   final SettingsOrigin origin;
 
   SettingScope get level;
 
-  /// The project this level is in, where it is below the app's.
   String? get project => null;
 
   /// This level at the device whose settings the page being built is about.
@@ -85,9 +80,6 @@ sealed class SettingsScope {
   bool writable(Setting setting) =>
       origin.isHere || setting.reach != SettingReach.thisDevice;
 
-  /// What this level's own document holds for [setting], where the device the
-  /// level is on is reachable or the setting's `away` policy says a kept
-  /// copy answers.
   T? own<T extends Object>(Setting<T> setting) => repo.own(setting, address);
 
   /// The level this one follows for [setting] while it holds nothing, null

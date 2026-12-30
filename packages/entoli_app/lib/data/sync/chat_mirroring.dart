@@ -319,7 +319,6 @@ class ChatMirroring implements SyncFeature {
     }
   }
 
-  /// Every peer following [chatId] is told its settings document.
   Future<void> _shareMetaWithSubscribers(String chatId) async {
     final state = await _host.repo?.loadState(chatId);
     if (state == null) return;

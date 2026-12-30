@@ -101,13 +101,6 @@ class FileSettingsLedger implements SettingsLedger {
 /// A pair's settings documents kept in step: every published key travels with
 /// the stamp it last changed at ([data_merge]), and a provider's list and the
 /// MCP servers are merged a node at a time ([SyncedNodes]).
-///
-/// A pair opts in with a [SyncPrecedence] — which device wins a conflict, or
-/// none for the two not syncing. The first time two devices meet with nothing
-/// chosen, both ask; a choice made on either is sent with the time it was made,
-/// and the later of the two is both's. One offer is out per pair at a time: the
-/// other merges it, answers with what the two now hold, and both keep that as
-/// agreed.
 class SettingsSync {
   SettingsSync({
     required this.selfId,
@@ -148,8 +141,6 @@ class SettingsSync {
   AppData? _data;
   void Function()? _unwatch;
 
-  /// The store the documents are read from and merged into; bound once it
-  /// exists, null until then, which offers nothing.
   AppData? get data => _data;
 
   set data(AppData? value) {
@@ -164,8 +155,6 @@ class SettingsSync {
     if (value != null) changed();
   }
 
-  /// The settings merged an item at a time, whose codec the container binds
-  /// once the providers and secrets can be read.
   final nodeFields = NodeFields();
 
   /// The connected peers no precedence has been chosen with yet.
@@ -336,8 +325,7 @@ class SettingsSync {
   WireFields _plainFields(SettingsDocument doc) => offeredFields(doc, app: doc);
 
   /// What [doc]'s owner shares of it, with the gated keys it stopped sharing
-  /// as withdrawals: only the owner declares one, so the replica keeps the
-  /// clear.
+  /// as withdrawals: only the owner declares one.
   WireFields _published(SettingsDocument doc, SettingsDocument app) => {
     ...offeredFields(doc, app: app),
     ...withdrawnFields(doc, app: app),
@@ -348,8 +336,6 @@ class SettingsSync {
     final state = _states[peerId]!;
     if (!state.syncs) return _tell(peerId, state, reply: false);
     final data = _data;
-    // Nothing is offered before the store is here: what this device holds
-    // goes out once it is bound ([data]).
     if (data == null) return;
     final nodeItems = nodeFields.all();
     final own = _ownDoc(data);
@@ -365,7 +351,6 @@ class SettingsSync {
     );
   }
 
-  /// A `dataOffer` of the app's settings, carrying this device's precedence.
   Future<void> _tell(
     String peerId,
     SettingsPairState state, {
@@ -531,9 +516,6 @@ class SettingsSync {
     );
   }
 
-  /// Merges the item-merged settings [fields] carry with this device's, keeps
-  /// the pair's base where no codec is bound, and writes the ledger. Answers
-  /// what the pair now agrees.
   Future<SyncedItems> _mergeNodes(
     String peerId,
     SettingsPairState state,
@@ -585,8 +567,6 @@ class SettingsSync {
     return replica;
   }
 
-  /// The every-device values [fields] carries merged into this device's own
-  /// document, persisted where they changed.
   Future<void> _mergeOwn(
     AppData data,
     WireFields fields, {
@@ -662,12 +642,11 @@ class SettingsSync {
         );
       });
 
-  /// Applies a peer's write to this device's own document: every key is
-  /// checked before any is written, so the group lands whole or is refused
-  /// whole. A key merged an item at a time ([SyncedNodes]) is merged, not
-  /// stamped, since the two devices' items settle together — held to the same
-  /// stamp check, so an item the owner moved is refused rather than dropped.
-  /// Null where it landed, or the reason it was refused.
+  /// Applies a peer's write to this device's own document. A key merged an
+  /// item at a time ([SyncedNodes]) is merged, not stamped, since the two
+  /// devices' items settle together — held to the same stamp check, so an
+  /// item the owner moved is refused rather than dropped. Null where it
+  /// landed, or the reason it was refused.
   Future<String?> _applyWrite(
     SettingsPairState state,
     String peerId,
@@ -681,8 +660,6 @@ class SettingsSync {
     }
     var project = write.project;
     final chat = write.chat;
-    // The level the document is at is the names it may carry and the device
-    // that owns it.
     final scope = namespace.scope;
     if (scope == SettingScope.chat) {
       if (chat == null) return "a chat document needs its chat";

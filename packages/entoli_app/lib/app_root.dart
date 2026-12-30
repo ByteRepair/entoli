@@ -575,7 +575,6 @@ class AppSession {
         ),
         syncHubProvider.overrideWithValue(syncHub),
         settingsSyncProvider.overrideWithValue(syncHub.settingsSync),
-        // The same store the startup reads above went through.
         appDataProvider.overrideWithValue(appData),
       ]),
     );

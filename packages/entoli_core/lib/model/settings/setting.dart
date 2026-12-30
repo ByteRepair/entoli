@@ -11,7 +11,6 @@ enum SettingScope { app, project, chat }
 /// Whether a setting is one value across the user's devices, or one value per
 /// device.
 enum SettingReach {
-  /// One value, merged across the devices: the latest change wins.
   everyDevice,
 
   /// Each device's own value: what may be done on that machine, a path on it,
@@ -34,10 +33,8 @@ enum SettingAway {
 abstract class SettingPortable<T extends Object> {
   const SettingPortable();
 
-  /// [value] as another device reads it.
   Object? encode(T value);
 
-  /// [raw], as [encode] wrote it, read here.
   T? decode(Object? raw);
 }
 
@@ -229,17 +226,14 @@ class Setting<T extends Object> {
   final SettingCodec<T> codec;
   final Set<SettingScope> scopes;
 
-  /// Whether this is one value for every device or one per device.
   final SettingReach reach;
 
   /// Whether the value leaves the device at all. Off for what only describes
   /// the device it is on.
   final bool sync;
 
-  /// What a query at an unreachable origin answers from.
   final SettingAway away;
 
-  /// The app setting that must be on for this to travel besides [sync].
   final DefaultedSetting<bool>? publishWhile;
 
   /// How two devices' items of this value settle, where the app merges them
@@ -247,8 +241,6 @@ class Setting<T extends Object> {
   /// value whole, the later change's.
   final SyncedKind? merge;
 
-  /// How the value is written for another device, where [codec] writes what
-  /// only this machine reads. Null leaves both to [codec].
   final SettingPortable<T>? portable;
 
   /// The levels where Settings draws this only while Advanced Settings is
@@ -273,15 +265,11 @@ class Setting<T extends Object> {
   }
 
   /// Whether [app] withholds this key from the owner's offer: it syncs, but
-  /// its [publishWhile] gate is off. Its owner then declares it withdrawn,
-  /// because a replica reading an offer that left the key out cannot tell a
-  /// clear from an older copy. A key that never leaves the device is not
+  /// its [publishWhile] gate is off. A key that never leaves the device is not
   /// withdrawn: it was never here.
   bool withdrawnIn(SettingsDocument app) =>
       sync && publishWhile != null && !publishedBy(app);
 
-  /// [raw], as a document holds it, as another device reads it: the portable
-  /// codec's writing where the setting declares one, else [raw] itself.
   Object? wireOf(Object? raw) {
     if (raw == null) return null;
     final portable = this.portable;
@@ -290,8 +278,6 @@ class Setting<T extends Object> {
     return typed == null ? raw : portable.encode(typed);
   }
 
-  /// [value] as another device reads it: the portable codec's writing where
-  /// the setting declares one, else the setting's own; null for unset.
   Object? wireValue(T? value) =>
       value == null ? null : wireOf(codec.encode(value));
 
@@ -335,7 +321,6 @@ class Stamp {
   /// Milliseconds since the epoch.
   final int at;
 
-  /// The device that made the change, where it is known.
   final String? by;
 
   Map<String, Object?> toJson() => {"at": at, "by": ?by};
@@ -373,8 +358,7 @@ class Stamp {
 class SettingsDocument {
   /// [root] is the app's level, where nothing above inherits: a value equal
   /// to its setting's fallback is not written there, so a file that predates
-  /// a default says nothing and gets it. [by] is the device changes here are
-  /// stamped with.
+  /// a default says nothing and gets it.
   SettingsDocument({
     Map<String, Object?>? json,
     this.root = false,
@@ -430,12 +414,8 @@ class SettingsDocument {
   /// absent and only stamped.
   bool has(String key) => _json.containsKey(key);
 
-  /// When [key] last changed here, null where it never did.
   Stamp? stampOf(String key) => _modified[key];
 
-  /// Whether this document is a copy of another, read at a known point: what
-  /// a save of a draft compares the owner's document against. A document
-  /// built here is no copy and was read from nowhere.
   bool get isCopy => _read != null;
 
   /// The stamp [key] was read at, before any change made to this copy ([isCopy]
@@ -476,7 +456,6 @@ class SettingsDocument {
     _store(setting.key, to);
   }
 
-  /// Holds [json] under [key], dropping whatever was decoded for it.
   void _store(String key, Object? json) {
     if (json == null) {
       _json.remove(key);
@@ -523,7 +502,6 @@ class SettingsDocument {
       _deep.equals(_json, other._json) &&
       _deep.equals(_modified, other._modified);
 
-  /// The same document without [keys] or their stamps.
   SettingsDocument without(Set<String> keys) {
     final copy = this.copy();
     for (final key in keys) {

@@ -219,8 +219,6 @@ class FileChatStore implements ChatStore {
     // filesystem still knows where it is.
     final state = await _readState(chatId, project);
     if (state != null) await _writeState(state);
-    // The move carried `meta.json` with the directory: what the document
-    // store cached at either path is no longer what that path holds.
     _forgetMeta(chatId, was);
     _forgetMeta(chatId, project);
   }

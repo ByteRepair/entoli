@@ -190,8 +190,8 @@ whenever the peer holding them is back, and the feature says how to ask.
 what that peer sent next: one it leaves running is a deliberate exception,
 said beside it. `SyncHub._featureFor` is the table of which arm goes to
 which feature, and is exhaustive, so a new arm still stops the build until it
-is given to one. The chat's log is the one namespace that is not a document,
-and the mirroring serves it: the table sends its arms there. The connection's
+is given to one. The chat's log is not a settings document: the table sends
+its arms to the mirroring. The connection's
 own arms — ping, a reply, a chunk, the
 listing that three features read — `_dispatch` answers itself.
 

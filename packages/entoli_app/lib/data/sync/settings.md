@@ -17,11 +17,11 @@ Nothing but the question travels until one has been made.
 
 The pieces are four, each a class. `mergeSettings`
 (`packages/entoli_core/lib/model/settings/settings_merge.dart`) is the pure
-merge: items are a map of fields each, of a `SyncedKind` — `WholeValue` for a
-setting settled whole (the profile), `SyncedProviders` (`provider:<id>`) and
+merge: items are a map of fields each, of a `SyncedKind` — `SyncedProfile`
+(the profile, settled whole), `SyncedProviders` (`provider:<id>`) and
 `SyncedMcpServers` (`mcp:<id>`) — which a declaration names by its
 `Setting.merge` and which says what else must hold of its own; the kinds are
-collected from the schema (`SettingKeys.mergeKinds`). The merge is three-way
+`SyncedKind.all`. The merge is three-way
 against what the two last agreed. A field only one side changed since keeps that
 edit, so the latest edit wins wherever there is no conflict; one both changed
 differently is the winner's; an item one side removed and the other left alone
@@ -89,14 +89,10 @@ A document crosses as a `dataOffer` of its fields — each key its wire value
 under `v` and the stamp it last changed at, `at` and the device `by` — and a
 project's or a chat's is offered when followed and on every change. A key its
 publication gate withholds goes as a withdrawal, not an omission: `v` null at
-the gate's stamp, kept as a tombstone, a node key stamped by the gate so a
-reopened one beats it (`withdrawnFields`). A replica's reply declares none. The
-receiver merges the offer into the copy it keeps of the sender's document, filed
-under `sync/<deviceId>/<namespace>/` (`settings/settings.json` for its app
-settings, `projectSettings/<project>.json` for a project's) so an absent device
-answers its last one across a restart; a chat's replica is in memory alone
-(`DocumentNode.retention`), as a mirrored chat always was — its files are the
-device's own. A peer names the file its offer is filed under, so an offer naming
+the gate's stamp, kept as a tombstone (`withdrawnFields`). A replica's reply
+declares none. The receiver merges the offer into the replica it keeps of the
+sender's document (where it is filed: `storage.md`). A peer names the file its
+offer is filed under, so an offer naming
 a namespace that is not a settings document (`DataNamespace.named`) or an
 address `AppData.holds` refuses — a level that does not match, or an unknown
 name — is dropped unread. An item-merged setting arrives as its items: an app
@@ -109,9 +105,8 @@ reports the document (chat meta or project settings) and re-anchors its chats
 where the key was `tempChatTtl`, and it offers the document back to the writer
 and to whoever follows it before it replies `ok`; a key the owner will not have
 changed — its own `thisDevice` one, one it does not sync — comes back refused
-with the reason. `mergeIntoReplica`, `mergeEveryDevice` and `applyWrite`
-(`model/sync/data_merge.dart`) are the whole of the merge; nothing in a
-namespace's name picks any of it.
+with the reason (`SettingsSync._applyWrite`). Nothing in a namespace's name
+picks any of the merge.
 
 A merge landing here is the pair's, so it does not offer itself back; a change
 made while one lands goes out once it has. A settings page saving a paired

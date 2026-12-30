@@ -10,18 +10,15 @@ import "setting.dart" show SettingScope;
 final class SettingAddress {
   const SettingAddress(this.origin, this.scope, {this.project, this.chat});
 
-  /// The app's level at [origin].
   const SettingAddress.app(this.origin)
     : scope = SettingScope.app,
       project = null,
       chat = null;
 
-  /// A project's level at [origin]; null [project] is the default project.
   const SettingAddress.project(this.origin, {this.project})
     : scope = SettingScope.project,
       chat = null;
 
-  /// A chat's level at [origin], within [project] (null: the default).
   const SettingAddress.chat(this.origin, String this.chat, {this.project})
     : scope = SettingScope.chat;
 
@@ -31,7 +28,6 @@ final class SettingAddress {
   /// Null is the default project.
   final String? project;
 
-  /// The chat, at the chat level.
   final String? chat;
 
   @override

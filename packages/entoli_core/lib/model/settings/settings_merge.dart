@@ -34,7 +34,6 @@ sealed class SyncedKind {
   /// not, the pair shares it again after one device left it out.
   bool agreedIn(MergeBase agreed) => true;
 
-  /// Whether [item] is one of this kind's.
   bool owns(String item) => false;
 
   SyncedItems without(SyncedItems items) => items;
@@ -60,7 +59,6 @@ sealed class SyncedKind {
 class SyncedProfile extends SyncedKind {
   const SyncedProfile();
 
-  /// The one item a profile is: its fields are the profile's own.
   static const item = "profile";
 
   @override

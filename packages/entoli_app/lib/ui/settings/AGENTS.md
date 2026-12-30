@@ -41,12 +41,9 @@ Every settings page is a plain widget. The layers under them:
   level above carries the key (`SettingsScope.above`: the default project's
   for a project-only key, the app's otherwise) or where the key has no fallback
   even at the app's** (`SettingsScope.offersUnset`); a control then shows the
-  level's own value (`shown`) and stands where the level above does. A write
-  at a paired device's origin is a `dataWrite` to its owner: an `everyDevice`
-  key lands there, a `thisDevice` key of that device does not, and the refusal
-  is the `StateError` the page shows. `atOrigin` swaps an address naming this
-  device for the device the page is about (`pairedSettingsOriginProvider`), so
-  the same sections are drawn at a peer's origin.
+  level's own value (`shown`) and stands where the level above does. How a
+  scope reads and writes at a paired device's origin is "Scopes over the
+  store" in `packages/entoli_app/lib/app/settings/AGENTS.md`.
 - **A reset wherever it would change something** (`offersReset`). Below the top
   level for a key — a project, a chat — a held value has a reset whatever it is,
   since holding one stops following the level above. At the top — the app's
@@ -147,7 +144,7 @@ A paired device's app settings are drawn by `PairedDeviceSettingsPage`
 (`paired_device_settings_page.dart`), opened by `openPairedDeviceSettings`
 from the Settings entry on `PairedDevicePage` — a route rather than an import
 because the settings pages it builds reach back to that page. It lists the
-app-level categories (`pairedCategories`: General, LLMs, Images, Memory) and
+app-level categories that sync (General, LLMs, Images, Memory) and
 draws each at the device's origin, under `_atDevice`'s
 `pairedSettingsOriginProvider` override: what the device shares is changed
 from here and sent to it, what it keeps to itself is greyed, and a key that

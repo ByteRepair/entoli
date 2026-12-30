@@ -298,7 +298,6 @@ class PairedProjects implements SyncFeature {
     final turns = _host.turns;
     if (turns == null) return;
     if (settings) {
-      // [peer] is told what this device holds of [project]'s settings document.
       await _host.settings.offer(
         peer.deviceId,
         SettingAddress.project(SettingsOrigin.here, project: project),

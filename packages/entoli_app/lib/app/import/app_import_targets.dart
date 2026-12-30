@@ -44,7 +44,6 @@ class AppImportTargets implements ImportTargets {
 
   AppConfig get _config => _ref.read(appConfigProvider);
 
-  /// [name]'s project folder, where it has one; null is the default project's.
   String? _projectFolder(String? name) =>
       _ref.read(settingsRepoProvider).project(name).projectFolder;
 

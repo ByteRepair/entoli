@@ -198,8 +198,6 @@ abstract final class SettingKeys {
     [model, provider],
   ];
 
-  /// Every declaration, for what reads the schema by key: the sync layer
-  /// needs each key's policy and the settings pages each level's.
   static const all = <Setting>[
     defaultModelId,
     defaultProviderId,
@@ -317,7 +315,6 @@ abstract final class SettingKeys {
     headless,
   ];
 
-  /// Every declaration by the key it is kept under.
   static final Map<String, Setting> byKey = {
     for (final setting in all) setting.key: setting,
   };
@@ -633,8 +630,7 @@ abstract final class SettingKeys {
 
   /// The user's profile, injected at the end of the system prompt. App-level
   /// only: a profile is the user's, not a project's. Null means nothing is
-  /// injected. Its fields merge one by one ([SyncedProfile]), so a field
-  /// edited on each device both stay.
+  /// injected.
   static const profile = Setting<Profile>(
     "profile",
     _profileCodec,
