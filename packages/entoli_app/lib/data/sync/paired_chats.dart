@@ -310,11 +310,16 @@ class PairedChats {
   void drop(String peerId, String chatId) {
     unawaited(offline.goneFrom(peerId, chatId));
     if (!isOf(peerId, chatId)) return;
-    final mirror = _mirrors.remove(chatId)!;
+    _remove(chatId);
     byteCache.drop(chatId);
-    forgetSettings(peerId, chatId, mirror.state.project);
     relist();
     touch(chatId);
+  }
+
+  /// [chatId]'s mirror gone, and the replica of its settings with it.
+  void _remove(String chatId) {
+    final mirror = _mirrors.remove(chatId)!;
+    _forgetSettings(mirror.peerId, chatId, mirror.state.project);
   }
 
   /// [mirror]'s state replaced by [next], the replica filed under its old
@@ -324,13 +329,13 @@ class PairedChats {
     final was = mirror.state.project;
     mirror.state = next;
     if (was != next.project) {
-      forgetSettings(mirror.peerId, next.id, was);
+      _forgetSettings(mirror.peerId, next.id, was);
     }
   }
 
   /// Drops the replica kept of [peerId]'s settings for [chatId] at [project]:
   /// its settings are the chat's, so they go with it or with its move.
-  void forgetSettings(String peerId, String chatId, String? project) {
+  void _forgetSettings(String peerId, String chatId, String? project) {
     final drop = _settings.data?.remove(
       SettingAddress.chat(
         SettingsOrigin.device(peerId),
@@ -357,7 +362,7 @@ class PairedChats {
         state: copy.head,
       );
     }
-    _mirrors.removeWhere((chatId, _) => offline.isDeleted(chatId));
+    [..._mirrors.keys].where(offline.isDeleted).forEach(_remove);
     relist();
   }
 

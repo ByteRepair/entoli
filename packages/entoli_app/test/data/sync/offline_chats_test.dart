@@ -16,6 +16,8 @@ import "package:entoli_core/model/config.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/offline_project.dart";
 import "package:entoli_core/model/project_settings.dart";
+import "package:entoli_core/model/settings/address.dart";
+import "package:entoli_core/model/settings/origin.dart";
 import "package:entoli_core/model/sync/protocol.dart";
 import "package:entoli_core/store/chat_files.dart";
 import "package:entoli_core/store/file_chat_store.dart";
@@ -249,9 +251,19 @@ void main() {
   });
 
   test("a chat deleted from the copy is deleted at home", () async {
-    await keptAndApart();
+    await home.start();
+    await connect();
+    await until(() => away.keeps);
+    // Followed, so the chat's settings are held here too.
+    away.hub.followChat(_chat);
+    final replica = SettingAddress.chat(SettingsOrigin.device(home.id), _chat);
+    final data = away.hub.settingsSync.data!;
+    await until(() => !data.document(replica).isEmpty);
+    await disconnect();
     await away.repo.deleteChat(_chat);
     await until(() => away.hub.remotes.value.isEmpty);
+    // Its settings go with it, though home has not heard yet.
+    await until(() => data.document(replica).isEmpty);
     await connect(again: true);
     await until(() => !home.log.existsSync());
     await until(() => away.hub.remotes.value.isEmpty);
