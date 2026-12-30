@@ -197,6 +197,9 @@ class TinyAsrModel extends RecognitionModel {
 
   static const vad = "silero_vad.onnx";
 
+  /// What [code] calls itself, or [code] where the table has no entry.
+  static String endonym(String code) => _endonyms[code] ?? code;
+
   /// Which of [codes] to recognize [tag] (BCP-47, or a POSIX locale such as
   /// `en_US.UTF-8`) in: the same code, then one of its language sharing a
   /// subtag (`uz-Cyrl` for `uz-Cyrl-UZ`), then its language's first. Null
@@ -271,8 +274,8 @@ const _hf = "https://huggingface.co";
 const _release =
     "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models";
 
-/// Pinned: a pack's format is versioned against the library, which
-/// `tool/tinyasr/versions.sh` pins to the same upstream release.
+/// Pinned: a pack's format is versioned against the library, whose
+/// release (`tool/tinyasr/AGENTS.md`) is tagged with that version.
 const _tinyAsr =
     "$_hf/TelegramMessenger/TinyASR/resolve/0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239";
 const _whisperSmall = "$_hf/csukuangfj/sherpa-onnx-whisper-small/resolve/main";
