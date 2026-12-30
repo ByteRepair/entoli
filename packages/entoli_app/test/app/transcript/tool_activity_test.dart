@@ -1,5 +1,3 @@
-import "package:flutter_riverpod/misc.dart"
-    show ProviderListenable, ProviderOrFamily;
 import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/agent/tools/agent_tool.dart";
 import "package:entoli_core/agent/tools/registry.dart";
@@ -9,8 +7,8 @@ import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/plan.dart";
 import "package:entoli_core/transcript/activity.dart";
 import "package:entoli_core/transcript/message.dart";
-import "package:entoli_core/transcript/reader.dart" show SettingReader;
-import "package:entoli_core/transcript/translation.dart";
+
+import "../../fakes.dart";
 
 void main() {
   // A UI is paired with its tool by the name alone, so a rename on either
@@ -179,18 +177,4 @@ List<MessageBlock> _blocksOf(
   ),
   chatId: "c",
   catalog: const TranscriptActivities(),
-).blocks(_NoSettings(), moment);
-
-class _NoSettings implements SettingReader {
-  @override
-  T watch<T>(ProviderListenable<T> provider) =>
-      identical(provider, translationProvider)
-      ? AppLanguage.english.translations as T
-      : throw UnsupportedError("");
-
-  @override
-  T read<T>(ProviderListenable<T> provider) => throw UnsupportedError("");
-
-  @override
-  void invalidate(ProviderOrFamily provider) => throw UnsupportedError("");
-}
+).blocks(NoSettings(), moment);

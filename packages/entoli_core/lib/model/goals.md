@@ -1,80 +1,21 @@
 # Goals, plans and callbacks
 
-See `AGENTS.md` for the section index.
+See `AGENTS.md` for the section index. Callbacks and tracked work have their
+own notes beside this one.
 
 ## Callbacks, and the wired skill
 
-A `/skill` flagged `metadata: invocation: callback` runs code instead of
-expanding its body as a prompt template — the same one `/` namespace the
-opencode-era offered commands under, where frontmatter decided what a send
-meant, restored under the built-in backend with the key the spec's `metadata:`
-map carries. What the callback does is the closed set in
-`packages/entoli_core/lib/model/wired_skill.dart` (`WiredSkill`), and the
-bundled `compact`, `goal` and `plan` skills are the ones that ship. The body of
-a wired skill is the user's documentation, never sent to a model —
-`promptReferences` does not record one and `expandedPrompt` refuses to expand
-one, so the conversation never gains prose pretending the model read it.
-
-**The check is the `shellBypassCommand` pattern**: one function read by every
-place that must not route a callback message to a model. The dispatch is in
-`ChatRoom.send` before the room's guards (refusing, not queueing, while
-a turn runs — a callback mid-turn is the session the turn is rewriting), and
-the same read covers the title namer, the resume offer (`endsUnfinished`), the
-composer's dress-up, and the Omada author stamp. A name in the enum dispatches
-whether or not the library still holds the skill — the reader of a turn being
-resent cannot ask what the frontmatter said when it ran — which is also the
-one cost: a user's own skill shadowing a wired name is not offered as prose.
-
-`/goal` and `/plan` are the callbacks whose turn can be a model's: setting or
-resuming a goal, and resuming a plan, change the work and then start it.
-`wiredRunsModel` says which, and the readers that keep a callback from a model
-ask it where it matters — such a turn is resumable (`endsUnfinished`), and the
-title namer names the chat from the objective. It still addresses nobody and
-never steers (`isCommand`), so it goes to Athena.
+See `goals-callbacks.md` — "Callbacks, and the wired skill". Read it when
+changing what a callback runs, and the readers that keep one from a model: the
+`WiredSkill` set, the `shellBypassCommand` pattern, and the `/goal` and
+`/plan` callbacks whose turn a model answers.
 
 ## Tracked work
 
-A chat has one tracked work, and one kind of it at a time: a goal — what done
-means — or a plan — the steps. The newest takes the chat over: setting a goal
-clears a plan that stands, and a plan's Go clears a goal, each with its own row
-saying it was replaced (`workReplacedByGoal`, `workReplacedByPlan`). What
-stands is anything not cleared, a done plan or a met goal included, so the
-strip shows one work and a stop reads one. A `PLAN.md` with no record is not
-tracked work: it keeps its old tasks-left note, and an active goal takes
-the stop over from it.
-
-**One lifecycle, two kinds.** `model/room/tracked_work.dart` (`TrackedWork`) is
-the base both `GoalChanges` and `PlanChanges` extend, and it runs the verbs:
-`sent` asks the command what it does to the work as it stands (`onWork`) and
-the room carries that out, and `opened` writes the mark of a command that opens
-a turn after the prompt. The base also holds the room as the one writer
-(`write` — the record after the message, the mark added to the chat at once),
-the `answered` row for a command that changes nothing (`answer` over the kind's
-`writeAnswered`), and `start` for a command that runs a turn only while the
-room is idle. A mark that starts work (`WorkChange.startsWork`: a goal's set, a
-plan's Go) carries the other kind's clear (`clearRecord`) in the same append,
-through the `clearsOther` the room wires in `TrackedWorks`
-(`model/room/tracked_works.dart`) — the pair the room holds both kinds in and
-talks to for both — so the hand-over is one line of the log and never half of
-one. `model/work.dart` holds the terms: `WorkChange` (`changesWork` skips an
-answered mark, `startsWork` takes the chat over), `WorkState` (`isActive`), and
-the command vocabulary — `WorkCommand` (`onWork`) over the sealed `WorkStep` a
-command answers with (`WorkAnswers`, `WorkMoves`, `WorkStarts`), each carrying
-the mark's `WorkEntry` (the detail and the reason it stands where it does).
-Each kind keeps what is its own: its mark, state and record types, its fold
-(`stateOf`), its verbs (`GoalCommand`/`PlanCommand`), and what its stops mean.
-
-**The stop order.** The loop decides a stop in one place: an active goal
-takes it — the stop is put to the reviewer (`_reviewGoal`), and the plan's
-tasks-left note is not asked; otherwise the plan's note (where the turn was
-handed the plan's tools, bounded by `maxStopNudges`) and then the other tools'
-`beforeStop`. A chat holds one tracked work at a time, so a plan with a record
-is never beside a goal; a `PLAN.md` with no record gives way to one the same
-way. A turn with no goal never calls the reviewer.
-
-**Records are the state; `PLAN.md` is the content.** The goal's objective lives
-only in its records; a plan's tasks are `PLAN.md` (see "Plans"), and the log
-keeps only its lifecycle.
+See `goals-tracked-work.md` — "Tracked work". Read it when changing a chat's
+tracked work: one kind at a time with the newest taking the chat over, the
+lifecycle `TrackedWork` runs for both kinds, `model/work.dart`'s terms, the
+stop order, and records being the state while `PLAN.md` is the content.
 
 ## Goals
 

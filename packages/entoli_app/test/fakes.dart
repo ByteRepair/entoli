@@ -4,8 +4,12 @@ import "dart:convert";
 import "dart:io";
 
 import "package:archive/archive.dart";
+import "package:entoli_core/transcript/reader.dart" show SettingReader;
+import "package:entoli_core/transcript/translation.dart";
 import "package:flutter/foundation.dart";
 import "package:flutter/widgets.dart";
+import "package:flutter_riverpod/misc.dart"
+    show ProviderListenable, ProviderOrFamily;
 import "package:flutter_test/flutter_test.dart" show Fake, addTearDown;
 import "package:path/path.dart" as p;
 import "package:entoli_core/agent/integrations/integration.dart";
@@ -36,6 +40,7 @@ import "package:entoli_core/model/app_update.dart";
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/app_restart.dart";
 import "package:entoli_core/model/agent_backend.dart";
+import "package:entoli_core/model/agent_browser.dart";
 import "package:entoli_core/model/file_picker.dart";
 import "package:entoli_core/model/clipboard_files.dart";
 import "package:entoli_core/model/backup_handoff.dart";
@@ -2832,4 +2837,30 @@ class FakeLocation extends LocationIntegration {
 
   @override
   Future<DeviceLocation> read() async => reading;
+}
+
+/// A [SettingReader] for laying a message out with no container behind it:
+/// it knows the language, which is all that is drawn, and nothing else.
+class NoSettings implements SettingReader {
+  @override
+  T watch<T>(ProviderListenable<T> provider) =>
+      identical(provider, translationProvider)
+      ? AppLanguage.english.translations as T
+      : throw UnsupportedError("NoSettings knows only the language");
+
+  @override
+  T read<T>(ProviderListenable<T> provider) =>
+      throw UnsupportedError("NoSettings knows only the language");
+
+  @override
+  void invalidate(ProviderOrFamily provider) =>
+      throw UnsupportedError("NoSettings knows only the language");
+}
+
+/// A browser that is only its set of open tabs.
+class FakeTabsBrowser extends UnavailableAgentBrowser {
+  FakeTabsBrowser(this.openTabs);
+
+  @override
+  final ValueNotifier<Set<String>> openTabs;
 }

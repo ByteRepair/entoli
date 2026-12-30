@@ -12,6 +12,11 @@ bundle ids, App Group and iCloud container, and the Linux keyring schema and
 file-type entry; its last part, `appName`, names the desktop data and cache
 directories.
 
+The application id, `io.byterepair.entoli`, is the Android `applicationId` and
+`namespace` and the Linux `APPLICATION_ID` — one string. Changing it changes
+the app's identity to Android, free only before a release; that is why the
+Kotlin package moved with it.
+
 The About version (`assets/version.json`) is the root's, from the root
 pubspec; the package's own assets are `packages/entoli_app/assets/…`.
 

@@ -1,15 +1,12 @@
 import "package:flutter_test/flutter_test.dart";
-import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/reaction.dart";
 import "package:entoli_core/model/system_notification.dart";
 import "package:entoli_core/transcript/activities/records.dart";
 import "package:entoli_core/transcript/activity.dart";
-import "package:entoli_core/transcript/reader.dart";
 import "package:entoli_core/transcript/transcript.dart";
-import "package:entoli_core/transcript/translation.dart";
-import "package:flutter_riverpod/misc.dart" show ProviderListenable;
 
+import "../../fakes.dart";
 import "../../harness.dart";
 
 void main() {
@@ -80,7 +77,7 @@ void main() {
   test("an answered request's card is spent, saying what it came to", () {
     OutputNode card(IntegrationAnswer? answer, {bool answered = true}) =>
         const IntegrationRequestActivity().node(
-              _NoReader(),
+              NoSettings(),
               Run(
                 chatId: "c",
                 part: const MessagePart.integrationRequest(
@@ -165,15 +162,4 @@ void main() {
       "Job 1 ended.",
     );
   });
-}
-
-class _NoReader implements SettingReader {
-  @override
-  T watch<T>(ProviderListenable<T> provider) =>
-      identical(provider, translationProvider)
-      ? AppLanguage.english.translations as T
-      : throw UnimplementedError();
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError();
 }

@@ -20,39 +20,8 @@ Reply is in a message's action row too, beside its copies: the whole message
 selected and replied to, which is what `Quote.of` builds when it is given no
 passage, so the two Replies cannot drift apart.
 
-**A card is one character of the field.** The encoding is the core's,
-`EmbedText` (`packages/entoli_app/lib/app/embed_text.dart`), which knows an
-embed only as its markdown and whether it is a block; `ComposerController` is
-the Flutter field over it, handing each `ComposerEmbed` a private-use code point
-and drawing it as a `WidgetSpan`, so the composer is still one `TextField` and
-everything it does — the `/` and `@` menus, the shortcuts, paste, undo, the
-keyboard and its IME — carries on across a card without being told about one:
-the caret steps over it, Backspace deletes it, undo brings it back. A column of
-fields and cards was the other design, and every one of those would have had to
-be taught to cross a seam. Its `text` holds the characters; its `message` is
-what is sent, each embed written out, and is what everything asking what the
-user is saying reads. `message =` is the inverse — a paragraph a reader claims
-comes back as its card — so a message taken back returns as it was composed. A
-new kind of thing in a message is a subclass of `ComposerEmbed` and, if it
-should come back, a reader.
-
-Quotes are added at the end with the caret put under them, so what is typed
-next answers the last; with nothing typed between, they stack a blank line
-apart, a line left to answer the one above later. **Reply focuses the field**
-— the one thing that asks the composer for its focus, since choosing it is
-asking to write — because a caret left wherever it last was, or put down by a
-click, lands beside the card: a card is most of the field. A card is laid out
-as wide as its line, so what is typed beside one wraps under it, and `message`
-sets a block apart with a blank line however the field had it.
-
-**Reply types a real line break under the card**, and while nothing is typed
-on that last line the field draws the break as an invisible word joiner
-instead: an empty last line is laid out as tall as the line above it, the
-card's. Why a joiner and not a spacer is on `ComposerController._lineUnder`.
-A field's lines are held to
-the text's height unless it is given a strut that is not forced, so the
-composer gives one while it holds a card — and two more lines of height for
-each, rather than scrolling the cards away under the line being typed.
+How the composer holds a card — the encoding, the caret and focus, the line
+break under it — is in `composer-cards.md` beside this file.
 
 
 ## A command the user ran
@@ -157,75 +126,26 @@ view: a sub-agent's follows the turn through `chatViewProvider`, and a
 job's is the job's (below).
 
 Jobs are not turn-scoped: a pill per job the chat is running (see
-"Background jobs" in `packages/entoli_core/lib/agent/tools/AGENTS.md`), gone when it
-ends. They come from the room's `ChatViewState.runningJobs`, which a mirror
-never fills, so a mirrored chat draws none. A job a call is waiting on
-(`ShellJob.blocking`) has no pill: its call is drawn in the reply, with what it
-is printing, and its card offers Stop and Run in the background.
+"Background jobs" in `packages/entoli_core/lib/agent/tools/background-jobs.md`),
+gone when it ends. They come from the room's `ChatViewState.runningJobs`, which
+a mirror never fills, so a mirrored chat draws none. A pill is named by the
+call's `description`, the model's words for the command, where it gave one; the
+command in mono otherwise. A job a call is waiting on (`ShellJob.blocking`) has
+no pill: its call is drawn in the reply, with what it is printing, and its card
+offers Stop and Run in the background.
 
 
 ## The agent's browser, on screen
 
-The sidebar's spinner (and the project palette's) reads `SidebarChatMeta.running`,
-which `SidebarData` sets from `busyChatsProvider` — a turn running *or* a browser
-tab open — and for a mirror from `RemoteChatEntry.running`. A chat whose browser
-is up is active between turns, and with the browser hidden nothing else on
-screen says so.
+The sidebar's spinner draws a planet inside it for `SidebarChatMeta.browser` and
+a plain one for `running`, which `SidebarData` sets from `busyChatsProvider` (a
+turn running *or* a tab open) and for a mirror from `RemoteChatEntry.running`.
+The project palette's chat rows draw the same `SidebarChatIndicator`, and its
+project rows a plain spinner from `running` alone. A chat whose browser is up is
+active between turns, and with the browser hidden nothing else on screen says
+so.
 
-`browserRunning` gives the first pill of `RunningStrip`, standing alone, for as
-long as the chat has a browser tab open — which is not turn-scoped: the tab
-outlives the turn that opened it, until the chat is deleted or its own idle
-timeout closes it (the process quits once no tab is open). It reads the tab
-straight off `agentBrowserProvider` rather than through the controller's view
-state, since the tab is the browser's, not the turn's — through a provider over
-the tab's listenables, so the row rebuilds as the page changes — and draws
-nothing on a mirrored chat, whose browser is on the device it came from. The
-pill names the page's host; tapping it opens `BrowserCard`, a dialog of the
-tab's screencast frames over its title and address. A hidden browser is
-watchable through it, which is the point. It listens again when the tab is
-reopened under it (`BrowserPage.opened`) and says so when the tab closes.
-
-The card is also the user's hands on the page: back, forward and reload, a
-Quit for the whole browser (every chat's tab with it — it is one process),
-and the frame itself as a viewport. A pointer event is mapped from the drawn
-frame to the page's CSS pixels (the frame's size is the viewport's) and sent
-as `Input.dispatchMouseEvent`; the protocol counts a double click, so the card
-does. Moves go one at a time, the newest waiting replacing any older, so a
-fast mouse does not queue stale positions behind a slow socket. Every key goes
-to the page while the viewport has focus — Tab and Escape included, which
-would otherwise move focus or close the dialog. A synthesized key runs no
-editing command on its own, so a shortcut names its own (`selectAll`, `copy`,
-`undo`; `browser_input.dart`), and paste is the user's clipboard inserted as
-text, the page's clipboard not being theirs. Copy and cut go the other way:
-the page's selection (`selectedText`, a focused field's first) is put on the
-user's clipboard, and the key still goes to the page, whose own handlers are
-all an editor drawn on a canvas has.
-
-A right click opens the card's own menu — Cut, Copy, Paste, Select all — and
-does not reach the page: Chrome draws its context menu nowhere the screencast
-shows. A held finger opens the same menu. A wheel is claimed through the
-pointer-signal resolver and scaled to the page's pixels; a trackpad's two
-fingers arrive as a pan-zoom, not a wheel, and are sent as one. A finger is
-not a mouse: a tap clicks and a drag scrolls, since a drag sent as a mouse
-would select text instead. None of it is gated or told to
-the agent: the user is the one doing it, and the agent's next call reads the
-page as the user left it. It acts only on an open tab — input never starts a
-browser.
-
-`BrowserPrompts`, the bar across the whole width above the row, draws the two
-private paths of "Signing in" in `packages/entoli_core/lib/agent/tools/browser.md`. A
-sign-in the agent asked for is `CredentialPanel`: the fields, obscured where the
-agent said `secret`, with autocorrect and suggestions off, and Sign in and
-Decline. What is typed lives in the panel's controllers and goes from them to
-`submitCredentials`, cleared when the panel goes. A browser the agent hid is its
-`reason` as a full-width button that opens the card, and the pill reads "hidden
-from the agent" either way; the card has the "Hide from agent" toggle and, while
-hidden, a band saying so with "Give back to agent".
-
-An upload the user is to choose for is `UploadPanel`, over the sign-in panel's
-place: "Choose file…" opens the platform's picker (`FilePicker`, several
-files where the page's field takes several), Upload hands the paths to
-`submitUpload`, Cancel cancels. **A message sent while one waits cancels it**, in the
-composer's `onSend` before the send: what the user said instead is their
-answer, the page's chooser is cancelled as a dismissed dialog would be, and
-the agent's call says so.
+What the chat draws of the browser above the composer — the pill in
+`RunningStrip`, the card it opens, and the sign-in, hidden and upload prompts —
+is in `browser.md` beside this file; what the user's hands do in the card is in
+`browser-input.md`.

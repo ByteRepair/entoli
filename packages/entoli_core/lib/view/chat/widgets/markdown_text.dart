@@ -3,6 +3,7 @@ import "package:flutter_markdown_plus/flutter_markdown_plus.dart";
 
 import "../../../model/reply_markdown.dart";
 import "code_block.dart";
+import "find_highlight.dart";
 import "math_block.dart";
 import "reply_style.dart";
 
@@ -69,14 +70,16 @@ class _MarkdownTextState extends State<MarkdownText> {
   /// so it draws them.
   Widget _bullet(MarkdownBulletParameters parameters) =>
       SelectionContainer.disabled(
-        child: Padding(
-          padding: const EdgeInsets.only(right: 4),
-          child: Text(
-            parameters.style == BulletStyle.orderedList
-                ? "${parameters.index + 1}."
-                : "•",
-            style: _styleSheet.listBullet,
-            textAlign: TextAlign.center,
+        child: FindExcluded(
+          child: Padding(
+            padding: const EdgeInsets.only(right: 4),
+            child: Text(
+              parameters.style == BulletStyle.orderedList
+                  ? "${parameters.index + 1}."
+                  : "•",
+              style: _styleSheet.listBullet,
+              textAlign: TextAlign.center,
+            ),
           ),
         ),
       );

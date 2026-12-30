@@ -73,3 +73,13 @@ the report. Revoke
 is on both, asking first through one shared dialog (`confirmRevokeDevice`),
 which owns the revoke's failure the same way; confirming from the page pops
 it, leaving nothing for it to stand in for.
+
+**A peer's settings are a page of their own.** `PairedDeviceSettingsPage`
+(`ui/settings/paired_device_settings_page.dart`), opened by
+`openPairedDeviceSettings` from the Settings entry on `PairedDevicePage` — a
+route rather than an import because the settings pages it builds reach back to
+that page. It lists the app-level categories that sync (General, LLMs, Images,
+Memory) and draws each at the device's origin, under `_atDevice`'s
+`pairedSettingsOriginProvider` override: what the device shares is changed
+from here and sent to it, what it keeps to itself is greyed, and a key that
+never leaves it is not drawn. A change the device is away to take says so.

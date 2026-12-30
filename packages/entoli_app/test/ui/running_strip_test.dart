@@ -7,6 +7,7 @@ import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/sub_agents.dart";
 import "package:entoli_core/model/room/room_state.dart";
 import "package:entoli_core/model/shell_job.dart";
+import "package:entoli_core/view/fonts.dart" show monoFamily;
 import "package:entoli_app/app/devices/chat.dart" show chatViewProvider;
 import "package:entoli_app/ui/chat/widgets/running_strip.dart";
 
@@ -14,10 +15,11 @@ import "../fakes.dart";
 import "../harness.dart";
 
 void main() {
-  ShellJob job(int id, String command) => ShellJob(
+  ShellJob job(int id, String command, {String? description}) => ShellJob(
     id: id,
     callId: "c$id",
     command: command,
+    description: description,
     logPath: "/w/.entoli-jobs/$id.log",
     pid: 4000 + id,
   );
@@ -110,6 +112,35 @@ void main() {
     );
     await tester.pump();
     expect(scroll.offset, 120);
+  });
+
+  testWidgets("a job's pill is named by the model's description, or its "
+      "command where it gave none", (tester) async {
+    final (_, _, jobs) = await pumpStrip(tester);
+    jobs.jobs.value = [
+      job(1, "npm run dev", description: "Run the dev server"),
+      job(2, "make watch"),
+    ];
+    await tester.pump();
+
+    await open(tester, "2 background tasks running");
+    expect(find.text("Run the dev server"), findsOneWidget);
+    expect(find.text("make watch"), findsOneWidget);
+    expect(find.text("npm run dev"), findsNothing);
+    // The model's words are prose; the command fallback is drawn as one.
+    expect(
+      tester.widget<Text>(find.text("Run the dev server")).style?.fontFamily,
+      isNot(monoFamily),
+    );
+    expect(
+      tester.widget<Text>(find.text("make watch")).style?.fontFamily,
+      monoFamily,
+    );
+
+    // The drawer is the job's, so it still says what it runs.
+    await open(tester, "Run the dev server");
+    expect(find.text("Background job 1"), findsOneWidget);
+    expect(find.text("npm run dev"), findsOneWidget);
   });
 
   testWidgets("a pill opens the command and its log, and Stop stops it", (

@@ -116,6 +116,7 @@ class ChatJobs implements ChatShellJobs {
     String command, {
     required String callId,
     required String workspace,
+    String? description,
     String? startIn,
     String? logPath,
     required ShellRun Function(String script) spawn,
@@ -157,6 +158,7 @@ class ChatJobs implements ChatShellJobs {
       id: id,
       callId: callId,
       command: command,
+      description: description,
       logPath: host,
       pid: await run.pid,
       blocking: blocking,
