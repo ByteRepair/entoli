@@ -68,7 +68,10 @@ void main() {
         meta.retention(const SettingAddress.chat(_home, "c1")),
         DataRetention.memory,
       );
-      expect(meta.path(config, const SettingAddress.chat(_home, "c1")), isNull);
+      expect(
+        () => meta.path(config, const SettingAddress.chat(_home, "c1")),
+        throwsArgumentError,
+      );
     });
 
     test(
@@ -161,7 +164,7 @@ void main() {
     test(
       "writes where it says, and drops another device's replica whole",
       () async {
-        final path = app.path(config, const SettingAddress.app(_home))!;
+        final path = app.path(config, const SettingAddress.app(_home));
         await app.write(host(), const SettingAddress.app(_home), "{}");
         expect(config.fs.file(path).readAsStringSync(), "{}");
         final mine = config.settingsFile;
@@ -217,6 +220,11 @@ void main() {
       );
       expect(
         () => log.retention(const SettingAddress.app(_here)),
+        throwsArgumentError,
+      );
+      // A chat id that would leave the directory it is filed in.
+      expect(
+        () => log.path(config, ChatLogNode.address("a/b")),
         throwsArgumentError,
       );
     });
@@ -321,8 +329,8 @@ void main() {
       await data.update(at, change: (doc) => doc.putRaw("k", "v"));
       expect(data.has(at), isTrue);
       expect(
-        const DocumentNode(DataNamespace.chatMeta).path(config, at),
-        isNull,
+        () => const DocumentNode(DataNamespace.chatMeta).path(config, at),
+        throwsArgumentError,
       );
       // Gone with the process that held it.
       expect(AppData(config, deviceId: "self").has(at), isFalse);
@@ -335,20 +343,23 @@ void main() {
         const replica = SettingAddress.app(_home);
         final kept = const DocumentNode(
           DataNamespace.settings,
-        ).path(config, replica)!;
+        ).path(config, replica);
         config.fs.directory(p.dirname(kept)).createSync(recursive: true);
         await config.documents.write(kept, "{}");
         await config.documents.write(config.settingsFile, "{}");
+        final stray = p.join(config.syncDir, "home", "leftover.json");
+        config.fs.file(stray).writeAsStringSync("{}");
         expect(data.has(replica), isTrue);
 
         await data.forget("home");
         expect(data.has(replica), isFalse);
         expect(config.fs.file(kept).existsSync(), isFalse);
-        // The folder that held only its own is nothing to keep.
+        // The folder and whatever else it held are nothing to keep.
         expect(
           config.fs.directory(p.join(config.syncDir, "home")).existsSync(),
           isFalse,
         );
+        expect(config.fs.file(stray).existsSync(), isFalse);
         expect(config.fs.file(config.settingsFile).existsSync(), isTrue);
       },
     );

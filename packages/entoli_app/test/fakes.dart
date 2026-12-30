@@ -1247,7 +1247,7 @@ class FakeChatStore implements ChatStore {
   Future<void> rewriteLog(
     String chatId,
     Iterable<ChatRecord> records, {
-    String? project,
+    required String? project,
   }) async => _logs[chatId] = records.toList();
 
   @override

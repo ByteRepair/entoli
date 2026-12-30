@@ -227,10 +227,8 @@ class AppData {
 
   /// Add [records] to the end of [at]'s log: the one way a conversation is
   /// written, so a turn killed halfway keeps what it had already written.
-  Future<void> appendLog(SettingAddress at, Iterable<ChatRecord> records) {
-    if (records.isEmpty) return Future.value();
-    return _logTurn(at, () => _log.append(_host, at, records));
-  }
+  Future<void> appendLog(SettingAddress at, Iterable<ChatRecord> records) =>
+      _logTurn(at, () => _log.append(_host, at, records));
 
   /// Write [at]'s log anew, in place of what it held: a kept copy made what
   /// its home device says it is.
@@ -242,15 +240,11 @@ class AppData {
   Future<void> removeLog(SettingAddress at) =>
       _logTurn(at, () => _log.remove(_host, at));
 
-  /// A log's write and the telling of its listeners, in its turn on the
-  /// address: a read in between is the file's, and no reader waits.
-  Future<void> _logTurn(SettingAddress at, Future<void> Function() write) {
-    final key = _key(_log, at);
-    return _persisting.run(key, () async {
-      await write();
-      _notify(key);
-    });
-  }
+  /// A log's write in its turn on the address: a read in between is the
+  /// file's, and no reader waits. A log has no listeners: its records reach
+  /// another device over the chat mirror's own wire.
+  Future<void> _logTurn(SettingAddress at, Future<void> Function() write) =>
+      _persisting.run(_key(_log, at), write);
 
   /// Waits for every write started here to land: a closing hub calls it so
   /// none outlives the files it wrote to.
@@ -280,19 +274,19 @@ class AppData {
     _documents.removeWhere((key, _) => key.deviceId == deviceId);
     _listeners.removeWhere((key, _) => key.deviceId == deviceId);
     _connected.remove(deviceId);
-    for (final node in _documentNodes.values) {
+    for (final DataNode<Object?> node in [..._documentNodes.values, _log]) {
       await node.forget(_host, deviceId);
     }
-    await _log.forget(_host, deviceId);
     // Each node has taken its own; the folder that held them is the store's,
-    // and an empty one is nothing to keep.
-    final replica = config.fs.directory(p.join(config.syncDir, deviceId));
-    if (replica.existsSync() && replica.listSync().isEmpty) {
-      try {
-        await replica.delete();
-      } catch (e) {
-        logFailure("data", "the replica folder of $deviceId stayed", e);
-      }
+    // and what it still holds is nothing to keep. Whatever was cached under it
+    // goes with it, so nothing of the device answers from a path it left.
+    final folder = p.join(config.syncDir, deviceId);
+    config.documents.forgetTree(folder);
+    try {
+      final replica = config.fs.directory(folder);
+      if (replica.existsSync()) await replica.delete(recursive: true);
+    } catch (e) {
+      logFailure("data", "the replica folder of $deviceId stayed", e);
     }
   }
 
@@ -307,7 +301,9 @@ class AppData {
   );
 
   void _notify(_DataKey key) {
-    for (final listener in [...?_listeners[key]]) {
+    final list = _listeners[key];
+    if (list == null) return;
+    for (final listener in [...list]) {
       listener();
     }
   }

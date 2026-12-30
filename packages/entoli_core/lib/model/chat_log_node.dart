@@ -2,6 +2,7 @@ import "dart:convert";
 
 import "package:crypto/crypto.dart";
 import "package:file/file.dart" show FileMode;
+import "package:path/path.dart" as p;
 
 import "chat_log.dart";
 import "config.dart";
@@ -63,11 +64,13 @@ class ChatLogNode extends DataNode<List<ChatRecord>> {
 
   @override
   String path(AppConfig config, SettingAddress at) {
+    // Refuses an address whose log is not kept here.
     retention(at);
     final chat = at.chat;
     if (chat == null) {
       throw ArgumentError.value(chat, "chat", "a chat's log needs its chat");
     }
+    checkDataName(chat, "chat");
     return config.convFile(chat, project: at.project);
   }
 
@@ -90,11 +93,17 @@ class ChatLogNode extends DataNode<List<ChatRecord>> {
     DataHost host,
     SettingAddress at,
     Iterable<ChatRecord> records,
-  ) => host.config.fs
-      .file(path(host.config, at))
-      // Straight onto the end of the file, not through [write]: a rename would
-      // have to write out everything already there to put one line on it.
-      .writeAsString(encode(records.toList(), at), mode: FileMode.append);
+  ) async {
+    final text = encode(records.toList(), at);
+    // An append of nothing must not make the file where the chat has none.
+    if (text.isEmpty) return;
+    await host.config.fs
+        .file(path(host.config, at))
+        // Straight onto the end of the file, not through [write]: a rename
+        // would have to write out everything already there to put one line on
+        // it.
+        .writeAsString(text, mode: FileMode.append);
+  }
 
   /// Write [at]'s log anew, in place of what it held.
   Future<void> replace(
@@ -110,12 +119,12 @@ class ChatLogNode extends DataNode<List<ChatRecord>> {
   }
 
   @override
-  Future<void> write(DataHost host, SettingAddress at, String text) =>
-      writeThroughRename(
-        host.config.fs,
-        path(host.config, at),
-        utf8.encode(text),
-      );
+  Future<void> write(DataHost host, SettingAddress at, String text) async {
+    final config = host.config;
+    final path = this.path(config, at);
+    await config.fs.directory(p.dirname(path)).create(recursive: true);
+    await writeThroughRename(config.fs, path, utf8.encode(text));
+  }
 
   @override
   List<ChatRecord> decode(DataHost host, String? text, SettingAddress at) =>

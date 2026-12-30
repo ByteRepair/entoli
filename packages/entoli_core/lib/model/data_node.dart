@@ -79,8 +79,9 @@ abstract class DataNode<V> {
   /// Where [at]'s data lives here.
   DataRetention retention(SettingAddress at);
 
-  /// The file [at]'s data is kept in; null where it is [DataRetention.memory].
-  String? path(AppConfig config, SettingAddress at);
+  /// The file [at]'s data is kept in. There is none where [retention] is
+  /// [DataRetention.memory], and nothing asks where it is.
+  String path(AppConfig config, SettingAddress at);
 
   /// [text] as [at]'s data, or what there is where the file held nothing.
   V decode(DataHost host, String? text, SettingAddress at);
@@ -88,7 +89,11 @@ abstract class DataNode<V> {
   /// [value] as its file holds it.
   String encode(V value, SettingAddress at);
 
-  /// Puts [text] where [path] says, creating what it is filed in.
+  /// Puts [text] where [path] says, making what it is filed in.
+  ///
+  /// The store holds a document's text the moment this is called, so nothing
+  /// may be awaited before the text is its file's: a reader in between would
+  /// find the held text and the file apart and load a second document.
   Future<void> write(DataHost host, SettingAddress at, String text);
 
   /// Drops what is kept of [deviceId], as unpairing does; nothing for a node
@@ -109,6 +114,6 @@ bool isDataName(String name) =>
 
 void checkDataName(String value, String what) {
   if (!isDataName(value)) {
-    throw ArgumentError.value(value, what, "not a document name");
+    throw ArgumentError.value(value, what, "not a data name");
   }
 }

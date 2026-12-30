@@ -59,13 +59,13 @@ abstract class ChatStore {
   /// another device's, made what its home device says it is. Not an edit of the
   /// chat, and reported as one by nothing.
   ///
-  /// [project] is where the chat is, where the caller knows: a copy kept of a
-  /// paired device's chat is filed under its device's project even where a chat
-  /// here has taken its id.
+  /// [project] is where the chat is: a copy kept of a paired device's chat is
+  /// filed under its device's project, which a chat here that took its id
+  /// would otherwise answer for.
   Future<void> rewriteLog(
     String chatId,
     Iterable<ChatRecord> records, {
-    String? project,
+    required String? project,
   });
 
   /// Write `state.json`, creating the chat's directories.

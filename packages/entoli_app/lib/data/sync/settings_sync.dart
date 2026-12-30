@@ -572,12 +572,13 @@ class SettingsSync {
   }
 
   /// Whether [namespace] at [project] and [chat] names a document that can
-  /// exist: whose level is the one those names say.
+  /// exist: a document, whose level is the one those names say.
   static bool _documentAt(
     DataNamespace namespace, {
     String? project,
     String? chat,
   }) {
+    if (!DataNamespace.documents.contains(namespace)) return false;
     if (project != null && !isDataName(project)) return false;
     if (chat != null && !isDataName(chat)) return false;
     return switch (namespace.scope) {

@@ -575,7 +575,7 @@ class ChatRepository {
   Future<void> rewriteLog(
     String chatId,
     Iterable<ChatRecord> records, {
-    String? project,
+    required String? project,
   }) => _store.rewriteLog(chatId, records, project: project);
 
   /// Whether [chatId] is here as a copy of another device's chat.

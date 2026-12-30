@@ -306,11 +306,9 @@ class FileChatStore implements ChatStore {
   Future<void> rewriteLog(
     String chatId,
     Iterable<ChatRecord> records, {
-    String? project,
-  }) async => data.rewriteLog(
-    ChatLogNode.address(chatId, project: project ?? await projectOf(chatId)),
-    records,
-  );
+    required String? project,
+  }) async =>
+      data.rewriteLog(ChatLogNode.address(chatId, project: project), records);
 
   @override
   Future<void> appendSubAgentRecords(
@@ -342,13 +340,11 @@ class FileChatStore implements ChatStore {
   }
 
   @override
-  Future<void> append(String chatId, List<ChatRecord> records) async {
-    if (records.isEmpty) return;
-    await data.appendLog(
-      ChatLogNode.address(chatId, project: await projectOf(chatId)),
-      records,
-    );
-  }
+  Future<void> append(String chatId, List<ChatRecord> records) async =>
+      data.appendLog(
+        ChatLogNode.address(chatId, project: await projectOf(chatId)),
+        records,
+      );
 
   @override
   Future<void> saveState(ChatState state) =>
@@ -385,24 +381,24 @@ class FileChatStore implements ChatStore {
       _changes.run(id, () async => _delete(id, await projectOf(id)));
 
   Future<void> _delete(String id, String? project) async {
-    // The log first, through the store: a write of its own on its way lands
-    // before the directory it is in goes.
-    await data.removeLog(ChatLogNode.address(id, project: project));
-    // The workspace next: it is what may refuse (a file a container left
+    // The workspace first: it is what may refuse (a file a container left
     // owned by another user), and a chat whose own directory is gone is not
     // listed again, so its workspace would never be swept.
-    for (final path in [
-      config.workspaceDir(id, project: project),
-      config.chatDir(id, project: project),
-    ]) {
-      final dir = _fs.directory(path);
-      if (!dir.existsSync()) continue;
-      // The tree delete gets past the locked `resources/` inside.
-      final delete = deleteTree;
-      delete != null ? await delete(path) : await dir.delete(recursive: true);
-    }
+    await _deleteDir(config.workspaceDir(id, project: project));
+    // The log next, through the store: a write of its own on its way lands
+    // before the directory it writes into goes.
+    await data.removeLog(ChatLogNode.address(id, project: project));
+    await _deleteDir(config.chatDir(id, project: project));
     _forgetMeta(id, project);
     if (_projects[id] == project) _projects.remove(id);
+  }
+
+  Future<void> _deleteDir(String path) async {
+    final dir = _fs.directory(path);
+    if (!dir.existsSync()) return;
+    // The tree delete gets past the locked `resources/` inside.
+    final delete = deleteTree;
+    delete != null ? await delete(path) : await dir.delete(recursive: true);
   }
 
   @override
