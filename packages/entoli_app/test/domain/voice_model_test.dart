@@ -98,12 +98,14 @@ void main() {
     }
   });
 
-  test("TinyASR comes first, and every pack is its one file", () {
+  test("TinyASR comes first; a pack is its file, with tinylid if many", () {
     expect(recognitionModels.first, defaultTinyAsr);
     for (final model in recognitionModels.whereType<TinyAsrModel>()) {
       expect(model.downloads.cast<VoiceGzip>().map((d) => d.path), [
         model.file,
+        ?model.lid,
       ], reason: model.id);
+      expect(model.lid != null, model.multilingual, reason: model.id);
       expect(model.codes, isNotEmpty, reason: model.id);
     }
   });
@@ -140,7 +142,7 @@ void main() {
 }
 
 Iterable<String> _needs(VoiceModel model) => switch (model) {
-  TinyAsrModel() => [model.file],
+  TinyAsrModel() => [model.file, ?model.lid],
   RecognitionModel() => [
     model.tokens,
     ?model.model,

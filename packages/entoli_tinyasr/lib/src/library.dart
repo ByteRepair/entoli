@@ -6,15 +6,8 @@ import "package:entoli_shell/entoli_shell.dart" show BundledLibrary;
 import "package:ffi/ffi.dart";
 
 import "events.dart";
-
-/// A call the library refused, with the reason it gave.
-class TinyAsrException implements Exception {
-  const TinyAsrException(this.message);
-  final String message;
-
-  @override
-  String toString() => message;
-}
+import "exception.dart";
+import "lid.dart";
 
 final class _Models extends Opaque {}
 
@@ -25,7 +18,8 @@ typedef _Err = Pointer<Utf8>;
 /// The library's C API, as much of it as a live session uses.
 class TinyAsrLibrary {
   TinyAsrLibrary._(DynamicLibrary lib)
-    : _version = lib.lookupFunction<Uint32 Function(), int Function()>(
+    : _lib = lib,
+      _version = lib.lookupFunction<Uint32 Function(), int Function()>(
         "tinyasr_version",
       ),
       _loadFile = lib
@@ -94,6 +88,7 @@ class TinyAsrLibrary {
   /// written against; another version may read them differently.
   static const apiVersion = 10;
 
+  final DynamicLibrary _lib;
   final int Function() _version;
   final Pointer<_Models> Function(_Err, _Err, _Err, int) _loadFile;
   final void Function(Pointer<_Models>) _free;
@@ -169,6 +164,10 @@ class TinyAsrLibrary {
     _setThreads(models, threads);
     return TinyAsrModels._(this, models);
   }
+
+  /// tinylid's [model] and Silero's [vad], run on [threads] threads.
+  TinyLid lid(String model, String vad, {required int threads}) =>
+      TinyLid.load(_lib, model, vad, threads: threads);
 
   static Pointer<T> _withError<T extends NativeType>(
     Pointer<T> Function(_Err err, int size) call,

@@ -24,8 +24,14 @@ opens and drives it. `entoli_voice`'s `tinyasr_voice.dart` runs it in a worker.
   or 2 s of audio with no new word where the head judged a pause wrong.
   Partials would redraw text the dock does not show; `replace` comes only with
   the paragraph model, which is not loaded.
+- **tinylid picks the language** where none is set (`include/tinylid.h`, in
+  the same library). A session is one language from its first word, so
+  `TinyAsrDetection` holds the audio until tinylid is sure (0.6) or 8 s of
+  speech have passed, then the session is opened and fed all of it. Asking
+  is over the whole held audio, once a second from 3 s on; silence is dropped,
+  not held.
 
 `../licenses/tinyasr/LICENSE` is upstream's, embedded for the licence page by
-`tool/gen_licence.dart`. The test's last case loads a real pack where
-`ENTOLI_TINYASR_LIB`, `_PACK` and `_VAD` are set, which CI's `tinyasr` job
-does.
+`tool/gen_licence.dart`. The tests load a real pack and tinylid where
+`ENTOLI_TINYASR_LIB`, `_PACK`, `_VAD` and `ENTOLI_TINYLID` are set, which CI's
+`tinyasr` job does.

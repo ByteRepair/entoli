@@ -122,4 +122,75 @@ void main() {
       models.free();
     },
   );
+
+  final lid = Platform.environment["ENTOLI_TINYLID"];
+  test(
+    "the built library loads tinylid and hears no language in silence",
+    skip: lib == null || lid == null || vad == null,
+    () {
+      final tinylid = TinyAsrLibrary.open(lib!).lid(lid!, vad!, threads: 2);
+      expect(tinylid.detect(Float32List(16000 * 3), ["en", "fa"]), isNull);
+      tinylid.free();
+      expect(
+        () => TinyAsrLibrary.open(lib).lid(vad, vad, threads: 1),
+        throwsA(isA<TinyAsrException>()),
+      );
+    },
+  );
+
+  group("detection", () {
+    // Half a second a frame.
+    Float32List frame() => Float32List(8000);
+
+    test("holds the audio until it is sure, then hands it all over", () {
+      var asked = 0;
+      final detection = TinyAsrDetection((_) {
+        asked++;
+        return (code: "fa", p: 0.9);
+      });
+      for (var i = 0; i < 5; i++) {
+        expect(detection.add(frame()), isNull);
+      }
+      expect(asked, 0);
+      final chosen = detection.add(frame())!;
+      expect(chosen.language, "fa");
+      expect(chosen.held, hasLength(6));
+      expect(asked, 1);
+    });
+
+    test("asks once a second while unsure, and takes it by its patience", () {
+      var asked = 0;
+      final detection = TinyAsrDetection((_) {
+        asked++;
+        return (code: "en", p: 0.3);
+      });
+      ({String language, List<Float32List> held})? chosen;
+      var frames = 0;
+      while (chosen == null) {
+        chosen = detection.add(frame());
+        frames++;
+      }
+      expect(frames, 16);
+      expect(asked, 6);
+      expect(chosen.held, hasLength(16));
+    });
+
+    test("lets silence go, and settles on nothing for it", () {
+      final detection = TinyAsrDetection((_) => null);
+      for (var i = 0; i < 10; i++) {
+        expect(detection.add(frame()), isNull);
+      }
+      final settled = detection.settle();
+      expect(settled.language, isNull);
+      expect(settled.held, hasLength(2));
+    });
+
+    test("settles on what was heard where the audio ended early", () {
+      final detection = TinyAsrDetection((_) => (code: "en", p: 0.2));
+      detection.add(frame());
+      final settled = detection.settle();
+      expect(settled.language, "en");
+      expect(settled.held, hasLength(1));
+    });
+  });
 }

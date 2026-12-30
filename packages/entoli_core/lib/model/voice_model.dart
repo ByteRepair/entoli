@@ -183,6 +183,7 @@ class TinyAsrModel extends RecognitionModel {
         tokens: "",
         downloads: [
           VoiceGzip(url: "$_tinyAsr/models/$pack.tzf.gz", bytes: bytes),
+          if (pack.contains("-")) _lidDownload,
         ],
       );
 
@@ -190,7 +191,18 @@ class TinyAsrModel extends RecognitionModel {
   List<String> get codes => pack.split("-");
 
   /// The download's own name, so the engine opens what the store wrote.
-  String get file => (downloads.single as VoiceGzip).path;
+  String get file => (downloads.first as VoiceGzip).path;
+
+  /// tinylid, which picks which of a multi-language pack's languages is
+  /// spoken where no voice language is set; null for a pack of one.
+  String? get lid => multilingual ? _lidDownload.path : null;
+
+  /// About 4 MB beside each multi-language pack rather than in every build,
+  /// iOS's included, which runs no TinyASR.
+  static const _lidDownload = VoiceGzip(
+    url: "$_tinyAsr/models/tinylid.bin.gz",
+    bytes: 3877996,
+  );
 
   /// What [code] calls itself, or [code] where the table has no entry.
   static String endonym(String code) => _endonyms[code] ?? code;
