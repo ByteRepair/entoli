@@ -519,6 +519,10 @@ jobs:
         with:
           slice: macos
 
+      - uses: ./.github/actions/tinyasr
+        with:
+          targets: macos-arm64
+
       - name: Build and sign the DMG
         env:
           IDENTITY: ${{ steps.cert.outputs.identity }}
@@ -534,6 +538,9 @@ jobs:
 
       - name: Check the media framework in the app
         run: tool/apple/check-media.sh build/macos/Build/Products/Release/Entoli.app/Contents
+
+      - name: Check TinyASR in the app
+        run: tool/apple/check-tinyasr.sh build/macos/Build/Products/Release/Entoli.app/Contents
 
       # The status decides, not notarytool's exit, so a rejection still prints
       # Apple's log. Three hours: the team's first submission outlasted one.
@@ -593,6 +600,10 @@ jobs:
       - name: Build the media libraries
         shell: msys2 {0}
         run: ./tool/media/build.sh win-x64
+
+      - uses: ./.github/actions/tinyasr
+        with:
+          targets: win-x64
 
       # Not the version code: FILEVERSION's 16-bit field overflows on it.
       - run: flutter build windows --release --build-number=0

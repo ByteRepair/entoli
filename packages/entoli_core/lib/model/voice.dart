@@ -76,6 +76,10 @@ abstract class Voice {
   /// everywhere.
   bool get hasModelCatalog => true;
 
+  /// Whether this build carries the TinyASR library its catalog rows need;
+  /// without it they are not offered.
+  Future<bool> hasTinyAsr() async => false;
+
   /// The native picks this platform's engines stand for: a true answer from
   /// [systemEngines] puts these in the installed set, and a null setting
   /// defaults to them. Null where there are none: the desktops whose engines

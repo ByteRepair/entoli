@@ -1,14 +1,33 @@
 # What listens and what speaks
 
-The core's `model/voice_model.dart` is the catalog, as const data: five
-recognition models and three speech ones, each naming its files, what it costs
-to fetch, and which sherpa family runs it, and the system sentinels beside them
-(Android's, iOS's and macOS's). A model Entoli can run is one someone wired an
-engine for, so a new entry is a line there and a case in `sherpa_voice.dart`.
+The core's `model/voice_model.dart` is the catalog: the recognition models and
+three speech ones, each naming its files, what it costs to fetch, and which
+engine runs it, and the system sentinels beside them (Android's, iOS's and
+macOS's). A model Entoli can run is one someone wired an engine for, so a new
+entry is a line there and, for a new family, a case in `sherpa_voice.dart`.
 
-Recognition models are fetched **file by file** from HuggingFace — two to five
-each — which skips the fp32 copies the release tarballs carry beside the int8
-ones: the SenseVoice tarball is 999 MB for a 228 MB model. Speech models arrive
+**Recognition is TinyASR first, Whisper small beside it.** TinyASR
+(`packages/entoli_tinyasr/`) is Telegram's streaming Zipformer: 37 INT4 packs,
+30 to 40 MB each, from one language to six. A pack hears **one language per
+session**, picked from `voiceLanguage` (`languageIn` in `tinyasr_voice.dart`)
+or the pack's first; `tinyAsrFor` names the pack for a language, one of only
+that language before a group holding it, as it spends no capacity on the
+others. Whisper small is the one fallback: any of 99 languages, unasked, at
+five times the size. Whisper tiny and base, Moonshine and SenseVoice are
+`retiredRecognitionModels`: still looked up and run, so a pick of one keeps
+working, but listed only while installed, to be deleted. No migration moves a
+pick off them: one to a pack not downloaded would leave voice mode deaf.
+
+Packs and their files are pinned to one HuggingFace revision, the library to
+the matching upstream commit (`tool/tinyasr/versions.sh`): a pack's format is
+versioned against the C API (`TinyAsrLibrary.apiVersion`). Each pack downloads
+its own `silero_vad.onnx` beside the `.tzf`: TinyASR reads Silero v5 or v6,
+and the asset below is v4, sherpa's. Both are published gzipped only, which is
+`VoiceGzip`: saved as `.gz`, gunzipped in an isolate, the `.gz` deleted.
+
+sherpa's recognition models are fetched **file by file** from HuggingFace,
+which skips the fp32 copies the release tarballs carry beside the int8 ones:
+the SenseVoice tarball is 999 MB for a 228 MB model. Speech models arrive
 as the official `.tar.bz2` and are unpacked, the way they are published. bz2
 in Dart runs at about 8 MB/s, so Kokoro spends a visible minute unpacking and
 the progress bar has an "Unpacking" phase of its own; the work is in an isolate

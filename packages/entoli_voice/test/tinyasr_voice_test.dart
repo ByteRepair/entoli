@@ -1,0 +1,86 @@
+import "package:entoli_core/model/download.dart";
+import "package:entoli_core/model/live_voice.dart" show LiveFailure;
+import "package:entoli_core/model/model_process.dart";
+import "package:entoli_core/model/voice.dart";
+import "package:entoli_core/model/voice_model.dart";
+import "package:entoli_core/model/voice_model_store.dart";
+import "package:entoli_voice/sherpa_voice.dart";
+import "package:entoli_voice/tinyasr_voice.dart";
+import "package:flutter_test/flutter_test.dart";
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  group("languageIn", () {
+    const loaded = ["uz-Latn", "uz-Cyrl", "ru"];
+    test("takes the asked language's variant", () {
+      expect(languageIn(loaded, "uz-Cyrl-UZ"), "uz-Cyrl");
+      expect(languageIn(loaded, "ru_RU.UTF-8"), "ru");
+    });
+
+    test("falls back to the pack's first", () {
+      expect(languageIn(loaded, "fr"), "uz-Latn");
+      expect(languageIn(loaded, null), "uz-Latn");
+    });
+  });
+
+  group("listener", () {
+    late _Process process;
+    late SherpaVoice voice;
+    setUp(() {
+      process = _Process();
+      voice = SherpaVoice(const _EmptyStore(), "/nowhere", process);
+    });
+
+    Future<String> refusal(RecognitionModel model) async {
+      try {
+        await voice.listener(HearOnDevice(model));
+      } on LiveFailure catch (e) {
+        return e.message.english;
+      }
+      fail("listened with ${model.id}");
+    }
+
+    test("a TinyASR pack in a build without TinyASR says so", () async {
+      expect(await refusal(defaultTinyAsr), contains("no TinyASR"));
+      expect(process.spawned, isEmpty);
+    });
+
+    test("a sherpa model not downloaded says so", () async {
+      final whisper = recognitionModels.firstWhere(
+        (m) => m.engine == VoiceEngine.whisper,
+      );
+      expect(await refusal(whisper), contains("not downloaded"));
+      expect(process.spawned, isEmpty);
+    });
+  });
+}
+
+class _EmptyStore extends VoiceModelStore {
+  const _EmptyStore();
+
+  @override
+  Future<Set<String>> installed() async => {};
+
+  @override
+  Future<String?> directoryOf(VoiceModel model) async => null;
+
+  @override
+  Stream<DownloadProgress> install(VoiceModel model) => const Stream.empty();
+
+  @override
+  Future<void> delete(VoiceModel model) async {}
+}
+
+class _Process implements ModelProcess {
+  final spawned = <String>[];
+
+  @override
+  Future<Worker> spawn(WorkerKind kind, List<Object?> argument) {
+    spawned.add(kind.name);
+    throw StateError("nothing should be spawned");
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}

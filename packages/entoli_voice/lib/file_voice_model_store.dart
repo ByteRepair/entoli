@@ -77,6 +77,7 @@ class FileVoiceModelStore extends VoiceModelStore {
         final target = switch (download) {
           VoiceFile(:final path) => p.join(dir.path, path),
           VoiceArchive() => p.join(dir.path, "_archive.tar.bz2"),
+          VoiceGzip(:final path) => p.join(dir.path, "$path.gz"),
         };
         received += await run.fetch(
           url: download.url,
@@ -85,11 +86,19 @@ class FileVoiceModelStore extends VoiceModelStore {
           done: received,
         );
         if (run.cancelled) return;
-        if (download is VoiceArchive) {
+        final unpack = switch (download) {
+          VoiceFile() => null,
+          VoiceArchive() => () => _unpackOffThread(target, dir.path),
+          VoiceGzip(:final path) => () => _gunzipOffThread(
+            target,
+            p.join(dir.path, path),
+          ),
+        };
+        if (unpack != null) {
           run.report(
             DownloadProgress(received: received, total: total, unpacking: true),
           );
-          await _unpackOffThread(target, dir.path);
+          await unpack();
         }
       }
       if (run.cancelled) return;
@@ -102,6 +111,16 @@ class FileVoiceModelStore extends VoiceModelStore {
   /// an isolate cannot be sent.
   static Future<void> _unpackOffThread(String archive, String into) =>
       Isolate.run(() => _unpack(archive, into));
+
+  /// Streamed, so a pack is never whole in memory twice; the `.gz` goes once
+  /// spent.
+  static Future<void> _gunzipOffThread(String gz, String to) =>
+      Isolate.run(() async {
+        await File(
+          gz,
+        ).openRead().transform(gzip.decoder).pipe(File(to).openWrite());
+        File(gz).deleteSync();
+      });
 
   /// bz2 to a tar beside it, then the tar's entries into [into] with each
   /// entry's first path segment dropped: the archives hold one top-level

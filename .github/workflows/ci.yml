@@ -128,6 +128,38 @@ jobs:
           path: tool/media/build/
           key: ${{ steps.sources-cache.outputs.cache-primary-key }}
 
+  # TinyASR built from its pinned commit and loaded through the binding with a
+  # real pack: an upstream API change fails here rather than on a device.
+  tinyasr:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: ./.github/actions/flutter-setup
+
+      - uses: ./.github/actions/tinyasr
+        with:
+          targets: linux-x64
+
+      # The smallest pack and the VAD, at the revision the catalog pins.
+      - name: Fetch a pack
+        run: |
+          set -euo pipefail
+          rev="$(grep -o 'TinyASR/resolve/[0-9a-f]*' packages/entoli_core/lib/model/voice_model.dart | cut -d/ -f3)"
+          for file in en-fa.tzf silero_vad.onnx; do
+            curl -fsSL "https://huggingface.co/TelegramMessenger/TinyASR/resolve/$rev/models/$file.gz" |
+              gunzip > "$RUNNER_TEMP/$file"
+          done
+
+      - run: flutter test
+        working-directory: packages/entoli_tinyasr
+        env:
+          ENTOLI_TINYASR_LIB: ${{ github.workspace }}/build/tinyasr/linux-x64/libtinyasr.so
+          ENTOLI_TINYASR_PACK: ${{ runner.temp }}/en-fa.tzf
+          ENTOLI_TINYASR_VAD: ${{ runner.temp }}/silero_vad.onnx
+
   # The Windows link is the one that is not the same everywhere: PDFium arrives
   # as a DLL over the C API and ImageMagick as static archives, which is why the
   # shim is built there and not just the Linux one. A windows runner costs more

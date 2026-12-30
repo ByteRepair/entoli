@@ -25,6 +25,7 @@ void main() {
       "/archive.tar.bz2": _archive(),
       "/model.onnx": List.filled(64, 7),
       "/tokens.txt": List.filled(64, 7),
+      "/model.onnx.gz": gzip.encode("weights".codeUnits),
     });
     store = FileVoiceModelStore(
       p.join(root.path, "models"),
@@ -133,6 +134,19 @@ void main() {
       expect(p.split(dir), containsAllInOrder(["models", "tts", "test-tts"]));
     },
   );
+
+  test("a gzipped file is saved unzipped, the .gz gone", () async {
+    final model = plainModel(
+      downloads: [VoiceGzip(url: url("/model.onnx.gz"), bytes: 1)],
+    );
+
+    await store.install(model).drain<void>();
+
+    final dir = await store.directoryOf(model);
+    expect(dir, isNotNull);
+    expect(File(p.join(dir!, "model.onnx")).readAsStringSync(), "weights");
+    expect(File(p.join(dir, "model.onnx.gz")).existsSync(), isFalse);
+  });
 
   test(
     "a voice from before the engine's dictionary is not installed",

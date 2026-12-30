@@ -29,6 +29,9 @@ class AndroidVoice extends Voice {
   bool get hasEngineInstalls => true;
 
   @override
+  Future<bool> hasTinyAsr() => _sherpa.hasTinyAsr();
+
+  @override
   Future<NativeVoiceEngines> systemEngines() => probeNativeEngines();
 
   /// What the synthesiser says it can speak; the recogniser is not asked,
@@ -53,7 +56,7 @@ class AndroidVoice extends Voice {
       (await openMicrophone()).dispose();
       listener = NativeSpeechRecognizer(language: language);
     } else if (hearing != null) {
-      listener = await _sherpa.sherpaListener(hearing);
+      listener = await _sherpa.listener(hearing, language: language);
     }
     // `speaker` is the sherpa catalog's idea of which voice in a model file to
     // use, and the system synthesiser has no such thing; the voice is the
