@@ -335,7 +335,7 @@ class SettingsSync {
   /// [doc]'s fields as an offer carries them, less the keys the node codecs
   /// encode themselves.
   WireFields _plainFields(SettingsDocument doc) =>
-      offeredFields(doc, app: doc, handled: nodeFields.keys);
+      offeredFields(doc, app: doc, handled: NodeFields.keys);
 
   /// [doc]'s fields as an offer carries them, the item-merged keys encoded by
   /// [nodeFields] from [nodeItems].
@@ -529,7 +529,7 @@ class SettingsSync {
         fields: offeredFields(
           doc,
           app: _ownDoc(data),
-          handled: nodeFields.keys,
+          handled: NodeFields.keys,
         ),
         state: state,
       ),
@@ -559,13 +559,13 @@ class SettingsSync {
             localWins: localWins,
             ownerWins: ownerWins,
           );
-    final settled = await nodeFields.merge(
+    final agreed = await _mergeNodes(
+      peerId,
+      state,
       fields,
       localWins: localWins,
       base: state.base,
     );
-    state.base = settled.base ?? state.base;
-    await ledger.write(peerId, state);
     // An offer of this device's still out is answered against this.
     if (_sent.containsKey(peerId) && data != null) {
       _sent[peerId] = nodeFields.all();
@@ -576,8 +576,30 @@ class SettingsSync {
       reply: true,
       fields: replica == null
           ? const {}
-          : _fieldsOf(replica, nodeItems: settled.agreed),
+          : _fieldsOf(replica, nodeItems: agreed),
     );
+  }
+
+  /// Merges the item-merged settings [fields] carry with this device's, keeps
+  /// the pair's base where no codec is bound, and writes the ledger. Answers
+  /// what the pair now agrees.
+  Future<SyncedItems> _mergeNodes(
+    String peerId,
+    SettingsPairState state,
+    WireFields fields, {
+    required bool localWins,
+    required MergeBase? base,
+    bool agreedIsTheirs = false,
+  }) async {
+    final settled = await nodeFields.merge(
+      fields,
+      localWins: localWins,
+      base: base,
+      agreedIsTheirs: agreedIsTheirs,
+    );
+    state.base = settled.base ?? state.base;
+    await ledger.write(peerId, state);
+    return settled.agreed;
   }
 
   /// The offering device's replica merged with [fields], and this device's
@@ -597,7 +619,7 @@ class SettingsSync {
       fields,
       scope: SettingScope.app,
       localWins: false,
-      handled: nodeFields.keys,
+      handled: NodeFields.keys,
     );
     // This device's newer every-device values go back for the owner to
     // take from the reply.
@@ -607,7 +629,7 @@ class SettingsSync {
       scope: SettingScope.app,
       app: own,
       localWins: ownerWins,
-      handled: nodeFields.keys,
+      handled: NodeFields.keys,
     );
     changed |= nodeFields.mergeReplica(replica, fields);
     if (changed) await data.persist(SettingAddress.app(origin));
@@ -628,7 +650,7 @@ class SettingsSync {
       scope: SettingScope.app,
       app: own,
       localWins: localWins,
-      handled: nodeFields.keys,
+      handled: NodeFields.keys,
     );
     if (changed) {
       await data.persist(SettingAddress.app(SettingsOrigin.here));
@@ -651,14 +673,14 @@ class SettingsSync {
     // device's own keys are its own to write.
     if (data != null) await _mergeOwn(data, offer.fields, localWins: localWins);
     final missed = _missed.remove(peerId);
-    final settled = await nodeFields.merge(
+    await _mergeNodes(
+      peerId,
+      state,
       offer.fields,
       localWins: localWins,
       base: offered == null ? state.base : nodeFields.baseOf(offered),
       agreedIsTheirs: true,
     );
-    state.base = settled.base ?? state.base;
-    await ledger.write(peerId, state);
     if (data == null) return;
     final own = _ownDoc(data);
     // The node kinds are settled item by item above and reach the peer
@@ -668,7 +690,7 @@ class SettingsSync {
     if (missed ||
         !sameFields(mineNow, {
           for (final MapEntry(:key, :value) in offer.fields.entries)
-            if (!nodeFields.keys.contains(key)) key: value,
+            if (!NodeFields.keys.contains(key)) key: value,
         })) {
       await _offer(peerId);
     }
@@ -778,7 +800,9 @@ class SettingsSync {
       }
     }
     if (merged.isNotEmpty) {
-      final settled = await nodeFields.merge(
+      await _mergeNodes(
+        peerId,
+        state,
         {
           for (final MapEntry(:key, :value) in merged.entries)
             key: wireFieldOf(value["v"], Stamp(at: now, by: peerId)),
@@ -786,8 +810,6 @@ class SettingsSync {
         localWins: true,
         base: state.base,
       );
-      state.base = settled.base ?? state.base;
-      await ledger.write(peerId, state);
     }
     return null;
   }

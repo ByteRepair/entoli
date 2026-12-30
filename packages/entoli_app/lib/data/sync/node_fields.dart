@@ -47,14 +47,11 @@ class NodeFields {
   /// through the app's codec for it, under its own key.
   static final _settings = SettingKeys.itemMerged;
 
-  /// The keys those codecs encode themselves.
-  static final _keys = Set<String>.unmodifiable({
-    for (final setting in _settings) setting.key,
-  });
-
   /// The keys the codecs encode themselves, which the document's own merge
   /// leaves to them.
-  Set<String> get keys => _keys;
+  static final Set<String> keys = Set.unmodifiable({
+    for (final setting in _settings) setting.key,
+  });
 
   /// Every item the bound codec holds: what an offer of this device's carries.
   SyncedItems all() {
