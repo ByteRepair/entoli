@@ -15,20 +15,23 @@ const tinyAsrWorker = WorkerKind("tinyasr-listen", _tinyAsrWorker);
 
 void _tinyAsrWorker((SendPort, List<Object?>) init) async {
   final (reply, argument) = init;
-  final [library as String, tzf as String, vad as String, asked as String?] =
-      argument;
   final port = ReceivePort();
+  // First, so arguments that do not unpack fail the start rather than hang it.
   reply.send(port.sendPort);
 
+  var pack = "TinyASR";
   TinyAsrModels? models;
   TinyAsrSession? session;
   var language = "";
   try {
+    final [library as String, tzf as String, vad as String, asked as String?] =
+        argument;
+    pack = "TinyASR (${p.basename(tzf)})";
     models = TinyAsrLibrary.open(library).load(tzf, vad, threads: 2);
     language = languageIn(models.languages, asked);
     session = models.session(language);
   } catch (e) {
-    reply.send(["failed", "TinyASR (${p.basename(tzf)}): $e"]);
+    reply.send(["failed", "$pack: $e"]);
   }
 
   final turns = TinyAsrTurns();
@@ -63,7 +66,7 @@ void _tinyAsrWorker((SendPort, List<Object?>) init) async {
     }
   } catch (e) {
     // Uncaught, the isolate would die with nobody told and the pack loaded.
-    reply.send(["failed", "TinyASR (${p.basename(tzf)}): $e"]);
+    reply.send(["failed", "$pack: $e"]);
   }
   session?.free();
   models?.free();
