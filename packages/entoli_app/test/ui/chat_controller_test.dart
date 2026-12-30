@@ -25,8 +25,6 @@ import "package:entoli_core/model/permission.dart";
 import "package:entoli_core/model/l10n/translation.dart" show englishWords;
 import "package:entoli_core/model/project_settings.dart"
     show OmadaOrdering, ProjectSettings;
-import "package:entoli_core/model/settings/address.dart";
-import "package:entoli_core/model/settings/origin.dart";
 import "package:entoli_core/model/prompt_library.dart"
     show PromptDocument, PromptLibrary;
 import "package:entoli_app/providers.dart"
@@ -3033,11 +3031,7 @@ void main() {
             decision: PermissionDecision.deny,
           ),
         ];
-      await app.stored.writeAll(
-        project.doc,
-        const SettingAddress.project(SettingsOrigin.here),
-      );
-      app.container.invalidate(projectSettingsProvider(null));
+      await app.seedProjectSettings(project);
 
       final controller2 = app.container.read(hostedChatOf(id));
       await controller2.send("again");

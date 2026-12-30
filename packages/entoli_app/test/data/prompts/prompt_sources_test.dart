@@ -22,8 +22,6 @@ import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/prompt_library.dart";
 import "package:entoli_core/model/skill_listing.dart";
 import "package:entoli_core/model/project_settings.dart";
-import "package:entoli_core/model/settings/address.dart";
-import "package:entoli_core/model/settings/origin.dart";
 
 import "../../harness.dart";
 import "../../repo.dart";
@@ -48,9 +46,10 @@ Future<void> seedProject(
   required bool omada,
 }) async {
   Directory(config.projectDir(project: project)).createSync(recursive: true);
-  await settingsIn(config).writeAll(
+  await seedHereDoc(
+    config,
     (ProjectSettings()..omada = omada).doc,
-    SettingAddress.project(SettingsOrigin.here, project: project),
+    project: project,
   );
 }
 

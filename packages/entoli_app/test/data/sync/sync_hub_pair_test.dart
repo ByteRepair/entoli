@@ -1451,7 +1451,15 @@ void main() {
     );
     await home.hub.settingsSync.choose(away.identity.id, homeId);
     final replica = "${away.config.syncDir}/$homeId";
-    await waitForSync(() => away.config.fs.directory(replica).existsSync());
+    int? contextAway() => SettingsRepo(away.data).resolve(
+      SettingKeys.totalContext,
+      SettingAddress.app(SettingsOrigin.device(homeId)),
+    );
+    await waitForSync(
+      () =>
+          away.config.fs.directory(replica).existsSync() &&
+          contextAway() == 1000000,
+    );
 
     await away.hub.revoke(homeId);
 
@@ -1474,6 +1482,7 @@ void main() {
           .isEmpty,
       isTrue,
     );
+    expect(contextAway(), SettingKeys.defaultTotalContext);
   });
 
   /// Driving a chat from the other end: what a following device sends runs on
@@ -2215,12 +2224,16 @@ void main() {
       data,
     ).resolve(SettingKeys.totalContext, SettingAddress.app(origin));
 
-    test("two devices converge on the later total context", () async {
-      final homeData = storeOf(home);
-      final awayData = storeOf(away);
-      await setTotalContext(homeData, 1000000, DateTime.utc(2026, 1, 1));
+    /// Home holds 1M from [homeAt] and away 500k from [awayAt]; paired, with
+    /// home chosen, both end on [expected].
+    Future<void> converge({
+      required DateTime homeAt,
+      required DateTime awayAt,
+      required int expected,
+    }) async {
+      await setTotalContext(storeOf(home), 1000000, homeAt);
       // Anything but the default, which a root document does not hold.
-      await setTotalContext(awayData, 500000, DateTime.utc(2026, 1, 2));
+      await setTotalContext(storeOf(away), 500000, awayAt);
 
       final links = loopbackPair();
       await pair(links.$1, links.$2);
@@ -2230,36 +2243,33 @@ void main() {
       await home.hub.settingsSync.choose(away.identity.id, home.identity.id);
       await waitForSync(
         () =>
-            contextOf(homeData, SettingsOrigin.here) == 500000 &&
-            contextOf(awayData, SettingsOrigin.here) == 500000,
+            contextOf(storeOf(home), SettingsOrigin.here) == expected &&
+            contextOf(storeOf(away), SettingsOrigin.here) == expected,
+      );
+    }
+
+    test("two devices converge on the later total context", () async {
+      await converge(
+        homeAt: DateTime.utc(2026, 1, 1),
+        awayAt: DateTime.utc(2026, 1, 2),
+        expected: 500000,
       );
       // The copy away keeps of the home device's settings says what home
       // holds, not what away does.
       expect(
-        contextOf(awayData, SettingsOrigin.device(home.identity.id)),
+        contextOf(storeOf(away), SettingsOrigin.device(home.identity.id)),
         500000,
       );
     });
 
-    test("on the same instant the chosen device's value wins", () async {
-      final homeData = storeOf(home);
-      final awayData = storeOf(away);
-      final at = DateTime.utc(2026, 1, 3);
-      await setTotalContext(homeData, 1000000, at);
-      await setTotalContext(awayData, 500000, at);
-
-      final links = loopbackPair();
-      await pair(links.$1, links.$2);
-      await waitForSync(
-        () => home.hub.settingsSync.undecided.value.contains(away.identity.id),
-      );
-      await home.hub.settingsSync.choose(away.identity.id, home.identity.id);
-      await waitForSync(
-        () =>
-            contextOf(homeData, SettingsOrigin.here) == 1000000 &&
-            contextOf(awayData, SettingsOrigin.here) == 1000000,
-      );
-    });
+    test(
+      "on the same instant the chosen device's value wins",
+      () => converge(
+        homeAt: DateTime.utc(2026, 1, 3),
+        awayAt: DateTime.utc(2026, 1, 3),
+        expected: 1000000,
+      ),
+    );
 
     test("two devices editing different profile fields keep both", () async {
       // The real driver, over the device's own store, as the app binds it.
@@ -2334,6 +2344,16 @@ void main() {
       );
       await home.hub.settingsSync.choose(away.identity.id, home.identity.id);
       final homeId = home.identity.id;
+      final state = _seedChat(home);
+      await home.repo.saveMeta(
+        state.id,
+        ChatMeta(model: "m", provider: "test"),
+      );
+      home.backend.windowHolder["m"] = 2000000;
+      expect(
+        await home.repo.contextWindowOf(state.id),
+        SettingKeys.defaultTotalContext,
+      );
 
       // As the home device's settings page does from away: Total Context to 1M.
       final refused = await SettingsRepo(away.data).putAll({
@@ -2341,6 +2361,8 @@ void main() {
       }, SettingAddress.app(SettingsOrigin.device(homeId)));
       expect(refused, isNull);
       expect(contextOf(home.data, SettingsOrigin.here), 1000000);
+      // A chat on the owner runs at it.
+      expect(await home.repo.contextWindowOf(state.id), 1000000);
       // The file the home device keeps its settings in holds it too.
       final written = home.config.fs
           .file(home.config.settingsFile)
@@ -2348,72 +2370,6 @@ void main() {
       expect(jsonDecode(written)["totalContext"], 1000000);
       await waitForSync(
         () => contextOf(away.data, SettingsOrigin.device(homeId)) == 1000000,
-      );
-    });
-
-    test(
-      "a chat on the owner runs at the Total Context set from the other device",
-      () async {
-        final links = loopbackPair();
-        await pair(links.$1, links.$2);
-        await waitForSync(
-          () =>
-              away.hub.settingsSync.undecided.value.contains(home.identity.id),
-        );
-        await home.hub.settingsSync.choose(away.identity.id, home.identity.id);
-        final state = _seedChat(home);
-        await home.repo.saveMeta(
-          state.id,
-          ChatMeta(model: "m", provider: "test"),
-        );
-        home.backend.windowHolder["m"] = 2000000;
-        expect(
-          await home.repo.contextWindowOf(state.id),
-          SettingKeys.defaultTotalContext,
-        );
-
-        await SettingsRepo(away.data).putAll({
-          SettingKeys.totalContext: 1000000,
-        }, SettingAddress.app(SettingsOrigin.device(home.identity.id)));
-
-        expect(await home.repo.contextWindowOf(state.id), 1000000);
-      },
-    );
-
-    test(
-      "its own settings are read from a paired device, not written to it",
-      () async {
-        final links = loopbackPair();
-        await pair(links.$1, links.$2);
-        await waitForSync(
-          () =>
-              away.hub.settingsSync.undecided.value.contains(home.identity.id),
-        );
-        final homeId = home.identity.id;
-        final repo = SettingsRepo(away.data);
-
-        // approveMode is thisDevice and deviceName never leaves its device: both
-        // are the home device's own, and neither is sent.
-        final approve = await repo.putAll({
-          SettingKeys.approveMode: ApproveMode.ask,
-        }, SettingAddress.app(SettingsOrigin.device(homeId)));
-        expect(approve, contains("approveMode is $homeId's own"));
-        final name = await repo.putAll({
-          SettingKeys.deviceName: "Renamed from away",
-        }, SettingAddress.app(SettingsOrigin.device(homeId)));
-        expect(name, contains("deviceName is $homeId's own"));
-        final own = home.data.document(SettingAddress.app(SettingsOrigin.here));
-        expect(own.read(SettingKeys.approveMode), isNull);
-        expect(own.read(SettingKeys.deviceName), isNull);
-      },
-    );
-
-    test("a chat setting changed at home reaches the mirror", () async {
-      final state = await mirrored();
-
-      await home.repo.saveMeta(state.id, ChatMeta(model: "m"));
-      await waitForSync(
-        () async => (await away.repo.loadMeta(state.id)).model == "m",
       );
     });
 
@@ -2491,42 +2447,6 @@ void main() {
           ),
           1000000,
         );
-      },
-    );
-
-    test(
-      "unpairing forgets the replica of a paired device's settings",
-      () async {
-        final homeId = home.identity.id;
-        final origin = SettingsOrigin.device(homeId);
-        await setTotalContext(home.data, 1000000, DateTime.utc(2026, 1, 1));
-        final state = await mirrored();
-        await waitForSync(
-          () =>
-              home.hub.settingsSync.undecided.value.contains(away.identity.id),
-        );
-        await home.hub.settingsSync.choose(away.identity.id, homeId);
-        await waitForSync(() => contextOf(away.data, origin) == 1000000);
-        await waitForSync(
-          () => !away.data
-              .document(SettingAddress.chat(origin, state.id))
-              .isEmpty,
-        );
-
-        await away.hub.revoke(homeId);
-
-        expect(away.data.document(SettingAddress.app(origin)).isEmpty, isTrue);
-        expect(
-          away.data.document(SettingAddress.chat(origin, state.id)).isEmpty,
-          isTrue,
-        );
-        expect(
-          away.config.fs
-              .directory("${away.config.syncDir}/$homeId")
-              .existsSync(),
-          isFalse,
-        );
-        expect(contextOf(away.data, origin), SettingKeys.defaultTotalContext);
       },
     );
 

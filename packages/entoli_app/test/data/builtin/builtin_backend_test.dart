@@ -37,9 +37,7 @@ import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/model_info.dart";
 import "package:entoli_core/model/permission.dart";
 import "package:entoli_core/model/prompt_library.dart";
-import "package:entoli_core/model/settings/address.dart";
 import "package:entoli_core/model/settings/keys.dart";
-import "package:entoli_core/model/settings/origin.dart";
 import "package:entoli_core/model/shell.dart";
 import "package:entoli_core/agent/builtin_options.dart";
 import "package:entoli_core/agent/templates.dart" show entoliCreditTrailer;
@@ -1008,9 +1006,7 @@ void main() {
           final backend = backendOver([
             [finish],
           ]);
-          await settingsIn(config).putAll({
-            SettingKeys.totalContext: 32000,
-          }, SettingAddress.app(SettingsOrigin.here));
+          await seedHere(config, {SettingKeys.totalContext: 32000});
           final project = File(config.projectInstructionsFile());
           project.writeAsStringSync("p" * 120000);
 
@@ -3075,9 +3071,7 @@ void main() {
         "the next", () async {
       // A window the model's catalog does not know is the settings' guess,
       // small enough here that the two big messages cannot share an ask.
-      await settingsIn(config).putAll({
-        SettingKeys.totalContext: 8192,
-      }, SettingAddress.app(SettingsOrigin.here));
+      await seedHere(config, {SettingKeys.totalContext: 8192});
       final backend = backendOver([
         [saidOnly("<summary>the first half</summary>")],
         [saidOnly("<summary>all of it</summary>")],
@@ -3126,9 +3120,7 @@ void main() {
 
     test("a step too big for an ask alone keeps its ends and says what was "
         "cut", () async {
-      await settingsIn(config).putAll({
-        SettingKeys.totalContext: 8192,
-      }, SettingAddress.app(SettingsOrigin.here));
+      await seedHere(config, {SettingKeys.totalContext: 8192});
       final backend = backendOver([
         [saidOnly("<summary>greeted</summary>")],
         [saidOnly("<summary>done</summary>")],

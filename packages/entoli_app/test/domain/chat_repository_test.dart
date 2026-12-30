@@ -356,13 +356,7 @@ void main() {
       );
 
       expect((await repo.loadMeta(chat.state.id)).model, "qwen-2.5");
-      expect(
-        ChatMeta.fromJson(
-          jsonDecode(File(config.metaFile(chat.state.id)).readAsStringSync())
-              as Map<String, dynamic>,
-        ).model,
-        "qwen-2.5",
-      );
+      expect(metaOnDisk(config, chat.state.id).model, "qwen-2.5");
     });
 
     // Written before the meta, or the store files the meta under the default
@@ -529,10 +523,10 @@ void main() {
         final policy = backend.prompts.last.settings.policy;
         expect((await policy()).classifier, (providerId: null, modelId: null));
 
-        await settingsIn(config).putAll({
+        await seedHere(config, {
           SettingKeys.classifierProviderId: "judge",
           SettingKeys.classifierModelId: "judge-model",
-        }, const SettingAddress.app(SettingsOrigin.here));
+        });
 
         expect((await policy()).classifier, (
           providerId: "judge",
@@ -1078,16 +1072,15 @@ void main() {
       pattern: "podman *",
       decision: PermissionDecision.allow,
     );
-    await settingsIn(config).writeAll(
+    await seedHereDoc(
+      config,
       ProjectSettings(
         permissions: [podman],
         writableDirs: ["~/.local/share"],
       ).doc,
-      const SettingAddress.project(SettingsOrigin.here, project: "work"),
+      project: "work",
     );
-    await settingsIn(config).putAll({
-      SettingKeys.sandbox: false,
-    }, const SettingAddress.project(SettingsOrigin.here));
+    await seedHere(config, {SettingKeys.sandbox: false}, defaultProject: true);
     await repo.saveMeta(
       chat.state.id,
       ChatMeta(approveMode: ApproveMode.never),
@@ -1120,9 +1113,9 @@ void main() {
         )
         .toList();
     final policy = backend.prompts.last.settings.policy;
-    await settingsIn(config).putAll({
+    await seedHere(config, {
       SettingKeys.writableDirs: ["/srv/repo", "/srv/data"],
-    }, const SettingAddress.project(SettingsOrigin.here, project: "work"));
+    }, project: "work");
     await repo.saveMeta(chat.state.id, ChatMeta(writableDirs: ["/srv/repo"]));
 
     expect((await policy()).writableDirs, ["/srv/repo", "/srv/data"]);
@@ -1136,12 +1129,10 @@ void main() {
     await writeChatVia(repo, other);
     final app = tempDir().path;
     final defaults = tempDir().path;
-    await settingsIn(config).putAll({
-      SettingKeys.projectFolder: app,
-    }, const SettingAddress.project(SettingsOrigin.here, project: "work"));
-    await settingsIn(config).putAll({
+    await seedHere(config, {SettingKeys.projectFolder: app}, project: "work");
+    await seedHere(config, {
       SettingKeys.projectFolder: defaults,
-    }, const SettingAddress.project(SettingsOrigin.here));
+    }, defaultProject: true);
     Future<TurnSettings> settingsOf(String id) async {
       await repo
           .sendPrompt(

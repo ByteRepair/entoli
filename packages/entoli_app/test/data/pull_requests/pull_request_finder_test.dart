@@ -3,9 +3,7 @@ import "dart:convert";
 import "package:entoli_app/data/pull_requests/pull_request_finder.dart";
 import "package:entoli_core/model/config.dart";
 import "package:entoli_core/model/models.dart";
-import "package:entoli_core/model/settings/address.dart";
 import "package:entoli_core/model/settings/keys.dart";
-import "package:entoli_core/model/settings/origin.dart";
 import "package:entoli_core/model/shell.dart"
     show ShellResult, UnavailableShell;
 import "package:entoli_shell/host_project_folders.dart";
@@ -174,9 +172,9 @@ void main() {
   });
 
   test("under the project's own environment", () async {
-    await settingsIn(config).putAll({
+    await seedHere(config, {
       SettingKeys.environment: {"GH_TOKEN": "work"},
-    }, const SettingAddress.project(SettingsOrigin.here));
+    }, defaultProject: true);
 
     await find([_pr(1, PullRequestState.open)]);
 

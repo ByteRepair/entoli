@@ -1,14 +1,10 @@
-import "dart:convert";
 import "dart:io";
 
 import "package:file/local.dart";
 import "package:clock/clock.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/model/config.dart";
-import "package:entoli_core/store/file_chat_store.dart";
-import "package:entoli_core/model/app_data.dart";
 import "package:entoli_core/model/app_settings.dart";
-import "package:entoli_core/model/chat_meta.dart";
 import "package:entoli_core/model/chat_repository.dart";
 import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/models.dart" show Chat, ChatState;
@@ -20,7 +16,7 @@ import "package:entoli_core/model/turn_sender.dart";
 import "package:entoli_core/model/temp_chat_ttl.dart";
 
 import "../fakes.dart";
-import "../harness.dart" show withAppSettings;
+import "../harness.dart" show metaOnDisk, repoOver;
 
 void main() {
   late Directory tmp;
@@ -35,13 +31,10 @@ void main() {
     if (tmp.existsSync()) tmp.deleteSync(recursive: true);
   });
 
-  ChatRepository repo() => ChatRepository(
-    FileChatStore(config),
+  ChatRepository repo() => repoOver(
+    config,
     FakeBackend(),
-    withAppSettings(
-      AppData(config),
-      AppSettings(defaultProviderId: "anthropic", defaultModelId: "claude"),
-    ),
+    AppSettings(defaultProviderId: "anthropic", defaultModelId: "claude"),
   );
 
   /// The runner with its callbacks and fake driver captured for assertions.
@@ -145,10 +138,7 @@ void main() {
         const [],
       );
 
-      final meta = ChatMeta.fromJson(
-        jsonDecode(File(config.metaFile(result.chatId)).readAsStringSync())
-            as Map<String, dynamic>,
-      );
+      final meta = metaOnDisk(config, result.chatId);
       expect(meta.approveMode, ApproveMode.never);
       expect(meta.headless, true);
       expect(meta.tempChatTtl, TempChatTtl.off);
@@ -161,10 +151,7 @@ void main() {
     final (run, _, _) = runner(repository);
     final result = await run.run(trigger(), "", const []);
 
-    final meta = ChatMeta.fromJson(
-      jsonDecode(File(config.metaFile(result.chatId)).readAsStringSync())
-          as Map<String, dynamic>,
-    );
+    final meta = metaOnDisk(config, result.chatId);
     expect(meta.tempChatTtl, isNull);
   });
 

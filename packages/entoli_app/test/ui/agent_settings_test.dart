@@ -6,8 +6,6 @@ import "package:entoli_core/model/confinement.dart";
 import "package:entoli_core/model/llm_provider.dart";
 import "package:entoli_core/model/permission.dart";
 import "package:entoli_core/model/project_settings.dart";
-import "package:entoli_core/model/settings/address.dart";
-import "package:entoli_core/model/settings/origin.dart";
 import "package:entoli_app/providers.dart";
 import "package:entoli_app/ui/settings/provider_picker.dart"
     show CardBox, ProviderCard, ProviderPickerPage;
@@ -599,14 +597,7 @@ void main() {
             decision: PermissionDecision.allow,
           ),
         ];
-      await io(
-        tester,
-        () => app.stored.writeAll(
-          settings.doc,
-          const SettingAddress.project(SettingsOrigin.here),
-        ),
-      );
-      app.container.invalidate(projectSettingsProvider(null));
+      await io(tester, () => app.seedProjectSettings(settings));
       await pumpSettings(tester, app, SettingsCategory.terminal);
       await scrollTo(tester, find.text("Permissions"));
 
@@ -707,14 +698,7 @@ void main() {
             network: true,
           ),
         ];
-      await io(
-        tester,
-        () => app.stored.writeAll(
-          settings.doc,
-          const SettingAddress.project(SettingsOrigin.here),
-        ),
-      );
-      app.container.invalidate(projectSettingsProvider(null));
+      await io(tester, () => app.seedProjectSettings(settings));
       await pumpSettings(tester, app, SettingsCategory.terminal);
       final row = find.text("Shell commands (bash): podman *");
       await scrollTo(tester, row);
@@ -745,14 +729,7 @@ void main() {
             writes: ["/run/user/1000/libpod"],
           ),
         ];
-      await io(
-        tester,
-        () => app.stored.writeAll(
-          settings.doc,
-          const SettingAddress.project(SettingsOrigin.here),
-        ),
-      );
-      app.container.invalidate(projectSettingsProvider(null));
+      await io(tester, () => app.seedProjectSettings(settings));
       await pumpSettings(tester, app, SettingsCategory.terminal);
       final row = find.text("Shell commands (bash): podman *");
       await scrollTo(tester, row);

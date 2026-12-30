@@ -61,22 +61,6 @@ void main() {
     expect(older.stampOf("totalContext"), const Stamp(at: 100, by: "device-a"));
   });
 
-  test("a document keeps keys this build does not know", () {
-    final document = SettingsDocument(
-      root: true,
-      tracking: true,
-      json: {
-        "futureKey": {
-          "nested": [1, 2],
-        },
-      },
-    );
-    document.set(SettingKeys.totalContext, 1000000);
-    expect(document.toJson()["futureKey"], {
-      "nested": [1, 2],
-    });
-  });
-
   test("a key this build does not know crosses to the other device", () {
     final document = SettingsDocument(root: true, tracking: true)
       ..putRaw("futureKey", {

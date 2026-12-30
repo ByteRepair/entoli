@@ -6,8 +6,6 @@ import "package:entoli_app/data/local/file_secret_store.dart";
 import "package:entoli_core/model/app_secrets.dart";
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/secret_store.dart";
-import "package:entoli_core/model/settings/address.dart";
-import "package:entoli_core/model/settings/origin.dart";
 import "package:flutter_test/flutter_test.dart";
 
 import "../harness.dart";
@@ -43,10 +41,7 @@ void main() {
       final secrets = secretsOver();
 
       await secrets.setProviderKey("ollama-cloud", "sk-1");
-      await settingsIn(config).writeAll(
-        AppSettings(llmProviders: const []).doc,
-        const SettingAddress.app(SettingsOrigin.here),
-      );
+      await seedHereDoc(config, AppSettings(llmProviders: const []).doc);
 
       // Through the store, the way a second process would read it.
       final stored = utf8.decode(

@@ -74,9 +74,7 @@ void main() {
     "carries the provider keys only where asked, and restores them",
     () async {
       final config = container.read(appConfigProvider);
-      final settings = settingsIn(config);
-      const at = SettingAddress.app(SettingsOrigin.here);
-      await settings.putAll({
+      await seedHere(config, {
         SettingKeys.llmProviders: const [
           LlmProviderConfig(
             id: "openai",
@@ -84,13 +82,13 @@ void main() {
             baseUrl: "https://api.openai.com/v1",
           ),
         ],
-      }, at);
+      });
       await secrets.setProviderKey("openai", "sk-1");
       final busy = container.read(backupBusyProvider.notifier);
       await busy.run(busy.export);
       expect((await openBackup(handoff.saved.last.path)).providerKeys, isEmpty);
 
-      await settings.putAll({SettingKeys.backupProviderKeys: true}, at);
+      await seedHere(config, {SettingKeys.backupProviderKeys: true});
       await busy.run(busy.export);
       final backup = await openBackup(handoff.saved.last.path);
       expect(backup.providerKeys, {"openai": "sk-1"});
@@ -113,9 +111,7 @@ void main() {
       await busy.run(busy.export);
       expect((await openBackup(handoff.saved.last.path)).mcpSecrets, isEmpty);
 
-      await settingsIn(config).putAll({
-        SettingKeys.backupMcpSecrets: true,
-      }, SettingAddress.app(SettingsOrigin.here));
+      await seedHere(config, {SettingKeys.backupMcpSecrets: true});
       await busy.run(busy.export);
       final backup = await openBackup(handoff.saved.last.path);
       expect(backup.mcpSecrets, {"s1.header.X-Api-Key": "sk-2"});

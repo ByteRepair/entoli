@@ -23,9 +23,7 @@ import "package:entoli_core/model/room/background.dart";
 import "package:entoli_core/model/room/chat_room.dart";
 import "package:entoli_core/model/room/room_state.dart";
 import "package:entoli_core/model/room/sub_agent_rooms.dart";
-import "package:entoli_core/model/settings/address.dart";
 import "package:entoli_core/model/settings/keys.dart";
-import "package:entoli_core/model/settings/origin.dart";
 import "package:entoli_core/model/shell.dart";
 import "package:entoli_core/model/sub_agents.dart";
 import "package:entoli_core/model/sub_sessions.dart";
@@ -139,9 +137,7 @@ void main() {
     // Filed before the repo's settings are held over the file: a later write
     // to it would replace them.
     if (maxDepth != null) {
-      await settingsIn(config).putAll({
-        SettingKeys.subAgentMaxDepth: maxDepth,
-      }, const SettingAddress.app(SettingsOrigin.here));
+      await seedHere(config, {SettingKeys.subAgentMaxDepth: maxDepth});
     }
     final data = AppData(config);
     store = _HeldStore(config);

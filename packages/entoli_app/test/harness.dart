@@ -1,4 +1,5 @@
 import "dart:async";
+import "dart:convert";
 import "dart:io";
 
 import "package:file/memory.dart";
@@ -510,11 +511,25 @@ class TestApp {
   /// holding the old ones has to read again: the notifier is how the app would
   /// tell them, and this goes behind its back.
   Future<void> seedSettings(AppSettings settings) async {
-    final refused = await SettingsRepo(
-      container.read(appDataProvider),
-    ).writeAll(settings.doc, SettingAddress.app(SettingsOrigin.here));
-    if (refused != null) throw StateError(refused);
+    await _landed(
+      stored.writeAll(settings.doc, SettingAddress.app(SettingsOrigin.here)),
+    );
     container.invalidate(appSettingsProvider);
+  }
+
+  /// [project]'s settings on disk (null: the default project's), as
+  /// [seedSettings] writes the app's.
+  Future<void> seedProjectSettings(
+    ProjectSettings settings, {
+    String? project,
+  }) async {
+    await _landed(
+      stored.writeAll(
+        settings.doc,
+        SettingAddress.project(SettingsOrigin.here, project: project),
+      ),
+    );
+    container.invalidate(projectSettingsProvider(project));
   }
 
   /// Each paired device's projects listed apart from this device's rather than
@@ -561,10 +576,7 @@ class TestApp {
       chatId,
       project: await repo.projectOf(chatId),
     );
-    final refused = await SettingsRepo(
-      container.read(appDataProvider),
-    ).writeAll(meta.doc, at);
-    if (refused != null) throw StateError(refused);
+    await _landed(stored.writeAll(meta.doc, at));
   }
 
   /// A seeded chat made temporary at the chat level; `reanchor` is
@@ -1300,6 +1312,37 @@ Future<AppConfig> loadedTempConfig() =>
 /// [TestApp.stored] is.
 SettingsRepo settingsIn(AppConfig config) => SettingsRepo(AppData(config));
 
+/// [values] set in this device's app settings, or [project]'s where given
+/// (the default project's where [defaultProject]); a refusal throws, as in
+/// [TestApp.seedSettings].
+Future<void> seedHere(
+  AppConfig config,
+  Map<Setting, Object?> values, {
+  String? project,
+  bool defaultProject = false,
+}) => _landed(
+  settingsIn(config).putAll(values, _hereAt(project, defaultProject)),
+);
+
+/// [doc] written over this device's app settings, or [project]'s where given,
+/// as [seedHere] writes.
+Future<void> seedHereDoc(
+  AppConfig config,
+  SettingsDocument doc, {
+  String? project,
+}) => _landed(settingsIn(config).writeAll(doc, _hereAt(project, false)));
+
+SettingAddress _hereAt(String? project, bool defaultProject) =>
+    project == null && !defaultProject
+    ? const SettingAddress.app(SettingsOrigin.here)
+    : SettingAddress.project(SettingsOrigin.here, project: project);
+
+/// A seeding write that did not land would leave the test asserting on the
+/// wrong state.
+Future<void> _landed(Future<String?> write) async {
+  if (await write case final refused?) throw StateError(refused);
+}
+
 /// [data] holding [settings] as this device's app settings, in memory only:
 /// a write to the settings file through another store replaces them.
 AppData withAppSettings(AppData data, AppSettings settings) {
@@ -1308,6 +1351,24 @@ AppData withAppSettings(AppData data, AppSettings settings) {
       .restore(settings.doc);
   return data;
 }
+
+/// A repository over [config]'s chats, holding [settings] as
+/// [withAppSettings] does.
+ChatRepository repoOver(
+  AppConfig config,
+  AgentBackend backend,
+  AppSettings settings,
+) => ChatRepository(
+  FileChatStore(config),
+  backend,
+  withAppSettings(AppData(config), settings),
+);
+
+/// The chat's meta file as written, not as the repository resolves it.
+ChatMeta metaOnDisk(AppConfig config, String chatId) => ChatMeta.fromJson(
+  jsonDecode(config.fs.file(config.metaFile(chatId)).readAsStringSync())
+      as Map<String, dynamic>,
+);
 
 /// Where a paired device's replica is filed: the folder itself, or [rest] under
 /// it.

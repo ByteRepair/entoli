@@ -4,12 +4,8 @@ import "dart:io";
 import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/model/agent_backend.dart";
 import "package:entoli_core/model/config.dart";
-import "package:entoli_core/store/file_chat_store.dart";
-import "package:entoli_core/model/app_data.dart";
 import "package:entoli_core/model/app_settings.dart";
-import "package:entoli_core/model/chat_repository.dart";
 import "package:entoli_core/model/project_settings.dart";
-import "package:entoli_core/model/settings/address.dart";
 import "package:entoli_core/model/settings/origin.dart";
 import "package:entoli_core/model/tone.dart";
 
@@ -19,12 +15,6 @@ import "../harness.dart";
 void main() {
   late AppConfig config;
   late FakeBackend backend;
-
-  ChatRepository repoWith(AppSettings settings) => ChatRepository(
-    FileChatStore(config),
-    backend,
-    withAppSettings(AppData(config), settings),
-  );
 
   setUp(() {
     config = tempConfig("tone_settings_test_");
@@ -39,10 +29,10 @@ void main() {
   test(
     "the app-level tone and citations round-trip; defaults leave no trace",
     () async {
-      const at = SettingAddress.app(SettingsOrigin.here);
-      await settingsIn(
+      await seedHereDoc(
         config,
-      ).writeAll(AppSettings(tone: Tone.direct, citations: true).doc, at);
+        AppSettings(tone: Tone.direct, citations: true).doc,
+      );
       final loaded = settingsIn(config).appAt(SettingsOrigin.here);
       expect(loaded.tone, Tone.direct);
       expect(loaded.citations, isTrue);
@@ -54,7 +44,7 @@ void main() {
       await config.documents.write(path, jsonEncode(json..["tone"] = "shouty"));
       expect(settingsIn(config).appAt(SettingsOrigin.here).tone, Tone.none);
 
-      await settingsIn(config).writeAll(AppSettings().doc, at);
+      await seedHereDoc(config, AppSettings().doc);
       final written = jsonDecode(config.documents.read(path)!) as Map;
       expect(written.containsKey("tone"), isFalse);
       expect(written.containsKey("citations"), isFalse);
@@ -64,23 +54,18 @@ void main() {
   test(
     "Made using Entoli is on until turned off, and only off is written",
     () async {
-      const at = SettingAddress.app(SettingsOrigin.here);
       expect(
         settingsIn(config).appAt(SettingsOrigin.here).madeUsingEntoli,
         isTrue,
       );
 
-      await settingsIn(
-        config,
-      ).writeAll(AppSettings(madeUsingEntoli: false).doc, at);
+      await seedHereDoc(config, AppSettings(madeUsingEntoli: false).doc);
       expect(
         settingsIn(config).appAt(SettingsOrigin.here).madeUsingEntoli,
         isFalse,
       );
 
-      await settingsIn(
-        config,
-      ).writeAll(AppSettings(madeUsingEntoli: true).doc, at);
+      await seedHereDoc(config, AppSettings(madeUsingEntoli: true).doc);
       final written =
           jsonDecode(config.documents.read(config.settingsFile)!) as Map;
       expect(written.containsKey("madeUsingEntoli"), isFalse);
@@ -90,7 +75,7 @@ void main() {
   group("turn-time resolution", () {
     /// The settings the turn a chat sends runs under.
     Future<TurnSettings> settingsOf(AppSettings app, {String? project}) async {
-      final repo = repoWith(app);
+      final repo = repoOver(config, backend, app);
       final chat = await repo.createChat(project: project);
       await repo
           .sendPrompt(
@@ -118,9 +103,10 @@ void main() {
 
     test("the project's answer stands over the app's", () async {
       makeProject("proj");
-      await settingsIn(config).writeAll(
+      await seedHereDoc(
+        config,
         ProjectSettings(tone: Tone.kind).doc,
-        SettingAddress.project(SettingsOrigin.here, project: "proj"),
+        project: "proj",
       );
       final settings = await settingsOf(
         AppSettings(tone: Tone.direct, citations: true),
@@ -133,9 +119,10 @@ void main() {
 
     test("a project's explicit off stands over the app's on", () async {
       makeProject("proj");
-      await settingsIn(config).writeAll(
+      await seedHereDoc(
+        config,
         ProjectSettings(citations: false).doc,
-        SettingAddress.project(SettingsOrigin.here, project: "proj"),
+        project: "proj",
       );
       final settings = await settingsOf(
         AppSettings(citations: true),

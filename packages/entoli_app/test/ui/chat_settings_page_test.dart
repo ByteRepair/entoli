@@ -113,9 +113,9 @@ void main() {
   ) async {
     await io(tester, () async {
       await app.repo.createProject("work");
-      await app.stored.writeAll(
-        ProjectSettings(memory: Tristate.off).doc,
-        const SettingAddress.project(SettingsOrigin.here, project: "work"),
+      await app.seedProjectSettings(
+        ProjectSettings(memory: Tristate.off),
+        project: "work",
       );
     });
     await open(tester, await seed(tester, project: "work"));

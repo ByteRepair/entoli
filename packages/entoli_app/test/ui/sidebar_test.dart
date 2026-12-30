@@ -13,8 +13,6 @@ import "package:entoli_core/model/chat_meta.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/project.dart";
 import "package:entoli_core/model/project_settings.dart";
-import "package:entoli_core/model/settings/address.dart";
-import "package:entoli_core/model/settings/origin.dart";
 import "package:entoli_core/model/shell.dart" show UnavailableShell;
 import "package:entoli_core/model/temp_chat_ttl.dart";
 import "package:entoli_core/model/tristate.dart";
@@ -1435,9 +1433,9 @@ void main() {
       await seedWork(tester);
       await io(
         tester,
-        () => app.stored.writeAll(
-          ProjectSettings(memory: Tristate.on).doc,
-          const SettingAddress.project(SettingsOrigin.here, project: "work"),
+        () => app.seedProjectSettings(
+          ProjectSettings(memory: Tristate.on),
+          project: "work",
         ),
       );
       await pumpBeside(tester);
@@ -1453,9 +1451,9 @@ void main() {
       await seedWork(tester);
       await io(
         tester,
-        () => app.stored.writeAll(
-          ProjectSettings(memory: Tristate.off).doc,
-          const SettingAddress.project(SettingsOrigin.here, project: "work"),
+        () => app.seedProjectSettings(
+          ProjectSettings(memory: Tristate.off),
+          project: "work",
         ),
       );
       await pumpBeside(tester);
