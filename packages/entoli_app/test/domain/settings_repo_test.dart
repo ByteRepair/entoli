@@ -171,6 +171,19 @@ void main() {
     );
   });
 
+  test("away, a defaulted key resolves to the schema's own", () async {
+    data.connect("home");
+    data
+        .document(SettingAddress.app(_home))
+        .set(SettingKeys.approveMode, ApproveMode.ask);
+    await data.persist(SettingAddress.app(_home));
+    const at = SettingAddress.app(_home);
+    expect(repo.resolve(SettingKeys.approveMode, at), ApproveMode.ask);
+
+    data.disconnect("home");
+    expect(repo.resolve(SettingKeys.approveMode, at), ApproveMode.auto);
+  });
+
   test("away, a whole view leaves a defaulted key at the schema's", () async {
     data.connect("home");
     data.document(SettingAddress.app(_home))

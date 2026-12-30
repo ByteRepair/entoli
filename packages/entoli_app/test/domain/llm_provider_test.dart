@@ -122,6 +122,24 @@ void main() {
       expect(read.customModels.single.context, 8192);
       expect(read.customModels.single.toolCall, isTrue);
     });
+
+    test("read back here, it keeps this machine's program and environment", () {
+      const mine = LlmProviderConfig(
+        api: LlmApi.codexCli,
+        baseUrl: "",
+        id: "p1",
+        name: "Work",
+        command: "/usr/local/bin/codex",
+        env: {"OPENAI_API_KEY": "secret"},
+      );
+      final portable =
+          jsonDecode(jsonEncode(mine.toPortableJson())) as Map<String, dynamic>;
+      expect(portable.containsKey("command"), isFalse);
+      expect(portable.containsKey("env"), isFalse);
+      final read = LlmProviderConfig.fromPortable("p1", portable, here: mine)!;
+      expect(read.command, "/usr/local/bin/codex");
+      expect(read.env, {"OPENAI_API_KEY": "secret"});
+    });
   });
 
   group("finding the key", () {

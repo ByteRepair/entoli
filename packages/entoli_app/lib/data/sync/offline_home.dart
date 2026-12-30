@@ -241,7 +241,7 @@ class OfflineHome {
       ]);
     }
     if (await _repo.mergeMeta(chatId, request.meta, localWins: true)) {
-      await _repo.reportMeta(chatId);
+      _repo.reportMeta(chatId);
     }
     if (request.title case final title?) await _repo.retitle(chatId, title);
     final state = await _repo.loadState(chatId);

@@ -2033,9 +2033,8 @@ class RemoteProjectSettingsNotifier extends ProjectSettingsNotifier {
   @override
   ProjectSettings build() {
     final repo = ref.watch(settingsRepoProvider);
-    final address = _address = _where();
-    ref.watch(documentChangedProvider(address));
-    return repo.projectAt(address.origin, project: address.project).copy();
+    ref.watch(documentChangedProvider(_address = _where()));
+    return current(repo);
   }
 
   SettingAddress _where() {

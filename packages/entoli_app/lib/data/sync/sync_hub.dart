@@ -414,7 +414,7 @@ class SyncHub implements ArtifactBytes, RemoteWriter {
       case SettingScope.chat:
         final chatId = at.chat;
         if (chatId == null) return;
-        await repo?.reportMeta(chatId);
+        repo?.reportMeta(chatId);
         if (ttl) await repo?.reanchorTtl(chatId);
         await _shareDocument(
           peerId,

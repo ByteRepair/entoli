@@ -200,7 +200,7 @@ class ChatWrites implements RemoteChats, SyncFeature {
     if (repo == null) return;
     final state = await repo.loadState(chatId);
     if (state == null) return;
-    await _host.shareChatMeta(peer, chatId, state.project);
+    await _host.shareChatMeta([peer], chatId, state.project);
     if (peer.subscriptions.contains(chatId)) return;
     await peer.send(
       SyncMessage.stateDiff(chatId: chatId, state: state.withoutDraft),

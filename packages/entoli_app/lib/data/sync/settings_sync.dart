@@ -339,7 +339,7 @@ class SettingsSync {
     if (data == null) return;
     final nodeItems = nodeFields.all();
     final own = _ownDoc(data);
-    _sent[peerId] = nodeFields.baseOf(nodeItems);
+    _sent[peerId] = MergeBase.of(nodeItems);
     await _tell(
       peerId,
       state,
@@ -503,7 +503,7 @@ class SettingsSync {
     );
     // An offer of this device's still out is answered against this.
     if (_sent.containsKey(peerId)) {
-      _sent[peerId] = nodeFields.baseOf(nodeFields.all());
+      _sent[peerId] = MergeBase.of(nodeFields.all());
     }
     await _tell(
       peerId,

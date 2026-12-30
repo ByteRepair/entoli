@@ -53,6 +53,18 @@ void main() {
     }
   });
 
+  test("holds a chat's settings of another device in memory alone", () async {
+    const at = SettingAddress.chat(_home, "c1", project: "p");
+    await data.update(at, change: (doc) => doc.putRaw("k", "v"));
+    expect(data.document(at).raw["k"], "v");
+    expect(
+      config.fs.directory(replicaFile(config, "home")).existsSync(),
+      false,
+    );
+    // Gone with the process that held it.
+    expect(AppData(config, deviceId: "self").document(at).raw["k"], isNull);
+  });
+
   test("refuses a name that would leave the directory it is filed in", () {
     for (final at in const [
       SettingAddress.project(_here, project: "../x"),

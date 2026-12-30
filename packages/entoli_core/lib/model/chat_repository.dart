@@ -677,9 +677,7 @@ class ChatRepository {
 
   /// Reports a chat's settings written here by a paired device, the way
   /// [saveMeta] does, so everything following [changes] sees it.
-  Future<void> reportMeta(String chatId) async {
-    _changes.add(MetaChanged(chatId));
-  }
+  void reportMeta(String chatId) => _changes.add(MetaChanged(chatId));
 
   /// Reports a project's settings written here by a paired device, the way
   /// [saveProjectSettings] does, so everything following [changes] sees it.

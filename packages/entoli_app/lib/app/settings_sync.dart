@@ -280,7 +280,7 @@ class SettingsSyncDriver implements SyncedNodes {
   late final _mcp = _McpNode(_ref);
 
   /// The codec for each item-by-item setting the schema declares, by the key
-  /// it is kept under; one with no codec here travels as no items.
+  /// it is kept under.
   late final _nodes = <String, _Node>{
     SettingKeys.llmProviders.key: _ProviderNode(_ref),
     SettingKeys.mcpServers.key: _mcp,

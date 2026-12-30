@@ -62,8 +62,6 @@ class NodeFields {
     return fields;
   }
 
-  MergeBase baseOf(SyncedItems items) => MergeBase.of(items);
-
   /// The item-merged settings [fields] carry written into [replica], the copy
   /// kept of the device they came from, in the shape that device's own
   /// document keeps them, so a replica answers what its owner shares. Whether
@@ -139,7 +137,7 @@ class NodeFields {
       await bound.renewed(setting);
     }
     final agreed = agreedIsTheirs ? remoteItems : items;
-    return (agreed: agreed, base: baseOf(agreed));
+    return (agreed: agreed, base: MergeBase.of(agreed));
   }
 
   static SyncedItems _itemsOf(SyncedItems items, Setting setting) => {
