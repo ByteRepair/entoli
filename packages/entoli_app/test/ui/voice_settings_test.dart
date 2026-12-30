@@ -607,6 +607,23 @@ void main() {
       expect(app.container.read(appSettingsProvider).voiceLanguage, "el-GR");
     });
 
+    testWidgets("a TinyASR pack offers its own languages, system or not", (
+      tester,
+    ) async {
+      app = TestApp.create(voiceModels: {defaultTinyAsr.id});
+      await pick(tester, recognition: defaultTinyAsr.id);
+      await pumpVoice(tester);
+
+      await tester.tap(find.widgetWithText(LabelledField, "Language"));
+      await tester.pumpAndSettle();
+      final uk = TinyAsrModel.endonym("uk");
+      expect(find.text(uk), findsWidgets);
+      await tester.tap(find.text(uk).last);
+      await settleIo(tester);
+
+      expect(app.container.read(appSettingsProvider).voiceLanguage, "uk");
+    });
+
     testWidgets("a device that names no languages is offered no field", (
       tester,
     ) async {
