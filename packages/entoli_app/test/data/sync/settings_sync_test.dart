@@ -337,7 +337,6 @@ void main() {
         "A",
         SyncMessage.dataOffer(
           namespace: "chatLog",
-          origin: "B",
           fields: {
             "totalContext": {"v": 1000000, "at": 1, "by": "B"},
           },
@@ -353,7 +352,6 @@ void main() {
         SyncDataWrite(
           requestId: "r0",
           namespace: "chatLog",
-          origin: "A",
           fields: {
             SettingKeys.totalContext.key: {"v": 1000000},
           },
@@ -373,7 +371,6 @@ void main() {
       SyncDataWrite(
         requestId: "r1",
         namespace: "settings",
-        origin: "B",
         fields: {
           SettingKeys.appTheme.key: {"v": "dark"},
         },
@@ -392,7 +389,6 @@ void main() {
       SyncDataWrite(
         requestId: "r2",
         namespace: "settings",
-        origin: "B",
         fields: {
           SettingKeys.totalContext.key: {"v": 1000000},
         },
@@ -452,7 +448,6 @@ void main() {
       "A",
       SyncMessage.dataOffer(
         namespace: "settings",
-        origin: "B",
         fields: {
           "profile": {
             "v": {"name": "Bob"},
@@ -509,39 +504,6 @@ void main() {
     expect(a.nodes.renewals, isEmpty);
   });
 
-  test("an offer naming another device's document is ignored", () async {
-    await joined();
-    final late = DateTime.utc(2026, 1, 9).millisecondsSinceEpoch;
-    // A peer naming this device's own document, and one naming a third
-    // device's: neither is the document it may send.
-    await b.sync.received(
-      "A",
-      SyncDataOffer(
-        namespace: DataNamespace.settings.name,
-        origin: "B",
-        fields: {
-          SettingKeys.tone.key: {"v": "formal", "at": late, "by": "A"},
-        },
-      ),
-    );
-    await b.sync.received(
-      "A",
-      SyncDataOffer(
-        namespace: DataNamespace.settings.name,
-        origin: "C",
-        fields: {
-          SettingKeys.tone.key: {"v": "formal", "at": late, "by": "A"},
-        },
-      ),
-    );
-    await settle();
-    expect(b.read(SettingKeys.tone), isNull);
-    expect(
-      b.data.document(SettingAddress.app(SettingsOrigin.device("C"))).isEmpty,
-      isTrue,
-    );
-  });
-
   test("an edit from a device whose clock is behind lands", () async {
     await joined();
     final day = DateTime.utc(2026, 1, 10);
@@ -557,7 +519,6 @@ void main() {
         SyncDataWrite(
           requestId: "r9",
           namespace: "settings",
-          origin: "A",
           fields: {
             SettingKeys.totalContext.key: {
               "v": 2000000,
@@ -592,7 +553,6 @@ void main() {
       SyncDataWrite(
         requestId: "r10",
         namespace: "settings",
-        origin: "A",
         fields: {
           SettingKeys.totalContext.key: {
             "v": 2000000,
@@ -623,7 +583,6 @@ void main() {
       SyncDataWrite(
         requestId: "r12",
         namespace: "settings",
-        origin: "A",
         fields: {
           SettingKeys.llmProviders.key: {
             "v": const <Object?>[],
@@ -654,7 +613,6 @@ void main() {
       SyncDataWrite(
         requestId: "r11",
         namespace: "settings",
-        origin: "A",
         fields: {
           SettingKeys.tone.key: {
             "v": "kind",
@@ -687,7 +645,6 @@ void main() {
       "B",
       SyncDataOffer(
         namespace: DataNamespace.settings.name,
-        origin: "A",
         fields: {
           SettingKeys.autoUpdate.key: {"v": true, "at": later, "by": "A"},
         },
@@ -716,7 +673,6 @@ void main() {
       "B",
       SyncDataOffer(
         namespace: DataNamespace.projectSettings.name,
-        origin: "B",
         project: "work",
         fields: {
           SettingKeys.description.key: {
@@ -782,7 +738,6 @@ void main() {
         "B",
         SyncDataOffer(
           namespace: DataNamespace.settings.name,
-          origin: "A",
           fields: {
             SettingKeys.llmProviders.key: {
               "v": {
@@ -808,7 +763,6 @@ void main() {
       "A",
       SyncDataOffer(
         namespace: DataNamespace.projectSettings.name,
-        origin: "B",
         project: "work",
         fields: {
           SettingKeys.description.key: {
@@ -854,7 +808,6 @@ void main() {
       // A chat named at the project's level.
       SyncDataOffer(
         namespace: DataNamespace.projectSettings.name,
-        origin: "A",
         project: "work",
         chat: "c1",
         fields: field,
@@ -862,7 +815,6 @@ void main() {
       // A name that would lead out of the directory it is written in.
       SyncDataOffer(
         namespace: DataNamespace.projectSettings.name,
-        origin: "A",
         project: "..",
         fields: field,
       ),
@@ -985,7 +937,6 @@ void main() {
         "A",
         SyncDataOffer(
           namespace: DataNamespace.projectSettings.name,
-          origin: "A",
           project: "work",
           fields: {
             SettingKeys.mcpServersOff.key: {
@@ -1070,7 +1021,6 @@ void main() {
       "A",
       SyncDataOffer(
         namespace: DataNamespace.settings.name,
-        origin: "A",
         fields: {
           SettingKeys.mcpServers.key: {"v": servers, "at": opened, "by": "A"},
         },

@@ -445,26 +445,26 @@ sealed class SyncMessage with _$SyncMessage {
 
   /// One document as this device has it, sent on connecting and on every
   /// change, for the peer to merge with its own and answer with what the two
-  /// now hold. [origin] is the device the document belongs to; [namespace] is
-  /// what kind of document it is (`settings`, `projectSettings`, `chatMeta`),
-  /// within [project] and [chat] where it has them. [fields] are by key, each
+  /// now hold. The document is the sender's, and on a [reply] the receiver's;
+  /// [namespace] is what kind of document it is (`settings`,
+  /// `projectSettings`, `chatMeta`), within [project] and [chat] where it has
+  /// them. [fields] are by key, each
   /// its value and the stamp it last changed at; a key the sender does not
   /// hold is absent, and a null value is one cleared at its stamp. [reply] is
-  /// true on the answer, which holds the merged fields. [precedence] is this
-  /// device's choice of who wins a conflict (the two devices' later choice is
-  /// both's), null where none has been made.
+  /// true on the answer, which holds the merged fields. [precedence], on the
+  /// app's `settings` only, is this device's choice of who wins a conflict
+  /// (the two devices' later choice is both's), null where none has been made.
   const factory SyncMessage.dataOffer({
     required String namespace,
     String? project,
     String? chat,
-    required String origin,
     @Default(<String, Map<String, dynamic>>{})
     Map<String, Map<String, dynamic>> fields,
     Map<String, dynamic>? precedence,
     @Default(false) bool reply,
   }) = SyncDataOffer;
 
-  /// A peer's write to the device [origin]'s document: [fields] are the keys
+  /// A peer's write to the receiver's document: [fields] are the keys
   /// it sets, the shape an offer's are, each key's new wire value under `v`
   /// and, under `at`/`by`, the stamp the sender read it at. The owner applies
   /// them whole or refuses them whole, stamped with its own clock. Answered by
@@ -474,7 +474,6 @@ sealed class SyncMessage with _$SyncMessage {
     required String namespace,
     String? project,
     String? chat,
-    required String origin,
     @Default(<String, Map<String, dynamic>>{})
     Map<String, Map<String, dynamic>> fields,
   }) = SyncDataWrite;

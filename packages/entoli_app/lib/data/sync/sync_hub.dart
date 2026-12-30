@@ -376,7 +376,6 @@ class SyncHub implements ArtifactBytes, RemoteWriter {
         namespace: DataNamespace.of(at.scope).name,
         project: at.project,
         chat: at.chat,
-        origin: device,
         fields: fields,
       ),
     );

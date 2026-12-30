@@ -342,26 +342,6 @@ class SettingsSync {
     required SyncedItems nodeItems,
   }) => {..._plainFields(doc), ...nodeFields.fieldsOf(doc, items: nodeItems)};
 
-  /// A `dataOffer` of [namespace]'s document at [project]/[chat], sent from
-  /// [origin] — this device's unless it answers an offer of the peer's.
-  SyncMessage _dataOffer({
-    required String namespace,
-    required WireFields fields,
-    SettingsPairState? state,
-    String? origin,
-    String? project,
-    String? chat,
-    bool reply = false,
-  }) => SyncMessage.dataOffer(
-    namespace: namespace,
-    project: project,
-    chat: chat,
-    origin: origin ?? selfId,
-    fields: fields,
-    precedence: state?.precedence?.toJson(),
-    reply: reply,
-  );
-
   /// What this device has, where the pair syncs; its precedence either way.
   Future<void> _offer(String peerId) async {
     final state = _states[peerId]!;
@@ -373,21 +353,20 @@ class SettingsSync {
     final nodeItems = nodeFields.all();
     final own = _ownDoc(data);
     _sent[peerId] = nodeItems;
-    await send(
+    // Only the owner declares a withdrawal: the keys its gate withholds go as
+    // cleared at their stamp, so the replica keeps the clear.
+    await _tell(
       peerId,
-      _dataOffer(
-        namespace: DataNamespace.settings.name,
-        // Only the owner declares a withdrawal: the keys its gate withholds
-        // go as cleared at their stamp, so the replica keeps the clear.
-        fields: {
-          ..._fieldsOf(own, nodeItems: nodeItems),
-          ...withdrawnFields(own, app: own),
-        },
-        state: state,
-      ),
+      state,
+      reply: false,
+      fields: {
+        ..._fieldsOf(own, nodeItems: nodeItems),
+        ...withdrawnFields(own, app: own),
+      },
     );
   }
 
+  /// A `dataOffer` of the app's settings, carrying this device's precedence.
   Future<void> _tell(
     String peerId,
     SettingsPairState state, {
@@ -395,12 +374,10 @@ class SettingsSync {
     WireFields fields = const {},
   }) => send(
     peerId,
-    _dataOffer(
+    SyncMessage.dataOffer(
       namespace: DataNamespace.settings.name,
-      // An offer names this device's document; a reply the one it answers.
-      origin: reply ? peerId : selfId,
       fields: fields,
-      state: state,
+      precedence: state.precedence?.toJson(),
       reply: reply,
     ),
   );
@@ -415,17 +392,6 @@ class SettingsSync {
 
   Future<void> received(String peerId, SyncDataOffer offer) =>
       _serial(peerId, () async {
-        // An offer carries the document of the device it names: a sender's
-        // own, and a reply the device it answers — never a third device's,
-        // nor this device's unasked for.
-        final named = offer.reply ? selfId : peerId;
-        if (offer.origin != named) {
-          logFailure(
-            "sync",
-            "an offer from $peerId named ${offer.origin}'s document, ignored",
-          );
-          return;
-        }
         // A project's or a chat's settings are its home device's: they
         // travel from the pairing on, whatever the pair chose about
         // conflicting edits to the app's own, and none is ever a reply. The
@@ -438,7 +404,7 @@ class SettingsSync {
             );
             return;
           }
-          await _landing(() => _receiveDocument(offer));
+          await _landing(() => _receiveDocument(peerId, offer));
           return;
         }
         final state = await _state(peerId);
@@ -471,23 +437,18 @@ class SettingsSync {
         await _landing(
           () => offer.reply
               ? _replied(peerId, state, offer, offered)
-              : _answer(
-                  peerId,
-                  state,
-                  SettingsOrigin.device(offer.origin),
-                  offer,
-                ),
+              : _answer(peerId, state, offer),
         );
       });
 
   /// A project's settings or a chat's meta, as the device it belongs to sent
   /// it, merged into the copy this device keeps of that device's document.
-  Future<void> _receiveDocument(SyncDataOffer offer) async {
+  Future<void> _receiveDocument(String peerId, SyncDataOffer offer) async {
     final data = _data;
     final namespace = DataNamespace.named(offer.namespace);
     if (data == null || namespace == null) return;
     final at = SettingAddress(
-      SettingsOrigin.device(offer.origin),
+      SettingsOrigin.device(peerId),
       namespace.scope,
       project: offer.project,
       chat: offer.chat,
@@ -518,8 +479,6 @@ class SettingsSync {
   Future<void> _offerDocument(String peerId, SettingAddress at) async {
     final data = _data;
     if (data == null) return;
-    final state = await _state(peerId);
-    final namespace = DataNamespace.of(at.scope);
     final doc = data.document(at);
     final app = _ownDoc(data);
     await send(
@@ -527,15 +486,14 @@ class SettingsSync {
       // A node key's items travel through the node codecs, not the document: a
       // project's local MCP servers are a program on this machine and do not
       // leave it. A gated key this device stopped sharing goes as a withdrawal.
-      _dataOffer(
-        namespace: namespace.name,
+      SyncMessage.dataOffer(
+        namespace: DataNamespace.of(at.scope).name,
         project: at.project,
         chat: at.chat,
         fields: {
           ...offeredFields(doc, app: app),
           ...withdrawnFields(doc, app: app),
         },
-        state: state,
       ),
     );
   }
@@ -544,7 +502,6 @@ class SettingsSync {
   Future<void> _answer(
     String peerId,
     SettingsPairState state,
-    SettingsOrigin origin,
     SyncDataOffer offer,
   ) async {
     final data = _data;
@@ -552,13 +509,13 @@ class SettingsSync {
     // A replica is the offering device's own document: the values it offers
     // are its current ones, and this device's every-device values only take a
     // tie where this device won the precedence.
-    final ownerWins = state.precedence!.winner == offer.origin;
+    final ownerWins = state.precedence!.winner == peerId;
     final fields = offer.fields;
     final replica = data == null
         ? null
         : await _settleReplica(
             data,
-            origin,
+            SettingsOrigin.device(peerId),
             fields,
             localWins: localWins,
             ownerWins: ownerWins,
@@ -733,7 +690,6 @@ class SettingsSync {
     if (namespace == null) {
       return "${write.namespace} is not a document this build can write";
     }
-    if (write.origin != selfId) return "not this device's document";
     var project = write.project;
     final chat = write.chat;
     // The level the document is at is the names it may carry and the device
