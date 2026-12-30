@@ -422,9 +422,8 @@ class _VoiceModels extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final installed = ref.watch(installedVoiceModelsProvider);
-    final tinyAsr = ref.watch(hasTinyAsrProvider);
     // A row this build cannot run is drawn only to be deleted.
-    bool runs(VoiceModel m) => tinyAsr || m is! TinyAsrModel;
+    final runs = ref.watch(voiceModelRunsProvider);
     final models = [
       ...offered.where((m) => runs(m) || installed.contains(m.id)),
       ...retired.where((m) => installed.contains(m.id)),

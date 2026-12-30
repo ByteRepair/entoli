@@ -28,9 +28,17 @@ import "voice_strategies.dart";
 /// fallback on an Android whose system recognizer cannot be used. See "Hearing
 /// and speaking" in AGENTS.md for the two-worker design.
 class SherpaVoice extends Voice {
-  SherpaVoice(this._store, this._cacheDir, this._process);
+  SherpaVoice(
+    this._store,
+    this._cacheDir,
+    this._process, {
+    this._findTinyAsr = TinyAsrLibrary.find,
+  });
 
   final VoiceModelStore _store;
+
+  /// Injected so a test does not depend on `ENTOLI_TINYASR_LIB` in its shell.
+  final Future<String?> Function() _findTinyAsr;
 
   /// Where the two workers run: the model host on macOS, this process
   /// elsewhere.
@@ -44,7 +52,7 @@ class SherpaVoice extends Voice {
       "packages/entoli_voice/assets/models/silero_vad.onnx";
 
   @override
-  Future<bool> hasTinyAsr() async => await TinyAsrLibrary.find() != null;
+  Future<bool> hasTinyAsr() async => await _findTinyAsr() != null;
 
   @override
   Future<VoiceSession> start({
@@ -99,7 +107,7 @@ class SherpaVoice extends Voice {
     TinyAsrModel pack,
     String? language,
   ) async {
-    final library = await TinyAsrLibrary.find();
+    final library = await _findTinyAsr();
     if (library == null) {
       throw LiveFailure(
         Phrase((tr) => tr.model.tinyAsrNotInThisBuild(name: pack.name)),
@@ -110,7 +118,8 @@ class SherpaVoice extends Voice {
       library,
       p.join(dir, pack.file),
       p.join(dir, TinyAsrModel.vad),
-      language,
+      // Unset means the device's language, as it does for the system engines.
+      language ?? Platform.localeName,
     ];
   }
 

@@ -74,7 +74,7 @@ import "package:entoli_core/model/turn_keep_alive.dart";
 import "package:entoli_core/model/live_voice.dart";
 import "package:entoli_core/model/voice.dart";
 import "package:entoli_core/model/voice_model.dart"
-    show TinyAsrModel, voiceModelById;
+    show VoiceEngine, VoiceModel, voiceModelById;
 import "package:entoli_core/model/voice_model_store.dart";
 import "package:entoli_core/model/workspace.dart" show Workspace;
 export "package:entoli_core/transcript/handoff.dart";
@@ -161,6 +161,12 @@ final voiceProvider = Provider<Voice>((ref) => throw UnimplementedError());
 
 /// [Voice.hasTinyAsr], asked once at startup.
 final hasTinyAsrProvider = Provider<bool>((ref) => false);
+
+/// Whether this build can run a voice model: a TinyASR pack needs the library.
+final voiceModelRunsProvider = Provider<bool Function(VoiceModel)>((ref) {
+  final tinyAsr = ref.watch(hasTinyAsrProvider);
+  return (m) => tinyAsr || m.engine != VoiceEngine.tinyasr;
+});
 
 final liveDevicesProvider = Provider<LiveDevices>(
   (ref) => throw UnimplementedError(),
@@ -290,11 +296,10 @@ final onDeviceModelsProvider = Provider<OnDeviceProvider>(
     // A pack this build cannot run is installed only to be deleted: no
     // default or picker may name it.
     voices: () {
-      final installed = ref.read(installedVoiceModelsProvider);
-      if (ref.read(hasTinyAsrProvider)) return installed;
+      final runs = ref.read(voiceModelRunsProvider);
       return {
-        for (final id in installed)
-          if (voiceModelById(id) is! TinyAsrModel) id,
+        for (final id in ref.read(installedVoiceModelsProvider))
+          if (voiceModelById(id) case final m when m == null || runs(m)) id,
       };
     },
   ),
