@@ -1,6 +1,5 @@
 import "package:entoli_core/model/config.dart";
 import "package:entoli_core/model/models.dart";
-import "package:entoli_core/model/settings/origin.dart";
 import "package:entoli_core/model/settings/settings_repo.dart";
 import "package:entoli_core/model/shell.dart";
 import "package:entoli_core/model/worktree.dart";
@@ -24,10 +23,7 @@ class PullRequestFinder {
       return chat.pullRequests;
     }
     final workspace = _config.workspaceDir(chat.id, project: chat.project);
-    final settings = _settings.projectAt(
-      SettingsOrigin.here,
-      project: chat.project,
-    );
+    final settings = _settings.project(chat.project);
     final gitHub = GitHubCli(
       _shell,
       chat.project,

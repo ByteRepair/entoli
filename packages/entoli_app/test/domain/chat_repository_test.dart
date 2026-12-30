@@ -53,12 +53,10 @@ void main() {
     bool Function(ModelChoice pick)? modelHere,
     FileChatStore? store,
   }) {
-    final data = AppData(config);
     return ChatRepository(
       store ?? FileChatStore(config),
       backend,
-      data,
-      appSettings: (_) => settings,
+      withAppSettings(AppData(config), settings),
       libraryFor: library == null ? null : (_) => library,
       projectFolders: (_) => projectFolders,
       modelHere: modelHere ?? (_) => true,
@@ -520,8 +518,7 @@ void main() {
     test(
       "a turn's policy names the classifier the settings name now",
       () async {
-        final settings = AppSettings();
-        final repo = repoWith(settings);
+        final repo = repoWith(AppSettings());
         final chat = await savedChat(repo);
         await repo
             .sendPrompt(
@@ -533,9 +530,10 @@ void main() {
         final policy = backend.prompts.last.settings.policy;
         expect((await policy()).classifier, (providerId: null, modelId: null));
 
-        settings
-          ..classifierProviderId = "judge"
-          ..classifierModelId = "judge-model";
+        await settingsIn(config).putAll({
+          SettingKeys.classifierProviderId: "judge",
+          SettingKeys.classifierModelId: "judge-model",
+        }, const SettingAddress.app(SettingsOrigin.here));
 
         expect((await policy()).classifier, (
           providerId: "judge",
@@ -1031,12 +1029,7 @@ void main() {
   test("a chat's card states are written once its cards sit still", () {
     fakeAsync((async) {
       final store = FakeChatStore();
-      final repo = ChatRepository(
-        store,
-        backend,
-        AppData(config),
-        appSettings: (_) => AppSettings(),
-      );
+      final repo = ChatRepository(store, backend, AppData(config));
       repo.cards.move("c1", "call-1", {"page": 1});
       async.elapse(ChatCardStates.saveDelay - const Duration(seconds: 1));
       repo.cards.move("c1", "call-1", {"page": 2});

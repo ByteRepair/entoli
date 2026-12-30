@@ -126,6 +126,7 @@ void main() {
     ApproveMode approveMode = ApproveMode.never,
     int maxInBackground = 8,
     int totalContext = AppSettings.defaultTotalContext,
+    int? maxDepth,
   }) async {
     config = tempConfig("agent_chat_subagents_");
     // Its own: work a test leaves running outlives it, and would take a reply
@@ -135,6 +136,13 @@ void main() {
     opened = [];
     chats = {};
     sessionStates = StreamController.broadcast(sync: true);
+    // Filed before the repo's settings are held over the file: a later write
+    // to it would replace them.
+    if (maxDepth != null) {
+      await settingsIn(config).putAll({
+        SettingKeys.subAgentMaxDepth: maxDepth,
+      }, const SettingAddress.app(SettingsOrigin.here));
+    }
     final data = AppData(config);
     store = _HeldStore(config);
     final library = PromptLibrary([
@@ -191,12 +199,14 @@ void main() {
     repo = ChatRepository(
       store,
       backend,
-      data,
-      appSettings: (_) => AppSettings(
-        defaultProviderId: "fake",
-        defaultModelId: "fake-model",
-        approveMode: approveMode,
-        totalContext: totalContext,
+      withAppSettings(
+        data,
+        AppSettings(
+          defaultProviderId: "fake",
+          defaultModelId: "fake-model",
+          approveMode: approveMode,
+          totalContext: totalContext,
+        ),
       ),
       libraryFor: (_) => library,
     );
@@ -347,10 +357,7 @@ void main() {
         [sendMessageCall(parentAddress, "halfway")],
         [saidOnly("from below")],
         [saidOnly("from the middle")],
-      ]);
-      await settingsIn(config).putAll({
-        SettingKeys.subAgentMaxDepth: 2,
-      }, SettingAddress.app(SettingsOrigin.here));
+      ], maxDepth: 2);
       final toTheMiddle = repo.inboxOf(chat.child("s1")).posted.first;
 
       final result = await delegation().start(

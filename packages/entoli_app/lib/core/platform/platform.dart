@@ -27,7 +27,6 @@ import "package:entoli_core/agent/llm/llm_client.dart";
 import "package:entoli_core/agent/llm/llm_registry.dart";
 import "package:entoli_core/store/prompts/prompt_sources.dart";
 import "package:entoli_core/agent/builtin_options.dart";
-import "package:entoli_core/model/settings/origin.dart";
 import "package:entoli_core/model/settings/settings_repo.dart";
 import "package:entoli_core/model/shell.dart";
 
@@ -93,7 +92,6 @@ BuiltinBackend createBackend(
   required List<LlmProvider> Function() endpoints,
   required bool cutsUtterances,
 }) {
-  AppSettings app() => settings.appAt(SettingsOrigin.here);
   final backend = BuiltinBackend(
     config: config,
     settingsRepo: settings,
@@ -113,7 +111,7 @@ BuiltinBackend createBackend(
       cutsUtterances: cutsUtterances,
       // Settings wins, but a key already exported is found without having to
       // be pasted in.
-      lookupEnv: (name) => app().environment[name] ?? processEnv(name),
+      lookupEnv: (name) => settings.app.environment[name] ?? processEnv(name),
       // The stored keys are the middle of the order in the registry: pasted
       // config wins over them, they win over a named variable.
       lookupKey: secrets.providerKey,
@@ -121,7 +119,7 @@ BuiltinBackend createBackend(
     // Read fresh per turn rather than captured: the slider is a setting, and
     // an edit reaches the next turn the way the environment does.
     options: BuiltinOptions(
-      stepLimit: app().turnMaxSteps ?? AppSettings.defaultTurnMaxSteps,
+      stepLimit: settings.app.turnMaxSteps ?? AppSettings.defaultTurnMaxSteps,
     ),
   );
   for (final entry in libraries.entries) {
@@ -152,7 +150,7 @@ LocalPrefill? createLocalPrefill(
     // One settings read per warm, feeding both the serve options and the
     // prompt, so the two cannot be built from different snapshots.
     warmup: () {
-      final now = settings.appAt(SettingsOrigin.here);
+      final now = settings.app;
       // What a default top-level turn is offered: the device's facts, no
       // project's takes, nothing headless. A turn a built-in project narrows
       // misses the warmed prefix rather than the cache serving a list no turn

@@ -622,8 +622,7 @@ class AppSettingsNotifier extends DocumentNotifier<AppSettings> {
 
   /// What the local document says, as this notifier hands it out.
   @override
-  AppSettings current(SettingsRepo repo) =>
-      _presetsOver(repo.appAt(SettingsOrigin.here).copy());
+  AppSettings current(SettingsRepo repo) => _presetsOver(repo.app.copy());
 
   @override
   Future<void> save(AppSettings next) =>
@@ -994,13 +993,15 @@ final pairedSettingsOriginProvider = Provider<SettingsOrigin>(
 typedef ModelRoleAt = ({ModelRoleKeys keys, SettingsOrigin origin});
 
 /// The app settings at [origin]: this device's notifier, or a paired device's
-/// replica, rebuilt as that document changes.
+/// replica, rebuilt as that document changes — what its projects and chats
+/// inherit there.
 final appSettingsAtProvider = Provider.autoDispose
-    .family<AppSettings, SettingsOrigin>(
-      (ref, origin) => origin.isHere
-          ? ref.watch(appSettingsProvider)
-          : ref.watch(deviceAppSettingsProvider(origin.deviceId!)),
-    );
+    .family<AppSettings, SettingsOrigin>((ref, origin) {
+      if (origin.isHere) return ref.watch(appSettingsProvider);
+      ref.watch(documentChangedProvider(SettingAddress.app(origin)));
+      // A copy: the presets are written through the settings' own setters.
+      return _presetsOver(ref.watch(settingsRepoProvider).appAt(origin).copy());
+    });
 
 /// What can run models at [origin]: this device's own engines beside the
 /// catalog, or a paired device's configured providers read against this
@@ -1071,16 +1072,6 @@ final appDataProvider = Provider<AppData>((ref) {
 final settingsRepoProvider = Provider<SettingsRepo>(
   (ref) => SettingsRepo(ref.watch(appDataProvider)),
 );
-
-/// A paired device's app settings, as the copy kept here of its document has
-/// them: what its projects and chats inherit there.
-final deviceAppSettingsProvider = Provider.autoDispose
-    .family<AppSettings, String>((ref, deviceId) {
-      final origin = SettingsOrigin.device(deviceId);
-      ref.watch(documentChangedProvider(SettingAddress.app(origin)));
-      // A copy: the presets are written through the settings' own setters.
-      return _presetsOver(ref.watch(settingsRepoProvider).appAt(origin).copy());
-    });
 
 /// A token that changes whenever the document its address names does: what a
 /// scope at a paired device's origin watches, since no notifier holds it.
@@ -1590,9 +1581,6 @@ final chatRepositoryProvider = Provider<ChatRepository>((ref) {
     ref.watch(chatStoreProvider),
     ref.watch(agentBackendProvider),
     ref.read(appDataProvider),
-    // Read at the chat's own origin: a paired device's chat runs on that
-    // device's settings, not this one's.
-    appSettings: (origin) => ref.read(settingsRepoProvider).appAt(origin),
     // The library is resolved per project at compose time: the message is
     // composed against the project's library, not an app-wide one — see
     // "Skills and agents" in `packages/entoli_core/lib/model/AGENTS.md`. Read fresh each time
@@ -1941,8 +1929,7 @@ class ProjectSettingsNotifier extends DocumentNotifier<ProjectSettings> {
       SettingAddress.project(SettingsOrigin.here, project: project);
 
   @override
-  ProjectSettings current(SettingsRepo repo) =>
-      repo.projectAt(SettingsOrigin.here, project: project).copy();
+  ProjectSettings current(SettingsRepo repo) => repo.project(project).copy();
 
   @override
   Future<void> save(ProjectSettings next) =>
@@ -2041,33 +2028,27 @@ class RemoteProjectSettingsNotifier extends ProjectSettingsNotifier {
   /// Where its settings are read: its device's replica here, or — with the
   /// device away and a chat of its kept here — the copy's own project, which
   /// is what the chat runs under until the device is back.
-  ({SettingsOrigin origin, String? project})? _source;
+  SettingAddress? _address;
 
   /// [at] at the place its settings are read and written just now: the rows
   /// of its page address the same document as this notifier.
-  ({SettingsOrigin origin, String? project}) get source =>
-      _source ??
-      (origin: SettingsOrigin.device(at.device!), project: at.project);
-
   @override
-  SettingAddress get address {
-    final source = this.source;
-    return SettingAddress.project(source.origin, project: source.project);
-  }
+  SettingAddress get address =>
+      _address ??
+      SettingAddress.project(
+        SettingsOrigin.device(at.device!),
+        project: at.project,
+      );
 
   @override
   ProjectSettings build() {
     final repo = ref.watch(settingsRepoProvider);
-    final source = _source = _where();
-    final origin = source.origin;
-    final project = source.project;
-    ref.watch(
-      documentChangedProvider(SettingAddress.project(origin, project: project)),
-    );
-    return repo.projectAt(origin, project: project).copy();
+    final address = _address = _where();
+    ref.watch(documentChangedProvider(address));
+    return repo.projectAt(address.origin, project: address.project).copy();
   }
 
-  ({SettingsOrigin origin, String? project}) _where() {
+  SettingAddress _where() {
     final at = this.at;
     final device = at.device!;
     final online =
@@ -2084,12 +2065,15 @@ class RemoteProjectSettingsNotifier extends ProjectSettingsNotifier {
       ),
     );
     if (!online && kept) {
-      return (
-        origin: SettingsOrigin.here,
+      return SettingAddress.project(
+        SettingsOrigin.here,
         project: OfflineProject(device, at.project ?? defaultProjectDir).name,
       );
     }
-    return (origin: SettingsOrigin.device(device), project: at.project);
+    return SettingAddress.project(
+      SettingsOrigin.device(device),
+      project: at.project,
+    );
   }
 
   // The home device re-anchors its own chats.
@@ -2098,10 +2082,8 @@ class RemoteProjectSettingsNotifier extends ProjectSettingsNotifier {
 
   /// What its device last said, which a refused write leaves on the page.
   @override
-  ProjectSettings current(SettingsRepo repo) {
-    final source = this.source;
-    return repo.projectAt(source.origin, project: source.project).copy();
-  }
+  ProjectSettings current(SettingsRepo repo) =>
+      repo.projectAt(address.origin, project: address.project).copy();
 
   /// Refused or unanswered: the page is told why, and the commit puts back
   /// what the device last said.

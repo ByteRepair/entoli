@@ -11,8 +11,6 @@ import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/sync/cloud_board.dart";
 import "package:entoli_core/model/model_budget.dart";
 import "package:entoli_core/model/model_process.dart";
-import "package:entoli_core/model/app_settings.dart";
-import "package:entoli_core/model/settings/origin.dart";
 import "package:entoli_core/model/settings/settings_repo.dart";
 import "package:entoli_core/model/agent_browser.dart";
 import "package:entoli_core/model/app_update.dart";
@@ -96,8 +94,7 @@ AppUpdateHost createAppUpdateHost(String cacheDir) {
 AgentBrowser createAgentBrowser(SettingsRepo settings, String cacheDir) {
   final dir = p.join(cacheDir, "browser");
   final embedded = HeliumDownload(dir, client: tlsClient);
-  AppSettings app() => settings.appAt(SettingsOrigin.here);
-  String? picked() => app().agentBrowser;
+  String? picked() => settings.app.agentBrowser;
   if (Platform.isAndroid || Platform.isIOS) {
     return WebViewBrowser(
       picked: picked,
@@ -108,10 +105,10 @@ AgentBrowser createAgentBrowser(SettingsRepo settings, String cacheDir) {
   return DesktopBrowser(
     browserDir: dir,
     picked: picked,
-    visible: () => app().agentBrowserVisible,
+    visible: () => settings.app.agentBrowserVisible,
     environment: environmentWithoutAppImage,
     embedded: embedded,
-    idle: () => app().agentBrowserIdle.duration,
+    idle: () => settings.app.agentBrowserIdle.duration,
   );
 }
 

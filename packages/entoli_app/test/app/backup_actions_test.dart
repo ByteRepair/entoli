@@ -3,7 +3,6 @@ import "package:entoli_app/data/backup.dart";
 import "package:entoli_app/providers.dart";
 import "package:entoli_core/model/app_data.dart";
 import "package:entoli_core/model/app_secrets.dart";
-import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/background_work.dart";
 import "package:entoli_core/model/chat_repository.dart";
 import "package:entoli_core/model/llm_provider.dart";
@@ -38,12 +37,7 @@ void main() {
         appConfigProvider.overrideWithValue(config),
         // A backup writes out what cards were moved first.
         chatRepositoryProvider.overrideWithValue(
-          ChatRepository(
-            FakeChatStore(),
-            FakeBackend(),
-            AppData(config),
-            appSettings: (_) => AppSettings(),
-          ),
+          ChatRepository(FakeChatStore(), FakeBackend(), AppData(config)),
         ),
         appSecretsProvider.overrideWithValue(secrets),
         backgroundWorkProvider.overrideWithValue(work),

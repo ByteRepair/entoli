@@ -20,6 +20,7 @@ import "package:entoli_core/model/turn_sender.dart";
 import "package:entoli_core/model/temp_chat_ttl.dart";
 
 import "../fakes.dart";
+import "../harness.dart" show withAppSettings;
 
 void main() {
   late Directory tmp;
@@ -34,16 +35,14 @@ void main() {
     if (tmp.existsSync()) tmp.deleteSync(recursive: true);
   });
 
-  ChatRepository repo() {
-    final data = AppData(config);
-    return ChatRepository(
-      FileChatStore(config),
-      FakeBackend(),
-      data,
-      appSettings: (_) =>
-          AppSettings(defaultProviderId: "anthropic", defaultModelId: "claude"),
-    );
-  }
+  ChatRepository repo() => ChatRepository(
+    FileChatStore(config),
+    FakeBackend(),
+    withAppSettings(
+      AppData(config),
+      AppSettings(defaultProviderId: "anthropic", defaultModelId: "claude"),
+    ),
+  );
 
   /// The runner with its callbacks and fake driver captured for assertions.
   (TriggerRunner, List<Trigger>, FakeTurnSender) runner(

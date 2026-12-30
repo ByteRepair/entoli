@@ -10,6 +10,7 @@ import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/project.dart";
 import "package:entoli_core/model/project_settings.dart";
 import "package:entoli_core/model/prompt_library.dart";
+import "package:entoli_core/model/settings/origin.dart";
 import "package:entoli_core/model/tristate.dart";
 import "package:entoli_core/transcript/translation.dart";
 
@@ -287,12 +288,12 @@ class PeerProject extends Project {
 
   @override
   ProviderListenable<AppSettings> get appSettings =>
-      deviceAppSettingsProvider(deviceId);
+      appSettingsAtProvider(SettingsOrigin.device(deviceId));
 
   /// Its device's switch, as the replica of its app settings last said.
   @override
-  late final ProviderListenable<bool> keepsMemories = deviceAppSettingsProvider(
-    deviceId,
+  late final ProviderListenable<bool> keepsMemories = appSettingsAtProvider(
+    SettingsOrigin.device(deviceId),
   ).select((s) => s.autoMemory);
 
   @override

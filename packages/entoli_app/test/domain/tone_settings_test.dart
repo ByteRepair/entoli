@@ -20,15 +20,11 @@ void main() {
   late AppConfig config;
   late FakeBackend backend;
 
-  ChatRepository repoWith(AppSettings settings) {
-    final data = AppData(config);
-    return ChatRepository(
-      FileChatStore(config),
-      backend,
-      data,
-      appSettings: (_) => settings,
-    );
-  }
+  ChatRepository repoWith(AppSettings settings) => ChatRepository(
+    FileChatStore(config),
+    backend,
+    withAppSettings(AppData(config), settings),
+  );
 
   setUp(() {
     config = tempConfig("tone_settings_test_");

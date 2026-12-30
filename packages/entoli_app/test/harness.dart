@@ -1300,6 +1300,15 @@ Future<AppConfig> loadedTempConfig() =>
 /// [TestApp.stored] is.
 SettingsRepo settingsIn(AppConfig config) => SettingsRepo(AppData(config));
 
+/// [data] holding [settings] as this device's app settings, in memory only:
+/// a write to the settings file through another store replaces them.
+AppData withAppSettings(AppData data, AppSettings settings) {
+  data
+      .document(const SettingAddress.app(SettingsOrigin.here))
+      .restore(settings.doc);
+  return data;
+}
+
 /// Where a paired device's replica is filed: the folder itself, or [rest] under
 /// it.
 String replicaFile(

@@ -811,12 +811,7 @@ class _Device {
     final hub = await testSyncHub(devices: FakeDeviceRegistry());
     final data = AppData(config, deviceId: hub.identity.id, remoteWriter: hub);
     hub.data = data;
-    final repo = ChatRepository(
-      FileChatStore(config),
-      FakeBackend(),
-      data,
-      appSettings: (_) => AppSettings(),
-    );
+    final repo = ChatRepository(FileChatStore(config), FakeBackend(), data);
     final turns = _Turns(repo);
     hub.remoteTurns = turns;
     final device = _Device._(config, hub, repo, turns);

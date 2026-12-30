@@ -18,7 +18,6 @@ import "package:entoli_core/model/app_secrets.dart";
 import "package:entoli_core/model/chat_intents.dart" show ChatIntentAction;
 import "package:entoli_core/model/intent_action.dart" show IntentRegistry;
 import "package:entoli_core/model/app_data.dart" show AppData;
-import "package:entoli_core/model/settings/origin.dart" show SettingsOrigin;
 import "package:entoli_core/model/settings/settings_repo.dart"
     show SettingsRepo;
 import "package:entoli_core/model/app_settings.dart" show AppSettings;
@@ -346,8 +345,8 @@ class AppSession {
     await probing;
     final setup = TerminalSetup(
       config: config,
-      environment: () => repo.appAt(SettingsOrigin.here).environment,
-      rootfsId: () => repo.appAt(SettingsOrigin.here).rootfsId,
+      environment: () => repo.app.environment,
+      rootfsId: () => repo.app.rootfsId,
       rootfsStore: rootfs,
       tools: toolset,
       abi: await abi,

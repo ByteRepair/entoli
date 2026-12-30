@@ -14,7 +14,6 @@ import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/mcp_server_config.dart";
 import "package:entoli_core/model/models.dart" show CompletionKind;
 import "package:entoli_core/model/project.dart" show projectNameFrom;
-import "package:entoli_core/model/settings/origin.dart";
 import "package:entoli_core/model/prompt_library.dart";
 import "package:entoli_core/store/prompts/skill_import.dart"
     show SkillPackage, isFolderName;
@@ -46,10 +45,8 @@ class AppImportTargets implements ImportTargets {
   AppConfig get _config => _ref.read(appConfigProvider);
 
   /// [name]'s project folder, where it has one; null is the default project's.
-  String? _projectFolder(String? name) => _ref
-      .read(settingsRepoProvider)
-      .projectAt(SettingsOrigin.here, project: name)
-      .projectFolder;
+  String? _projectFolder(String? name) =>
+      _ref.read(settingsRepoProvider).project(name).projectFolder;
 
   /// Folders this run has already placed, by [_key], to the project they
   /// landed in (null for the default project). A project given no

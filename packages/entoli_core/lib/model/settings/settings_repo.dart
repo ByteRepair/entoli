@@ -45,6 +45,13 @@ class SettingsRepo {
         _readable(SettingAddress.project(origin, project: project)),
       );
 
+  /// This device's app settings.
+  AppSettings get app => appAt(SettingsOrigin.here);
+
+  /// This device's settings of [name]; null is the default project.
+  ProjectSettings project(String? name) =>
+      projectAt(SettingsOrigin.here, project: name);
+
   /// A chat's settings at [origin].
   ChatMeta chatAt(
     SettingsOrigin origin, {

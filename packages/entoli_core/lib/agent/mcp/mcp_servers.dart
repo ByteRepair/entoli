@@ -5,7 +5,6 @@ import "../../model/link_launcher.dart";
 import "../../model/log.dart";
 import "../../model/mcp_server_config.dart";
 import "../../model/settings/keys.dart";
-import "../../model/settings/origin.dart";
 import "../../model/settings/settings_repo.dart";
 import "mcp_server.dart";
 import "mcp_connection.dart";
@@ -44,7 +43,7 @@ class McpServers {
 
   /// What the app configures, for every project.
   List<McpServerConfig> get global =>
-      settings.appAt(SettingsOrigin.here).doc.of(SettingKeys.mcpServers);
+      settings.app.doc.of(SettingKeys.mcpServers);
 
   /// The servers a turn in [project] may reach: the app's, less those the
   /// project switched off and those its own replace by name, then its own;
@@ -57,9 +56,7 @@ class McpServers {
 
   /// [reachableFrom] with those switched off included.
   List<McpServerConfig> configuredFor(String? project) {
-    final projectDoc = settings
-        .projectAt(SettingsOrigin.here, project: project)
-        .doc;
+    final projectDoc = settings.project(project).doc;
     final own = projectDoc.read(SettingKeys.mcpServers) ?? const [];
     return [
       for (final (:server, :on) in inheritedRows(

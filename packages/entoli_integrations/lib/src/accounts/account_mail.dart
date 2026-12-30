@@ -7,55 +7,26 @@ import "package:entoli_core/agent/integrations/compose.dart";
 import "package:entoli_core/agent/integrations/email/email_integration.dart";
 import "package:entoli_core/agent/integrations/integration.dart";
 import "package:entoli_core/model/settings/setting.dart"
-    show IntCodec, SettingReach, StringCodec;
+    show IntCodec, StringCodec;
 
 /// Email where the device has no mail app to reach (Linux, Windows): the user's
 /// account itself, over IMAP to read and file drafts and SMTP to send.
 class AccountMail extends EmailIntegration
     with NeedsSettings
     implements ReadsEmail, SendsEmail, FilesDrafts {
-  static const address = Setting(
-    "address",
-    StringCodec(),
-    reach: SettingReach.thisDevice,
-    sync: false,
-  );
-  static const user = Setting(
-    "user",
-    StringCodec(),
-    reach: SettingReach.thisDevice,
-    sync: false,
-  );
-  static const password = Setting(
-    "password",
-    StringCodec(),
-    reach: SettingReach.thisDevice,
-    sync: false,
-  );
-  static const imapHost = Setting(
-    "imapHost",
-    StringCodec(),
-    reach: SettingReach.thisDevice,
-    sync: false,
-  );
-  static const imapPort = DefaultedSetting(
+  static const address = Setting.local("address", StringCodec());
+  static const user = Setting.local("user", StringCodec());
+  static const password = Setting.local("password", StringCodec());
+  static const imapHost = Setting.local("imapHost", StringCodec());
+  static const imapPort = DefaultedSetting.local(
     "imapPort",
     IntCodec(min: 1, max: 65535),
-    reach: SettingReach.thisDevice,
-    sync: false,
     fallback: 993,
   );
-  static const smtpHost = Setting(
-    "smtpHost",
-    StringCodec(),
-    reach: SettingReach.thisDevice,
-    sync: false,
-  );
-  static const smtpPort = DefaultedSetting(
+  static const smtpHost = Setting.local("smtpHost", StringCodec());
+  static const smtpPort = DefaultedSetting.local(
     "smtpPort",
     IntCodec(min: 1, max: 65535),
-    reach: SettingReach.thisDevice,
-    sync: false,
     fallback: 465,
   );
 

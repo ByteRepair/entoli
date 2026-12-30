@@ -3,7 +3,6 @@ import "dart:async";
 import "dart:io";
 
 import "package:flutter_riverpod/flutter_riverpod.dart";
-import "package:entoli_core/model/settings/origin.dart";
 import "package:entoli_core/model/background_work.dart";
 import "package:entoli_core/model/backup_handoff.dart" show backupFileTypes;
 import "package:entoli_core/model/formatting.dart";
@@ -52,7 +51,7 @@ class BackupBusy extends Notifier<bool> {
     final config = ref.read(appConfigProvider);
     final tr = ref.read(translationProvider);
     // The file rather than the notifier, which is the whole app's to build.
-    final settings = ref.read(settingsRepoProvider).appAt(SettingsOrigin.here);
+    final settings = ref.read(settingsRepoProvider).app;
     final providerKeys = settings.backupProviderKeys
         ? ref
               .read(appSecretsProvider)

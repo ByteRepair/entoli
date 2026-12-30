@@ -2872,12 +2872,7 @@ class _Device {
     );
     final data = AppData(config, deviceId: hub.identity.id, remoteWriter: hub);
     hub.data = data;
-    final repo = ChatRepository(
-      chats,
-      backend,
-      data,
-      appSettings: (origin) => SettingsRepo(data).appAt(origin),
-    );
+    final repo = ChatRepository(chats, backend, data);
     if (attached) hub.attach(repo);
     return _Device(
       hub.identity,

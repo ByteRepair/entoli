@@ -15,6 +15,7 @@ import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/turn_sender.dart";
 
 import "../fakes.dart";
+import "../harness.dart" show withAppSettings;
 
 class _Turns implements TurnControl {
   TurnStatus status = TurnStatus.idle;
@@ -70,13 +71,13 @@ void main() {
   setUp(() {
     tmp = Directory.systemTemp.createTempSync("chat_intents_test_");
     config = AppConfig.forDirectory(const LocalFileSystem(), tmp.path);
-    final data = AppData(config);
     repo = ChatRepository(
       FileChatStore(config),
       FakeBackend(),
-      data,
-      appSettings: (_) =>
-          AppSettings(defaultProviderId: "anthropic", defaultModelId: "m"),
+      withAppSettings(
+        AppData(config),
+        AppSettings(defaultProviderId: "anthropic", defaultModelId: "m"),
+      ),
     );
     driver = FakeTurnSender();
     presenter = _Presenter();

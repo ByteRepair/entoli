@@ -2,7 +2,7 @@ import "../../model/l10n/translation.dart";
 import "../../model/settings/setting.dart";
 
 export "../../model/settings/setting.dart"
-    show DefaultedSetting, Setting, SettingReach, SettingsDocument;
+    show DefaultedSetting, Setting, SettingsDocument;
 
 /// One field of an integration's settings, under the pencil beside its switch
 /// in Settings > Integrations: a [Setting] kept in `integrations.json`, or in

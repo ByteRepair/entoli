@@ -3000,11 +3000,13 @@ void main() {
       final repo = ChatRepository(
         store,
         backend,
-        data,
-        appSettings: (_) => AppSettings(
-          defaultProviderId: "fake",
-          defaultModelId: "fake-model",
-          approveMode: ApproveMode.never,
+        withAppSettings(
+          data,
+          AppSettings(
+            defaultProviderId: "fake",
+            defaultModelId: "fake-model",
+            approveMode: ApproveMode.never,
+          ),
         ),
         libraryFor: (_) => PromptLibrary([
           PromptDocument.parse(CompletionKind.agent, "athena", "You help."),

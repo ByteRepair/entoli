@@ -213,6 +213,18 @@ class Setting<T extends Object> {
     this.advancedAt = const {},
   });
 
+  /// A value kept apart from the settings namespace, as an integration's is:
+  /// nothing syncs or merges it, so only the declaration's shape is filled.
+  const Setting.local(this.key, this.codec)
+    : scopes = const {SettingScope.app},
+      reach = SettingReach.thisDevice,
+      sync = false,
+      away = SettingAway.cached,
+      publishWhile = null,
+      merge = null,
+      portable = null,
+      advancedAt = const {};
+
   final String key;
   final SettingCodec<T> codec;
   final Set<SettingScope> scopes;
@@ -308,6 +320,9 @@ class DefaultedSetting<T extends Object> extends Setting<T> {
     super.portable,
     super.advancedAt,
   });
+
+  const DefaultedSetting.local(super.key, super.codec, {required this.fallback})
+    : super.local();
 
   final T fallback;
 }

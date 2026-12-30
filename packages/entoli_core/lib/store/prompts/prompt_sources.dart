@@ -9,7 +9,6 @@ import "../../model/builtin_project.dart" show omadaBaseProject;
 import "../../model/models.dart";
 import "../../model/project.dart" show defaultProjectDir, omadaFor;
 import "../../model/prompt_library.dart";
-import "../../model/settings/origin.dart";
 import "../../model/settings/settings_repo.dart";
 import "../../model/skill_listing.dart";
 import "../../model/bundled_skill_data.dart";
@@ -25,9 +24,7 @@ List<String> promptTiers({
   project,
   omada: omadaFor(
     project,
-    projectOmada:
-        settings?.projectAt(SettingsOrigin.here, project: project).omada ??
-        false,
+    projectOmada: settings?.project(project).omada ?? false,
   ),
 );
 

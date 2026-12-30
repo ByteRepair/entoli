@@ -9,8 +9,7 @@ import "package:entoli_core/agent/integrations/messages/message_history_integrat
 import "package:entoli_core/agent/integrations/messages/messages_integration.dart";
 import "package:entoli_core/agent/tools/agent_tool.dart";
 import "package:entoli_core/model/l10n/translation.dart";
-import "package:entoli_core/model/settings/setting.dart"
-    show SettingReach, StringCodec;
+import "package:entoli_core/model/settings/setting.dart" show StringCodec;
 import "package:flutter/material.dart";
 import "package:flutter_test/flutter_test.dart";
 
@@ -43,18 +42,8 @@ class _Plain extends Integration {
 
 /// An account the user signs in to, whose password is "right".
 class _Account extends Integration with NeedsSettings {
-  static const address = Setting(
-    "address",
-    StringCodec(),
-    reach: SettingReach.thisDevice,
-    sync: false,
-  );
-  static const password = Setting(
-    "password",
-    StringCodec(),
-    reach: SettingReach.thisDevice,
-    sync: false,
-  );
+  static const address = Setting.local("address", StringCodec());
+  static const password = Setting.local("password", StringCodec());
 
   @override
   IntegrationKind get kind => emailKind;

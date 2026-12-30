@@ -144,13 +144,11 @@ class ChatRepository {
     this._store,
     this._backend,
     this._data, {
-    required AppSettings Function(SettingsOrigin origin) appSettings,
     PromptLibrary Function(String? project)? libraryFor,
     ProjectFolders Function(String? project)? projectFolders,
     this.serverPrompts = const NoServerPrompts(),
     this._modelHere = _everywhere,
-  }) : _appSettings = appSettings, // ignore: prefer_initializing_formals
-       _libraryFor = libraryFor ?? ((_) => PromptLibrary.empty),
+  }) : _libraryFor = libraryFor ?? ((_) => PromptLibrary.empty),
        _foldersOf = projectFolders ?? ((_) => const ProjectFolders.none());
 
   final ChatStore _store;
@@ -158,10 +156,6 @@ class ChatRepository {
   /// The shell's, per project: [Shell.projectFolders].
   final ProjectFolders Function(String? project) _foldersOf;
   final AgentBackend _backend;
-
-  /// The app settings at an origin, read on use: a chat of a paired device
-  /// runs on that device's settings, not this one's.
-  final AppSettings Function(SettingsOrigin origin) _appSettings;
 
   /// Whether a chat's own pick names a model that is here; see [chatModelOf].
   final bool Function(ModelChoice pick) _modelHere;
@@ -225,10 +219,7 @@ class ChatRepository {
   List<String> omadaProjects(Iterable<ChatState> chats) => [
     for (final project in {for (final c in chats) c.project})
       if (project != null &&
-          omadaFor(
-            project,
-            projectOmada: _projectAt(SettingsOrigin.here, project).omada,
-          ))
+          omadaFor(project, projectOmada: _repo.project(project).omada))
         project,
   ];
 
@@ -629,7 +620,7 @@ class ChatRepository {
   /// A name for a new chat from the first thing said in it; null when no title
   /// provider is configured, for a `!` message, and for a callback but `/goal`.
   Future<String?> suggestTitle(String text) async {
-    final settings = _appSettings(SettingsOrigin.here);
+    final settings = _repo.app;
     final provider = settings.titleProviderId;
     final model = settings.titleModelId;
     if (provider == null || text.trim().isEmpty) return null;
@@ -656,7 +647,7 @@ class ChatRepository {
   /// What suggests replies under an answer, as the settings stand; null
   /// where that is off.
   ReplySuggester? get replySuggester =>
-      ReplySuggester.from(_appSettings(SettingsOrigin.here), _backend);
+      ReplySuggester.from(_repo.app, _backend);
 
   Future<ChatMeta> loadMeta(String chatId) async {
     if (remote?.metaOf(chatId) case final mirrored?) return mirrored;
@@ -741,10 +732,8 @@ class ChatRepository {
   }
 
   /// [project]'s settings as they cross, like [metaFields].
-  WireFields projectFields(String? project) => everyDeviceFields(
-    _projectAt(SettingsOrigin.here, project).doc,
-    app: _appDoc,
-  );
+  WireFields projectFields(String? project) =>
+      everyDeviceFields(_repo.project(project).doc, app: _appDoc);
 
   /// [settings] as they cross, like [projectFields], where they were read
   /// from a document other than the one kept here.
@@ -821,7 +810,7 @@ class ChatRepository {
   }
 
   ProjectSettings projectSettings(String? project) =>
-      _projectAt(SettingsOrigin.here, project).copy();
+      _repo.project(project).copy();
 
   Future<void> saveProjectSettings(
     String? project,
@@ -937,7 +926,7 @@ class ChatRepository {
   /// did before a window was published at all.
   Future<int> contextWindowOf(String chatId, {String? participant}) async {
     final origin = originOf(chatId);
-    final settings = _appSettings(origin);
+    final settings = _repo.appAt(origin);
     final meta = await loadMeta(chatId);
     if (!origin.isHere) {
       if (_publishedWindow(meta, participant) case final window?) {
@@ -979,7 +968,7 @@ class ChatRepository {
     if (state == null) return;
     final project = state.project;
     final meta = await loadMeta(chatId);
-    final settings = _appSettings(SettingsOrigin.here);
+    final settings = _repo.app;
     final windows = <String, int>{};
     for (final participant in <String?>{
       null,
@@ -1025,9 +1014,9 @@ class ChatRepository {
     int used, {
     String? participant,
   }) async {
-    final limit = _appSettings(
-      originOf(chatId),
-    ).compactsAt(await contextWindowOf(chatId, participant: participant));
+    final limit = _repo
+        .appAt(originOf(chatId))
+        .compactsAt(await contextWindowOf(chatId, participant: participant));
     return limit != null && used >= limit;
   }
 
@@ -1070,7 +1059,7 @@ class ChatRepository {
     PlanReader? plan,
   }) async {
     final origin = originOf(chatId);
-    final settings = _appSettings(origin);
+    final settings = _repo.appAt(origin);
     // Hiding the composer is not the only way a turn starts: a resume, a
     // paired device or a trigger reaches here too.
     final state = await loadState(chatId);
@@ -1180,7 +1169,7 @@ class ChatRepository {
     ProjectFolder? folder,
   ) async {
     final origin = originOf(chatId);
-    final settings = _appSettings(origin);
+    final settings = _repo.appAt(origin);
     final meta = await loadMeta(chatId);
     final project = await projectOf(chatId);
     final projectSettings = _projectAt(origin, project);
@@ -1265,7 +1254,7 @@ class ChatRepository {
     return inheritedTempTtl(
       proj,
       own: _projectAt(origin, proj).tempChatTtl,
-      app: _appSettings(origin).tempChatTtl,
+      app: _repo.appAt(origin).tempChatTtl,
     );
   }
 

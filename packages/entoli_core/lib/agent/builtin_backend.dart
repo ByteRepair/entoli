@@ -28,7 +28,6 @@ import "../model/provider_usage.dart";
 import "../model/permission.dart";
 import "../model/project.dart" show defaultProjectDir, homeProject;
 import "../model/prompt_library.dart";
-import "../model/settings/origin.dart";
 import "../model/settings/settings_repo.dart";
 import "../model/shell.dart";
 import "../model/todo.dart";
@@ -98,8 +97,6 @@ class BuiltinBackend implements AgentBackend {
 
   final LlmRegistry registry;
   final Shell shell;
-
-  AppSettings get _app => settingsRepo.appAt(SettingsOrigin.here);
 
   /// Read only here; the pages write through their own.
   late final _linkedInstructions = LinkedInstructionsStore(config);
@@ -374,7 +371,10 @@ class BuiltinBackend implements AgentBackend {
     SteerInbox? steers,
   }) async {
     final chatId = conversation.chatId;
-    final seat = TurnSeat.of(conversation, maxDepth: _app.subAgentMaxDepth);
+    final seat = TurnSeat.of(
+      conversation,
+      maxDepth: settingsRepo.app.subAgentMaxDepth,
+    );
     final project = settings.project;
     // One library for the turn, as it stood when the turn began: a reload
     // mid-turn does not reword the turn it is in.
@@ -640,7 +640,7 @@ class BuiltinBackend implements AgentBackend {
           stopped: () => stop.isCompleted,
         );
       }
-      final app = _app;
+      final app = settingsRepo.app;
       final window = app.contextWindow(target.info?.context);
       final session = await _sessionOf(
         conversation,
@@ -1293,7 +1293,7 @@ class BuiltinBackend implements AgentBackend {
       load: _resourcesOf(chatId),
       resourcesDir: config.resourcesDir(chatId, project: project),
       library: library,
-      userTailTokens: compactions.isEmpty ? 0 : _app.userTailTokens,
+      userTailTokens: compactions.isEmpty ? 0 : settingsRepo.app.userTailTokens,
       mail: mail,
     );
   }
@@ -1455,7 +1455,7 @@ class BuiltinBackend implements AgentBackend {
           compactions: [...compactions, marker],
           library: library,
         );
-        final keep = _app.toolResultsKept;
+        final keep = settingsRepo.app.toolResultsKept;
         return Compacted(
           marker.copyWith(
             chatTokens: estimateTokens(ToolResultElision.applyTo(after, keep)),
@@ -1472,7 +1472,7 @@ class BuiltinBackend implements AgentBackend {
       ConversationSummarizer(
         complete: (messages, {required timeout}) =>
             _oneCompletion(target, messages, timeout: timeout),
-        window: target.info?.context ?? _app.totalContext,
+        window: target.info?.context ?? settingsRepo.app.totalContext,
         chatId: chatId,
       );
 
