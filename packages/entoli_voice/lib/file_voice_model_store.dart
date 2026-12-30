@@ -86,19 +86,17 @@ class FileVoiceModelStore extends VoiceModelStore {
           done: received,
         );
         if (run.cancelled) return;
-        final unpack = switch (download) {
-          VoiceFile() => null,
-          VoiceArchive() => () => _unpackOffThread(target, dir.path),
-          VoiceGzip(:final path) => () => _gunzipOffThread(
-            target,
-            p.join(dir.path, path),
-          ),
-        };
-        if (unpack != null) {
+        if (download is! VoiceFile) {
           run.report(
             DownloadProgress(received: received, total: total, unpacking: true),
           );
-          await unpack();
+          await switch (download) {
+            VoiceGzip(:final path) => _gunzipOffThread(
+              target,
+              p.join(dir.path, path),
+            ),
+            _ => _unpackOffThread(target, dir.path),
+          };
           // A cancel during the unpack has closed the client the next fetch
           // would use.
           if (run.cancelled) return;

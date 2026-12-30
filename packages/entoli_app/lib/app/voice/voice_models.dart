@@ -1,15 +1,15 @@
 import "package:entoli_core/agent/llm/providers/provider.dart" show resolveIn;
 import "package:entoli_core/model/agent_backend.dart";
 import "package:entoli_core/model/app_settings.dart";
-import "package:entoli_core/model/local_model.dart" show localProviderId;
 import "package:entoli_core/model/model_capability.dart";
 import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/settings/setting.dart";
 import "package:entoli_core/model/voice.dart";
-import "package:entoli_core/model/voice_model.dart"
-    show TinyAsrModel, voiceModelById;
+import "package:entoli_core/model/voice_model.dart" show TinyAsrModel;
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
+import "../../data/builtin/llm/on_device_provider.dart"
+    show OnDeviceTranscriptionModel;
 import "../../providers.dart";
 import "../settings/model_roles.dart" show ModelSlot;
 import "voice_slots.dart";
@@ -75,13 +75,14 @@ final voiceLanguagesProvider = Provider.family<List<VoiceLanguage>, ModelSlot>((
   if (ref.watch(systemEngineProvider(slot))) {
     return ref.watch(systemVoiceLanguagesProvider).value ?? const [];
   }
-  final pick = servedPick<Model>(ref, slot.pick)?.ref;
-  if (pick?.providerId != localProviderId) return const [];
-  return switch (voiceModelById(pick?.modelId)) {
-    TinyAsrModel(multilingual: true, :final codes) => [
-      for (final code in codes)
-        VoiceLanguage(tag: code, name: TinyAsrModel.endonym(code)),
-    ],
+  return switch (servedPick<Model>(ref, slot.pick)) {
+    OnDeviceTranscriptionModel(
+      model: TinyAsrModel(multilingual: true, :final codes),
+    ) =>
+      [
+        for (final code in codes)
+          VoiceLanguage(tag: code, name: TinyAsrModel.endonym(code)),
+      ],
     _ => const [],
   };
 });

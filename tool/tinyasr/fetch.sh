@@ -23,7 +23,16 @@ library_for() {
   esac
 }
 
-tag=${TINYASR_RELEASE:-$(gh release view -R "$repo" --json tagName --jq .tagName)}
+# The newest release of the API the binding speaks: a later API's library is
+# one the app refuses.
+api=$(sed -n 's/.*apiVersion = \([0-9]*\);.*/\1/p' \
+  "$root/packages/entoli_tinyasr/lib/src/library.dart")
+tag=${TINYASR_RELEASE:-$(gh release list -R "$repo" --json tagName \
+  --jq "[.[].tagName | select(startswith(\"api$api-\"))][0]")}
+if [ -z "$tag" ]; then
+  echo "::error::no ByteRepair/tinyasr release for API $api" >&2
+  exit 1
+fi
 for target in "${targets[@]}"; do
   lib=$(library_for "$target")
   stage=$root/build/tinyasr/$target
