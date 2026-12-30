@@ -117,7 +117,7 @@ class SherpaVoice extends Voice {
     return [
       library,
       p.join(dir, pack.file),
-      p.join(dir, TinyAsrModel.vad),
+      await _vadPath(),
       // Unset means the device's language, as it does for the system engines.
       language ?? Platform.localeName,
     ];
@@ -140,9 +140,11 @@ class SherpaVoice extends Voice {
     return SherpaSpeaker(worker);
   }
 
-  /// The Silero model on disk, copied out of the bundle the first time.
+  /// The Silero model on disk, copied out of the bundle the first time. Named
+  /// for its graph: a v4 copy an older build left under the plain name is one
+  /// TinyASR refuses.
   Future<String> _vadPath() async {
-    final path = p.join(_cacheDir, "silero_vad.onnx");
+    final path = p.join(_cacheDir, "silero_vad_v5.onnx");
     final file = File(path);
     if (!file.existsSync()) {
       final data = await rootBundle.load(_vadAsset);
