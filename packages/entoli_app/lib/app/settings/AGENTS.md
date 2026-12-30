@@ -10,8 +10,10 @@ The store under both is in `packages/entoli_core/lib/model/settings/AGENTS.md`.
 the device whose settings they are — `AppAddress`, `ProjectAddress` and
 `ChatAddress`, each with an `origin` — and `scopeAt` builds an
 `AppScope`, `ProjectScope` or `ChatScope` over `SettingsRepo` at that origin.
-`own` and `resolve` ask `SettingsRepo` at the level's address, so the
-declaration's `away` policy answers when the origin's device is not connected;
+`own` and `resolve` read the level's own document — through `SettingsRepo` at
+the app and project levels, from the draft document at the chat's — gated by
+`SettingsRepo.answerAt`, so the declaration's `away` policy answers when the
+origin's device is not connected;
 `inherited` is the level above's answer (a project other than the default
 inherits the default project's for a key only projects and chats hold);
 `shown`, `offersUnset` and `offersReset` are what the controls stand on, and
@@ -21,7 +23,8 @@ write at the origin, so an `everyDevice` key set on a paired device's page is
 a `dataWrite` sent to its owner, and a refusal comes back as a `StateError`
 whose message the page shows. A `ChatScope` is a draft over the page's copy of
 the chat's settings document, written as the page changes it and saved whole by
-Save; a chat not made yet has no `chat` id.
+Save; a chat not made yet has no `chat` id, and its Save hands the meta back to
+the chat being made.
 
 `atOrigin(reader, at)` swaps an address that names this device for the device
 the page being built is about (`pairedSettingsOriginProvider`, which

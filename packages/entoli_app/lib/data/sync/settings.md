@@ -95,9 +95,10 @@ for a project's — so an absent device is still answered from its last one,
 across a restart too; a chat's settings replica is held in memory alone
 (`DocumentNode.retention`), as a mirrored chat always was — its files are the
 device's own and nothing of theirs is kept here. A peer names the file its
-offer is filed under, so an address `AppData.holds` says the store cannot hold
-— a level that does not match, or a project or chat that is not a document
-name — is dropped unread. An item-merged
+offer is filed under, so an offer naming a namespace that is not a settings
+document (`DataNamespace.named`) or an address `AppData.holds` says the store
+cannot hold — a level that does not match the namespace, or a project, chat or
+device id that is not a document name — is dropped unread. An item-merged
 setting arrives as its items: the replica of an app document keeps those the owner
 shares in the shape its own document keeps them (`SyncedNodes.replicaFields`),
 so the paired device's page reads its providers; MCP servers are that device's
