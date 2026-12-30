@@ -185,8 +185,6 @@ class TinyAsrModel extends RecognitionModel {
         tokens: "",
         downloads: [
           VoiceGzip(url: "$_tinyAsr/models/$pack.tzf.gz", bytes: bytes),
-          // TinyASR reads Silero v5 or v6; the v4 sherpa ships is refused.
-          const VoiceGzip(url: "$_tinyAsr/models/$vad.gz", bytes: 1936861),
         ],
       );
 
@@ -194,8 +192,6 @@ class TinyAsrModel extends RecognitionModel {
   List<String> get codes => pack.split("-");
 
   String get file => "$pack.tzf";
-
-  static const vad = "silero_vad.onnx";
 
   /// What [code] calls itself, or [code] where the table has no entry.
   static String endonym(String code) => _endonyms[code] ?? code;

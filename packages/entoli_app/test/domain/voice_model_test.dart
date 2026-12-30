@@ -98,12 +98,11 @@ void main() {
     }
   });
 
-  test("TinyASR comes first, and every pack is its file and the VAD", () {
+  test("TinyASR comes first, and every pack is its one file", () {
     expect(recognitionModels.first, defaultTinyAsr);
     for (final model in recognitionModels.whereType<TinyAsrModel>()) {
       expect(model.downloads.cast<VoiceGzip>().map((d) => d.path), [
         model.file,
-        TinyAsrModel.vad,
       ], reason: model.id);
       expect(model.codes, isNotEmpty, reason: model.id);
     }
