@@ -150,6 +150,14 @@ void main() {
     );
   });
 
+  test("retired models default in the catalog's order, not the disk's", () {
+    app = TestApp.create(
+      voiceModels: {"moonshine-tiny-en", "whisper-tiny", "whisper-base"},
+    );
+    final onDevice = app.container.read(onDeviceModelsProvider);
+    expect(onDevice.transcriptionModel, "whisper-base");
+  });
+
   testWidgets("downloading one puts it on the list of what can be picked", (
     tester,
   ) async {

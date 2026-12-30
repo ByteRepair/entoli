@@ -440,8 +440,27 @@ const _senseVoice =
 /// Recognition models no longer offered, which TinyASR outdid. Kept so one
 /// already downloaded still runs and still shows in settings to be deleted; a
 /// pick of one is left alone, since moving it to a pack not yet downloaded
-/// would leave voice mode nothing to hear with.
+/// would leave voice mode nothing to hear with. Best first: with no pick and
+/// no current model installed, the first one here installed is the default.
 final retiredRecognitionModels = <RecognitionModel>[
+  RecognitionModel(
+    id: "whisper-base",
+    name: "Whisper base",
+    engine: VoiceEngine.whisper,
+    languages: Phrase((tr) => tr.catalog.languages99),
+    multilingual: true,
+    note: Phrase((tr) => tr.catalog.noLongerOffered),
+    parameters: "74M",
+    licence: "MIT",
+    encoder: "base-encoder.int8.onnx",
+    decoder: "base-decoder.int8.onnx",
+    tokens: "base-tokens.txt",
+    downloads: [
+      VoiceFile(url: "$_whisperBase/base-encoder.int8.onnx", bytes: 29120534),
+      VoiceFile(url: "$_whisperBase/base-decoder.int8.onnx", bytes: 130672026),
+      VoiceFile(url: "$_whisperBase/base-tokens.txt", bytes: 816730),
+    ],
+  ),
   RecognitionModel(
     id: "whisper-tiny",
     name: "Whisper tiny",
@@ -458,6 +477,24 @@ final retiredRecognitionModels = <RecognitionModel>[
       VoiceFile(url: "$_whisperTiny/tiny-encoder.int8.onnx", bytes: 12937772),
       VoiceFile(url: "$_whisperTiny/tiny-decoder.int8.onnx", bytes: 89855401),
       VoiceFile(url: "$_whisperTiny/tiny-tokens.txt", bytes: 816730),
+    ],
+  ),
+  RecognitionModel(
+    id: "sense-voice",
+    name: "SenseVoice small",
+    engine: VoiceEngine.senseVoice,
+    languages: Verbatim(
+      [
+        for (final c in ["zh", "en", "ja", "ko", "yue"]) _endonyms[c],
+      ].join(", "),
+    ),
+    multilingual: true,
+    note: Phrase((tr) => tr.catalog.noLongerOffered),
+    model: "model.int8.onnx",
+    tokens: "tokens.txt",
+    downloads: [
+      VoiceFile(url: "$_senseVoice/model.int8.onnx", bytes: 239233841),
+      VoiceFile(url: "$_senseVoice/tokens.txt", bytes: 315894),
     ],
   ),
   RecognitionModel(
@@ -486,42 +523,6 @@ final retiredRecognitionModels = <RecognitionModel>[
         bytes: 45264830,
       ),
       VoiceFile(url: "$_moonshineTiny/tokens.txt", bytes: 436688),
-    ],
-  ),
-  RecognitionModel(
-    id: "whisper-base",
-    name: "Whisper base",
-    engine: VoiceEngine.whisper,
-    languages: Phrase((tr) => tr.catalog.languages99),
-    multilingual: true,
-    note: Phrase((tr) => tr.catalog.noLongerOffered),
-    parameters: "74M",
-    licence: "MIT",
-    encoder: "base-encoder.int8.onnx",
-    decoder: "base-decoder.int8.onnx",
-    tokens: "base-tokens.txt",
-    downloads: [
-      VoiceFile(url: "$_whisperBase/base-encoder.int8.onnx", bytes: 29120534),
-      VoiceFile(url: "$_whisperBase/base-decoder.int8.onnx", bytes: 130672026),
-      VoiceFile(url: "$_whisperBase/base-tokens.txt", bytes: 816730),
-    ],
-  ),
-  RecognitionModel(
-    id: "sense-voice",
-    name: "SenseVoice small",
-    engine: VoiceEngine.senseVoice,
-    languages: Verbatim(
-      [
-        for (final c in ["zh", "en", "ja", "ko", "yue"]) _endonyms[c],
-      ].join(", "),
-    ),
-    multilingual: true,
-    note: Phrase((tr) => tr.catalog.noLongerOffered),
-    model: "model.int8.onnx",
-    tokens: "tokens.txt",
-    downloads: [
-      VoiceFile(url: "$_senseVoice/model.int8.onnx", bytes: 239233841),
-      VoiceFile(url: "$_senseVoice/tokens.txt", bytes: 315894),
     ],
   ),
 ];
