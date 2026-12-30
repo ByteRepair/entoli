@@ -90,14 +90,17 @@ void main() {
       tracking: true,
       json: {"syncMcpServers": ?sync},
     );
-    expect(SettingKeys.mcpServersOff.withdrawnIn(app(false)), isTrue);
-    expect(SettingKeys.mcpServersOff.withdrawnIn(app(true)), isFalse);
+    final doc = SettingsDocument()
+      ..putRaw("mcpServersOff", ["r1"])
+      ..putRaw("deviceName", "laptop")
+      ..putRaw("totalContext", 1000000);
+    Iterable<String> withdrawn(bool? sync) =>
+        withdrawnFields(doc, app: app(sync)).keys;
+    expect(withdrawn(false), ["mcpServersOff"]);
+    expect(withdrawn(true), isEmpty);
     // A gate never set reads its fallback, off: the key is withheld all the
     // same.
-    expect(SettingKeys.mcpServersOff.withdrawnIn(app(null)), isTrue);
-    // A key that never leaves the device has nothing to withdraw.
-    expect(SettingKeys.deviceName.withdrawnIn(app(false)), isFalse);
-    expect(SettingKeys.totalContext.withdrawnIn(app(false)), isFalse);
+    expect(withdrawn(null), ["mcpServersOff"]);
   });
 
   test("a gated key carries the gate's stamp where that is the later", () {

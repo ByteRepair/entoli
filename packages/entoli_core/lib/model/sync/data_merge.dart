@@ -51,21 +51,20 @@ WireFields offeredFields(
 /// own and the replica keeps it as a tombstone: an offer at an older stamp
 /// cannot bring the key back, and reopening the gate stamps the value past
 /// it. Nothing is cleared on the owner's own document, and an item-merged key
-/// is the app's codecs' to withdraw, as in [offeredFields].
+/// is the app's codecs' to withdraw, as in [offeredFields]. A key that never
+/// leaves the device is not withdrawn: it was never shared.
 WireFields withdrawnFields(
   SettingsDocument doc, {
   required SettingsDocument app,
-}) {
-  final out = <String, Map<String, Object?>>{};
-  for (final key in doc.keys) {
-    final setting = SettingKeys.byKey[key];
-    if (setting == null || setting.merge != null || !setting.withdrawnIn(app)) {
-      continue;
-    }
-    out[key] = wireFieldOf(null, setting.publishedStamp(doc, app));
-  }
-  return out;
-}
+}) => {
+  for (final key in doc.keys)
+    if (SettingKeys.byKey[key] case final setting?
+        when setting.sync &&
+            setting.merge == null &&
+            setting.publishWhile != null &&
+            !setting.publishedBy(app))
+      key: wireFieldOf(null, setting.publishedStamp(doc, app)),
+};
 
 /// [doc]'s published `everyDevice` values: the ones two devices holding the
 /// same document merge — a chat's settings on the device keeping a copy of it
@@ -88,7 +87,7 @@ bool sameFields(WireFields a, WireFields b) => _deep.equals(a, b);
 /// carries, for what is made from another device's answer rather than read
 /// from a file.
 SettingsDocument documentOf(WireFields fields) {
-  final doc = SettingsDocument(tracking: true);
+  final doc = SettingsDocument();
   for (final MapEntry(key: key, value: field) in fields.entries) {
     doc.putRaw(key, field["v"], stamp: Stamp.fromJson(field));
   }

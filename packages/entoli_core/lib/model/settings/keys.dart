@@ -72,8 +72,8 @@ const _rulesCodec = JsonCodec<List<PermissionRule>>(
 /// ([SyncedProviders.itemOf]), without what of it names this machine — the
 /// id, a CLI's program and its environment. The wire's items and the merge's
 /// are one shape.
-class SynchronizedProviders extends SettingPortable<List<LlmProviderConfig>> {
-  const SynchronizedProviders();
+class _SynchronizedProviders extends SettingPortable<List<LlmProviderConfig>> {
+  const _SynchronizedProviders();
 
   @override
   Object? encode(List<LlmProviderConfig> value) => {
@@ -624,7 +624,7 @@ abstract final class SettingKeys {
     _providersCodec,
     reach: SettingReach.everyDevice,
     merge: SyncedProviders(),
-    portable: SynchronizedProviders(),
+    portable: _SynchronizedProviders(),
     fallback: <LlmProviderConfig>[],
   );
 

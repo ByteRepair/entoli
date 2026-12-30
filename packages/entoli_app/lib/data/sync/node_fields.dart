@@ -104,7 +104,10 @@ class NodeFields {
       for (final setting in _settings) setting.key: bound.read(setting),
     };
     final localItems = {for (final items in localByKey.values) ...items};
-    final remoteItems = _itemsIn(fields);
+    final remoteItems = {
+      for (final setting in _settings)
+        ..._itemFields(fields[setting.key]?["v"]),
+    };
     // Whether the two share this kind at all: an offer from a side that does
     // not sync it says nothing of it.
     final shared = {
@@ -151,8 +154,4 @@ class NodeFields {
               "${entry.key}": Map<String, Object?>.from(entry.value as Map),
         }
       : const {};
-
-  SyncedItems _itemsIn(WireFields fields) => {
-    for (final setting in _settings) ..._itemFields(fields[setting.key]?["v"]),
-  };
 }

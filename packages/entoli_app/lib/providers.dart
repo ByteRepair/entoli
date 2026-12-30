@@ -535,7 +535,7 @@ Future<void> reloadAllPromptLibraries(
 
 /// A notifier over one of this device's settings documents: its state is what
 /// that document says, and a write of its own is not read back under it.
-abstract class DocumentNotifier<T> extends Notifier<T> {
+abstract class _DocumentNotifier<T> extends Notifier<T> {
   @protected
   SettingAddress get address;
 
@@ -603,7 +603,7 @@ AppSettings _presetsOver(AppSettings loaded) {
     ];
 }
 
-class AppSettingsNotifier extends DocumentNotifier<AppSettings> {
+class AppSettingsNotifier extends _DocumentNotifier<AppSettings> {
   @override
   SettingAddress get address => SettingAddress.app(SettingsOrigin.here);
 
@@ -983,7 +983,7 @@ final pairedSettingsOriginProvider = Provider<SettingsOrigin>(
   (ref) => SettingsOrigin.here,
 );
 
-typedef ModelRoleAt = ({ModelRoleKeys keys, SettingsOrigin origin});
+typedef _ModelRoleAt = ({ModelRoleKeys keys, SettingsOrigin origin});
 
 /// The app settings at [origin]: this device's notifier, or a paired device's
 /// replica, rebuilt as that document changes — what its projects and chats
@@ -1031,9 +1031,9 @@ final resolvedSettingsAtProvider = Provider.autoDispose
             ),
     );
 
-/// What the setting at [ModelRoleAt.keys] shows as picked at its device, see
+/// What the setting at [_ModelRoleAt.keys] shows as picked at its device, see
 /// [DeviceModels.here].
-final pickedModelProvider = Provider.family<ModelChoice, ModelRoleAt>((
+final pickedModelProvider = Provider.family<ModelChoice, _ModelRoleAt>((
   ref,
   at,
 ) {
@@ -1043,8 +1043,8 @@ final pickedModelProvider = Provider.family<ModelChoice, ModelRoleAt>((
       .here(slot, slot.of(ref.watch(appSettingsAtProvider(at.origin))));
 });
 
-/// What Automatic comes to for the setting at [ModelRoleAt.keys], there.
-final automaticModelProvider = Provider.family<ModelChoice, ModelRoleAt>(
+/// What Automatic comes to for the setting at [_ModelRoleAt.keys], there.
+final automaticModelProvider = Provider.family<ModelChoice, _ModelRoleAt>(
   (ref, at) => modelRoles.automatic(
     ref.watch(appSettingsAtProvider(at.origin)),
     modelRoles.slotOf(at.keys),
@@ -1909,7 +1909,7 @@ final emptyChatQuestionProvider = Provider.family<String, String?>((
       "";
 });
 
-class ProjectSettingsNotifier extends DocumentNotifier<ProjectSettings> {
+class ProjectSettingsNotifier extends _DocumentNotifier<ProjectSettings> {
   ProjectSettingsNotifier(this.project);
 
   final String? project;

@@ -267,7 +267,7 @@ class ModelField {
     required ModelChoice choice,
     required ModelSlot slot,
     required ModelChoice standsFor,
-    SettingsOrigin origin = SettingsOrigin.here,
+    required SettingsOrigin origin,
     String? offLabel,
     String? unsetLabel,
   }) {

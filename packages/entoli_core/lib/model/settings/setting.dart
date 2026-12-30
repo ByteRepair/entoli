@@ -264,12 +264,6 @@ class Setting<T extends Object> {
     return own == null || gate.at >= own.at ? gate : own;
   }
 
-  /// Whether [app] withholds this key from the owner's offer: it syncs, but
-  /// its [publishWhile] gate is off. A key that never leaves the device is not
-  /// withdrawn: it was never here.
-  bool withdrawnIn(SettingsDocument app) =>
-      sync && publishWhile != null && !publishedBy(app);
-
   Object? wireOf(Object? raw) {
     if (raw == null) return null;
     final portable = this.portable;

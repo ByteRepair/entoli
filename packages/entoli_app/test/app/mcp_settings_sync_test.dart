@@ -72,15 +72,6 @@ void main() {
     const AppAddress(),
   ).write(SettingKeys.syncMcpServers, true);
 
-  test(
-    "every setting the schema merges an item at a time has a codec here",
-    () {
-      for (final setting in SettingKeys.itemMerged) {
-        expect(driver.carries(setting), isTrue, reason: setting.key);
-      }
-    },
-  );
-
   test("nothing of the servers goes while the user has not asked", () {
     expect(
       driver

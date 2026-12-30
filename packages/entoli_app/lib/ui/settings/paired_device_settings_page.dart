@@ -11,17 +11,6 @@ import "../widgets/section_header.dart";
 import "settings_category.dart";
 import "settings_pages.dart";
 
-/// The categories a paired device's page draws at its origin: the app-level
-/// settings that are shared and can be changed from either device. The rest of
-/// Settings is this device's own (sync, on-device models, provider keys) or a
-/// file on it.
-const pairedCategories = [
-  SettingsCategory.general,
-  SettingsCategory.llms,
-  SettingsCategory.images,
-  SettingsCategory.memory,
-];
-
 /// A paired device's app settings, drawn with the same pages as Settings at
 /// that device's origin: what is shared lands there, what it keeps to itself
 /// is greyed.
@@ -50,15 +39,23 @@ class PairedDeviceSettingsPage extends StatelessWidget {
               context.tr.devices.settingsSharedCanBeChanged(name: name),
             ),
           ),
-          for (final category in pairedCategories)
+          // The app-level settings that are shared and can be changed from
+          // either device. The rest of Settings is this device's own (sync,
+          // on-device models, provider keys) or a file on it.
+          for (final category in const [
+            SettingsCategory.general,
+            SettingsCategory.llms,
+            SettingsCategory.images,
+            SettingsCategory.memory,
+          ])
             OpenerRow(
               icon: category.icon,
               title: category.label.said(context.tr),
               onTap: () => Navigator.of(context).push(
                 MaterialPageRoute(
-                  builder: (_) => PairedDeviceCategoryPage(
-                    deviceId: deviceId,
-                    category: category,
+                  builder: (context) => Scaffold(
+                    appBar: PageBar(title: category.label.said(context.tr)),
+                    body: _atDevice(deviceId, settingsPageOf(category)),
                   ),
                 ),
               ),
@@ -66,23 +63,6 @@ class PairedDeviceSettingsPage extends StatelessWidget {
         ],
       ),
     ),
-  );
-}
-
-class PairedDeviceCategoryPage extends StatelessWidget {
-  const PairedDeviceCategoryPage({
-    super.key,
-    required this.deviceId,
-    required this.category,
-  });
-
-  final String deviceId;
-  final SettingsCategory category;
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: PageBar(title: category.label.said(context.tr)),
-    body: _atDevice(deviceId, settingsPageOf(category)),
   );
 }
 

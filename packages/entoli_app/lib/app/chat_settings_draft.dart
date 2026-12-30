@@ -18,7 +18,7 @@ class ChatSettingsDraft extends ChangeNotifier {
     ChatMeta meta, {
     this.project,
     this.state,
-    this.origin = SettingsOrigin.here,
+    required this.origin,
   }) : meta = meta.copy();
 
   /// A chat not made yet: [initial] copied, so backing out leaves it as it

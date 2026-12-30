@@ -43,8 +43,8 @@ final class ProjectAddress extends ScopeAddress {
 final class ChatAddress extends ScopeAddress {
   const ChatAddress(
     this.document, {
-    this.project,
-    SettingsOrigin origin = SettingsOrigin.here,
+    required this.project,
+    required SettingsOrigin origin,
     required this.onChange,
   }) : super(origin);
 

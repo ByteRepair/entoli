@@ -287,9 +287,10 @@ class SettingsSyncDriver implements SyncedNodes {
     SettingKeys.profile.key: _ProfileNode(_ref),
   };
 
-  bool carries(Setting setting) => _nodes.containsKey(setting.key);
-
-  _Node? _node(Setting setting) => _nodes[setting.key];
+  _Node? _node(Setting setting) {
+    assert(_nodes.containsKey(setting.key), "no codec for ${setting.key}");
+    return _nodes[setting.key];
+  }
 
   @override
   SyncedItems read(Setting setting) => _node(setting)?.read() ?? const {};
