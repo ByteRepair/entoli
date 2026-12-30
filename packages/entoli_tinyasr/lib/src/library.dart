@@ -134,8 +134,12 @@ class TinyAsrLibrary {
 
   /// This platform's bundled library, found but not loaded, which waits for
   /// [open] in the worker that listens; null and logged where the build put
-  /// none. What the catalog's packs are offered on.
-  static Future<String?> locate() async {
+  /// none. What the catalog's packs are offered on. Asked once: the build does
+  /// not change while it runs.
+  static Future<String?> locate() => _located ??= _locate();
+  static Future<String?>? _located;
+
+  static Future<String?> _locate() async {
     final path = await bundled.locate();
     if (path == null) {
       logFailure("voice", "no bundled TinyASR library on this platform");

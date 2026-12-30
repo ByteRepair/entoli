@@ -1,8 +1,8 @@
 import "dart:convert";
 
-/// What a session's push or finish answers, of what is used: final words and
-/// the end-of-turn head. Partials, and the paragraphing `replace`, are
-/// dropped.
+/// What a session's push or finish answers, of what is used: final words,
+/// whether words are still open, and the end-of-turn head. The paragraphing
+/// `replace` is dropped.
 sealed class TinyAsrEvent {
   const TinyAsrEvent();
 
@@ -18,6 +18,10 @@ sealed class TinyAsrEvent {
           for (final word in json["words"] as List<dynamic>)
             TinyAsrWord.fromJson(word as Map<String, dynamic>),
         ]),
+        "partial" => TinyAsrPartial(
+          (json["open"] as List<dynamic>? ?? const []).isNotEmpty ||
+              (json["tail"] as List<dynamic>? ?? const []).isNotEmpty,
+        ),
         "eou" => TinyAsrEndOfTurn((json["p"] as num).toDouble()),
         _ => null,
       };
@@ -27,6 +31,13 @@ sealed class TinyAsrEvent {
 class TinyAsrCommit extends TinyAsrEvent {
   const TinyAsrCommit(this.words);
   final List<TinyAsrWord> words;
+}
+
+/// Words not final yet; only whether there are any is read, since the dock
+/// draws committed words alone.
+class TinyAsrPartial extends TinyAsrEvent {
+  const TinyAsrPartial(this.speaking);
+  final bool speaking;
 }
 
 /// A pause, and how likely it is the speaker has finished.
@@ -61,7 +72,8 @@ class TinyAsrWord {
 }
 
 /// Committed words gathered until a pause the head says ends the sentence, or
-/// [silence] seconds of audio with no new word where the head misjudged one:
+/// [silence] seconds of audio with no word new or open where the head
+/// misjudged one:
 /// one utterance per turn, as the VAD gives sherpa.
 class TinyAsrTurns {
   TinyAsrTurns({this.silence = 2.0});
@@ -79,9 +91,11 @@ class TinyAsrTurns {
         case TinyAsrCommit(:final words):
           _words.addAll(words);
           if (words.isNotEmpty) _quiet = 0;
+        case TinyAsrPartial(speaking: true):
+          _quiet = 0;
         case TinyAsrEndOfTurn(ends: true):
           if (rest() case final turn?) turns.add(turn);
-        case TinyAsrEndOfTurn():
+        case TinyAsrEndOfTurn() || TinyAsrPartial():
       }
     }
     _quiet += seconds;

@@ -145,13 +145,22 @@ class SherpaVoice extends Voice {
   /// The Silero model on disk, copied out of the bundle the first time. Named
   /// for its graph: a v4 copy an older build left under the plain name is one
   /// TinyASR refuses.
-  Future<String> _vadPath() async {
+  Future<String> _vadPath() => _vad ??= _copyVad();
+  Future<String>? _vad;
+
+  /// Written beside and renamed into place, so a copy cut short is never
+  /// taken for the model.
+  Future<String> _copyVad() async {
     final path = p.join(_cacheDir, "silero_vad_v5.onnx");
     final file = File(path);
     if (!file.existsSync()) {
       final data = await rootBundle.load(_vadAsset);
       await file.parent.create(recursive: true);
-      await file.writeAsBytes(data.buffer.asUint8List(), flush: true);
+      final part = File("$path.part");
+      await part.writeAsBytes(data.buffer.asUint8List(), flush: true);
+      await part.rename(path);
+      final v4 = File(p.join(_cacheDir, "silero_vad.onnx"));
+      if (v4.existsSync()) await v4.delete();
     }
     return path;
   }

@@ -31,7 +31,7 @@ codesign --verify --deep --strict "$fw"
 
 # macOS frameworks are versioned, so the root Frameworks is a symlink into
 # Versions/A; find does not descend a symlink it is handed without -L.
-dylib="$(find -L "$fw/Frameworks" -name 'libavcodec.*.dylib' -type f -print -quit)"
+dylib="$(find -L "$fw/Frameworks" -name 'libavcodec.*.dylib' -type f -print -quit 2>/dev/null || true)"
 [ -n "$dylib" ] || {
   echo "::error::The app has no EntoliMedia FFmpeg dylibs"
   exit 1
