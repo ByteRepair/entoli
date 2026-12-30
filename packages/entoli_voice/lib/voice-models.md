@@ -9,8 +9,9 @@ entry is a line there and, for a new family, a case in `sherpa_voice.dart`.
 **Recognition is TinyASR first, Whisper small beside it.** TinyASR
 (`packages/entoli_tinyasr/`) is Telegram's streaming Zipformer: 37 INT4 packs,
 30 to 40 MB each, from one language to six. A pack hears **one language per
-session**, picked from `voiceLanguage` (`languageIn` in `tinyasr_voice.dart`)
-or the pack's first. Whisper small is the one fallback: any of 99 languages, unasked, at
+session**: `voiceLanguage` where set (`languageIn` in `tinyasr_voice.dart`),
+else what tinylid hears in the first seconds (a multilingual pack also fetches
+`tinylid.bin`, 4 MB), else the device's language, else the pack's first. Whisper small is the one fallback: any of 99 languages, unasked, at
 five times the size. Whisper tiny and base, Moonshine and SenseVoice are
 `retiredRecognitionModels`: still looked up and run, so a pick of one keeps
 working, but listed only while installed, to be deleted. No migration moves a

@@ -87,6 +87,16 @@ final voiceLanguagesProvider = Provider.family<List<VoiceLanguage>, ModelSlot>((
   };
 });
 
+/// Whether a slot's pick, with no voice language set, hears which one is
+/// spoken rather than taking the device's: a multi-language TinyASR pack,
+/// through tinylid.
+final detectsLanguageProvider = Provider.family<bool, ModelSlot>(
+  (ref, slot) => switch (servedPick<Model>(ref, slot.pick)) {
+    OnDeviceTranscriptionModel(model: TinyAsrModel(lid: _?)) => true,
+    _ => false,
+  },
+);
+
 /// Whether a message can be read out: a speech model picked that a provider
 /// serves, less than voice mode needs since reading out has nothing to hear.
 final speechReadyProvider = Provider<bool>(

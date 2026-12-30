@@ -128,8 +128,8 @@ jobs:
           path: tool/media/build/
           key: ${{ steps.sources-cache.outputs.cache-primary-key }}
 
-  # TinyASR's latest release loaded through the binding with a
-  # real pack: an upstream API change fails here rather than on a device.
+  # TinyASR's pinned release loaded through the binding with a real pack
+  # and tinylid: an upstream API change fails here rather than on a device.
   tinyasr:
     needs: changes
     if: needs.changes.outputs.code == 'true'
@@ -149,14 +149,17 @@ jobs:
         run: |
           set -euo pipefail
           rev="$(grep -o 'TinyASR/resolve/[0-9a-f]*' packages/entoli_core/lib/model/voice_model.dart | cut -d/ -f3)"
-          curl -fsSL "https://huggingface.co/TelegramMessenger/TinyASR/resolve/$rev/models/en-fa.tzf.gz" |
-            gunzip > "$RUNNER_TEMP/en-fa.tzf"
+          for model in en-fa.tzf tinylid.bin; do
+            curl -fsSL "https://huggingface.co/TelegramMessenger/TinyASR/resolve/$rev/models/$model.gz" |
+              gunzip > "$RUNNER_TEMP/$model"
+          done
 
       - run: flutter test
         working-directory: packages/entoli_tinyasr
         env:
           ENTOLI_TINYASR_LIB: ${{ github.workspace }}/build/tinyasr/linux-x64/libtinyasr.so
           ENTOLI_TINYASR_PACK: ${{ runner.temp }}/en-fa.tzf
+          ENTOLI_TINYLID: ${{ runner.temp }}/tinylid.bin
           ENTOLI_TINYASR_VAD: ${{ github.workspace }}/packages/entoli_voice/assets/models/silero_vad.onnx
 
   # The Windows link is the one that is not the same everywhere: PDFium arrives

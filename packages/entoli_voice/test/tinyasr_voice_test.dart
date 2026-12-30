@@ -21,7 +21,6 @@ void main() {
 
     test("falls back to the pack's first", () {
       expect(languageIn(loaded, "fr"), "uz-Latn");
-      expect(languageIn(loaded, null), "uz-Latn");
     });
   });
 

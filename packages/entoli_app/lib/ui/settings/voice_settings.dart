@@ -376,7 +376,9 @@ class _LanguageField extends ConsumerWidget {
     final picked = scope.resolve(SettingKeys.voiceLanguage);
     return InstalledPicker(
       label: context.tr.settings.language,
-      none: context.tr.settings.deviceLanguage,
+      none: ref.watch(detectsLanguageProvider(slot))
+          ? context.tr.settings.detectLanguage
+          : context.tr.settings.deviceLanguage,
       value: picked,
       options: {
         for (final language in offered) language.tag: language.name,
