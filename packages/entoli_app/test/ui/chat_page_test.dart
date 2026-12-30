@@ -305,10 +305,14 @@ void main() {
       );
       await io(
         tester,
-        () => app.container.read(appDataProvider).writeAll(
-          SettingAddress.app(SettingsOrigin.device("phone")),
-          {SettingKeys.reasoningEffort: ReasoningEffort.high},
-        ),
+        () => app.container
+            .read(appDataProvider)
+            .update(
+              SettingAddress.app(SettingsOrigin.device("phone")),
+              change: (doc) => doc.setAll({
+                SettingKeys.reasoningEffort: ReasoningEffort.high,
+              }),
+            ),
       );
       app.container.read(selectedProjectProvider.notifier).select((
         device: "phone",

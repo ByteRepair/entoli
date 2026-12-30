@@ -111,10 +111,13 @@ void main() {
   });
 
   test("a new chat's draft is the device it will be made on", () async {
-    await app.container.read(appDataProvider).writeAll(
-      SettingAddress.app(SettingsOrigin.device("d1")),
-      {SettingKeys.reasoningEffort: ReasoningEffort.high},
-    );
+    await app.container
+        .read(appDataProvider)
+        .update(
+          SettingAddress.app(SettingsOrigin.device("d1")),
+          change: (doc) =>
+              doc.setAll({SettingKeys.reasoningEffort: ReasoningEffort.high}),
+        );
     final draft = ChatSettingsDraft.newChat(
       ChatMeta(),
       origin: SettingsOrigin.device("d1"),

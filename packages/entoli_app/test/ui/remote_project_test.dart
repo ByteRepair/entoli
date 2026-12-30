@@ -87,16 +87,18 @@ void main() {
     // The device's project settings document, as its replica holds them here.
     await io(
       tester,
-      () => app.container.read(appDataProvider).writeAll(
-        SettingAddress.project(
-          SettingsOrigin.device("device-1"),
-          project: "work",
-        ),
-        {
-          SettingKeys.description: "Asked on the desktop",
-          SettingKeys.omada: true,
-        },
-      ),
+      () => app.container
+          .read(appDataProvider)
+          .update(
+            SettingAddress.project(
+              SettingsOrigin.device("device-1"),
+              project: "work",
+            ),
+            change: (doc) => doc.setAll({
+              SettingKeys.description: "Asked on the desktop",
+              SettingKeys.omada: true,
+            }),
+          ),
     );
     await app.pump(
       tester,

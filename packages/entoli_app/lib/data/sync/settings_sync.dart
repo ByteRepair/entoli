@@ -7,7 +7,6 @@ import "package:flutter/foundation.dart";
 import "package:path/path.dart" as p;
 
 import "package:entoli_core/model/app_data.dart";
-import "package:entoli_core/model/data_node.dart";
 import "package:entoli_core/model/documents.dart";
 import "package:entoli_core/model/file_errors.dart";
 import "package:entoli_core/model/keyed_queue.dart";

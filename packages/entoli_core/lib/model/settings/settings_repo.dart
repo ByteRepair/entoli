@@ -118,7 +118,7 @@ class SettingsRepo {
           return refused;
         }
       }
-      await data.writeAll(at, values);
+      await data.update(at, change: (doc) => doc.setAll(values));
       return null;
     }
     final held = data.document(at);
@@ -173,7 +173,7 @@ class SettingsRepo {
       if (next == null || value != null) changes[setting] = value;
     }
     if (changes.isEmpty) return;
-    await data.writeAll(at, changes);
+    await data.update(at, change: (doc) => doc.setAll(changes));
   }
 
   /// [moved] sent to [at]'s owner as one write: each key with the stamp the

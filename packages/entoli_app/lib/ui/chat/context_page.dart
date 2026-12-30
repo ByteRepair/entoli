@@ -49,8 +49,7 @@ class ContextPage extends ConsumerWidget {
     // The chat's own device holds the window it runs in, so what is shown
     // here is that device's Total Context, not this one's.
     final at = ref.watch(deviceChatProvider(chatId)).runsOn;
-    final origin = at == null ? SettingsOrigin.here : SettingsOrigin.device(at);
-    final settings = ref.watch(appSettingsAtProvider(origin));
+    final settings = ref.watch(appSettingsAtProvider(SettingsOrigin.of(at)));
     final threshold = settings.autoCompact ? settings.autoCompactPercent : null;
     final authors = contexts.keys.toList()..sort();
     int windowOf(String author) {

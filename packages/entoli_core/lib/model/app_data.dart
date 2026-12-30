@@ -1,14 +1,59 @@
+import "dart:convert";
+
 import "package:path/path.dart" as p;
 
 import "config.dart";
-import "data_node.dart";
 import "keyed_queue.dart";
 import "log.dart";
+import "project.dart" show defaultProjectDir;
 import "settings/address.dart";
-import "settings/document_node.dart";
 import "settings/origin.dart";
 import "settings/setting.dart";
 import "sync/data_merge.dart" show WireFields;
+
+/// A kind of document the store keeps: the name it is filed and sent under,
+/// and the settings level it holds. Only these may a peer's offer or write
+/// name.
+enum DataNamespace {
+  /// The app's settings, `settings.json`.
+  settings(SettingScope.app),
+
+  /// Each project's settings, `project.json`.
+  projectSettings(SettingScope.project),
+
+  /// Each chat's settings, `meta.json`.
+  chatMeta(SettingScope.chat);
+
+  const DataNamespace(this.scope);
+
+  final SettingScope scope;
+
+  static DataNamespace of(SettingScope scope) => switch (scope) {
+    SettingScope.app => settings,
+    SettingScope.project => projectSettings,
+    SettingScope.chat => chatMeta,
+  };
+
+  /// Null where [name] is none this build writes a document for.
+  static DataNamespace? named(String name) => values.asNameMap()[name];
+}
+
+/// Whether [name] is one path segment data may be filed under, as a device,
+/// project or chat names it: a peer's offer names all three, and none of them
+/// may lead out of the directory it is written in.
+bool isDataName(String name) =>
+    name.isNotEmpty &&
+    name != "." &&
+    name != ".." &&
+    !name.contains("/") &&
+    !name.contains("\\") &&
+    !name.contains("\u0000");
+
+void checkDataName(String value, String what) {
+  if (!isDataName(value)) {
+    throw ArgumentError.value(value, what, "not a data name");
+  }
+}
 
 /// Writes to the device whose document [at] names; the sync hub binds it.
 /// [fields] is what a settings page changed, each key's new wire value under
@@ -22,29 +67,22 @@ abstract interface class RemoteWriter {
 /// The store every settings document is read and written through: this
 /// device's, and the copy it keeps of each paired device's.
 ///
-/// An address names an origin, a level, a project and a chat. Each namespace
-/// keeps its data in the data directory — `settings.json`,
-/// `projects/<project>/project.json`, `<chat>/meta.json` — and a paired
-/// device's replica is filed under `sync/<deviceId>/<namespace>/`, out of
-/// every backup, except a chat's, which is held in memory alone.
+/// This device's documents are `settings.json`,
+/// `projects/<project>/project.json` and `<chat>/meta.json`. A paired device's
+/// replica is filed under `sync/<deviceId>/<namespace>/`, out of every backup,
+/// except a chat's, which is held in memory alone: a chat's files are its home
+/// device's.
 ///
-/// The store keeps the address space, the lifetime of what is read and the
-/// order writes land in; a [DataNode] owns the format, the file and the
-/// retention of its namespace. A document is kept, keyed by the text it was
-/// read from, so a write made through [AppConfig.documents] (a notifier's
-/// save, a restore) is picked up the next time it is asked for. A write here
-/// persists at once and tells the address's listeners.
+/// A document is kept, keyed by the text it was read from, so a write made
+/// through [AppConfig.documents] (a notifier's save, a restore) is picked up
+/// the next time it is asked for. A write here persists at once and tells the
+/// address's listeners.
 class AppData {
   AppData(this.config, {String? deviceId, this.remoteWriter}) {
     this.deviceId = deviceId;
   }
 
   final AppConfig config;
-
-  final Map<DataNamespace, DocumentNode> _documentNodes = {
-    for (final namespace in DataNamespace.documents)
-      namespace: DocumentNode(namespace),
-  };
 
   /// This device's id, stamped on each change made here; null before the
   /// sync identity is known.
@@ -57,7 +95,7 @@ class AppData {
     // Documents read before the id was known stamp changes with none: they are
     // read again, so what is changed from now on says which device changed it.
     _documents.removeWhere(
-      (key, held) => key.deviceId == null && held.doc.by == null,
+      (at, held) => at.origin.isHere && held.doc.by == null,
     );
   }
 
@@ -67,16 +105,14 @@ class AppData {
   /// is bound.
   RemoteWriter? remoteWriter;
 
-  final Map<_DataKey, _Held> _documents = {};
-  final Map<_DataKey, List<void Function()>> _listeners = {};
+  final Map<SettingAddress, _Held> _documents = {};
+  final Map<SettingAddress, List<void Function()>> _listeners = {};
 
   /// One write at a time per address: a second write lands after the first,
   /// with what the document holds by then, never with the text read before
   /// the first had gone.
   final _persisting = KeyedQueue();
   final Set<String> _connected = {};
-
-  DataHost get _host => (config: config, deviceId: _deviceId);
 
   /// Marks [deviceId]'s documents as reachable: what is in the replica is
   /// what that device says now.
@@ -98,122 +134,92 @@ class AppData {
         ? _connected.add(deviceId)
         : _connected.remove(deviceId);
     if (!changed) return;
-    for (final key in [..._listeners.keys]) {
-      if (key.deviceId == deviceId) _notify(key);
+    for (final at in [..._listeners.keys]) {
+      if (at.origin.deviceId == deviceId) _notify(at);
     }
   }
 
   /// [at]'s document, loaded from its file the first time and again whenever
   /// the file has changed under it.
   SettingsDocument document(SettingAddress at) {
-    final node = _documentNode(at);
-    final key = _key(node, at);
-    final text = node.text(_host, at);
-    final held = _documents[key];
+    final text = _inMemory(at) ? null : config.documents.read(_path(at));
+    final held = _documents[at];
     if (held != null && held.text == text) return held.doc;
-    final doc = node.decode(_host, text, at);
-    _documents[key] = (doc: doc, text: text);
+    final doc = SettingsDocument(
+      json: _parse(text, DataNamespace.of(at.scope)),
+      root: at.scope == SettingScope.app,
+      tracking: true,
+      // A replica is another device's: a change made to it here is nobody's.
+      by: at.origin.isHere ? _deviceId : null,
+    );
+    _documents[at] = (doc: doc, text: text);
     return doc;
   }
 
-  /// Whether [at]'s document is here: a file was written for it, or it is
-  /// held now.
-  bool has(SettingAddress at) {
-    final node = _documentNode(at);
-    final key = _key(node, at);
-    if (_documents.containsKey(key)) return true;
-    return node.text(_host, at) != null;
-  }
-
-  /// Sets each of [values] in [at]'s document and persists it once, so a page
-  /// saving many settings writes the file once and a write that fails leaves
-  /// every one of them as they were.
-  Future<void> writeAll(SettingAddress at, Map<Setting, Object?> values) =>
-      _change(at, (doc) => doc.setAll(values));
-
-  /// [change] on the document and its write as one turn, for a change that is
-  /// not one setting's: the model windows a chat publishes.
+  /// [change] on [at]'s document and its write as one turn: a change made
+  /// while another write to the same document is on its way lands after it,
+  /// on the document the two share. A write that fails leaves the document as
+  /// it was.
   Future<void> update(
     SettingAddress at, {
     required void Function(SettingsDocument doc) change,
-  }) => _change(at, change);
-
-  /// [change] on the document and its write as one turn: a change made while
-  /// another write to the same document is on its way lands after it, on the
-  /// document the two share.
-  Future<void> _change(
-    SettingAddress at,
-    void Function(SettingsDocument doc) change,
-  ) {
-    final node = _documentNode(at);
-    final key = _key(node, at);
-    return _persisting.run(key, () async {
-      final doc = document(at);
-      final before = doc.copy();
-      change(doc);
-      // A change that made none is no write and no telling.
-      if (doc.sameAs(before)) return;
-      try {
-        await _hold(node, key, at, doc);
-      } catch (_) {
-        doc.restore(before);
-        rethrow;
-      }
-      // Telling is not part of the write: a listener that throws leaves what
-      // the file holds.
-      _notify(key);
-    });
-  }
+  }) => _persisting.run(at, () async {
+    final doc = document(at);
+    final before = doc.copy();
+    change(doc);
+    // A change that made none is no write and no telling.
+    if (doc.sameAs(before)) return;
+    try {
+      await _hold(at, doc);
+    } catch (_) {
+      doc.restore(before);
+      rethrow;
+    }
+    // Telling is not part of the write: a listener that throws leaves what
+    // the file holds.
+    _notify(at);
+  });
 
   /// Writes [at]'s document back to its file and tells its listeners: what
   /// the sync layer calls after merging an offer into a replica, or after
   /// replacing it.
-  Future<void> persist(SettingAddress at) {
-    final node = _documentNode(at);
-    final key = _key(node, at);
-    return _persisting.run(key, () async {
-      final doc = document(at);
-      await _hold(node, key, at, doc);
-      _notify(key);
-    });
-  }
+  Future<void> persist(SettingAddress at) => _persisting.run(at, () async {
+    await _hold(at, document(at));
+    _notify(at);
+  });
 
   /// Drops [at]'s document and its file, as deleting a chat does. A write
   /// already on its way lands first, so it cannot put the file back into a
   /// directory that is going.
-  Future<void> remove(SettingAddress at) {
-    final node = _documentNode(at);
-    final key = _key(node, at);
-    return _persisting.run(key, () async {
-      _documents.remove(key);
-      await node.remove(_host, at);
-      _notify(key);
-    });
-  }
-
-  /// Holds [doc] as the one at [at] holds what it writes; a document kept in
-  /// memory alone has no file and is never written.
-  Future<void> _hold(
-    DocumentNode node,
-    _DataKey key,
-    SettingAddress at,
-    SettingsDocument doc,
-  ) async {
-    final previous = _documents[key];
-    if (node.retention(at) == DataRetention.memory) {
-      _documents[key] = (doc: doc, text: null);
-      return;
+  Future<void> remove(SettingAddress at) => _persisting.run(at, () async {
+    _documents.remove(at);
+    if (!_inMemory(at)) {
+      final path = _path(at);
+      config.documents.forget(path);
+      final file = config.fs.file(path);
+      if (file.existsSync()) await file.delete();
     }
-    final text = node.encode(doc, at);
-    // Held against the document as its write starts, the moment the cached
-    // text changes with it: a reader in between must not load a second
-    // document for the key, whose changes this one's would then overwrite.
-    _documents[key] = (doc: doc, text: text);
+    _notify(at);
+  });
+
+  /// Writes [doc], which [document] has just held for [at], to its file.
+  Future<void> _hold(SettingAddress at, SettingsDocument doc) async {
+    if (_inMemory(at)) return;
+    final previous = _documents[at]!;
+    final path = _path(at);
+    final text = jsonEncode(doc.toJson());
+    // Held against the document as its write starts, and nothing awaited
+    // before the text is the file's: a reader in between must not load a
+    // second document for the address, whose changes this one's would then
+    // overwrite.
+    _documents[at] = (doc: doc, text: text);
     try {
-      await node.write(_host, at, text);
+      final dir = config.fs.directory(p.dirname(path));
+      if (!dir.existsSync()) dir.createSync(recursive: true);
+      await config.documents.write(path, text);
     } catch (_) {
       // A write that failed is not what the file holds.
-      previous != null ? _documents[key] = previous : _documents.remove(key);
+      _documents[at] = previous;
       rethrow;
     }
   }
@@ -228,30 +234,23 @@ class AppData {
     SettingAddress at, {
     required void Function() onChange,
   }) {
-    final key = _key(_documentNode(at), at);
-    final list = _listeners.putIfAbsent(key, () => [])..add(onChange);
+    final list = _listeners.putIfAbsent(at, () => [])..add(onChange);
     return () {
       // Called twice, or after the device's copies went: only the list this
       // listener joined is the one to prune, never a newer one for the key.
-      if (!identical(_listeners[key], list)) return;
+      if (!identical(_listeners[at], list)) return;
       list.remove(onChange);
-      if (list.isEmpty) _listeners.remove(key);
+      if (list.isEmpty) _listeners.remove(at);
     };
   }
 
   /// Drops what is held of [deviceId]'s data, as unpairing does: its replica
-  /// files go and nothing of it is left to read, nor under the files' own
+  /// folder goes and nothing of it is left to read, nor under the files' own
   /// cached texts.
   Future<void> forget(String deviceId) async {
-    _documents.removeWhere((key, _) => key.deviceId == deviceId);
-    _listeners.removeWhere((key, _) => key.deviceId == deviceId);
+    _documents.removeWhere((at, _) => at.origin.deviceId == deviceId);
+    _listeners.removeWhere((at, _) => at.origin.deviceId == deviceId);
     _connected.remove(deviceId);
-    for (final node in _documentNodes.values) {
-      await node.forget(_host, deviceId);
-    }
-    // Each node has taken its own; the folder that held them is the store's,
-    // and what it still holds is nothing to keep. Whatever was cached under it
-    // goes with it, so nothing of the device answers from a path it left.
     final folder = p.join(config.syncDir, deviceId);
     config.documents.forgetTree(folder);
     try {
@@ -261,16 +260,6 @@ class AppData {
       logFailure("data", "the replica folder of $deviceId stayed", e);
     }
   }
-
-  DocumentNode _documentNode(SettingAddress at) =>
-      _documentNodes[DataNamespace.of(at.scope)]!;
-
-  _DataKey _key(DataNode<Object?> node, SettingAddress at) => (
-    namespace: node.namespace,
-    deviceId: at.origin.deviceId,
-    project: at.project,
-    chat: at.chat,
-  );
 
   /// Whether [at] names one document the store holds: a peer sends the
   /// address it names, so each of its names must be one a file may be filed
@@ -290,20 +279,71 @@ class AppData {
     };
   }
 
-  void _notify(_DataKey key) {
-    final list = _listeners[key];
+  static bool _inMemory(SettingAddress at) =>
+      !at.origin.isHere && at.scope == SettingScope.chat;
+
+  /// The file [at]'s document is kept in; asked only where it is not
+  /// [_inMemory].
+  String _path(SettingAddress at) {
+    final SettingAddress(:origin, :project, :chat) = at;
+    if (origin.deviceId case final device?) checkDataName(device, "device id");
+    if (project != null) checkDataName(project, "project");
+    if (chat != null) checkDataName(chat, "chat");
+    if (origin.deviceId case final device?) {
+      final file = at.scope == SettingScope.app
+          ? "settings.json"
+          : "${project ?? defaultProjectDir}.json";
+      return p.join(
+        config.syncDir,
+        device,
+        DataNamespace.of(at.scope).name,
+        file,
+      );
+    }
+    return switch (at.scope) {
+      SettingScope.app => config.settingsFile,
+      SettingScope.project => config.projectSettingsFile(project: project),
+      SettingScope.chat => config.metaFile(
+        chat ??
+            (throw ArgumentError.value(
+              chat,
+              "chat",
+              "a chat document needs its chat",
+            )),
+        project: project,
+      ),
+    };
+  }
+
+  static Map<String, Object?>? _parse(String? text, DataNamespace namespace) {
+    if (text == null) return null;
+    try {
+      final decoded = jsonDecode(text);
+      if (decoded is Map) return Map<String, Object?>.from(decoded);
+    } on FormatException catch (e) {
+      // The message alone: the exception's text is the file's contents.
+      logFailure(
+        "data",
+        "a ${namespace.name} document did not parse",
+        e.message,
+      );
+    } catch (e) {
+      logFailure(
+        "data",
+        "a ${namespace.name} document could not be read",
+        e.runtimeType,
+      );
+    }
+    return null;
+  }
+
+  void _notify(SettingAddress at) {
+    final list = _listeners[at];
     if (list == null) return;
     for (final listener in [...list]) {
       listener();
     }
   }
 }
-
-typedef _DataKey = ({
-  DataNamespace namespace,
-  String? deviceId,
-  String? project,
-  String? chat,
-});
 
 typedef _Held = ({SettingsDocument doc, String? text});

@@ -433,10 +433,13 @@ void main() {
     );
     await io(
       tester,
-      () => app.container.read(appDataProvider).writeAll(
-        SettingAddress.app(SettingsOrigin.device("d1")),
-        {SettingKeys.reasoningEffort: ReasoningEffort.high},
-      ),
+      () => app.container
+          .read(appDataProvider)
+          .update(
+            SettingAddress.app(SettingsOrigin.device("d1")),
+            change: (doc) =>
+                doc.setAll({SettingKeys.reasoningEffort: ReasoningEffort.high}),
+          ),
     );
     ChatMeta? kept;
     await host(

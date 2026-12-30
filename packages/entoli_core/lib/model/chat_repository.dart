@@ -210,10 +210,8 @@ class ChatRepository {
 
   /// The device [chatId] runs on: a mirror's home, this device for its own
   /// chats and for a copy kept here while its home is away.
-  SettingsOrigin originOf(String chatId) {
-    final home = remote?.homeOf(chatId);
-    return home == null ? SettingsOrigin.here : SettingsOrigin.device(home);
-  }
+  SettingsOrigin originOf(String chatId) =>
+      SettingsOrigin.of(remote?.homeOf(chatId));
 
   /// [project]'s settings at [origin], null [project] being the default.
   ProjectSettings _projectAt(SettingsOrigin origin, String? project) =>

@@ -1,4 +1,4 @@
-import "package:entoli_core/model/data_node.dart";
+import "package:entoli_core/model/app_data.dart" show DataNamespace;
 import "package:entoli_core/model/llm_provider.dart";
 import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/settings/setting.dart";
@@ -326,11 +326,9 @@ void main() {
 
   test("a document per settings level, and no other name a peer may use", () {
     for (final scope in SettingScope.values) {
-      expect(DataNamespace.documents, contains(DataNamespace.of(scope)));
       expect(DataNamespace.of(scope).scope, scope);
     }
-    expect(DataNamespace.values, containsAll(DataNamespace.documents));
-    for (final namespace in DataNamespace.documents) {
+    for (final namespace in DataNamespace.values) {
       expect(DataNamespace.named(namespace.name), same(namespace));
     }
     expect(DataNamespace.named("chatLog"), isNull);

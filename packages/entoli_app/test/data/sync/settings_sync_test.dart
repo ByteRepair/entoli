@@ -5,7 +5,6 @@ import "package:clock/clock.dart";
 import "package:entoli_app/data/sync/node_fields.dart";
 import "package:entoli_app/data/sync/settings_sync.dart";
 import "package:entoli_core/model/app_data.dart";
-import "package:entoli_core/model/data_node.dart";
 import "package:entoli_core/model/mcp_server_config.dart";
 import "package:entoli_core/model/profile.dart";
 import "package:entoli_core/model/settings/address.dart";
@@ -346,8 +345,8 @@ void main() {
       );
       await settle();
       expect(
-        a.data.has(SettingAddress.app(SettingsOrigin.device("B"))),
-        isFalse,
+        a.data.document(SettingAddress.app(SettingsOrigin.device("B"))).isEmpty,
+        isTrue,
       );
       await a.sync.receivedWrite(
         "B",
@@ -537,7 +536,10 @@ void main() {
     );
     await settle();
     expect(b.read(SettingKeys.tone), isNull);
-    expect(b.data.has(SettingAddress.app(SettingsOrigin.device("C"))), isFalse);
+    expect(
+      b.data.document(SettingAddress.app(SettingsOrigin.device("C"))).isEmpty,
+      isTrue,
+    );
   });
 
   test("an edit from a device whose clock is behind lands", () async {
@@ -822,10 +824,12 @@ void main() {
     // Only an app offer is ever answered; a reply naming this device's own
     // document files nothing under its id and writes nothing of its own.
     expect(
-      b.data.has(
-        SettingAddress.project(SettingsOrigin.device("B"), project: "work"),
-      ),
-      isFalse,
+      b.data
+          .document(
+            SettingAddress.project(SettingsOrigin.device("B"), project: "work"),
+          )
+          .isEmpty,
+      isTrue,
     );
     expect(
       b.data

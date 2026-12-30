@@ -1425,9 +1425,10 @@ void main() {
 
   test("revoking a device takes its mirrors and its row with it", () async {
     final state = _seedChat(home);
-    await home.data.writeAll(SettingAddress.app(SettingsOrigin.here), {
-      SettingKeys.totalContext: 1000000,
-    });
+    await home.data.update(
+      SettingAddress.app(SettingsOrigin.here),
+      change: (doc) => doc.setAll({SettingKeys.totalContext: 1000000}),
+    );
     final links = loopbackPair();
     await pair(links.$1, links.$2);
     away.hub.followChat(state.id);
@@ -1438,9 +1439,11 @@ void main() {
     await waitForSync(
       () =>
           away.hub.mirror(state.id) != null &&
-          away.data.has(
-            SettingAddress.chat(SettingsOrigin.device(homeId), state.id),
-          ),
+          !away.data
+              .document(
+                SettingAddress.chat(SettingsOrigin.device(homeId), state.id),
+              )
+              .isEmpty,
     );
     // Home choosing sends its document, which is what away keeps a copy of.
     await waitForSync(
@@ -1458,14 +1461,18 @@ void main() {
     expect(await away.registry.list(), isEmpty);
     expect(away.config.fs.directory(replica).existsSync(), isFalse);
     expect(
-      away.data.has(SettingAddress.app(SettingsOrigin.device(homeId))),
-      isFalse,
+      away.data
+          .document(SettingAddress.app(SettingsOrigin.device(homeId)))
+          .isEmpty,
+      isTrue,
     );
     expect(
-      away.data.has(
-        SettingAddress.chat(SettingsOrigin.device(homeId), state.id),
-      ),
-      isFalse,
+      away.data
+          .document(
+            SettingAddress.chat(SettingsOrigin.device(homeId), state.id),
+          )
+          .isEmpty,
+      isTrue,
     );
   });
 
@@ -2007,10 +2014,12 @@ void main() {
 
         expect(away.hub.remoteProject(nowhere), isNull);
         expect(
-          home.data.has(
-            SettingAddress.project(SettingsOrigin.here, project: "nowhere"),
-          ),
-          isFalse,
+          home.data
+              .document(
+                SettingAddress.project(SettingsOrigin.here, project: "nowhere"),
+              )
+              .isEmpty,
+          isTrue,
         );
       },
     );
@@ -2196,9 +2205,10 @@ void main() {
     Future<void> setTotalContext(AppData data, int value, DateTime at) =>
         withClock(
           Clock.fixed(at),
-          () => data.writeAll(SettingAddress.app(SettingsOrigin.here), {
-            SettingKeys.totalContext: value,
-          }),
+          () => data.update(
+            SettingAddress.app(SettingsOrigin.here),
+            change: (doc) => doc.setAll({SettingKeys.totalContext: value}),
+          ),
         );
 
     int? contextOf(AppData data, SettingsOrigin origin) => SettingsRepo(
@@ -2498,13 +2508,18 @@ void main() {
         await home.hub.settingsSync.choose(away.identity.id, homeId);
         await waitForSync(() => contextOf(away.data, origin) == 1000000);
         await waitForSync(
-          () => away.data.has(SettingAddress.chat(origin, state.id)),
+          () => !away.data
+              .document(SettingAddress.chat(origin, state.id))
+              .isEmpty,
         );
 
         await away.hub.revoke(homeId);
 
-        expect(away.data.has(SettingAddress.app(origin)), isFalse);
-        expect(away.data.has(SettingAddress.chat(origin, state.id)), isFalse);
+        expect(away.data.document(SettingAddress.app(origin)).isEmpty, isTrue);
+        expect(
+          away.data.document(SettingAddress.chat(origin, state.id)).isEmpty,
+          isTrue,
+        );
         expect(
           away.config.fs
               .directory("${away.config.syncDir}/$homeId")
@@ -2520,14 +2535,15 @@ void main() {
       final state = await mirrored();
       await home.repo.saveMeta(state.id, ChatMeta(model: "m"));
       await waitForSync(
-        () => away.data.has(SettingAddress.chat(origin, state.id)),
+        () =>
+            !away.data.document(SettingAddress.chat(origin, state.id)).isEmpty,
       );
 
       await home.repo.deleteChat(state.id);
 
       await waitForSync(() => away.hub.mirror(state.id) == null);
       await waitForSync(
-        () => !away.data.has(SettingAddress.chat(origin, state.id)),
+        () => away.data.document(SettingAddress.chat(origin, state.id)).isEmpty,
       );
     });
 
@@ -2539,7 +2555,9 @@ void main() {
         final state = await mirrored();
         await home.repo.saveMeta(state.id, ChatMeta(model: "m"));
         await waitForSync(
-          () => away.data.has(SettingAddress.chat(origin, state.id)),
+          () => !away.data
+              .document(SettingAddress.chat(origin, state.id))
+              .isEmpty,
         );
 
         await home.repo.moveChat(state.id, "work");
@@ -2549,7 +2567,8 @@ void main() {
         );
         // Its settings were filed under the project it left.
         await waitForSync(
-          () => !away.data.has(SettingAddress.chat(origin, state.id)),
+          () =>
+              away.data.document(SettingAddress.chat(origin, state.id)).isEmpty,
         );
         await home.repo.saveMeta(state.id, ChatMeta(model: "m"));
         await waitForSync(
@@ -2574,7 +2593,8 @@ void main() {
       final origin = SettingsOrigin.device(home.identity.id);
       final state = await mirrored();
       await waitForSync(
-        () => away.data.has(SettingAddress.chat(origin, state.id)),
+        () =>
+            !away.data.document(SettingAddress.chat(origin, state.id)).isEmpty,
       );
       await waitForSync(() => away.hub.mirror(state.id)?.isLoading == false);
 
@@ -2587,11 +2607,13 @@ void main() {
         () => away.hub.mirror(state.id)?.state.project == "work",
       );
       await waitForSync(
-        () => !away.data.has(SettingAddress.chat(origin, state.id)),
+        () => away.data.document(SettingAddress.chat(origin, state.id)).isEmpty,
       );
       expect(
-        away.data.has(SettingAddress.chat(origin, state.id, project: "work")),
-        isFalse,
+        away.data
+            .document(SettingAddress.chat(origin, state.id, project: "work"))
+            .isEmpty,
+        isTrue,
       );
     }
 

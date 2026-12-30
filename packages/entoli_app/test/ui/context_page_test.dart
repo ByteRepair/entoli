@@ -129,9 +129,9 @@ void main() {
     /// What the home device holds in the copy this one keeps of its settings.
     Future<void> homeHolds(Map<Setting, Object?> values) => app.container
         .read(appDataProvider)
-        .writeAll(
+        .update(
           SettingAddress.app(SettingsOrigin.device("device-1")),
-          values,
+          change: (doc) => doc.setAll(values),
         );
 
     /// The repository, told whose chat this is: what the hub answers in the

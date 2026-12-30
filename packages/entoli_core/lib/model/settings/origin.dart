@@ -5,6 +5,10 @@ final class SettingsOrigin {
   /// A paired device's, by the id it is known by.
   const SettingsOrigin.device(String this.deviceId);
 
+  /// [device]'s, or this device's where it is null.
+  factory SettingsOrigin.of(String? device) =>
+      device == null ? here : SettingsOrigin.device(device);
+
   /// This device's own.
   static const here = SettingsOrigin._(null);
 

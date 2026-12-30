@@ -8,6 +8,7 @@ import "package:entoli_core/model/agent_backend.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/room/room_state.dart";
 import "package:entoli_core/model/project.dart";
+import "package:entoli_core/model/settings/origin.dart";
 import "../../core/l10n/translation.dart";
 import "../../providers.dart";
 import "../../app/voice/voice_models.dart" show speechReadyProvider;
@@ -103,7 +104,7 @@ class _NewChatState extends ConsumerState<_NewChat> {
       context,
       initial: session.meta.value,
       project: at.project,
-      origin: at.origin,
+      origin: SettingsOrigin.of(at.device),
       onSave: (meta) => session.meta.value = meta,
     );
   }

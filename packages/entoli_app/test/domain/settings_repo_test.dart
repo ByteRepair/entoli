@@ -405,9 +405,10 @@ void main() {
         stamp: const Stamp(at: 1, by: "here"),
       );
       data.persist(SettingAddress.chat(SettingsOrigin.here, "c1"));
-      data.writeAll(SettingAddress.chat(SettingsOrigin.here, "c1"), {
-        SettingKeys.model: "m",
-      });
+      data.update(
+        SettingAddress.chat(SettingsOrigin.here, "c1"),
+        change: (doc) => doc.setAll({SettingKeys.model: "m"}),
+      );
       await data.settle();
 
       final doc = data.document(SettingAddress.chat(SettingsOrigin.here, "c1"));
@@ -427,9 +428,10 @@ void main() {
       config.fs
           .directory(p.dirname(config.metaFile("c1")))
           .createSync(recursive: true);
-      data.writeAll(SettingAddress.chat(SettingsOrigin.here, "c1"), {
-        SettingKeys.model: "m",
-      });
+      data.update(
+        SettingAddress.chat(SettingsOrigin.here, "c1"),
+        change: (doc) => doc.setAll({SettingKeys.model: "m"}),
+      );
       final doc = data.document(SettingAddress.chat(SettingsOrigin.here, "c1"));
       expect(doc.read(SettingKeys.model), "m");
       doc.putRaw(
@@ -570,7 +572,7 @@ void main() {
         config.fs.directory(p.join(config.syncDir, "home")).existsSync(),
         isFalse,
       );
-      expect(data.has(SettingAddress.app(_home)), isFalse);
+      expect(data.document(SettingAddress.app(_home)).isEmpty, isTrue);
       expect(repo.appAt(_home).totalContext, isNot(1000000));
     },
   );

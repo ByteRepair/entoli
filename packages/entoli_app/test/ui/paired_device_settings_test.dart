@@ -50,7 +50,10 @@ void main() {
         tester,
         () => app.container
             .read(appDataProvider)
-            .writeAll(SettingAddress.app(SettingsOrigin.device("d1")), held),
+            .update(
+              SettingAddress.app(SettingsOrigin.device("d1")),
+              change: (doc) => doc.setAll(held),
+            ),
       );
     }
     await scrollTo(tester, find.text("Laptop"));
@@ -213,12 +216,14 @@ void main() {
       defaultModelId: "glm-4.6",
       defaultLightModelId: "nemotron-3-nano:30b",
     );
-    await app.container.read(appDataProvider).writeAll(
-      SettingAddress.app(origin),
-      {
-        SettingKeys.llmProviders: [stale],
-      },
-    );
+    await app.container
+        .read(appDataProvider)
+        .update(
+          SettingAddress.app(origin),
+          change: (doc) => doc.setAll({
+            SettingKeys.llmProviders: [stale],
+          }),
+        );
 
     final resolved = app.container.read(resolvedSettingsAtProvider(origin));
     expect(resolved.defaultModelId, OllamaCloudProvider.preset.defaultModelId);
@@ -241,12 +246,14 @@ void main() {
       api: LlmApi.openai,
       baseUrl: "http://gpu.local:8000/v1",
     );
-    await app.container.read(appDataProvider).writeAll(
-      SettingAddress.app(SettingsOrigin.device("d1")),
-      {
-        SettingKeys.llmProviders: [config],
-      },
-    );
+    await app.container
+        .read(appDataProvider)
+        .update(
+          SettingAddress.app(SettingsOrigin.device("d1")),
+          change: (doc) => doc.setAll({
+            SettingKeys.llmProviders: [config],
+          }),
+        );
 
     final remote = app.container.read(
       deviceModelsAtProvider(SettingsOrigin.device("d1")),

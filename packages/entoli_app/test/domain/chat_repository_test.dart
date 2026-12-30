@@ -1732,9 +1732,10 @@ void main() {
           {"*": 200000, "researcher": 32000},
         );
         await data.persist(SettingAddress.chat(home, chatId));
-        await data.writeAll(SettingAddress.app(home), {
-          SettingKeys.totalContext: 400000,
-        });
+        await data.update(
+          SettingAddress.app(home),
+          change: (doc) => doc.setAll({SettingKeys.totalContext: 400000}),
+        );
         app.repo.remote = _OnDevice("device-1", data);
         // This device's own Total Context is not the chat's.
         await app.container
@@ -1752,9 +1753,10 @@ void main() {
           200000,
         );
 
-        await data.writeAll(SettingAddress.app(home), {
-          SettingKeys.totalContext: 100000,
-        });
+        await data.update(
+          SettingAddress.app(home),
+          change: (doc) => doc.setAll({SettingKeys.totalContext: 100000}),
+        );
         expect(await app.repo.contextWindowOf(chatId), 100000);
       },
     );
@@ -1768,10 +1770,13 @@ void main() {
         {"*": 200000},
       );
       await data.persist(SettingAddress.chat(home, chatId));
-      await data.writeAll(SettingAddress.app(home), {
-        SettingKeys.totalContext: 400000,
-        SettingKeys.autoCompactPercent: 50,
-      });
+      await data.update(
+        SettingAddress.app(home),
+        change: (doc) => doc.setAll({
+          SettingKeys.totalContext: 400000,
+          SettingKeys.autoCompactPercent: 50,
+        }),
+      );
       app.repo.remote = _OnDevice("device-1", data);
       // This device's own threshold is the default 90%.
       await app.container
