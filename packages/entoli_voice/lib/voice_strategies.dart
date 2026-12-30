@@ -151,7 +151,7 @@ class SpeechFailed extends SpeechSignal {
 
 /// The speaking half: sentence-sized chunks queued and played. [signals]
 /// carries the two things the session needs to know: silence and failure.
-abstract class Speaker {
+abstract class Speaker implements SpeechPlayback {
   Stream<SpeechSignal> get signals;
 
   Future<void> speak(String text);
@@ -194,6 +194,10 @@ class ComposedVoiceSession implements VoiceSession {
 
   final _events = StreamController<VoiceEvent>.broadcast();
   final _levelOf = ValueNotifier(0.0);
+
+  /// A session with nothing speaking behind it: there is never any progress to
+  /// report, and nothing that could hold or slow speech down.
+  final _quiet = ValueNotifier(0.0);
 
   /// What [setListening] was last told, and whether what was said before it was
   /// shut is still wanted.
@@ -262,11 +266,32 @@ class ComposedVoiceSession implements VoiceSession {
   Future<void> stopSpeaking() async => _speaker?.stop();
 
   @override
+  ValueListenable<double> get progress => _speaker?.progress ?? _quiet;
+
+  @override
+  Future<bool> setRate(double rate) async =>
+      await _speaker?.setRate(rate) ?? false;
+
+  @override
+  bool get canPause => _speaker?.canPause ?? false;
+
+  @override
+  Future<void> pause() async {
+    await _speaker?.pause();
+  }
+
+  @override
+  Future<void> resume() async {
+    await _speaker?.resume();
+  }
+
+  @override
   Future<void> dispose() async {
     await _listener?.dispose();
     await _speaker?.dispose();
     await _events.close();
     _levelOf.dispose();
+    _quiet.dispose();
   }
 }
 

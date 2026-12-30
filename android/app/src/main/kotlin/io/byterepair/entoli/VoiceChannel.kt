@@ -96,7 +96,8 @@ object VoiceChannel {
             "speak" -> {
                 val text = call.argument<String>("text") ?: ""
                 val generation = call.argument<Int>("generation") ?: 0
-                speak(text, generation)
+                val rate = (call.argument<Double>("rate") ?: 1.0).toFloat()
+                speak(text, generation, rate)
                 result.success(null)
             }
             "stopSpeech" -> { tts?.stop(); result.success(null) }
@@ -246,11 +247,14 @@ object VoiceChannel {
         engine.language = Locale.getDefault()
     }
 
-    private fun speak(text: String, generation: Int) {
+    private fun speak(text: String, generation: Int, rate: Float) {
         val engine = tts ?: run {
             send("speechError", "Text-to-speech is not ready.")
             return
         }
+        // The rate rides with each utterance: it only reaches what is said from
+        // here on, which is why Dart says the rest again after a speed change.
+        engine.setSpeechRate(rate.coerceIn(0.25f, 3.0f))
         // The generation rides as the utterance id, so `onDone` names the batch
         // it belongs to, and one arriving after a `stop` is ignored.
         engine.speak(text, TextToSpeech.QUEUE_ADD, null, generation.toString())

@@ -43,6 +43,26 @@ class _FakeSpeaker implements Speaker {
   final spoken = <String>[];
   var stopCount = 0;
   var disposed = false;
+  var rate = 1.0;
+  var paused = false;
+
+  @override
+  final ValueNotifier<double> progress = ValueNotifier(0);
+
+  @override
+  bool get canPause => true;
+
+  @override
+  Future<bool> setRate(double r) async {
+    rate = r;
+    return true;
+  }
+
+  @override
+  Future<void> pause() async => paused = true;
+
+  @override
+  Future<void> resume() async => paused = false;
 
   @override
   Stream<SpeechSignal> get signals => _signals.stream;
@@ -57,6 +77,7 @@ class _FakeSpeaker implements Speaker {
   Future<void> dispose() async {
     disposed = true;
     await _signals.close();
+    progress.dispose();
   }
 
   void silent() => _signals.add(const SpeechSilent());

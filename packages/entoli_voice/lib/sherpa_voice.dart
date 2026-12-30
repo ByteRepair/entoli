@@ -285,7 +285,7 @@ class SherpaSpeaker extends PlayingSpeaker {
   @override
   Future<void> speak(String text) async {
     if (!usable || text.trim().isEmpty) return;
-    _worker.send(["speak", queued(), text]);
+    _worker.send(["speak", queued(text), text]);
   }
 
   void _fromWorker(Object? message) {
