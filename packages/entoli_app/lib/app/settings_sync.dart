@@ -278,36 +278,32 @@ class SettingsSyncDriver implements SyncedNodes {
   late final ProviderSubscription<AppSettings> _watch;
   late final AppData _data;
   late final _mcp = _McpNode(_ref);
+  late final _providers = _ProviderNode(_ref);
+  late final _profile = _ProfileNode(_ref);
 
-  /// The codec for each item-by-item setting the schema declares, by the key
-  /// it is kept under.
-  late final _nodes = <String, _Node>{
-    SettingKeys.llmProviders.key: _ProviderNode(_ref),
-    SettingKeys.mcpServers.key: _mcp,
-    SettingKeys.profile.key: _ProfileNode(_ref),
+  /// The codec for an item-merged setting: a kind without one does not compile.
+  _Node _node(Setting setting) => switch (setting.merge!) {
+    SyncedProfile() => _profile,
+    SyncedProviders() => _providers,
+    SyncedMcpServers() => _mcp,
   };
 
-  _Node? _node(Setting setting) {
-    assert(_nodes.containsKey(setting.key), "no codec for ${setting.key}");
-    return _nodes[setting.key];
-  }
-
   @override
-  SyncedItems read(Setting setting) => _node(setting)?.read() ?? const {};
+  SyncedItems read(Setting setting) => _node(setting).read();
 
   @override
   Map<String, Object?> replicaFields(Setting setting, SyncedItems items) =>
-      _node(setting)?.replicaFields(items) ?? const {};
+      _node(setting).replicaFields(items);
 
   @override
   Future<void> write(
     Setting setting,
     SyncedItems items, {
     Map<String, String> replaced = const {},
-  }) async => _node(setting)?.write(items, replaced);
+  }) => _node(setting).write(items, replaced);
 
   @override
-  Future<void> renewed(Setting setting) async => _node(setting)?.renewed();
+  Future<void> renewed(Setting setting) => _node(setting).renewed();
 
   void dispose() {
     _watch.close();

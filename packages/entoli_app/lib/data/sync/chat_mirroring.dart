@@ -328,7 +328,6 @@ class ChatMirroring implements SyncFeature {
       for (final peer in _host.peers.live)
         if (peer.subscriptions.contains(chatId)) peer,
     ];
-    if (subscribers.isEmpty) return;
     await _host.shareChatMeta(subscribers, chatId, state.project);
   }
 

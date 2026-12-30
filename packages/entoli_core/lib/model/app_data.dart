@@ -37,7 +37,7 @@ enum DataNamespace {
 /// Whether [name] is one path segment data may be filed under, as a device,
 /// project or chat names it: a peer's offer names all three, and none of them
 /// may lead out of the directory it is written in.
-bool isDataName(String name) =>
+bool _isDataName(String name) =>
     name.isNotEmpty &&
     name != "." &&
     name != ".." &&
@@ -45,8 +45,8 @@ bool isDataName(String name) =>
     !name.contains("\\") &&
     !name.contains("\u0000");
 
-void checkDataName(String value, String what) {
-  if (!isDataName(value)) {
+void _checkDataName(String value, String what) {
+  if (!_isDataName(value)) {
     throw ArgumentError.value(value, what, "not a data name");
   }
 }
@@ -65,9 +65,7 @@ abstract interface class RemoteWriter {
 /// A paired device's chat replica is held in memory alone: a chat's files are
 /// its home device's.
 class AppData {
-  AppData(this.config, {String? deviceId, this.remoteWriter}) {
-    this.deviceId = deviceId;
-  }
+  AppData(this.config, {this._deviceId, this.remoteWriter});
 
   final AppConfig config;
 
@@ -243,13 +241,13 @@ class AppData {
   /// address it names, so each of its names must be one a file may be filed
   /// under, and the level must be the one they say.
   static bool holds(SettingAddress at) {
-    if (!at.origin.isHere && !isDataName(at.origin.deviceId ?? "")) {
+    if (!at.origin.isHere && !_isDataName(at.origin.deviceId ?? "")) {
       return false;
     }
-    if (at.project case final project? when !isDataName(project)) {
+    if (at.project case final project? when !_isDataName(project)) {
       return false;
     }
-    if (at.chat case final chat? when !isDataName(chat)) return false;
+    if (at.chat case final chat? when !_isDataName(chat)) return false;
     return switch (at.scope) {
       SettingScope.app => at.project == null && at.chat == null,
       SettingScope.project => at.chat == null,
@@ -264,10 +262,11 @@ class AppData {
   /// [_inMemory].
   String _path(SettingAddress at) {
     final SettingAddress(:origin, :project, :chat) = at;
-    if (origin.deviceId case final device?) checkDataName(device, "device id");
-    if (project != null) checkDataName(project, "project");
-    if (chat != null) checkDataName(chat, "chat");
-    if (origin.deviceId case final device?) {
+    final device = origin.deviceId;
+    if (device != null) _checkDataName(device, "device id");
+    if (project != null) _checkDataName(project, "project");
+    if (chat != null) _checkDataName(chat, "chat");
+    if (device != null) {
       final file = at.scope == SettingScope.app
           ? "settings.json"
           : "${project ?? defaultProjectDir}.json";

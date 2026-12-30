@@ -9,10 +9,6 @@ import "../llm_provider.dart" show customModelsKey, providerNameKey;
 /// [SyncedKind]; an item the device does not have is not in the map.
 typedef SyncedItems = Map<String, Map<String, Object?>>;
 
-/// What a merge settles on, and the providers it dropped for another of the
-/// same name: a removed id to the kept one.
-typedef MergedSettings = ({SyncedItems items, Map<String, String> replaced});
-
 /// How two devices' items of one setting settle, an item at a time. A setting
 /// merged so names its kind in its declaration (`Setting.merge`); one naming
 /// none is merged as a whole value, the later change's.
@@ -73,7 +69,7 @@ class SyncedProviders extends SyncedKind {
 
   static const _prefix = "provider:";
 
-  static String itemOf(String id) => _prefixed(_prefix, id);
+  static String itemOf(String id) => "$_prefix$id";
 
   static String? idOf(String item) => _unprefixed(_prefix, item);
 
@@ -162,7 +158,7 @@ class SyncedMcpServers extends SyncedKind {
   /// The item a device that syncs its servers holds.
   static const optedIn = "mcp";
 
-  static String itemOf(String id) => _prefixed(_prefix, id);
+  static String itemOf(String id) => "$_prefix$id";
 
   static String? idOf(String item) => _unprefixed(_prefix, item);
 
@@ -204,8 +200,6 @@ SyncedItems _withoutGone(SyncedItems items, Map<String, String> gone) => {
   for (final MapEntry(:key, :value) in items.entries)
     if (!gone.containsKey(key)) key: value,
 };
-
-String _prefixed(String prefix, String id) => "$prefix$id";
 
 String? _unprefixed(String prefix, String item) =>
     item.startsWith(prefix) ? item.substring(prefix.length) : null;
@@ -299,9 +293,8 @@ class MergeBase {
 
   /// One value's hash, over its JSON with keys in order, so two maps built
   /// differently hash the same.
-  static String hashOf(Object? value) {
-    return "${sha256.convert(utf8.encode(jsonEncode(_canonical(value))))}";
-  }
+  static String hashOf(Object? value) =>
+      "${sha256.convert(utf8.encode(jsonEncode(_canonical(value))))}";
 
   static Object? _canonical(Object? value) => switch (value) {
     final Map<dynamic, dynamic> map => {
@@ -364,6 +357,10 @@ MergedSettings mergeSettings({
   }
   return merged;
 }
+
+/// What a merge settles on, and the providers it dropped for another of the
+/// same name: a removed id to the kept one.
+typedef MergedSettings = ({SyncedItems items, Map<String, String> replaced});
 
 Map<String, Object?>? _mergeItem(
   Map<String, Object?>? mine,
