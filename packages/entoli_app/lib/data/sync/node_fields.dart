@@ -106,7 +106,8 @@ class NodeFields {
 
   /// Merges the item-merged settings an offer carried with this device's and
   /// writes what it settles here. Answers the items now held and what the pair
-  /// now agrees, or [base] unchanged where no codec is bound.
+  /// now agrees; where no codec is bound nothing is merged, and the base is
+  /// null for the caller to keep the one it had.
   /// [agreedIsTheirs] is true where the peer's items are what the pair now
   /// agrees on.
   Future<({SyncedItems agreed, MergeBase? base})> merge(
@@ -117,7 +118,7 @@ class NodeFields {
   }) async {
     final bound = nodes;
     if (bound == null) {
-      return (agreed: const <String, Map<String, Object?>>{}, base: base);
+      return (agreed: const <String, Map<String, Object?>>{}, base: null);
     }
     final localByKey = {
       for (final setting in _settings) setting.key: bound.read(setting),

@@ -752,6 +752,52 @@ void main() {
     expect(sent.whereType<SyncDataOffer>().length, offers);
   });
 
+  test(
+    "a reply with no codec bound leaves the pair's base as it was",
+    () async {
+      final ledger = _Ledger();
+      final data = AppData(memoryConfig(), deviceId: "A");
+      final sync =
+          SettingsSync(selfId: "A", ledger: ledger, send: (_, message) async {})
+            ..data = data
+            ..nodeFields.nodes = _Nodes({
+              "provider:x": {
+                "name": "X",
+                "baseUrl": "https://x.example",
+                "key": "kx",
+              },
+            });
+      await sync.greet("B");
+      await sync.choose("B", "A");
+      // The codec goes away before the reply lands, as when the container that
+      // binds it is disposed first.
+      sync.nodeFields.nodes = null;
+      final before = ledger.states["B"];
+
+      await sync.received(
+        "B",
+        SyncDataOffer(
+          namespace: DataNamespace.settings.name,
+          origin: "A",
+          fields: {
+            SettingKeys.llmProviders.key: {
+              "v": {
+                "provider:x": {
+                  "name": "X",
+                  "baseUrl": "https://x.example",
+                  "key": "kx",
+                },
+              },
+            },
+          },
+          reply: true,
+          precedence: sync.precedences.value["B"]?.toJson(),
+        ),
+      );
+      expect(ledger.states["B"], before);
+    },
+  );
+
   test("a non-app reply naming this device is refused", () async {
     await joined();
     await b.sync.received(

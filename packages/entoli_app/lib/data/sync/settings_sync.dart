@@ -564,7 +564,7 @@ class SettingsSync {
       localWins: localWins,
       base: state.base,
     );
-    state.base = settled.base;
+    state.base = settled.base ?? state.base;
     await ledger.write(peerId, state);
     // An offer of this device's still out is answered against this.
     if (_sent.containsKey(peerId) && data != null) {
@@ -657,7 +657,7 @@ class SettingsSync {
       base: offered == null ? state.base : nodeFields.baseOf(offered),
       agreedIsTheirs: true,
     );
-    state.base = settled.base;
+    state.base = settled.base ?? state.base;
     await ledger.write(peerId, state);
     if (data == null) return;
     final own = _ownDoc(data);
@@ -786,7 +786,7 @@ class SettingsSync {
         localWins: true,
         base: state.base,
       );
-      state.base = settled.base;
+      state.base = settled.base ?? state.base;
       await ledger.write(peerId, state);
     }
     return null;
