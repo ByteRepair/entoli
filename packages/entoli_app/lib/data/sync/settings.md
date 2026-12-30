@@ -15,7 +15,7 @@ time it was made, and the later of the two devices' choices is both's
 (`SyncPrecedence.later`, ties broken by winner so both settle the same way).
 Nothing but the question travels until one has been made.
 
-The pieces are three, each a class. `mergeSettings`
+The pieces are four, each a class. `mergeSettings`
 (`packages/entoli_core/lib/model/settings/settings_merge.dart`) is the pure
 merge: items are a map of fields each, of a `SyncedKind` — `WholeValue` for a
 setting settled whole (the profile), `SyncedProviders` (`provider:<id>`) and
@@ -44,7 +44,9 @@ and so has lost it from its base, is sent it as shared anew
 (`SyncedNodes.renewed`): that is how a device that synced before there was a
 grant to make gets them, with no server touched. The merge is
 symmetric, which the tests hold: either side
-reaches the same items. `SettingsSync`
+reaches the same items. `NodeFields` (`node_fields.dart` beside
+`settings_sync.dart`) is the item-merged half: it reads and writes those
+settings through the codec bound to it (`SyncedNodes`), so `SettingsSync`
 (`packages/entoli_app/lib/data/sync/settings_sync.dart`, owned by the hub) is
 the exchange: on connecting and on every change each side sends a `dataOffer`
 of what it has, the other merges it with its own and answers with a `reply`

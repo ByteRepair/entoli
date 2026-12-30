@@ -13,6 +13,7 @@ import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/settings/setting.dart" show Setting;
 import "package:entoli_core/model/settings/settings_merge.dart";
 
+import "../data/sync/node_fields.dart";
 import "../data/sync/settings_sync.dart";
 import "../data/sync/sync_hub.dart";
 import "../providers.dart";
@@ -266,7 +267,7 @@ class _McpNode extends _Node {
 /// hub's settings exchange and tells it of every change but its own.
 class SettingsSyncDriver implements SyncedNodes {
   SettingsSyncDriver(this._ref, this._sync) {
-    _sync.nodes = this;
+    _sync.nodeFields.nodes = this;
     _sync.data = _data = _ref.read(appDataProvider);
     _watch = _ref.listen<AppSettings>(appSettingsProvider, (before, now) {
       if (before?.syncMcpServers == false && now.syncMcpServers) {
@@ -320,7 +321,7 @@ class SettingsSyncDriver implements SyncedNodes {
 
   void dispose() {
     _watch.close();
-    if (identical(_sync.nodes, this)) _sync.nodes = null;
+    if (identical(_sync.nodeFields.nodes, this)) _sync.nodeFields.nodes = null;
     if (identical(_sync.data, _data)) _sync.data = null;
   }
 }

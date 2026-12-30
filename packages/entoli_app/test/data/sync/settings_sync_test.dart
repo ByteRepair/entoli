@@ -2,6 +2,7 @@ import "dart:async";
 import "dart:convert";
 
 import "package:clock/clock.dart";
+import "package:entoli_app/data/sync/node_fields.dart";
 import "package:entoli_app/data/sync/settings_sync.dart";
 import "package:entoli_core/model/app_data.dart";
 import "package:entoli_core/model/data_node.dart";
@@ -93,7 +94,7 @@ class _Device {
             pairedAt: pairedAt,
           )
           ..data = data
-          ..nodes = nodes;
+          ..nodeFields.nodes = nodes;
   }
 
   final String id;
@@ -915,7 +916,7 @@ void main() {
         selfId: "A",
         ledger: ledger,
         send: (_, message) async => sent.add(message),
-      )..nodes = _Nodes(providers);
+      )..nodeFields.nodes = _Nodes(providers);
       // Nothing is offered before the store is here: no empty offer goes out,
       // which would leave the reply merged against node items never sent.
       await sync.greet("B");
