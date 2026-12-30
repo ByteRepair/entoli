@@ -48,7 +48,9 @@ class NodeFields {
   static final _settings = SettingKeys.itemMerged;
 
   /// The keys those codecs encode themselves.
-  static final _keys = {for (final setting in _settings) setting.key};
+  static final _keys = Set<String>.unmodifiable({
+    for (final setting in _settings) setting.key,
+  });
 
   /// The keys the codecs encode themselves, which the document's own merge
   /// leaves to them.

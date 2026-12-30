@@ -235,9 +235,10 @@ final class ChatScope extends SettingsScope {
 
   @override
   T? resolve<T extends Object>(Setting<T> setting) =>
-      repo.answerAt(setting, address) == null
-      ? SettingsRepo.fallbackOf(setting)
-      : own(setting) ?? inherited(setting);
+      switch (repo.answerAt(setting, address)) {
+        null => SettingsRepo.fallbackOf(setting),
+        _ => _document.read(setting) ?? inherited(setting),
+      };
 
   @override
   Future<void> writeAll(Map<Setting, Object?> values) {
