@@ -184,7 +184,40 @@ void main() {
     await tester.pump();
 
     final speak = invoked.lastWhere((call) => call.method == "speak");
-    expect(speak.arguments, {"text": "held", "generation": 0});
+    expect(speak.arguments, {"text": "held", "generation": 0, "rate": 1.0});
+  });
+
+  testWidgets("a second sentence does not rewind the one being said", (
+    tester,
+  ) async {
+    final tts = NativeTextToSpeech();
+    addTearDown(tts.dispose);
+    await tester.pump();
+    await incoming("speechReady");
+
+    await tts.speak("aaaa");
+    await tester.pump(const Duration(milliseconds: 300));
+    await tts.speak("bbbb");
+    await tester.pump(const Duration(milliseconds: 100));
+
+    // Four ticks of a hundred milliseconds is more than the four characters of
+    // the sentence being said, which is all of it and the half that is left.
+    expect(tts.progress.value, closeTo(4 / 8, 0.01));
+  });
+
+  testWidgets("progress counts faster at a faster rate", (tester) async {
+    final tts = NativeTextToSpeech();
+    addTearDown(tts.dispose);
+    await tester.pump();
+    await incoming("speechReady");
+
+    await tts.setRate(2);
+    await tts.speak("aaaaaaaa");
+    await tester.pump(const Duration(milliseconds: 150));
+
+    // One tick of a hundred milliseconds, two characters for each the rate is
+    // off the engine's own.
+    expect(tts.progress.value, closeTo(100 * 2 / 60 / 8, 0.01));
   });
 
   testWidgets("every done counts its utterance down to silence", (

@@ -1,7 +1,6 @@
 import "dart:async";
 import "dart:math" as math;
 
-import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/action_icon.dart";
 import "package:entoli_core/view/widgets/decorative_motion.dart";
@@ -125,7 +124,8 @@ class _ReadingState extends State<_Reading>
     return LayoutBuilder(
       builder: (context, box) {
         final width = box.maxWidth;
-        double at(Offset point) => (point.dx / width).clamp(0.0, 1.0);
+        double at(Offset point) =>
+            width <= 0 ? 0 : (point.dx / width).clamp(0.0, 1.0);
         return GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTapUp: (detail) =>
@@ -182,13 +182,13 @@ class _SpeedButton extends StatelessWidget {
           CheckedPopupMenuItem(
             value: speed,
             checked: speed == playback.speed,
-            child: Text(label(speed, tr)),
+            child: Text(speed.label.said(tr)),
           ),
       ],
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
         child: Text(
-          label(playback.speed, tr),
+          playback.speed.label.said(tr),
           style: theme.textTheme.labelSmall?.copyWith(
             color: theme.colorScheme.onSurfaceVariant,
           ),
@@ -196,12 +196,6 @@ class _SpeedButton extends StatelessWidget {
       ),
     );
   }
-
-  static String label(ReadAloudSpeed speed, Translations tr) => switch (speed) {
-    ReadAloudSpeed.slow => tr.view.speedSlow,
-    ReadAloudSpeed.normal => tr.view.speedNormal,
-    ReadAloudSpeed.fast => tr.view.speedFast,
-  };
 }
 
 /// The wave the bar is: a row of bars across the width, the part already read
@@ -212,7 +206,9 @@ class ReadAloudWavePainter extends CustomPainter {
     required this.phase,
     required this.played,
     required this.pending,
-  }) : super(repaint: phase);
+  }) : _ink = Paint()..color = played,
+       _quiet = Paint()..color = pending,
+       super(repaint: phase);
 
   /// How far through the message reading has got, 0 to 1.
   final double progress;
@@ -220,14 +216,16 @@ class ReadAloudWavePainter extends CustomPainter {
   final Color played;
   final Color pending;
 
+  final Paint _ink;
+  final Paint _quiet;
+
   static const _bar = 2.5;
   static const _gap = 3.0;
 
   /// How tall bar [i] of [count] is, 0 to 1: a fixed arch with its own ripple
   /// on it, so the wave is the same shape every time and only its roll is the
   /// reading's.
-  double height(int i, int count) {
-    final turn = phase.value * 2 * math.pi;
+  static double _height(int i, int count, double turn) {
     final arch = math.sin(math.pi * (i + 0.5) / count);
     final ripple = 0.55 + 0.45 * math.sin(i * 1.7 + turn * 0.8).abs();
     return (arch * ripple).clamp(0.12, 1.0);
@@ -239,21 +237,17 @@ class ReadAloudWavePainter extends CustomPainter {
     final count = math.max(1, ((size.width + _gap) / (_bar + _gap)).floor());
     final step = count == 1 ? 0.0 : (size.width - _bar) / (count - 1);
     final edge = progress * size.width;
-    final ink = Paint()..color = played;
-    final quiet = Paint()..color = pending;
+    final turn = phase.value * 2 * math.pi;
+    final middle = size.height / 2;
     for (var i = 0; i < count; i++) {
       final x = _bar / 2 + step * i;
-      final tall = _bar + (size.height - _bar) * height(i, count);
+      final tall = _bar + (size.height - _bar) * _height(i, count, turn);
       canvas.drawRRect(
         RRect.fromRectAndRadius(
-          Rect.fromCenter(
-            center: Offset(x, size.height / 2),
-            width: _bar,
-            height: tall,
-          ),
+          Rect.fromCenter(center: Offset(x, middle), width: _bar, height: tall),
           const Radius.circular(_bar / 2),
         ),
-        x <= edge ? ink : quiet,
+        x <= edge ? _ink : _quiet,
       );
     }
   }
@@ -262,6 +256,5 @@ class ReadAloudWavePainter extends CustomPainter {
   bool shouldRepaint(ReadAloudWavePainter old) =>
       old.progress != progress ||
       old.played != played ||
-      old.pending != pending ||
-      old.phase != phase;
+      old.pending != pending;
 }

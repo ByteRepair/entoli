@@ -101,10 +101,10 @@ call in the reply is a label (`TodoActivity`) reading as the task it moved to,
 ## What is running, on screen
 
 `TurnSurface` stacks what stands above the composer, from the top: Continue,
-the approvals, what the browser needs, what is running, the says the turn has
-not read, the task list, and the goal. Every strip on it sits on
-`StripSurface` — the margin, the wash and `Corners.row` — a `Material`, so the
-ink of a tap lands on the wash rather than under it.
+the message being read aloud, the approvals, what the browser needs, what is
+running, the says the turn has not read, the task list, and the goal. Every
+strip on it sits on `StripSurface` — the margin, the wash and `Corners.row` — a
+`Material`, so the ink of a tap lands on the wash rather than under it.
 
 `RunningStrip` is one row in `TurnSurface` above the composer. What is on it
 comes from `runningSources` in `packages/entoli_app/lib/app/running.dart`, a

@@ -342,8 +342,9 @@ class NativeTextToSpeech implements Speaker {
 
   Future<void> _dispatch(int token, String text) async {
     _pending++;
+    // [_elapsed] is how long the utterance being said has been going: one
+    // queued behind it starts its own count when that one is done.
     _saying.add((token: token, chars: text.length));
-    _elapsed = Duration.zero;
     _ticking();
     try {
       await voiceChannel.invokeMethod<String>("speak", {
@@ -366,10 +367,9 @@ class NativeTextToSpeech implements Speaker {
       return;
     }
     final current = _saying.isEmpty ? 0 : _saying.first.chars;
-    final within = (_elapsed.inMicroseconds / _perChar.inMicroseconds).clamp(
-      0.0,
-      current.toDouble(),
-    );
+    // At a faster rate a character is said in a smaller share of the time.
+    final within = (_elapsed.inMicroseconds * _rate / _perChar.inMicroseconds)
+        .clamp(0.0, current.toDouble());
     _progressOf.value = ((_heard + within) / _handed).clamp(0.0, 1.0);
   }
 

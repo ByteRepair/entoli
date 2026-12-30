@@ -1,3 +1,4 @@
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/speech_text.dart" show SentenceSplitter;
 import "package:entoli_core/model/voice.dart";
 import "package:flutter/foundation.dart" show ChangeNotifier, ValueListenable;
@@ -12,6 +13,13 @@ enum ReadAloudSpeed {
   const ReadAloudSpeed(this.rate);
 
   final double rate;
+
+  /// What the menu calls it.
+  Phrase get label => switch (this) {
+    slow => Phrase((tr) => tr.view.speedSlow),
+    normal => Phrase((tr) => tr.view.speedNormal),
+    fast => Phrase((tr) => tr.view.speedFast),
+  };
 }
 
 /// One message being read out, as the bar draws it: how far it has got, and
@@ -48,6 +56,13 @@ class ReadAloudPlayback extends ChangeNotifier {
   var _paused = false;
   var _speed = ReadAloudSpeed.normal;
 
+  /// Bumped whenever what is being said is replaced — a seek, a pause, a stop —
+  /// so a loop still handing sentences over stops where it is instead of
+  /// speaking the rest twice.
+  var _run = 0;
+
+  var _disposed = false;
+
   /// Where a paused reading starts again from, in characters, where the engine
   /// has to be told the rest rather than carried on. Null is an engine holding
   /// the audio itself.
@@ -75,6 +90,9 @@ class ReadAloudPlayback extends ChangeNotifier {
     required VoiceSession session,
     required bool barred,
   }) async {
+    final playing = _playing;
+    playing?.removeListener(_moved);
+    final run = ++_run;
     _session = session;
     _id = id;
     _text = text;
@@ -84,10 +102,12 @@ class ReadAloudPlayback extends ChangeNotifier {
     _paused = false;
     _held = null;
     _playing = session.progress..addListener(_moved);
-    notifyListeners();
+    _notify();
     // Nothing is playing yet, so the rate reaches everything about to be said;
-    // what the engine answers for it is the rate it already had.
+    // what the engine answers for it is the rate it already had. The speed is
+    // the one picked for the last reading: it is the user's, not the message's.
     if (_speed != ReadAloudSpeed.normal) await session.setRate(_speed.rate);
+    if (_session != session || _run != run) return;
     await _sayFrom(0);
   }
 
@@ -95,6 +115,7 @@ class ReadAloudPlayback extends ChangeNotifier {
   void clear() {
     _playing?.removeListener(_moved);
     _playing = null;
+    _run++;
     _session = null;
     _id = null;
     _text = "";
@@ -103,23 +124,25 @@ class ReadAloudPlayback extends ChangeNotifier {
     _progress = 0;
     _paused = false;
     _held = null;
-    notifyListeners();
+    _notify();
   }
 
   Future<void> togglePause() async {
     final session = _session;
     if (session == null) return;
     if (_paused) {
-      _paused = false;
       final held = _held;
+      _paused = false;
       _held = null;
-      notifyListeners();
-      if (held == null) {
-        await session.resume();
-      } else {
+      if (held != null) {
         // The engine was stopped where it paused, so the rest is simply said.
         _from = held;
         _progress = _text.isEmpty ? 0 : held / _text.length;
+      }
+      _notify();
+      if (held == null) {
+        await session.resume();
+      } else {
         await _sayFrom(held);
       }
       return;
@@ -129,15 +152,20 @@ class ReadAloudPlayback extends ChangeNotifier {
       // The engine holds what it is playing, and its own progress with it.
       await session.pause();
     } else {
-      // The engine has no pause: say the rest again from the word it was on.
+      // The engine has no pause: say the rest again from the word it was on,
+      // and stop handing over sentences that would be said the moment it was
+      // told to start again.
       _held = _wordAt(_position);
+      _run++;
       await session.stopSpeaking();
     }
-    notifyListeners();
+    _notify();
   }
 
   @override
   void dispose() {
+    _disposed = true;
+    _run++;
     _playing?.removeListener(_moved);
     _playing = null;
     super.dispose();
@@ -147,17 +175,18 @@ class ReadAloudPlayback extends ChangeNotifier {
   Future<void> seekTo(double fraction) async {
     final session = _session;
     if (session == null || _text.isEmpty) return;
-    final at = _wordAt((fraction.clamp(0.0, 1.0) * _text.length).round());
+    final share = fraction.isNaN ? 0.0 : fraction.clamp(0.0, 1.0);
+    final at = _wordAt((share * _text.length).round());
     _progress = at / _text.length;
     if (_paused) {
       // Where it will be read from when it goes on, which is all a seek can be
       // while nothing is being said.
       if (_held == null) await session.stopSpeaking();
       _held = at;
-      notifyListeners();
+      _notify();
       return;
     }
-    notifyListeners();
+    _notify();
     await _restart(at);
   }
 
@@ -165,16 +194,17 @@ class ReadAloudPlayback extends ChangeNotifier {
   Future<void> setSpeed(ReadAloudSpeed speed) async {
     if (speed == _speed) return;
     _speed = speed;
-    notifyListeners();
+    _notify();
     final session = _session;
     if (session == null) return;
     // True is the engine taking it under what it is already playing.
     if (await session.setRate(speed.rate)) return;
+    if (_session != session) return;
     if (_paused) {
       // Nothing is playing to say again: the word it starts from on resume is
       // what carries the new rate.
       _held ??= _wordAt(_position);
-      notifyListeners();
+      _notify();
       return;
     }
     // The engine's rate reaches only what comes next, so the rest is said again.
@@ -185,10 +215,14 @@ class ReadAloudPlayback extends ChangeNotifier {
   Future<void> _restart(int at) async {
     final session = _session;
     if (session == null) return;
+    final run = ++_run;
     await session.stopSpeaking();
+    // A second seek, or a stop, while the engine was being stopped has said
+    // where to read from already.
+    if (_session != session || _run != run) return;
     _from = at;
     _progress = _text.isEmpty ? 0 : at / _text.length;
-    notifyListeners();
+    _notify();
     await _sayFrom(at);
   }
 
@@ -197,6 +231,7 @@ class ReadAloudPlayback extends ChangeNotifier {
   Future<void> _sayFrom(int at) async {
     final session = _session;
     if (session == null) return;
+    final run = _run;
     final sentences = SentenceSplitter();
     final rest = _text.substring(at);
     final pieces = [
@@ -204,8 +239,8 @@ class ReadAloudPlayback extends ChangeNotifier {
       sentences.flush(),
     ].where((s) => s.trim().isNotEmpty);
     for (final sentence in pieces) {
-      // Stopped or replaced while handing the rest over.
-      if (_session != session) return;
+      // Stopped, paused or replaced while handing the rest over.
+      if (_session != session || _run != run) return;
       await session.speak(sentence);
     }
   }
@@ -213,20 +248,21 @@ class ReadAloudPlayback extends ChangeNotifier {
   void _moved() {
     final total = _text.length;
     if (_paused || _session == null || total == 0) return;
-    final said = (_from + _within * (total - _from)) / total;
+    final said = (_chars / total).clamp(0.0, 1.0);
     if (said == _progress) return;
-    _progress = said.clamp(0.0, 1.0);
-    notifyListeners();
+    _progress = said;
+    _notify();
   }
 
   /// How far into the batch with the engine the audio is, 0 to 1.
   double get _within => (_playing?.value ?? 0).clamp(0.0, 1.0);
 
+  /// Where reading has got to in the message, in characters: the start of the
+  /// batch the engine has, plus how much of that batch it has played.
+  double get _chars => _from + _within * (_text.length - _from);
+
   /// Where reading has got to in the message, in characters.
-  int get _position {
-    final total = _text.length;
-    return (_from + _within * (total - _from)).round().clamp(0, total);
-  }
+  int get _position => _chars.round().clamp(0, _text.length);
 
   /// Where the word holding [position] starts: reading again from it says that
   /// word rather than the one after it.
@@ -234,8 +270,8 @@ class ReadAloudPlayback extends ChangeNotifier {
     final text = _text;
     if (text.isEmpty) return 0;
     // Past the end is the last word, rather than nowhere at all.
-    var at = position.clamp(0, text.length);
-    if (at >= text.length) at = text.length - 1;
+    final last = text.length - 1;
+    var at = position.clamp(0, last);
     // Back over the gap before it, then to the start of the word itself.
     while (at > 0 && _space(text.codeUnitAt(at))) {
       at--;
@@ -247,4 +283,8 @@ class ReadAloudPlayback extends ChangeNotifier {
   }
 
   static bool _space(int c) => c == 0x20 || c == 0x0A || c == 0x09 || c == 0x0D;
+
+  void _notify() {
+    if (!_disposed) notifyListeners();
+  }
 }

@@ -31,10 +31,12 @@ class ReadAloud extends Notifier<String?> {
 
   VoiceSession? _session;
   StreamSubscription<VoiceEvent>? _events;
+  var _disposed = false;
 
   @override
   String? build() {
     ref.onDispose(() {
+      _disposed = true;
       unawaited(_close());
       playback.dispose();
     });
@@ -72,15 +74,19 @@ class ReadAloud extends Notifier<String?> {
           );
       // Tapped again while it loaded, or the app was left: the session is the
       // only thing that has to be undone; the state already is.
-      if (state != id) {
+      if (_disposed || state != id) {
         await session.dispose();
         return null;
       }
       _session = session;
       // The session is what knows when the last sentence has actually been
-      // heard — nothing here can tell generating from playing.
+      // heard — nothing here can tell generating from playing — and when the
+      // engine itself has gone: either way the reading is over and the bar
+      // comes down with it.
       _events = session.events.listen((event) {
-        if (event is VoiceFellSilent) unawaited(stop());
+        if (event is VoiceFellSilent || event is VoiceFailed) {
+          unawaited(stop());
+        }
       });
       // A message has a bar under it; the preview line in settings is read
       // through the same session and has none.
@@ -92,13 +98,14 @@ class ReadAloud extends Notifier<String?> {
       );
     } catch (e) {
       await stop();
+      if (_disposed) return null;
       return LiveFailure.wordsOf(e).said(ref.read(translationProvider));
     }
     return null;
   }
 
   Future<void> stop() async {
-    if (state == null) return;
+    if (_disposed || state == null) return;
     state = null;
     playback.clear();
     await _close();

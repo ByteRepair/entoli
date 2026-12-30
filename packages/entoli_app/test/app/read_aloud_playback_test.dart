@@ -1,7 +1,22 @@
+import "dart:async";
+
 import "package:entoli_app/app/read_aloud_playback.dart";
 import "package:flutter_test/flutter_test.dart";
 
 import "../fakes.dart";
+
+/// A session whose sentences can be held open, so a seek or a pause can land
+/// while the rest of the message is still being handed over.
+class _GatedSession extends FakeVoiceSession {
+  Completer<void>? gate;
+
+  @override
+  Future<void> speak(String text) async {
+    spoken.add(text);
+    final held = gate;
+    if (held != null) await held.future;
+  }
+}
 
 void main() {
   late FakeVoiceSession session;
@@ -204,4 +219,109 @@ void main() {
       expect(told, before);
     },
   );
+
+  /// A gated session in place of the one `setUp` made, disposed by `tearDown`.
+  Future<_GatedSession> gated() async {
+    await session.dispose();
+    final gated = _GatedSession();
+    session = gated;
+    return gated;
+  }
+
+  test("a seek while the rest is being handed over says it once", () async {
+    final slow = await gated();
+    final held = slow.gate = Completer<void>();
+    final reading = playback.start(
+      id: "m1",
+      text: "One. Two. Three.",
+      session: slow,
+      barred: true,
+    );
+    await pumpEventQueue();
+    expect(slow.spoken, ["One."]);
+
+    slow.gate = null;
+    unawaited(playback.seekTo(1));
+    await pumpEventQueue();
+    expect(slow.spoken, ["One.", "Three."]);
+
+    held.complete();
+    await reading;
+    await pumpEventQueue();
+    expect(slow.spoken, [
+      "One.",
+      "Three.",
+    ], reason: "the replaced hand-over stops where it was");
+  });
+
+  test("a pause while the rest is being handed over holds it", () async {
+    final slow = await gated();
+    slow.canPause = false;
+    final held = slow.gate = Completer<void>();
+    final reading = playback.start(
+      id: "m1",
+      text: "One. Two. Three.",
+      session: slow,
+      barred: true,
+    );
+    await pumpEventQueue();
+    slow.gate = null;
+
+    await playback.togglePause();
+    held.complete();
+    await reading;
+    await pumpEventQueue();
+    expect(slow.spoken, [
+      "One.",
+    ], reason: "nothing more goes over while paused");
+
+    await playback.togglePause();
+    expect(slow.spoken, [
+      "One.",
+      "One.",
+      "Two.",
+      "Three.",
+    ], reason: "the rest is said from the word it paused on");
+  });
+
+  test("a resume from a word shows where it reads from at once", () async {
+    session.canPause = false;
+    await read("One two three four");
+    session.progress.value = 0.5;
+    await playback.togglePause();
+
+    final seen = <double>[];
+    playback.addListener(() {
+      if (!playback.paused) seen.add(playback.progress);
+    });
+    await playback.togglePause();
+
+    expect(seen.first, 8 / 18);
+  });
+
+  test("a new reading stops following the one before it", () async {
+    await read("One two three four");
+    final second = FakeVoiceSession();
+    addTearDown(second.dispose);
+
+    await playback.start(
+      id: "m2",
+      text: "Five six seven eight",
+      session: second,
+      barred: true,
+    );
+    session.progress.value = 0.5;
+
+    expect(playback.progress, 0, reason: "the first reading is not the bar's");
+  });
+
+  test("a seek that is not a number reads from the beginning", () async {
+    await read("First one. Second two.");
+    said();
+
+    await playback.seekTo(double.nan);
+
+    expect(said(), ["First one.", "Second two."]);
+    expect(playback.progress, 0);
+  });
 }

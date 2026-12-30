@@ -28,19 +28,22 @@ String get _speechDir => p.join(Directory.systemTemp.path, "entoli-speech");
 /// the share it was.
 abstract class PlayingSpeaker implements Speaker {
   PlayingSpeaker() {
-    _player.onPlayerComplete.listen((_) => unawaited(_ended()));
-    _player.onPositionChanged.listen(_moved);
-    _player.onDurationChanged.listen(_lasting);
+    _completes = _player.onPlayerComplete.listen((_) => unawaited(_ended()));
+    _moves = _player.onPositionChanged.listen(_moved);
+    _lastings = _player.onDurationChanged.listen(_lasting);
+    // The bar's wave wants the position often enough to move, not once a frame:
+    // the default updater asks the platform for it on every frame drawn.
+    _player.positionUpdater = TimerPositionUpdater(
+      getPosition: _player.getCurrentPosition,
+      interval: const Duration(milliseconds: 100),
+    );
     unawaited(_open());
   }
 
-  /// The player holding the clip playing now, made for that clip and let go
-  /// when it ends: see [_letGo].
-  AudioPlayer? _player;
-
-  /// Each letting go waits for the one before, so one future covers the lot.
-  Future<void> _retired = Future<void>.value();
-
+  final _player = AudioPlayer();
+  late final StreamSubscription<void> _completes;
+  late final StreamSubscription<Duration> _moves;
+  late final StreamSubscription<Duration> _lastings;
   final _signals = StreamController<SpeechSignal>();
   final _progressOf = ValueNotifier<double>(0);
 
@@ -181,6 +184,7 @@ abstract class PlayingSpeaker implements Speaker {
   void lost(int generation, [Phrase? why]) {
     if (!usable || generation != _generation) return;
     _handed -= _awaiting.isEmpty ? 0 : _awaiting.removeAt(0);
+    _report();
     _dropped(why);
   }
 
@@ -225,16 +229,9 @@ abstract class PlayingSpeaker implements Speaker {
   }
 
   Future<void> _playNext() async {
-    if (!usable || _paused) return;
-    await _discardPlayed();
     if (!usable) return;
-    if (_queue.isEmpty) {
-      if (_playing) {
-        _playing = false;
-        if (_pending == 0) _signals.add(const SpeechSilent());
-      }
-      return;
-    }
+    await _discardPlayed();
+    if (_paused || _queue.isEmpty) return;
     final next = _queue.removeAt(0);
     _playing = true;
     _played = next.path;
@@ -244,7 +241,6 @@ abstract class PlayingSpeaker implements Speaker {
     _report();
     try {
       await _player.play(DeviceFileSource(next.path));
-      if (_rate != 1) await _player.setPlaybackRate(_rate);
     } catch (_) {
       // One file the player would not take is one sentence rather than the
       // engine, and the rest of the reply is still worth hearing.
@@ -255,7 +251,9 @@ abstract class PlayingSpeaker implements Speaker {
       _letGo();
       _dropped();
       if (!_failed && !_paused) await _playNext();
+      return;
     }
+    await _applyRate();
   }
 
   /// A clip was heard out: what it was a share of is behind us now.
@@ -264,7 +262,14 @@ abstract class PlayingSpeaker implements Speaker {
     _current = 0;
     _position = Duration.zero;
     _length = Duration.zero;
+    // Nothing is playing between one clip and the next, so a pause landing here
+    // leaves the queue to [resume] rather than a finished clip to resume.
+    _playing = false;
     _report();
+    if (_queue.isEmpty) {
+      if (_pending == 0) _signals.add(const SpeechSilent());
+      return;
+    }
     await _playNext();
   }
 
@@ -291,6 +296,7 @@ abstract class PlayingSpeaker implements Speaker {
   /// Where reading has got to as a share of everything handed over: what has
   /// been heard, plus how far into the clip playing the player is.
   void _report() {
+    if (_closed) return;
     if (_handed <= 0) {
       _progressOf.value = 0;
       return;
@@ -353,6 +359,7 @@ abstract class PlayingSpeaker implements Speaker {
     _paused = false;
     if (_playing) {
       await _player.resume();
+      await _applyRate();
     } else {
       // Stopped between two clips, or while the next was still being made.
       await _playNext();
@@ -362,9 +369,21 @@ abstract class PlayingSpeaker implements Speaker {
   @override
   Future<bool> setRate(double rate) async {
     _rate = rate;
-    // The player takes a new rate under what it is already playing.
-    if (_playing) await _player.setPlaybackRate(rate);
+    // The player takes a new rate under what it is already playing — but not
+    // while paused, where taking one starts the clip again.
+    if (_playing && !_paused) await _applyRate();
     return true;
+  }
+
+  /// The rate the player reads at, which only a clip already playing takes: the
+  /// one after it is played at [_rate] when it starts.
+  Future<void> _applyRate() async {
+    try {
+      await _player.setPlaybackRate(_rate);
+    } catch (_) {
+      // A rate the player will not take is not a sentence lost: it reads at the
+      // rate it already had.
+    }
   }
 
   Future<void> _discard(String path) async {
@@ -376,6 +395,11 @@ abstract class PlayingSpeaker implements Speaker {
   @override
   Future<void> dispose() async {
     _closed = true;
+    // The player's own events outlive the stop, and [progress] goes with the
+    // object, so nothing is left listening to them.
+    await _completes.cancel();
+    await _moves.cancel();
+    await _lastings.cancel();
     await _player.stop();
     await _player.dispose();
     _progressOf.dispose();
