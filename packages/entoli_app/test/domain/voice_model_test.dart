@@ -133,14 +133,6 @@ void main() {
     });
   });
 
-  test("tinyAsrFor picks a pack of only the language over a group", () {
-    expect(tinyAsrFor("fa-IR").pack, "fa");
-    expect(tinyAsrFor("en-GB").pack, defaultTinyAsr.pack);
-    expect(tinyAsrFor("pt-BR").pack, "en-es-it-pt");
-    expect(tinyAsrFor("xx"), defaultTinyAsr);
-    expect(tinyAsrFor(null), defaultTinyAsr);
-  });
-
   test("looking one up by id finds it, and an unknown one finds nothing", () {
     expect(voiceModelById("whisper-tiny")?.name, "Whisper tiny");
     expect(voiceModelById("nothing-like-this"), isNull);

@@ -621,7 +621,7 @@ jobs:
         shell: pwsh
         run: |
           $bundle = "build/windows/x64/runner/Release"
-          foreach ($file in @("entoli_media.dll", "pdfium.dll", "wxc-exec.exe")) {
+          foreach ($file in @("entoli_media.dll", "pdfium.dll", "wxc-exec.exe", "tinyasr.dll")) {
             if (-not (Test-Path "$bundle/$file")) {
               Write-Error "::error::the bundle has no $file next to entoli.exe"
               exit 1

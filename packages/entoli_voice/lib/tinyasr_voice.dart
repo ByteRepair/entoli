@@ -39,20 +39,27 @@ void _tinyAsrWorker((SendPort, List<Object?>) init) async {
     }
   }
 
-  await for (final message in port) {
-    if (message case ["close"]) break;
-    if (session == null) continue;
-    if (message case ["audio", final Float32List frame]) {
-      say(turns.add(session.push(frame)));
-    } else if (message case ["flush"]) {
-      // A new session rather than pushing on after finish, which the API does
-      // not promise to allow; the loaded models are what is costly.
-      say(turns.add(session.finish()));
-      say([?turns.rest()]);
-      session.free();
-      session = models!.session(language);
-      reply.send(["flushed"]);
+  try {
+    await for (final message in port) {
+      if (message case ["close"]) break;
+      final live = session;
+      if (live == null) continue;
+      if (message case ["audio", final Float32List frame]) {
+        say(turns.add(live.push(frame)));
+      } else if (message case ["flush"]) {
+        // A new session rather than pushing on after finish, which the API
+        // does not promise to allow; the loaded models are what is costly.
+        say(turns.add(live.finish()));
+        say([?turns.rest()]);
+        live.free();
+        session = null;
+        session = models!.session(language);
+        reply.send(["flushed"]);
+      }
     }
+  } catch (e) {
+    // Uncaught, the isolate would die with nobody told and the pack loaded.
+    reply.send(["failed", "TinyASR (${p.basename(tzf)}): $e"]);
   }
   session?.free();
   models?.free();

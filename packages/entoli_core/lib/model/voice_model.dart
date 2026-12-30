@@ -170,8 +170,7 @@ class RecognitionModel extends VoiceModel {
 /// once it is loaded.
 class TinyAsrModel extends RecognitionModel {
   TinyAsrModel(this.pack, {required int bytes})
-    : codes = pack.split("-"),
-      super(
+    : super(
         id: "tinyasr-$pack",
         name: "TinyASR $pack",
         engine: VoiceEngine.tinyasr,
@@ -192,7 +191,7 @@ class TinyAsrModel extends RecognitionModel {
       );
 
   final String pack;
-  final List<String> codes;
+  List<String> get codes => pack.split("-");
 
   String get file => "$pack.tzf";
 
@@ -278,20 +277,8 @@ const _tinyAsr =
     "$_hf/TelegramMessenger/TinyASR/resolve/0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239";
 const _whisperSmall = "$_hf/csukuangfj/sherpa-onnx-whisper-small/resolve/main";
 
-/// The first row, and the pack for a language no pack has.
+/// The first row.
 final defaultTinyAsr = TinyAsrModel("en-ru-uk", bytes: 33400935);
-
-/// The pack to hear [language] (a tag or locale) with: one of only that
-/// language over a group holding it, as it spends no capacity on the others,
-/// and [defaultTinyAsr] where no pack has it.
-TinyAsrModel tinyAsrFor(String? language) {
-  bool hears(TinyAsrModel pack) =>
-      TinyAsrModel.languageFor(language, pack.codes) != null;
-  final packs = [defaultTinyAsr, ..._tinyAsrPacks];
-  return packs.firstWhereOrNull((p) => !p.multilingual && hears(p)) ??
-      packs.firstWhereOrNull(hears) ??
-      defaultTinyAsr;
-}
 
 /// Every TinyASR pack but [defaultTinyAsr], by name; sizes are the gzipped
 /// files', from the Hugging Face tree at the pinned revision.
