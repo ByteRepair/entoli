@@ -70,6 +70,9 @@ Everything the store, the pages and the sync layer know about a key is on its
 - `sync` — whether it leaves the device at all: off for Settings > Sync's own
   keys, `environment` and `providerAliases`, and held back conditionally by
   `publishWhile` (`mcpServers` and `mcpServersOff` unless `syncMcpServers`).
+  A key whose gate is off is not merely withheld: its owner declares it
+  withdrawn (`Setting.withdrawnIn`), and closing the gate never touches the
+  owner's own value.
 - `away` — what a query for an absent device answers from.
 - `merge` — the `SyncedKind` (`settings_merge.dart`) the setting crosses as:
   `WholeValue` for one settled whole, or a kind merged item by item
@@ -98,13 +101,26 @@ whose device is not connected:
 
 The merge is `packages/entoli_core/lib/model/sync/data_merge.dart`:
 `offeredFields` (what a document offers the other side: each published key's
-wire value under `v` and the stamp it last changed at), `everyDeviceFields`
+wire value under `v` and the stamp it last changed at), `withdrawnFields` (the
+keys its owner stopped sharing, cleared at a stamp), `everyDeviceFields`
 (its `everyDevice` keys alone, for a kept copy's meta), `mergeIntoReplica` (a
 peer's offer into the replica kept of its document), `mergeEveryDevice` (one
 shared value, the later change's) and `applyWrite` (a write sent to the owner,
 refused for a `thisDevice` key or one that does not sync). Each takes the
 `SettingScope` of the document it writes into: a key that only belongs to
 another level is not written there, and an unknown key is kept as it came.
+
+An offer changes a replica only where it carries a field: a key it leaves out
+says nothing, so an owner that stops sharing a gated key declares it withdrawn
+(`withdrawnFields`) rather than dropping it. A withdrawal is an ordinary field
+with `v` null at `Setting.publishedStamp`: the later of the key's own stamp
+and its gate's. The replica keeps it as a tombstone, so an offer at an older
+stamp cannot bring the key back, and reopening the gate stamps the value past
+it. A node key travels as its items, so its gate stamps that field instead:
+no items at the gate's stamp, which the replica takes as it does any value.
+No protocol change: the arm already reads a null value as cleared at its
+stamp. Only the owner declares a withdrawal; a replica's reply never clears
+the peer's own key.
 
 An offer carries a value only where it has one: a group (a model and its
 provider) says nothing where the offer names none of it, and where neither

@@ -63,12 +63,17 @@ class NodeFields {
   /// [doc]'s item-merged settings as an offer carries them, encoded from
   /// [items]. A declaration says what it shares itself: its items are empty
   /// where this device does not share them, and a replica holds none of the
-  /// gate's own key (it does not sync) for a reply to be gated on.
+  /// gate's own key (it does not sync) for a reply to be gated on. A node key
+  /// carries [Setting.publishedStamp] as well, so the empty items a closed
+  /// gate sends and the items a reopened one sends are ordered by the gate's
+  /// stamp.
   WireFields fieldsOf(SettingsDocument doc, {required SyncedItems items}) {
     final fields = <String, Map<String, Object?>>{};
     for (final setting in _settings) {
-      final key = setting.key;
-      fields[key] = wireField(doc, key, _itemsOf(items, setting));
+      fields[setting.key] = wireFieldOf(
+        _itemsOf(items, setting),
+        setting.publishedStamp(doc, doc),
+      );
     }
     return fields;
   }

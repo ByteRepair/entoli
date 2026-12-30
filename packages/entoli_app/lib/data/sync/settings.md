@@ -82,43 +82,42 @@ another device (`Setting.reach`), and a test holds each to saying.
 Every settings file is a document of one store, `AppData` with `SettingsRepo`
 as its typed face: its namespaces, the declaration each key has in `keys.dart`
 (`reach`, `sync`, `away`) and what the merge functions do are in
-`packages/entoli_core/lib/model/settings/AGENTS.md`. What follows is how a
-document crosses the wire.
+`packages/entoli_core/lib/model/settings/AGENTS.md`. What follows is how one
+crosses the wire.
 
 A document crosses as a `dataOffer` of its fields — each key its wire value
 under `v` and the stamp it last changed at, `at` and the device `by` — and a
-project's or a chat's is offered to a peer when it is followed and on every
-change while it is. The receiver merges the offer into the copy it keeps of
-the sender's document, filed under `sync/<deviceId>/<namespace>/` —
-`settings/settings.json` for its app settings, `projectSettings/<project>.json`
-for a project's — so an absent device is still answered from its last one,
-across a restart too; a chat's settings replica is held in memory alone
+project's or a chat's is offered when followed and on every change. A key its
+publication gate withholds goes as a withdrawal, not an omission: `v` null at
+the gate's stamp, kept as a tombstone, a node key stamped by the gate so a
+reopened one beats it (`withdrawnFields`). A replica's reply declares none. The
+receiver merges the offer into the copy it keeps of the sender's document, filed
+under `sync/<deviceId>/<namespace>/` (`settings/settings.json` for its app
+settings, `projectSettings/<project>.json` for a project's) so an absent device
+answers its last one across a restart; a chat's replica is in memory alone
 (`DocumentNode.retention`), as a mirrored chat always was — its files are the
-device's own and nothing of theirs is kept here. A peer names the file its
-offer is filed under, so an offer naming a namespace that is not a settings
-document (`DataNamespace.named`) or an address `AppData.holds` says the store
-cannot hold — a level that does not match the namespace, or a project, chat or
-device id that is not a document name — is dropped unread. An item-merged
-setting arrives as its items: the replica of an app document keeps those the owner
-shares in the shape its own document keeps them (`SyncedNodes.replicaFields`),
-so the paired device's page reads its providers; MCP servers are that device's
-own and are not kept. A change written from elsewhere is a `dataWrite`,
-answered by the owner: it lands on the owner's own document with the writer's
-clock as the stamp and the writer as `by`, the owner reports the document
-(chat meta or project settings) and re-anchors its chats where the key was
-`tempChatTtl`, and it offers the document back to the writer and to whoever
-follows it before it replies `ok`; a key the owner will not have changed — its
-own `thisDevice` one, one it does not sync — comes back refused with the
-reason. `mergeIntoReplica`, `mergeEveryDevice` and `applyWrite`
+device's own. A peer names the file its offer is filed under, so an offer naming
+a namespace that is not a settings document (`DataNamespace.named`) or an
+address `AppData.holds` refuses — a level that does not match, or an unknown
+name — is dropped unread. An item-merged setting arrives as its items: an app
+replica keeps those the owner shares in the shape its own document keeps them
+(`SyncedNodes.replicaFields`), so the paired device's page reads its providers;
+MCP servers are that device's own and are not kept. A change written from
+elsewhere is a `dataWrite`, answered by the owner: it lands on the owner's own
+document with the writer's clock as the stamp and the writer as `by`, the owner
+reports the document (chat meta or project settings) and re-anchors its chats
+where the key was `tempChatTtl`, and it offers the document back to the writer
+and to whoever follows it before it replies `ok`; a key the owner will not have
+changed — its own `thisDevice` one, one it does not sync — comes back refused
+with the reason. `mergeIntoReplica`, `mergeEveryDevice` and `applyWrite`
 (`model/sync/data_merge.dart`) are the whole of the merge; nothing in a
 namespace's name picks any of it.
 
 A merge landing here is the pair's, so it does not offer itself back; a change
-made while one is landing goes out once it has. A settings page saving a
-paired device's document (`SettingsRepo.writeAll` at a remote origin) sends the
-keys its draft changed since it was read: a key that moved on the owner
-meanwhile keeps what the owner has, and one the draft never held is not the
-draft's to clear.
+made while one lands goes out once it has. A settings page saving a paired
+device's document (`SettingsRepo.writeAll` at a remote origin) sends only the
+keys its draft changed: one that moved on the owner meanwhile keeps the owner's,
+and one the draft never held is not the draft's to clear.
 
 `dataOffer` and `dataWrite` are protocol 18's: the `settingsOffer` arm and the
 settings fields of the project and chat arms are gone, so an older build

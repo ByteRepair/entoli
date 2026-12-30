@@ -261,6 +261,27 @@ class Setting<T extends Object> {
   bool publishedBy(SettingsDocument app) =>
       sync && (publishWhile == null || app.of(publishWhile!));
 
+  /// The stamp this key's publication carries in [doc], with the gate read
+  /// from [app]: the later of the key's own stamp and its [publishWhile]
+  /// gate's. The gate's stamp is what orders a withdrawal against a reopened
+  /// gate, so a value offered after it reopens beats the tombstone written
+  /// when it closed.
+  Stamp? publishedStamp(SettingsDocument doc, SettingsDocument app) {
+    final own = doc.stampOf(key);
+    if (publishWhile == null) return own;
+    final gate = app.stampOf(publishWhile!.key);
+    if (gate == null) return own;
+    return own == null || gate.at >= own.at ? gate : own;
+  }
+
+  /// Whether [app] withholds this key from the owner's offer: it syncs, but
+  /// its [publishWhile] gate is off. Its owner then declares it withdrawn,
+  /// because a replica reading an offer that left the key out cannot tell a
+  /// clear from an older copy. A key that never leaves the device is not
+  /// withdrawn: it was never here.
+  bool withdrawnIn(SettingsDocument app) =>
+      sync && publishWhile != null && !publishedBy(app);
+
   /// Why a write of this key into [scope]'s document from another device is
   /// refused, or null where it may land: what the declaration puts at that
   /// level, who may change it, and whether it travels. Publication gates are

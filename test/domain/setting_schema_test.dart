@@ -115,33 +115,146 @@ void main() {
     expect(replica.stampOf("futureKey"), const Stamp(at: 10, by: "device-a"));
   });
 
-  test("a key the owner stopped sharing goes from the replica", () {
-    final key = SettingKeys.mcpServersOff.key;
-    final replica = SettingsDocument(tracking: true)
-      ..putRaw(key, ["r1"], stamp: const Stamp(at: 100, by: "device-a"));
-    // The owner's offer without the gated key: it shares its servers no more.
-    expect(
-      mergeIntoReplica(
-        replica,
-        const {},
-        scope: SettingScope.project,
-        localWins: false,
-      ),
-      isTrue,
+  test("a key is withdrawn only where it syncs and its gate is off", () {
+    SettingsDocument app(bool? sync) => SettingsDocument(
+      root: true,
+      tracking: true,
+      json: {"syncMcpServers": ?sync},
     );
-    expect(replica.has(key), isFalse);
-    expect(replica.stampOf(key), isNull);
-    // A key the replica never held is nothing to withdraw.
-    expect(
-      mergeIntoReplica(
-        replica,
-        const {},
-        scope: SettingScope.project,
-        localWins: false,
-      ),
-      isFalse,
-    );
+    expect(SettingKeys.mcpServersOff.withdrawnIn(app(false)), isTrue);
+    expect(SettingKeys.mcpServersOff.withdrawnIn(app(true)), isFalse);
+    // A gate never set reads its fallback, off: the key is withheld all the
+    // same.
+    expect(SettingKeys.mcpServersOff.withdrawnIn(app(null)), isTrue);
+    // A key that never leaves the device has nothing to withdraw.
+    expect(SettingKeys.deviceName.withdrawnIn(app(false)), isFalse);
+    expect(SettingKeys.totalContext.withdrawnIn(app(false)), isFalse);
   });
+
+  test("a gated key carries the gate's stamp where that is the later", () {
+    SettingsDocument app(int? at, {bool on = false}) => SettingsDocument(
+      root: true,
+      tracking: true,
+      json: {
+        "syncMcpServers": on,
+        if (at != null)
+          "modified": {
+            "syncMcpServers": {"at": at, "by": "device-b"},
+          },
+      },
+    );
+    final doc = SettingsDocument(tracking: true)
+      ..putRaw("mcpServersOff", [
+        "r1",
+      ], stamp: const Stamp(at: 100, by: "device-a"))
+      ..putRaw(
+        "totalContext",
+        1000000,
+        stamp: const Stamp(at: 100, by: "device-a"),
+      );
+    // The gate closed or reopened after the value was written: its stamp is
+    // what orders the key against the other device's copy.
+    expect(
+      SettingKeys.mcpServersOff.publishedStamp(doc, app(200)),
+      const Stamp(at: 200, by: "device-b"),
+    );
+    // The value is the later change and keeps its own stamp.
+    expect(
+      SettingKeys.mcpServersOff.publishedStamp(doc, app(50)),
+      const Stamp(at: 100, by: "device-a"),
+    );
+    // On the same instant the gate's wins, so a reopened gate is no tie to
+    // lose.
+    expect(
+      SettingKeys.mcpServersOff.publishedStamp(doc, app(100)),
+      const Stamp(at: 100, by: "device-b"),
+    );
+    // No gate, no gate stamp.
+    expect(
+      SettingKeys.totalContext.publishedStamp(doc, app(200)),
+      const Stamp(at: 100, by: "device-a"),
+    );
+    expect(offeredFields(doc, app: app(200, on: true))["mcpServersOff"], {
+      "v": ["r1"],
+      "at": 200,
+      "by": "device-b",
+    });
+  });
+
+  test(
+    "the owner declares a gated key withdrawn, and the replica keeps the clear",
+    () {
+      final key = SettingKeys.mcpServersOff.key;
+      final owner = SettingsDocument(tracking: true)
+        ..putRaw(key, ["r1"], stamp: const Stamp(at: 100, by: "device-a"))
+        ..putRaw(SettingKeys.mcpServers.key, [
+          "r1",
+        ], stamp: const Stamp(at: 100, by: "device-a"));
+      final replica = SettingsDocument(tracking: true)
+        ..putRaw(key, ["r1"], stamp: const Stamp(at: 100, by: "device-a"));
+      // An offer that leaves the key out says nothing of it: the owner declares
+      // a clear, rather than the replica inferring one from an absence with no
+      // stamp to keep, which an older offer could then undo.
+      expect(
+        mergeIntoReplica(
+          replica,
+          const {},
+          scope: SettingScope.project,
+          localWins: false,
+        ),
+        isFalse,
+      );
+      expect(replica.read(SettingKeys.mcpServersOff), ["r1"]);
+
+      final app = SettingsDocument(
+        root: true,
+        tracking: true,
+        json: {
+          "modified": {
+            "syncMcpServers": {"at": 150, "by": "device-a"},
+          },
+        },
+      );
+      final withdrawn = withdrawnFields(owner, app: app);
+      expect(withdrawn, {
+        key: {"v": null, "at": 150, "by": "device-a"},
+        SettingKeys.mcpServers.key: {"v": null, "at": 150, "by": "device-a"},
+      });
+      // A key the caller encodes itself is its own to withdraw.
+      expect(withdrawnFields(owner, app: app, handled: {"mcpServers"}), {
+        key: {"v": null, "at": 150, "by": "device-a"},
+      });
+      expect(
+        mergeIntoReplica(
+          replica,
+          withdrawn,
+          scope: SettingScope.project,
+          localWins: false,
+        ),
+        isTrue,
+      );
+      expect(replica.has(key), isFalse);
+      // The clear is kept as a tombstone at the gate's stamp, so an older offer
+      // cannot bring the key back.
+      expect(replica.stampOf(key), const Stamp(at: 150, by: "device-a"));
+      expect(
+        mergeIntoReplica(
+          replica,
+          {
+            key: {
+              "v": ["r1"],
+              "at": 120,
+              "by": "device-a",
+            },
+          },
+          scope: SettingScope.project,
+          localWins: false,
+        ),
+        isFalse,
+      );
+      expect(replica.has(key), isFalse);
+    },
+  );
 
   test("the later change wins when two documents meet", () {
     final here = SettingsDocument(

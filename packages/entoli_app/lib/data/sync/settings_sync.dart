@@ -373,12 +373,18 @@ class SettingsSync {
     // goes out once it is bound ([data]).
     if (data == null) return;
     final nodeItems = nodeFields.all();
+    final own = _ownDoc(data);
     _sent[peerId] = nodeItems;
     await send(
       peerId,
       _dataOffer(
         namespace: DataNamespace.settings.name,
-        fields: _fieldsOf(_ownDoc(data), nodeItems: nodeItems),
+        // Only the owner declares a withdrawal: the keys its gate withholds
+        // go as cleared at their stamp, so the replica keeps the clear.
+        fields: {
+          ..._fieldsOf(own, nodeItems: nodeItems),
+          ...withdrawnFields(own, app: own, handled: NodeFields.keys),
+        },
         state: state,
       ),
     );
@@ -517,20 +523,20 @@ class SettingsSync {
     final state = await _state(peerId);
     final namespace = DataNamespace.of(at.scope);
     final doc = data.document(at);
+    final app = _ownDoc(data);
     await send(
       peerId,
       // A node key's items travel through the node codecs, not the document: a
       // project's local MCP servers are a program on this machine and do not
-      // leave it.
+      // leave it. A gated key this device stopped sharing goes as a withdrawal.
       _dataOffer(
         namespace: namespace.name,
         project: at.project,
         chat: at.chat,
-        fields: offeredFields(
-          doc,
-          app: _ownDoc(data),
-          handled: NodeFields.keys,
-        ),
+        fields: {
+          ...offeredFields(doc, app: app, handled: NodeFields.keys),
+          ...withdrawnFields(doc, app: app, handled: NodeFields.keys),
+        },
         state: state,
       ),
     );

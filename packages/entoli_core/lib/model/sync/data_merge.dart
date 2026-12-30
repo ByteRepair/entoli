@@ -10,12 +10,6 @@ typedef WireFields = Map<String, Map<String, Object?>>;
 
 const _deep = DeepCollectionEquality();
 
-Map<String, Object?> wireField(
-  SettingsDocument doc,
-  String key,
-  Object? wireValue,
-) => wireFieldOf(wireValue, doc.stampOf(key));
-
 /// A wire field holding [wireValue] under the [stamp] it changed at.
 Map<String, Object?> wireFieldOf(Object? wireValue, Stamp? stamp) => {
   "v": wireValue,
@@ -25,9 +19,12 @@ Map<String, Object?> wireFieldOf(Object? wireValue, Stamp? stamp) => {
 
 /// [doc]'s published values, key by key with the stamp each last changed at.
 ///
-/// [app] is the document the conditional publication gates read. [handled]
-/// are keys the caller encodes itself — the node replicators, a provider with
-/// its stored key among its fields — and are left out here.
+/// [app] is the document the conditional publication gates read, and their
+/// stamps are [Setting.publishedStamp]'s: a key a gate reopened carries the
+/// gate's later one. [handled] are keys the caller encodes itself — the node
+/// replicators, a provider with its stored key among its fields — and are
+/// left out here. A gated key whose gate is off is not left out silently:
+/// [withdrawnFields] declares it.
 WireFields offeredFields(
   SettingsDocument doc, {
   required SettingsDocument app,
@@ -39,11 +36,34 @@ WireFields offeredFields(
     final setting = SettingKeys.byKey[key];
     if (setting != null && !setting.publishedBy(app)) continue;
     final value = doc.rawOf(key);
-    out[key] = wireField(
-      doc,
-      key,
+    out[key] = wireFieldOf(
       setting == null ? value : setting.wireOf(value),
+      setting == null ? doc.stampOf(key) : setting.publishedStamp(doc, app),
     );
+  }
+  return out;
+}
+
+/// The keys [doc]'s owner stopped sharing while they still sync: a
+/// `publishWhile` gate is off in [app], so the owner declares each cleared at
+/// the stamp [Setting.publishedStamp] gives it. An omission alone says
+/// nothing — the receiver cannot tell a key the owner stopped sharing from
+/// one an older copy never had — so the withdrawal travels as a field of its
+/// own and the replica keeps it as a tombstone: an offer at an older stamp
+/// cannot bring the key back, and reopening the gate stamps the value past
+/// it. Nothing is cleared on the owner's own document. [handled] are the
+/// caller's own keys, as in [offeredFields].
+WireFields withdrawnFields(
+  SettingsDocument doc, {
+  required SettingsDocument app,
+  Set<String> handled = const {},
+}) {
+  final out = <String, Map<String, Object?>>{};
+  for (final key in doc.keys) {
+    if (handled.contains(key)) continue;
+    final setting = SettingKeys.byKey[key];
+    if (setting == null || !setting.withdrawnIn(app)) continue;
+    out[key] = wireFieldOf(null, setting.publishedStamp(doc, app));
   }
   return out;
 }
@@ -88,65 +108,23 @@ bool _itsOwn(Setting? setting, SettingScope scope) =>
 /// decides. [scope] is the level [target] is, so a key that only belongs to
 /// another is not written into it. Keys in [handled] are the node replicators',
 /// a key this build knows is unsynced stays out, and a key this build does not
-/// know is kept as it came. [offered] is the owner's whole published document:
-/// a gated key it leaves out is one the owner stopped sharing, and goes from
-/// [target] ([_withdrawGated]). Whether [target] changed.
+/// know is kept as it came. Only a field [offered] carries changes [target]: a
+/// key it leaves out says nothing, and a key its owner stopped sharing comes
+/// as a withdrawal ([withdrawnFields]) at a stamp rather than as an absence.
+/// Whether [target] changed.
 bool mergeIntoReplica(
   SettingsDocument target,
   WireFields offered, {
   required SettingScope scope,
   required bool localWins,
   Set<String> handled = const {},
-}) {
-  final merged = _mergeFields(
-    target,
-    offered,
-    localWins: localWins,
-    handled: handled,
-    allowed: (setting) => (setting?.sync ?? true) && _itsOwn(setting, scope),
-  );
-  final withdrawn = _withdrawGated(
-    target,
-    offered,
-    scope: scope,
-    handled: handled,
-  );
-  return merged || withdrawn;
-}
-
-/// The declarations a publication gate ([Setting.publishWhile]) may keep out
-/// of their owner's offer.
-final _gated = [
-  for (final setting in SettingKeys.all)
-    if (setting.publishWhile != null) setting,
-];
-
-/// Clears from [target] the keys [scope]'s document holds that its owner
-/// stopped sharing: a publication gate keeps a key out of the owner's offer,
-/// and a replica holds only what the owner shares. A key the replica never
-/// held is left as it is — never set is not shared either. Whether [target]
-/// changed.
-bool _withdrawGated(
-  SettingsDocument target,
-  WireFields offered, {
-  required SettingScope scope,
-  required Set<String> handled,
-}) {
-  var changed = false;
-  for (final setting in _gated) {
-    if (handled.contains(setting.key) ||
-        !_itsOwn(setting, scope) ||
-        offered.containsKey(setting.key)) {
-      continue;
-    }
-    if (!target.has(setting.key) && target.stampOf(setting.key) == null) {
-      continue;
-    }
-    target.putRaw(setting.key, null);
-    changed = true;
-  }
-  return changed;
-}
+}) => _mergeFields(
+  target,
+  offered,
+  localWins: localWins,
+  handled: handled,
+  allowed: (setting) => (setting?.sync ?? true) && _itsOwn(setting, scope),
+);
 
 /// Merges the `everyDevice` keys of [offered] into [target], this device's own
 /// document: one shared value, the later change's. [scope] is the level
