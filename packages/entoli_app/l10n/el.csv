@@ -629,6 +629,7 @@ settings.futoVoiceInputSpeechRecognition,"FUTO Voice Input — αναγνώρι�
 settings.voiceN,"Φωνή {n}"
 settings.language,"Γλώσσα"
 settings.deviceLanguage,"Γλώσσα συσκευής"
+settings.detectLanguage,"Αυτόματη αναγνώριση"
 settings.assistant,"Βοηθός"
 settings.androidsAssistantGestureOpensEntoli,"Η χειρονομία βοηθού του Android ανοίγει το Entoli σε μια νέα συνομιλία, αφού το Entoli επιλεγεί ως βοηθός στις ρυθμίσεις του συστήματος. Τίποτα άλλο δεν τις χρησιμοποιεί."
 settings.opens,"Ανοίγει"

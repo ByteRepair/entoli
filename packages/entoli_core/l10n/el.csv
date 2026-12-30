@@ -565,7 +565,7 @@ catalog.whereItIsNotThe,"Όταν δεν είναι η διεύθυνση email.
 catalog.openModelsRunOnline,"Ανοικτά μοντέλα που εκτελούνται στο διαδίκτυο. Απαιτείται κλειδί από το ollama.com."
 catalog.useYourLeChatPlan,"Χρησιμοποιήστε το πλάνο Le Chat σας. Απαιτείται κλειδί από τη Mistral."
 catalog.images,"Εικόνες"
-catalog.hearsOneLanguageAtATime,"Ακούει μία από τις γλώσσες του κάθε φορά: τη γλώσσα φωνής ή της συσκευής."
+catalog.hearsOneLanguageAtATime,"Ακούει μία από τις γλώσσες του κάθε φορά: τη γλώσσα φωνής ή όποια ακούει να μιλιέται."
 catalog.whisperSmallFallback,"Για γλώσσες χωρίς πακέτο TinyASR και ομιλία που ανακατεύει γλώσσες. Αργό σε κινητό."
 catalog.noLongerOffered,"Δεν προσφέρεται πια: το αντικατέστησε το TinyASR. Διαγράψτε το για να ελευθερώσετε χώρο."
 catalog.aSingleLightweightVoice,"Μία ελαφριά φωνή."

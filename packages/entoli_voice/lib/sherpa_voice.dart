@@ -120,8 +120,9 @@ class SherpaVoice extends Voice {
       library,
       p.join(dir, pack.file),
       await _vadPath(),
-      // Unset means the device's language, as it does for the system engines.
-      language ?? Platform.localeName,
+      language,
+      Platform.localeName,
+      if (pack.lid case final lid?) p.join(dir, lid) else null,
     ];
   }
 
