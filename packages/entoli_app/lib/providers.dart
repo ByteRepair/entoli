@@ -159,7 +159,8 @@ final appRestartProvider = Provider<AppRestart>(
 );
 final voiceProvider = Provider<Voice>((ref) => throw UnimplementedError());
 
-/// [Voice.hasTinyAsr], asked once at startup.
+/// [Voice.hasTinyAsr], asked once at startup: a file check, the library itself
+/// loading only when a pack listens.
 final hasTinyAsrProvider = Provider<bool>((ref) => false);
 
 /// Whether this build can run a voice model: a TinyASR pack needs the library.

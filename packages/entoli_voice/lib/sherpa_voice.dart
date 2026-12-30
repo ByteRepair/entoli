@@ -32,13 +32,15 @@ class SherpaVoice extends Voice {
     this._store,
     this._cacheDir,
     this._process, {
-    this._findTinyAsr = TinyAsrLibrary.find,
+    this._locateTinyAsr = TinyAsrLibrary.locate,
   });
 
   final VoiceModelStore _store;
 
-  /// Injected so a test does not depend on `ENTOLI_TINYASR_LIB` in its shell.
-  final Future<String?> Function() _findTinyAsr;
+  /// Where the library is, without loading it: the worker opens it and says
+  /// why where it will not. Injected so a test does not depend on
+  /// `ENTOLI_TINYASR_LIB` in its shell.
+  final Future<String?> Function() _locateTinyAsr;
 
   /// Where the two workers run: the model host on macOS, this process
   /// elsewhere.
@@ -52,7 +54,7 @@ class SherpaVoice extends Voice {
       "packages/entoli_voice/assets/models/silero_vad.onnx";
 
   @override
-  Future<bool> hasTinyAsr() async => await _findTinyAsr() != null;
+  Future<bool> hasTinyAsr() async => await _locateTinyAsr() != null;
 
   @override
   Future<VoiceSession> start({
@@ -107,7 +109,7 @@ class SherpaVoice extends Voice {
     TinyAsrModel pack,
     String? language,
   ) async {
-    final library = await _findTinyAsr();
+    final library = await _locateTinyAsr();
     if (library == null) {
       throw LiveFailure(
         Phrase((tr) => tr.model.tinyAsrNotInThisBuild(name: pack.name)),
