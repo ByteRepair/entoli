@@ -3,6 +3,7 @@ import "dart:io";
 import "dart:typed_data";
 
 import "package:entoli_core/model/l10n/translation.dart";
+import "package:entoli_core/model/log.dart";
 import "package:audioplayers/audioplayers.dart";
 import "package:path/path.dart" as p;
 
@@ -20,11 +21,16 @@ String get _speechDir => p.join(Directory.systemTemp.path, "entoli-speech");
 /// [SpeechFailures] for what is said then.
 abstract class PlayingSpeaker implements Speaker {
   PlayingSpeaker() {
-    _player.onPlayerComplete.listen((_) => unawaited(_playNext()));
-    unawaited(_open());
+    unawaited(_opened);
   }
 
-  final _player = AudioPlayer();
+  /// The player holding the clip playing now, made for that clip and let go
+  /// when it ends: see [_letGo].
+  AudioPlayer? _player;
+
+  /// Each letting go waits for the one before, so one future covers the lot.
+  Future<void> _retired = Future<void>.value();
+
   final _signals = StreamController<SpeechSignal>();
 
   /// Generated audio waiting its turn, and what is playing now. Speech is
@@ -51,9 +57,59 @@ abstract class PlayingSpeaker implements Speaker {
 
   bool get usable => !_closed && !_failed;
 
+  /// Whether [batch] is still the one being spoken rather than one a [stop]
+  /// or a [dispose] left behind.
+  bool _current(int batch) => usable && batch == _generation;
+
   /// Nothing generating, queued or playing — what there is to report as
   /// silence, and what the controller puts the microphone back on.
   bool get _silent => _pending == 0 && _queue.isEmpty && !_playing;
+
+  /// A player for one clip, heard to the end.
+  AudioPlayer _newPlayer() {
+    final player = AudioPlayer();
+    player.onPlayerComplete.listen((_) {
+      if (!identical(player, _player)) return;
+      _letGo();
+      unawaited(_playNext());
+    });
+    return player;
+  }
+
+  /// Lets [_player] go so the next clip gets one of its own.
+  ///
+  /// `audioplayers`'s darwin player is still tearing a finished clip down when
+  /// its `complete` event arrives — a seek, then a release that replaces the
+  /// current item — and a clip prepared on the same player inside that moment
+  /// has the status observation it waits on invalidated: the prepared
+  /// continuation is dropped, `play` never returns, and the reading stops for
+  /// good after the sentence that finished. A player per clip keeps the two
+  /// apart.
+  void _letGo() {
+    final played = _player;
+    _player = null;
+    if (played == null) return;
+    _retired = _retired.then((_) async {
+      try {
+        await played.dispose();
+      } catch (e) {
+        logFailure("voice", "a spoken clip's player was not released", e);
+      }
+    });
+  }
+
+  /// Everything queued is dropped and nothing is playing: the reply is over,
+  /// or was cut off.
+  void _clearQueue() {
+    for (final path in _queue) {
+      unawaited(_discard(path));
+    }
+    _queue.clear();
+    _playing = false;
+  }
+
+  /// The clip directory, there before the first clip is written into it.
+  late final Future<void> _opened = _open();
 
   Future<void> _open() async {
     // Once per session rather than once per sentence, and emptied on the way
@@ -75,10 +131,10 @@ abstract class PlayingSpeaker implements Speaker {
   }
 
   void generated(int generation, Uint8List audio) {
-    if (!usable || generation != _generation) return;
+    if (!_current(generation)) return;
     _pending--;
     _failures.spoke();
-    unawaited(_enqueue(audio));
+    unawaited(_enqueue(generation, audio));
   }
 
   /// The engine would not say that sentence, or said it in no audio at all.
@@ -86,7 +142,7 @@ abstract class PlayingSpeaker implements Speaker {
   /// not counted against the batch that replaced it. [why] is what is said if
   /// this is the loss that makes it the engine.
   void lost(int generation, [Phrase? why]) {
-    if (!usable || generation != _generation) return;
+    if (!_current(generation)) return;
     _dropped(why);
   }
 
@@ -96,12 +152,8 @@ abstract class PlayingSpeaker implements Speaker {
     if (!usable) return;
     _failed = true;
     _pending = 0;
-    for (final path in _queue) {
-      unawaited(_discard(path));
-    }
-    _queue.clear();
-    _playing = false;
-    unawaited(_player.stop());
+    _clearQueue();
+    _letGo();
     _signals.add(SpeechFailed(message));
   }
 
@@ -116,14 +168,27 @@ abstract class PlayingSpeaker implements Speaker {
     }
   }
 
-  Future<void> _enqueue(Uint8List audio) async {
+  Future<void> _enqueue(int batch, Uint8List audio) async {
     // shortcut: named .wav because WAV is what is asked of a provider; sniff
     // the bytes if one turns out to send something else.
     final path = p.join(
       _speechDir,
       "${DateTime.now().microsecondsSinceEpoch}.wav",
     );
-    await File(path).writeAsBytes(audio);
+    // The directory is deleted and remade on the way in, so a clip written
+    // before that lands is one the delete takes with it.
+    try {
+      await _opened;
+      await File(path).writeAsBytes(audio);
+    } catch (e) {
+      logFailure("voice", "a spoken clip was not written", e);
+      if (_current(batch)) _dropped();
+      return;
+    }
+    if (!_current(batch)) {
+      await _discard(path);
+      return;
+    }
     _queue.add(path);
     if (!_playing) await _playNext();
   }
@@ -131,6 +196,7 @@ abstract class PlayingSpeaker implements Speaker {
   Future<void> _playNext() async {
     if (!usable) return;
     await _discardPlayed();
+    if (!usable) return;
     if (_queue.isEmpty) {
       if (_playing) {
         _playing = false;
@@ -141,12 +207,17 @@ abstract class PlayingSpeaker implements Speaker {
     final next = _queue.removeAt(0);
     _playing = true;
     _played = next;
+    final batch = _generation;
     try {
-      await _player.play(DeviceFileSource(next));
+      await (_player ??= _newPlayer()).play(DeviceFileSource(next));
     } catch (_) {
       // One file the player would not take is one sentence rather than the
-      // engine, and the rest of the reply is still worth hearing.
+      // engine, and the rest of the reply is still worth hearing. A clip that
+      // was stopped or disposed of mid-play is neither: the silence it asked
+      // for is already the one it gets.
       _playing = false;
+      if (!_current(batch)) return;
+      _letGo();
       _dropped();
       if (!_failed) await _playNext();
     }
@@ -164,12 +235,10 @@ abstract class PlayingSpeaker implements Speaker {
     _pending = 0;
     // A reply the user cut off is not a run of sentences the engine lost.
     _failures.spoke();
-    for (final path in _queue) {
-      unawaited(_discard(path));
-    }
-    _queue.clear();
-    _playing = false;
-    await _player.stop();
+    _clearQueue();
+    // A clip cut off mid-teardown leaves the same mess as one that ended.
+    _letGo();
+    await _retired;
     await _discardPlayed();
   }
 
@@ -182,8 +251,8 @@ abstract class PlayingSpeaker implements Speaker {
   @override
   Future<void> dispose() async {
     _closed = true;
-    await _player.stop();
-    await _player.dispose();
+    _letGo();
+    await _retired;
     await _signals.close();
   }
 }
