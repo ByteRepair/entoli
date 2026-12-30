@@ -160,16 +160,8 @@ class ProjectSettingsPage extends ConsumerWidget {
         // it, so a paired device's page does not draw it.
         if (device == null)
           ScopedEnvironment(setting: SettingKeys.environment, at: address),
-        // What commands may touch and the approval mode are the device's
-        // own: shown as it has them, changed only there — each row disables
-        // itself on a `thisDevice` key it may not write.
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            PermissionRulesSection(at: address),
-            SandboxSettings(at: address),
-          ],
-        ),
+        PermissionRulesSection(at: address),
+        SandboxSettings(at: address),
       ],
       // A path on this machine, offered where its commands reach one: what
       // it tells the turn holds where nothing is confined, Windows included.

@@ -5,7 +5,6 @@ import "package:entoli_core/view/widgets/dialogs.dart";
 import "../../core/l10n/translation.dart";
 import "add_button_row.dart";
 import "editable_row.dart";
-import "enabled_rows.dart";
 import "section_header.dart";
 
 /// The editable list of command environment variables, over whatever level
@@ -80,7 +79,6 @@ class _EnvironmentRowsState extends State<EnvironmentRows> {
 
   @override
   Widget build(BuildContext context) {
-    final enabled = EnabledRows.of(context);
     final names = widget.env.keys.toList()..sort();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -92,14 +90,14 @@ class _EnvironmentRowsState extends State<EnvironmentRows> {
             // people.
             subtitle: "•" * widget.env[name]!.length.clamp(0, 24),
             removeLabel: context.tr.settings.removeName(name: name),
-            onTap: enabled ? () => _edit(name: name) : null,
-            onRemove: enabled ? () => _remove(name) : null,
+            onTap: () => _edit(name: name),
+            onRemove: () => _remove(name),
           ),
         AddButtonRow(
           child: OutlinedButton.icon(
             icon: const Icon(Icons.add),
             label: Text(widget.addLabel ?? context.tr.settings.addVariable),
-            onPressed: enabled ? () => _edit() : null,
+            onPressed: () => _edit(),
           ),
         ),
       ],

@@ -369,18 +369,9 @@ class ChatSettingsFields extends ConsumerWidget {
           const Divider(),
         ],
         SectionHeader(tr.chat.agent),
-        // The running-commands mode, the sandbox and the standing rules are
-        // the device the chat runs on to keep: shown as it has them, changed
-        // only there — each row disables itself on a `thisDevice` key it may
-        // not write.
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            ApproveModeChoice(at: at),
-            SandboxSettings(at: at),
-            PermissionRulesSection(at: at),
-          ],
-        ),
+        ApproveModeChoice(at: at),
+        SandboxSettings(at: at),
+        PermissionRulesSection(at: at),
         const Divider(),
         SectionHeader(tr.catalog.memory),
         // On stores nothing, the chat following the project, and off stores

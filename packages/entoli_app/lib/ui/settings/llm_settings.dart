@@ -512,35 +512,28 @@ class _TokenCountTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final scope = scopeOf(ref, at);
     final value = scope.resolve(setting)!;
-    return EnabledRows(
-      enabled: scope.writable(setting),
-      child: PromptedRow(
-        label: title,
-        captioned: captioned,
-        shown: plain
-            ? "$value"
-            : context.tr.settings.countTokens(count: inK(value)),
-        subtitle: context.tr.settings.tapToChange,
-        initial: "$value",
-        hint: hint,
-        reset: scope.resetOf(
-          setting,
-          title: title,
-          write: (tokens) =>
-              guarded(context, () => scope.write(setting, tokens)),
-          describe: inK,
-        ),
-        onSaved: (text) async {
-          final parsed = int.tryParse(text.replaceAll(",", "").trim());
-          if (parsed == null) {
-            return say(
-              context,
-              context.tr.settings.textIsNotANumber(text: text),
-            );
-          }
-          await scope.write(setting, parsed.clamp(min, max));
-        },
+    return PromptedRow(
+      label: title,
+      captioned: captioned,
+      shown: plain
+          ? "$value"
+          : context.tr.settings.countTokens(count: inK(value)),
+      subtitle: context.tr.settings.tapToChange,
+      initial: "$value",
+      hint: hint,
+      reset: scope.resetOf(
+        setting,
+        title: title,
+        write: (tokens) => guarded(context, () => scope.write(setting, tokens)),
+        describe: inK,
       ),
+      onSaved: (text) async {
+        final parsed = int.tryParse(text.replaceAll(",", "").trim());
+        if (parsed == null) {
+          return say(context, context.tr.settings.textIsNotANumber(text: text));
+        }
+        await scope.write(setting, parsed.clamp(min, max));
+      },
     );
   }
 }

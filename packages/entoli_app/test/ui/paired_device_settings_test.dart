@@ -70,6 +70,22 @@ void main() {
     await settleIo(tester);
   }
 
+  /// Total Context, shown as [shown], set to 2M on the LLM page.
+  Future<void> setTotalContext(WidgetTester tester, String shown) async {
+    await openLlm(tester);
+    await scrollTo(tester, find.text("Total Context"));
+    await tester.tap(find.text(shown));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(TextField),
+      ),
+      "2000000",
+    );
+    await tester.tap(find.text("Save"));
+  }
+
   testWidgets("shows the device's own Total Context, not this one's", (
     tester,
   ) async {
@@ -124,18 +140,7 @@ void main() {
     tester,
   ) async {
     await openLaptop(tester, held: {SettingKeys.totalContext: 500000});
-    await openLlm(tester);
-    await scrollTo(tester, find.text("Total Context"));
-    await tester.tap(find.text("500k tokens"));
-    await tester.pumpAndSettle();
-    await tester.enterText(
-      find.descendant(
-        of: find.byType(AlertDialog),
-        matching: find.byType(TextField),
-      ),
-      "2000000",
-    );
-    await tester.tap(find.text("Save"));
+    await setTotalContext(tester, "500k tokens");
     await tester.pump();
 
     expect(find.textContaining("d1 is not connected"), findsOneWidget);
@@ -158,18 +163,7 @@ void main() {
     data
       ..connect("d1")
       ..remoteWriter = _Writer(sent);
-    await openLlm(tester);
-    await scrollTo(tester, find.text("Total Context"));
-    await tester.tap(find.text("500k tokens"));
-    await tester.pumpAndSettle();
-    await tester.enterText(
-      find.descendant(
-        of: find.byType(AlertDialog),
-        matching: find.byType(TextField),
-      ),
-      "2000000",
-    );
-    await tester.tap(find.text("Save"));
+    await setTotalContext(tester, "500k tokens");
     await settleIo(tester);
 
     expect(sent, hasLength(1));

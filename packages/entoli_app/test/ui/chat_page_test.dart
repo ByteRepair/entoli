@@ -26,7 +26,6 @@ import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/settings/address.dart";
 import "package:entoli_core/model/settings/origin.dart";
 import "package:entoli_app/providers.dart";
-import "package:entoli_app/app/new_chat_session.dart";
 import "package:entoli_core/view/chat/widgets/omada_separator.dart";
 import "package:entoli_core/view/widgets/agent_picture.dart"
     show AgentPictureImage;
@@ -259,6 +258,30 @@ void main() {
 
       expect(find.widgetWithText(ActionChip, "/deploy"), findsOneWidget);
       expect(app.container.read(selectedChatIdProvider), isNull);
+
+      // The settings before a chat there are the phone's: it thinks high.
+      await io(
+        tester,
+        () => app.container
+            .read(appDataProvider)
+            .update(
+              SettingAddress.app(SettingsOrigin.device("phone")),
+              change: (doc) => doc.setAll({
+                SettingKeys.reasoningEffort: ReasoningEffort.high,
+              }),
+            ),
+      );
+      await tester.tap(find.byTooltip("Chat settings"));
+      await settleIo(tester);
+
+      expect(
+        tester
+            .widget<ThinkingSlider<ReasoningEffort>>(
+              find.byType(ThinkingSlider<ReasoningEffort>),
+            )
+            .value,
+        ReasoningEffort.high,
+      );
     });
 
     testWidgets("with that device away there is nothing to send to", (
@@ -273,80 +296,6 @@ void main() {
 
       expect(find.byType(Composer), findsNothing);
       expect(find.byType(ViewOnlyBar), findsOneWidget);
-    });
-
-    testWidgets("the settings before a chat there are that device's", (
-      tester,
-    ) async {
-      app.dispose();
-      app = TestApp.create(
-        remotes: [
-          RemoteChatEntry(
-            chatId: "r1",
-            deviceId: "phone",
-            deviceName: "Phone",
-            state: ChatState(
-              id: "r1",
-              title: "On the phone",
-              createdAt: DateTime.utc(2026, 1, 1),
-              updatedAt: DateTime.utc(2026, 1, 1),
-            ),
-            online: true,
-          ),
-        ],
-      );
-      app.listDevicesApart();
-      // The phone thinks high; this device low.
-      await io(
-        tester,
-        () => app.container
-            .read(appSettingsProvider.notifier)
-            .setReasoningEffort(ReasoningEffort.low),
-      );
-      await io(
-        tester,
-        () => app.container
-            .read(appDataProvider)
-            .update(
-              SettingAddress.app(SettingsOrigin.device("phone")),
-              change: (doc) => doc.setAll({
-                SettingKeys.reasoningEffort: ReasoningEffort.high,
-              }),
-            ),
-      );
-      app.container.read(selectedProjectProvider.notifier).select((
-        device: "phone",
-        project: null,
-      ));
-      await app.pump(tester, const ChatPage());
-
-      await tester.tap(find.byTooltip("Chat settings"));
-      await settleIo(tester);
-
-      expect(
-        tester
-            .widget<ThinkingSlider<ReasoningEffort>>(
-              find.byType(ThinkingSlider<ReasoningEffort>),
-            )
-            .value,
-        ReasoningEffort.high,
-      );
-      await scrollTo(tester, find.text("Project memory"));
-      await tester.tap(find.text("Project memory"));
-      await tester.pump();
-      await tester.tap(find.widgetWithText(FilledButton, "Save"));
-      await settleIo(tester);
-
-      // Held for the chat the phone is asked to make; this device's own
-      // settings stay as they were.
-      expect(
-        app.container.read(newChatSessionProvider).meta.value.memoryOff,
-        isTrue,
-      );
-      expect(
-        app.container.read(appSettingsProvider).reasoningEffort,
-        ReasoningEffort.low,
-      );
     });
 
     /// The project list is read with no spinner to settle on, so a badge

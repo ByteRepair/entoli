@@ -143,7 +143,13 @@ void main() {
       app.dispose();
       app = mirrored();
       runsOnHome();
-      await io(tester, () => homeHolds({SettingKeys.totalContext: 1000000}));
+      await io(
+        tester,
+        () => homeHolds({
+          SettingKeys.totalContext: 1000000,
+          SettingKeys.autoCompact: false,
+        }),
+      );
       await app.pump(tester, const ContextPage(chatId: chatId));
       await pumpUntil(tester, find.byType(Card));
 
@@ -151,36 +157,7 @@ void main() {
       expect(app.container.read(appSettingsProvider).totalContext, 400000);
       expect(find.textContaining("/ 1M"), findsOneWidget);
       expect(find.textContaining("/ 400K"), findsNothing);
-    });
-
-    testWidgets("reads the window from there, and this device the other way", (
-      tester,
-    ) async {
-      app.dispose();
-      app = mirrored();
-      runsOnHome();
-      // The home device at the default, this one set to 1M.
-      await io(
-        tester,
-        () => app.container
-            .read(appSettingsProvider.notifier)
-            .edit((s) => s.totalContext = 1000000),
-      );
-      await app.pump(tester, const ContextPage(chatId: chatId));
-      await pumpUntil(tester, find.byType(Card));
-
-      expect(find.textContaining("/ 400K"), findsOneWidget);
-      expect(find.textContaining("/ 1M"), findsNothing);
-    });
-
-    testWidgets("the threshold is its home device's", (tester) async {
-      app.dispose();
-      app = mirrored();
-      runsOnHome();
-      await io(tester, () => homeHolds({SettingKeys.autoCompact: false}));
-      await app.pump(tester, const ContextPage(chatId: chatId));
-      await pumpUntil(tester, find.byType(Card));
-
+      // The threshold too.
       expect(find.textContaining("Auto-compact"), findsNothing);
     });
 

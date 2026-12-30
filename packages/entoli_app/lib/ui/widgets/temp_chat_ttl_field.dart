@@ -40,32 +40,25 @@ class TempChatTtlField extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final at = this.at;
+    final scope = at == null ? null : scopeAt(WidgetReader(ref), at);
     // What `ChatRepository._resolveTempTtl` falls to below this level.
-    final inherited = switch (at) {
-      null => inheritedTempTtl(
-        project,
-        own: ref.watch(projectSettingsProvider(project)).tempChatTtl,
-        app: ref.watch(appSettingsProvider).tempChatTtl,
-      ),
-      final ProjectAddress address => inheritedTempTtl(
-        project,
-        app: scopeAt(
-          WidgetReader(ref),
-          address,
-        ).root.resolve(SettingKeys.tempChatTtl)!,
-      ),
-      final address => () {
-        final scope = scopeAt(WidgetReader(ref), address);
-        return inheritedTempTtl(
-          project,
-          // At a chat's level the project's own comes between the two.
-          own: scope
-              .above(SettingKeys.tempChatTtl)
-              ?.own(SettingKeys.tempChatTtl),
-          app: scope.root.resolve(SettingKeys.tempChatTtl)!,
-        );
-      }(),
-    };
+    final inherited = scope == null
+        ? inheritedTempTtl(
+            project,
+            own: ref.watch(projectSettingsProvider(project)).tempChatTtl,
+            app: ref.watch(appSettingsProvider).tempChatTtl,
+          )
+        : inheritedTempTtl(
+            project,
+            // At a chat's level the project's own comes between the two.
+            own: at is ProjectAddress
+                ? null
+                : scope
+                      .above(SettingKeys.tempChatTtl)
+                      ?.own(SettingKeys.tempChatTtl),
+            app: scope.root.resolve(SettingKeys.tempChatTtl)!,
+          );
     final held = value;
     final label = this.label ?? context.tr.chat.temporaryChat;
     return ResettableDropdown<TempChatTtl>(

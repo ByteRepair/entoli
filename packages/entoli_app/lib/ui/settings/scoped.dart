@@ -66,31 +66,29 @@ extension ScopedReset on SettingsScope {
 }
 
 /// [control] as an [AdvancedRow] where [value] is advanced at [scope]'s level;
-/// the declaration alone decides where a row hides.
+/// the declaration alone decides where a row hides. Greyed where a paired
+/// device's own value is read here, changed only there.
 Widget _filtered(
   AdvancedValue value, {
   required SettingsScope scope,
   required ScopeAddress at,
   required String title,
   required Widget control,
-}) => value.isAdvancedAt(scope.level)
-    ? AdvancedRow(
-        title: title,
-        values: [value],
-        at: at,
-        ownReset: true,
-        child: control,
-      )
-    : Filtered(
-        part: SettingsRow([value], at: at),
-        child: control,
-      );
-
-/// [child] greyed where [setting] can only be changed on the device whose
-/// settings these are: a paired device's own value is read here, changed
-/// there.
-Widget _changeable(SettingsScope scope, Setting setting, Widget child) =>
-    EnabledRows(enabled: scope.writable(setting), child: child);
+}) => EnabledRows(
+  enabled: value.settings.every(scope.writable),
+  child: value.isAdvancedAt(scope.level)
+      ? AdvancedRow(
+          title: title,
+          values: [value],
+          at: at,
+          ownReset: true,
+          child: control,
+        )
+      : Filtered(
+          part: SettingsRow([value], at: at),
+          child: control,
+        ),
+);
 
 /// A switch over [setting] at [at], three-way where the level inherits.
 class ScopedSwitch extends ConsumerWidget {
@@ -122,26 +120,22 @@ class ScopedSwitch extends ConsumerWidget {
       context,
       () => write?.call(value) ?? scope.write(setting, value),
     );
-    return _changeable(
-      scope,
-      setting,
-      _filtered(
-        AdvancedSetting(setting),
-        scope: scope,
-        at: at,
+    return _filtered(
+      AdvancedSetting(setting),
+      scope: scope,
+      at: at,
+      title: title,
+      control: ResettableSwitch(
         title: title,
-        control: ResettableSwitch(
+        subtitle: subtitle,
+        value: scope.resolve(setting) ?? false,
+        enabled: enabled,
+        onChanged: set,
+        reset: scope.resetOf(
+          setting,
           title: title,
-          subtitle: subtitle,
-          value: scope.resolve(setting) ?? false,
-          enabled: enabled,
-          onChanged: set,
-          reset: scope.resetOf(
-            setting,
-            title: title,
-            write: set,
-            describe: (on) => on ? context.tr.shell.on : context.tr.shell.off,
-          ),
+          write: set,
+          describe: (on) => on ? context.tr.shell.on : context.tr.shell.off,
         ),
       ),
     );
@@ -186,16 +180,12 @@ class ScopedChoice<T extends Object> extends ConsumerWidget {
     final scope = scopeOf(ref, at);
     // Read here, above the [EnabledRows] this control adds for its own key.
     final live = EnabledRows.of(context) && scope.writable(setting);
-    return _changeable(
-      scope,
-      setting,
-      _filtered(
-        AdvancedSetting(setting),
-        scope: scope,
-        at: at,
-        title: title,
-        control: _control(context, scope, live),
-      ),
+    return _filtered(
+      AdvancedSetting(setting),
+      scope: scope,
+      at: at,
+      title: title,
+      control: _control(context, scope, live),
     );
   }
 
@@ -276,34 +266,27 @@ class ScopedRadios<T extends Object> extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final scope = scopeOf(ref, at);
-    // Read here, above the [EnabledRows] this control adds for its own key.
-    final live = EnabledRows.of(context) && scope.writable(setting);
     void set(T? value) => guarded(context, () => scope.write(setting, value));
-    return _changeable(
-      scope,
-      setting,
-      ResettableField(
-        reset: scope.resetOf(
-          setting,
-          title: title,
-          write: set,
-          describe: (value) => options[value]?.name ?? "$value",
-        ),
-        child: RadioGroup<T>(
-          groupValue: scope.shown(setting),
-          onChanged: set,
-          child: Column(
-            children: [
-              for (final MapEntry(key: value, value: (:name, :about))
-                  in options.entries)
-                RadioListTile<T>(
-                  value: value,
-                  enabled: live,
-                  title: Text(name),
-                  subtitle: Text(about),
-                ),
-            ],
-          ),
+    return ResettableField(
+      reset: scope.resetOf(
+        setting,
+        title: title,
+        write: set,
+        describe: (value) => options[value]?.name ?? "$value",
+      ),
+      child: RadioGroup<T>(
+        groupValue: scope.shown(setting),
+        onChanged: set,
+        child: Column(
+          children: [
+            for (final MapEntry(key: value, value: (:name, :about))
+                in options.entries)
+              RadioListTile<T>(
+                value: value,
+                title: Text(name),
+                subtitle: Text(about),
+              ),
+          ],
         ),
       ),
     );
@@ -341,25 +324,21 @@ class ScopedLevels<T extends Object> extends ConsumerWidget {
       onChanged: set,
       help: help,
     );
-    return _changeable(
-      scope,
-      setting,
-      _filtered(
-        AdvancedSetting(setting),
-        scope: scope,
-        at: at,
-        title: title,
-        control: LabelledField(
-          label: title,
-          child: ResettableField(
-            reset: scope.resetOf(
-              setting,
-              title: title,
-              write: set,
-              describe: (level) => stops[level] ?? "$level",
-            ),
-            child: slider,
+    return _filtered(
+      AdvancedSetting(setting),
+      scope: scope,
+      at: at,
+      title: title,
+      control: LabelledField(
+        label: title,
+        child: ResettableField(
+          reset: scope.resetOf(
+            setting,
+            title: title,
+            write: set,
+            describe: (level) => stops[level] ?? "$level",
           ),
+          child: slider,
         ),
       ),
     );
@@ -395,26 +374,22 @@ class ScopedCount extends ConsumerWidget {
       return describe?.call(stop) ?? "$stop";
     }
 
-    return _changeable(
-      scope,
-      setting,
-      _filtered(
-        AdvancedSetting(setting),
-        scope: scope,
-        at: at,
-        title: title,
-        control: ResettableSlider(
-          label: title,
-          value: scope.resolve(setting) ?? unsetMeans,
-          stops: stops,
-          describe: describe,
-          onChanged: set,
-          reset: scope.resetOf(
-            setting,
-            title: title,
-            write: set,
-            describe: stopName,
-          ),
+    return _filtered(
+      AdvancedSetting(setting),
+      scope: scope,
+      at: at,
+      title: title,
+      control: ResettableSlider(
+        label: title,
+        value: scope.resolve(setting) ?? unsetMeans,
+        stops: stops,
+        describe: describe,
+        onChanged: set,
+        reset: scope.resetOf(
+          setting,
+          title: title,
+          write: set,
+          describe: stopName,
         ),
       ),
     );
@@ -453,17 +428,12 @@ class ScopedModel extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final scope = scopeOf(ref, at);
-    final changeable =
-        scope.writable(keys.provider) && scope.writable(keys.model);
-    return EnabledRows(
-      enabled: changeable,
-      child: _filtered(
-        AdvancedModel(keys),
-        scope: scope,
-        at: at,
-        title: title,
-        control: _control(context, ref, scope),
-      ),
+    return _filtered(
+      AdvancedModel(keys),
+      scope: scope,
+      at: at,
+      title: title,
+      control: _control(context, ref, scope),
     );
   }
 
@@ -523,14 +493,10 @@ class ScopedEnvironment extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final scope = scopeOf(ref, at);
-    return _changeable(
-      scope,
-      setting,
-      EnvironmentRows(
-        env: scope.own(setting) ?? const {},
-        onSaved: (entries) =>
-            guarded(context, () => scope.write(setting, entries)),
-      ),
+    return EnvironmentRows(
+      env: scope.own(setting) ?? const {},
+      onSaved: (entries) =>
+          guarded(context, () => scope.write(setting, entries)),
     );
   }
 }
