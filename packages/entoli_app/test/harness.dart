@@ -240,7 +240,7 @@ class TestApp {
     final restart = FakeAppRestart();
     // One store for the whole test: the app's settings and the chats' logs are
     // read and written through the same one, as they are in the app.
-    final chats = store ?? FileChatStore(config, data);
+    final chats = store ?? FileChatStore(config);
     final linkOpener = FakeLinkOpener();
     final speech = voice ?? FakeVoice();
     final liveDevices = FakeLiveDevices();

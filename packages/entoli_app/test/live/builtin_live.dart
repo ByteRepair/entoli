@@ -14,7 +14,6 @@ import "dart:io";
 
 import "package:flutter_test/flutter_test.dart";
 import "package:path/path.dart" as p;
-import "package:entoli_core/model/app_data.dart" show AppData;
 import "package:entoli_core/model/config.dart";
 import "package:entoli_core/agent/builtin_backend.dart";
 import "package:entoli_core/agent/duckduckgo_search.dart";
@@ -66,7 +65,7 @@ void main() {
       settingsRepo: settings,
       shell: LocalShell(environment: () => const {}),
       webSearch: DuckDuckGoSearch(),
-      store: FileChatStore(config, AppData(config)),
+      store: FileChatStore(config),
       // Live means live: it runs what the model asks for.
       options: const BuiltinOptions(stepLimit: 12),
       registry: LlmRegistry(

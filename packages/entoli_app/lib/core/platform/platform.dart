@@ -3,7 +3,6 @@ import "dart:convert";
 import "package:flutter/services.dart" show rootBundle;
 import "package:entoli_core/store/file_chat_store.dart";
 import "package:entoli_core/model/agent_browser.dart";
-import "package:entoli_core/model/app_data.dart" show AppData;
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/artifact.dart";
 import "package:entoli_core/model/mcp_server_editor.dart";
@@ -215,17 +214,13 @@ Future<String?> appVersion() async {
   }
 }
 
-ChatStore createChatStore(
-  AppConfig config,
-  AppData data, {
-  ArtifactRevisions? revisions,
-}) => FileChatStore(
-  config,
-  data,
-  deleteTree: deleteTree,
-  readOnlyDirs: readOnlyDirs,
-  revisions: revisions,
-);
+ChatStore createChatStore(AppConfig config, {ArtifactRevisions? revisions}) =>
+    FileChatStore(
+      config,
+      deleteTree: deleteTree,
+      readOnlyDirs: readOnlyDirs,
+      revisions: revisions,
+    );
 
 /// The presets and the user's own beside them. [project]'s overrides are
 /// layered on the default set; `null` is the default project.

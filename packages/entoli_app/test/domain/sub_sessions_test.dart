@@ -55,7 +55,7 @@ void main() {
     final config = tempConfig("agent_chat_sessions_");
     final data = AppData(config);
     repo = ChatRepository(
-      FileChatStore(config, data),
+      FileChatStore(config),
       FakeBackend(),
       data,
       appSettings: (_) => AppSettings(),

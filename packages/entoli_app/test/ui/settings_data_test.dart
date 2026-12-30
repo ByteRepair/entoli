@@ -3,7 +3,6 @@ import "dart:typed_data";
 
 import "package:flutter/material.dart";
 import "package:flutter_test/flutter_test.dart";
-import "package:entoli_core/model/app_data.dart";
 import "package:entoli_core/store/file_chat_store.dart";
 import "package:entoli_app/data/backup.dart";
 import "package:entoli_core/model/models.dart";
@@ -49,7 +48,7 @@ void main() {
   /// The chats a restarted app would find: a store of its own, since the page's
   /// was built before the restore.
   Future<List<ChatState>> onDisk(WidgetTester tester) =>
-      io(tester, () => FileChatStore(app.config, AppData(app.config)).list());
+      io(tester, () => FileChatStore(app.config).list());
 
   /// A backup of everything on disk now, made outside the data directory.
   Future<String> exported(WidgetTester tester) => io(tester, () async {

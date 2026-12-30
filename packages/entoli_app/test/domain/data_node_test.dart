@@ -1,19 +1,13 @@
 import "dart:convert";
 
-import "package:crypto/crypto.dart";
 import "package:entoli_core/model/app_data.dart";
-import "package:entoli_core/model/chat_log.dart";
-import "package:entoli_core/model/chat_log_node.dart";
 import "package:entoli_core/model/config.dart";
 import "package:entoli_core/model/data_node.dart";
-import "package:entoli_core/model/models.dart";
-import "package:entoli_core/model/offline_project.dart";
 import "package:entoli_core/model/project.dart" show defaultProjectDir;
 import "package:entoli_core/model/settings/address.dart";
 import "package:entoli_core/model/settings/document_node.dart";
 import "package:entoli_core/model/settings/origin.dart";
 import "package:entoli_core/model/settings/setting.dart";
-import "package:file/file.dart" show FileMode, FileSystemException;
 import "package:flutter_test/flutter_test.dart";
 import "package:path/path.dart" as p;
 
@@ -21,12 +15,6 @@ import "../harness.dart" show replicaFile, tempConfig;
 
 const _here = SettingsOrigin.here;
 const _home = SettingsOrigin.device("home");
-
-final _offline = const OfflineProject("home", "dir").name;
-final _at = DateTime.utc(2026, 1, 1);
-
-ChatRecord _message(String id) =>
-    ChatRecord.message(id: id, role: MessageRole.user, createdAt: _at);
 
 void main() {
   late AppConfig config;
@@ -178,146 +166,27 @@ void main() {
     );
   });
 
-  group("a chat log", () {
-    const log = ChatLogNode();
-
-    test("is addressed by its project, a kept copy by the device it is of", () {
-      expect(ChatLogNode.address("c1"), const SettingAddress.chat(_here, "c1"));
-      expect(
-        ChatLogNode.address("c1", project: "p"),
-        const SettingAddress.chat(_here, "c1", project: "p"),
-      );
-      expect(
-        ChatLogNode.address("c1", project: _offline),
-        SettingAddress.chat(_home, "c1", project: _offline),
-      );
-    });
-
-    test("is filed for this device and for a copy kept, never for a mirror", () {
-      const mine = SettingAddress.chat(_here, "c1");
-      final kept = SettingAddress.chat(_home, "c1", project: _offline);
-      expect(log.retention(mine), DataRetention.owned);
-      expect(log.retention(kept), DataRetention.kept);
-      expect(log.path(config, mine), config.convFile("c1"));
-      expect(log.path(config, kept), config.convFile("c1", project: _offline));
-      expect(
-        log.path(config, ChatLogNode.address("c1", project: "p")),
-        config.convFile("c1", project: "p"),
-      );
-      // A chat of a paired device is its home device's, unless a copy of it is
-      // kept here; nor is a document's address a log's.
-      expect(
-        () => log.retention(const SettingAddress.chat(_home, "c1")),
-        throwsArgumentError,
-      );
-      expect(
-        () => log.retention(
-          SettingAddress.chat(_home, "c1", project: "offline~other~dir"),
-        ),
-        throwsArgumentError,
-      );
-      expect(
-        () => log.retention(const SettingAddress.app(_here)),
-        throwsArgumentError,
-      );
-      // A chat id that would leave the directory it is filed in.
-      expect(
-        () => log.path(config, ChatLogNode.address("a/b")),
-        throwsArgumentError,
-      );
-    });
-
-    test(
-      "appends to the end of the file and drops a half-written line",
-      () async {
-        final at = ChatLogNode.address("c1");
-        final file = config.fs.file(log.path(config, at));
-        expect(await log.read(host(), at), isEmpty);
-        // Nothing makes the chat's directory: an append follows the write that
-        // made it.
-        await expectLater(
-          log.append(host(), at, [_message("m1")]),
-          throwsA(isA<FileSystemException>()),
-        );
-        config.fs.directory(p.dirname(file.path)).createSync(recursive: true);
-        await log.append(host(), at, [_message("m1")]);
-        await log.append(host(), at, [_message("m2")]);
-        expect(await log.read(host(), at), [_message("m1"), _message("m2")]);
-        // A kill mid-append leaves a line that will not parse: what came before
-        // it stands, and the broken line is gone.
-        file.writeAsStringSync("{\"half\":", mode: FileMode.append);
-        expect(await log.read(host(), at), [_message("m1"), _message("m2")]);
-      },
-    );
-
-    test("writes a log anew in place of what it held, and drops it", () async {
-      final at = ChatLogNode.address("c1");
-      final file = config.fs.file(log.path(config, at));
-      config.fs.directory(p.dirname(file.path)).createSync(recursive: true);
-      await log.append(host(), at, [_message("m1"), _message("m2")]);
-      await log.replace(host(), at, [_message("m3")]);
-      expect(await log.read(host(), at), [_message("m3")]);
-      expect(file.readAsLinesSync(), hasLength(1));
-      await log.remove(host(), at);
-      expect(file.existsSync(), isFalse);
-      // Nothing where there is none.
-      await log.remove(host(), at);
-    });
-
-    test("names a log whole, and a prefix only by the lines it shares", () {
-      final records = [_message("m1"), _message("m2")];
-      expect(
-        ChatLogNode.hash(records),
-        sha256.convert(utf8.encode(encodeLog(records))).toString(),
-      );
-      expect(ChatLogNode.begins(records, 0, null), isTrue);
-      expect(ChatLogNode.begins(records, 2, ChatLogNode.hash(records)), isTrue);
-      expect(
-        ChatLogNode.begins(records, 1, ChatLogNode.hash(records.take(1))),
-        isTrue,
-      );
-      expect(
-        ChatLogNode.begins(records, 2, ChatLogNode.hash(records.take(1))),
-        isFalse,
-      );
-      expect(
-        ChatLogNode.begins(records, 3, ChatLogNode.hash(records)),
-        isFalse,
-      );
-      expect(ChatLogNode.begins(records, 1, null), isFalse);
-    });
-  });
-
   group("the data store", () {
     test(
-      "turns at one address land in order, and settle waits for them",
+      "writes at one address land in order, and settle waits for them",
       () async {
         final data = AppData(config, deviceId: "self");
-        final at = ChatLogNode.address("c1");
-        config.fs
-            .directory(p.dirname(const ChatLogNode().path(config, at)))
-            .createSync(recursive: true);
-        // Not awaited: the rewrite lands after both appends, never between them.
-        final writes = [
-          data.appendLog(at, [_message("m1")]),
-          data.appendLog(at, [_message("m2")]),
-          data.rewriteLog(at, [_message("m3")]),
-        ];
+        const at = SettingAddress.chat(_here, "c1");
+        final file = config.fs.file(config.metaFile("c1"));
+        Future<void> add(int n) => data.update(
+          at,
+          change: (doc) => doc.putRaw("k", [...?(doc.rawOf("k") as List?), n]),
+        );
+        // Not awaited: each lands on what the one before it left.
+        final writes = [add(1), add(2), add(3)];
         await data.settle();
+        expect((jsonDecode(file.readAsStringSync()) as Map)["k"], [1, 2, 3]);
         await Future.wait(writes);
-        expect(await data.log(at), [_message("m3")]);
-
-        await data.removeLog(at);
-        expect(
-          config.fs.file(const ChatLogNode().path(config, at)).existsSync(),
-          isFalse,
-        );
-        // An append of nothing is no write, and no file either.
-        await data.appendLog(at, const []);
-        expect(
-          config.fs.file(const ChatLogNode().path(config, at)).existsSync(),
-          isFalse,
-        );
+        // A removal lands after the write already on its way.
+        final removed = [add(4), data.remove(at)];
+        await data.settle();
+        expect(file.existsSync(), isFalse);
+        await Future.wait(removed);
       },
     );
 

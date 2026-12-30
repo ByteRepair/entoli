@@ -570,14 +570,6 @@ class ChatRepository {
     _changes.add(Appended(chatId, records));
   }
 
-  /// Write a kept copy's log anew, in place of what it held. Nothing is
-  /// reported: nothing was said in the chat, it was brought up to date.
-  Future<void> rewriteLog(
-    String chatId,
-    List<ChatRecord> records, {
-    required String? project,
-  }) => _store.rewriteLog(chatId, records, project: project);
-
   /// Whether [chatId] is here as a copy of another device's chat.
   Future<bool> isCopy(String chatId) async =>
       isOfflineProject(await _store.projectOf(chatId));

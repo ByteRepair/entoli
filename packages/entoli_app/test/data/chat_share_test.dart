@@ -7,7 +7,6 @@ import "package:file/local.dart";
 import "package:archive/archive.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:path/path.dart" as p;
-import "package:entoli_core/model/app_data.dart";
 import "package:entoli_core/model/config.dart";
 import "package:entoli_core/model/migrations.dart";
 import "package:entoli_core/store/chat_share.dart";
@@ -23,7 +22,7 @@ void main() {
 
   setUp(() {
     config = tempConfig();
-    store = FileChatStore(config, AppData(config));
+    store = FileChatStore(config);
   });
 
   Message said(String id, String text) => Message(
@@ -104,7 +103,7 @@ void main() {
         ),
       );
 
-      final loaded = await FileChatStore(shared, AppData(shared)).load("c1");
+      final loaded = await FileChatStore(shared).load("c1");
       expect(loaded.messages.single.parts.single, isA<TextPart>());
       expect(
         File(p.join(shared.resourcesDir("c1"), "photo.png")).readAsBytesSync(),
@@ -141,10 +140,7 @@ void main() {
           ShareSection.cards: {row.path},
         }),
       );
-      final cards = await FileChatStore(
-        carried,
-        AppData(carried),
-      ).loadCardStates("c1");
+      final cards = await FileChatStore(carried).loadCardStates("c1");
       expect(cards.of("call-1"), {"page": 2});
 
       final left = await unpacked(await pack(picks()));
@@ -155,10 +151,7 @@ void main() {
       await chat("c1");
 
       final shared = await unpacked(await pack(picks()));
-      final state = (await FileChatStore(
-        shared,
-        AppData(shared),
-      ).loadState("c1"))!;
+      final state = (await FileChatStore(shared).loadState("c1"))!;
 
       expect(state.title, "Test chat c1");
       expect(state.imported, isTrue);
@@ -487,13 +480,13 @@ void main() {
 
         final id = await importShare(
           zipOf(link),
-          FileChatStore(into, AppData(into)),
+          FileChatStore(into),
           const LocalFileSystem(),
           project: "work",
         );
 
         expect(id, isNot("c1"));
-        final imported = await FileChatStore(into, AppData(into)).load(id!);
+        final imported = await FileChatStore(into).load(id!);
         expect(imported.state.id, id);
         expect(imported.state.project, "work");
         expect(imported.state.imported, isTrue);
@@ -509,7 +502,7 @@ void main() {
 
     test("takes nothing a share does not pack", () async {
       final theirs = tempConfig();
-      await FileChatStore(theirs, AppData(theirs)).saveState(
+      await FileChatStore(theirs).saveState(
         makeState("c1").copyWith(
           pinned: true,
           parent: "c0",

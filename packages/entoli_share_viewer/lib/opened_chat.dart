@@ -1,6 +1,5 @@
 import "dart:typed_data";
 
-import "package:entoli_core/model/app_data.dart" show AppData;
 import "package:entoli_core/model/chat_share.dart";
 import "package:entoli_core/model/link_bytes.dart"
     show appLinkMaxLength, encodeLinkBytes;
@@ -38,7 +37,7 @@ class OpenedChat {
       final unpacked = await unpackShare(zip, fs.directory(dataDir));
       if (unpacked == null) return null;
       config = unpacked.config;
-      store = FileChatStore(config, AppData(config));
+      store = FileChatStore(config);
       final id = unpacked.chatId;
       chat = (await store.load(id))
           .copyWith(cardStates: await store.loadCardStates(id));

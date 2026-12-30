@@ -72,7 +72,7 @@ void main() {
     config = AppConfig.forDirectory(const LocalFileSystem(), tmp.path);
     final data = AppData(config);
     repo = ChatRepository(
-      FileChatStore(config, data),
+      FileChatStore(config),
       FakeBackend(),
       data,
       appSettings: (_) =>

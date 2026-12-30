@@ -267,7 +267,7 @@ void main() {
     );
     final onDisk = await _Device.create(
       "${tempDir.path}/disk",
-      store: FileChatStore(disk, AppData(disk)),
+      store: FileChatStore(disk),
     );
     addTearDown(onDisk.hub.dispose);
 

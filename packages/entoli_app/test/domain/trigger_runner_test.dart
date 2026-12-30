@@ -37,7 +37,7 @@ void main() {
   ChatRepository repo() {
     final data = AppData(config);
     return ChatRepository(
-      FileChatStore(config, data),
+      FileChatStore(config),
       FakeBackend(),
       data,
       appSettings: (_) =>

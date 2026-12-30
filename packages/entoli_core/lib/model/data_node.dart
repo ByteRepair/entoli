@@ -14,11 +14,7 @@ enum DataNamespace {
 
   /// Each chat's settings, `meta.json`. A replica of another device's is held
   /// in memory, never filed: the chat's files are its home device's.
-  chatMeta(SettingScope.chat),
-
-  /// A chat's log, `conv.jsonl`: the one namespace that is not a document,
-  /// replicated by the chat mirror over the arms of its own wire.
-  chatLog(SettingScope.chat);
+  chatMeta(SettingScope.chat);
 
   const DataNamespace(this.scope);
 

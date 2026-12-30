@@ -404,14 +404,11 @@ void main() {
         <String, int>{},
         stamp: const Stamp(at: 1, by: "here"),
       );
-      final published = data.persist(
-        SettingAddress.chat(SettingsOrigin.here, "c1"),
-      );
-      final saved = data.writeAll(
-        SettingAddress.chat(SettingsOrigin.here, "c1"),
-        {SettingKeys.model: "m"},
-      );
-      await Future.wait([published, saved]);
+      data.persist(SettingAddress.chat(SettingsOrigin.here, "c1"));
+      data.writeAll(SettingAddress.chat(SettingsOrigin.here, "c1"), {
+        SettingKeys.model: "m",
+      });
+      await data.settle();
 
       final doc = data.document(SettingAddress.chat(SettingsOrigin.here, "c1"));
       expect(doc.read(SettingKeys.model), "m");
@@ -430,10 +427,9 @@ void main() {
       config.fs
           .directory(p.dirname(config.metaFile("c1")))
           .createSync(recursive: true);
-      final saved = data.writeAll(
-        SettingAddress.chat(SettingsOrigin.here, "c1"),
-        {SettingKeys.model: "m"},
-      );
+      data.writeAll(SettingAddress.chat(SettingsOrigin.here, "c1"), {
+        SettingKeys.model: "m",
+      });
       final doc = data.document(SettingAddress.chat(SettingsOrigin.here, "c1"));
       expect(doc.read(SettingKeys.model), "m");
       doc.putRaw(
@@ -441,10 +437,8 @@ void main() {
         <String, int>{},
         stamp: const Stamp(at: 2, by: "here"),
       );
-      final published = data.persist(
-        SettingAddress.chat(SettingsOrigin.here, "c1"),
-      );
-      await Future.wait([saved, published]);
+      data.persist(SettingAddress.chat(SettingsOrigin.here, "c1"));
+      await data.settle();
 
       expect(doc.read(SettingKeys.model), "m");
       expect(doc.raw["contextWindows"], isEmpty);

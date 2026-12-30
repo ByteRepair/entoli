@@ -3,7 +3,6 @@ import "dart:convert";
 import "dart:typed_data";
 
 import "package:entoli_core/transcript/activity.dart" show LiveMessage;
-import "package:entoli_core/model/app_data.dart" show AppData;
 import "package:entoli_core/model/config.dart";
 import "package:entoli_core/model/migrations.dart";
 import "package:entoli_core/store/chat_share.dart";
@@ -50,7 +49,7 @@ void _put(String path, List<int> bytes) {
 /// with its workspace.
 Future<Uint8List> _shared() async {
   final config = AppConfig.forDirectory(_fs, _sharer);
-  final store = FileChatStore(config, AppData(config));
+  final store = FileChatStore(config);
   await store.saveState(
     ChatState(
       id: "c1",
@@ -106,7 +105,7 @@ void main() {
         await _shared(),
         _fs.directory(_viewer),
       ))!;
-      final chat = await FileChatStore(config, AppData(config)).load(chatId);
+      final chat = await FileChatStore(config).load(chatId);
 
       expect(chat.state.title, "A shared chat");
       expect(chat.state.imported, isTrue);
@@ -173,7 +172,7 @@ void main() {
         await _shared(),
         _fs.directory(_viewer),
       ))!.config;
-      final store = FileChatStore(config, AppData(config));
+      final store = FileChatStore(config);
       host = SharedChatHost(
         await store.load("c1"),
         store: store,

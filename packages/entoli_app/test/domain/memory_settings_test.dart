@@ -26,7 +26,7 @@ void main() {
   ChatRepository repoWith(AppSettings settings) {
     final data = AppData(config);
     return ChatRepository(
-      FileChatStore(config, data),
+      FileChatStore(config),
       backend,
       data,
       appSettings: (_) => settings,

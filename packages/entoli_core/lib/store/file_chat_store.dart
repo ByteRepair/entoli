@@ -13,9 +13,7 @@ import "../model/file_errors.dart";
 import "../model/keyed_queue.dart";
 import "../model/log.dart";
 import "zip.dart" show archiveOf;
-import "../model/app_data.dart";
 import "../model/chat_log.dart";
-import "../model/chat_log_node.dart";
 import "../model/documents.dart";
 import "../model/draft_files.dart";
 import "../model/chat_store.dart";
@@ -23,12 +21,10 @@ import "../model/models.dart";
 import "../model/plan.dart" show planFileName;
 import "../model/artifact.dart";
 import "../model/project.dart";
-import "../model/settings/address.dart";
 
 class FileChatStore implements ChatStore {
   FileChatStore(
-    this.config,
-    this.data, {
+    this.config, {
     this.deleteTree,
     ReadOnlyDirs? readOnlyDirs,
     this.revisions,
@@ -36,10 +32,6 @@ class FileChatStore implements ChatStore {
        _readOnly = readOnlyDirs ?? ReadOnlyDirs.none();
 
   final AppConfig config;
-
-  /// The store the chat's log is read, written and dropped through: its files
-  /// are the rest of what a chat is.
-  final AppData data;
 
   /// Bumped after each artifact publish so an open viewer reloads.
   final ArtifactRevisions? revisions;
@@ -295,21 +287,13 @@ class FileChatStore implements ChatStore {
   Future<ChatState?> loadState(String id) async =>
       _readState(id, await projectOf(id));
 
-  /// A chat's log address, in the project it is in.
-  Future<SettingAddress> _logAt(String chatId) async =>
-      ChatLogNode.address(chatId, project: await projectOf(chatId));
-
   @override
-  Future<List<ChatRecord>> readRecords(String chatId) async =>
-      data.log(await _logAt(chatId));
-
-  @override
-  Future<void> rewriteLog(
-    String chatId,
-    List<ChatRecord> records, {
-    required String? project,
-  }) async =>
-      data.rewriteLog(ChatLogNode.address(chatId, project: project), records);
+  Future<List<ChatRecord>> readRecords(String chatId) async {
+    final text = await _readOrNull(
+      config.convFile(chatId, project: await projectOf(chatId)),
+    );
+    return text == null ? const [] : decodeLog(text);
+  }
 
   @override
   Future<void> appendSubAgentRecords(
@@ -341,8 +325,18 @@ class FileChatStore implements ChatStore {
   }
 
   @override
-  Future<void> append(String chatId, List<ChatRecord> records) async =>
-      data.appendLog(await _logAt(chatId), records);
+  Future<void> append(String chatId, List<ChatRecord> records) async {
+    if (records.isEmpty) return;
+    // No `ensureChatDirs`: every append follows the `saveState` that created
+    // the chat's directory, and three directory checks per checkpoint are
+    // three stats on the path a turn waits for.
+    final project = await projectOf(chatId);
+    // Straight onto the end of the file, not through [_write]: a rename would
+    // have to write out everything already there to put one line on it.
+    await _fs
+        .file(config.convFile(chatId, project: project))
+        .writeAsString(encodeLog(records), mode: FileMode.append);
+  }
 
   @override
   Future<void> saveState(ChatState state) =>
@@ -383,9 +377,6 @@ class FileChatStore implements ChatStore {
     // owned by another user), and a chat whose own directory is gone is not
     // listed again, so its workspace would never be swept.
     await _deleteDir(config.workspaceDir(id, project: project));
-    // The log next, through the store: a write of its own on its way lands
-    // before the directory it writes into goes.
-    await data.removeLog(ChatLogNode.address(id, project: project));
     await _deleteDir(config.chatDir(id, project: project));
     _forgetMeta(id, project);
     if (_projects[id] == project) _projects.remove(id);

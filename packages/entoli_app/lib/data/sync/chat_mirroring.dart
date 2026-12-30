@@ -2,12 +2,12 @@ import "dart:async";
 
 import "package:collection/collection.dart" show ListExtensions;
 import "package:entoli_core/model/chat_log.dart" show ChatRecord, PartRecord;
-import "package:entoli_core/model/chat_log_node.dart" show ChatLogNode;
 import "package:entoli_core/model/chat_repository.dart";
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/models.dart"
     show ArtifactPart, ChatState, ChatStateWithoutDraft;
 import "package:entoli_core/model/sync/protocol.dart";
+import "package:entoli_core/store/chat_files.dart" show ChatFiles;
 
 import "artifact_bytes.dart";
 import "chat_resources.dart";
@@ -17,12 +17,9 @@ import "peers.dart";
 import "sync_feature.dart";
 import "sync_host.dart";
 
-/// A chat followed from another device, both ends — the mirror asking for the
+/// A chat followed from another device, both ends: the mirror asking for the
 /// log from where it got to and taking what follows, and the home device
 /// answering and sending on everything written after.
-///
-/// The log's wire is its own, which is why it is a namespace that is not a
-/// settings document.
 class ChatMirroring implements SyncFeature {
   ChatMirroring(this._host, this._chats);
 
@@ -356,7 +353,7 @@ class ChatMirroring implements SyncFeature {
     String? sharedHash,
   ) => switch (sharedHash) {
     null => fromLine.clamp(0, records.length),
-    _ when ChatLogNode.begins(records, fromLine, sharedHash) => fromLine,
+    _ when ChatFiles.logBegins(records, fromLine, sharedHash) => fromLine,
     _ => 0,
   };
 

@@ -8,7 +8,6 @@ import "package:file/local.dart";
 import "package:file/memory.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:path/path.dart" as p;
-import "package:entoli_core/model/app_data.dart";
 import "package:entoli_core/model/artifact.dart";
 import "package:entoli_core/model/config.dart";
 import "package:entoli_app/core/platform/host.dart" show deleteTree;
@@ -29,7 +28,7 @@ void main() {
 
   setUp(() {
     config = tempConfig();
-    store = FileChatStore(config, AppData(config));
+    store = FileChatStore(config);
   });
 
   List<String> logLines(String id) =>
@@ -188,7 +187,7 @@ void main() {
     "list reads a project with no chats directory as empty, in memory too",
     () async {
       final memoryConfig = AppConfig.forDirectory(MemoryFileSystem(), "/data");
-      final memory = FileChatStore(memoryConfig, AppData(memoryConfig));
+      final memory = FileChatStore(memoryConfig);
       expect(await memory.list(), isEmpty);
     },
   );
@@ -253,7 +252,6 @@ void main() {
       () async {
         final locked = FileChatStore(
           config,
-          AppData(config),
           deleteTree: deleteTree,
           readOnlyDirs: ReadOnlyDirs(setTreeWritable),
         );
@@ -338,7 +336,7 @@ void main() {
       () async {
         await store.saveState(makeState("p2", project: "work"));
 
-        final fresh = FileChatStore(config, AppData(config));
+        final fresh = FileChatStore(config);
         expect((await fresh.load("p2")).state.project, "work");
         expect(await fresh.projectOf("p2"), "work");
       },
@@ -395,7 +393,7 @@ void main() {
 
     test("deleting one leaves a chat of the same id elsewhere", () async {
       await store.saveState(makeState("p3", project: "work"));
-      final other = FileChatStore(config, AppData(config));
+      final other = FileChatStore(config);
       await config.ensureChatDirs("p3", project: "home");
       File(config.stateFile("p3", project: "home")).writeAsStringSync(
         jsonEncode(makeState("p3", project: "home").toJson()),
@@ -414,11 +412,7 @@ void main() {
       File(p.join(skill.path, "SKILL.md")).writeAsStringSync("x");
       await setTreeWritable([p.dirname(skill.path)], writable: false);
 
-      await FileChatStore(
-        config,
-        AppData(config),
-        deleteTree: deleteTree,
-      ).deleteProject("work");
+      await FileChatStore(config, deleteTree: deleteTree).deleteProject("work");
 
       expect(
         Directory(config.projectDir(project: "work")).existsSync(),
@@ -488,7 +482,7 @@ void main() {
       () async {
         final fs = _BeforeRead(config.stateFile("p9"));
         final moved = AppConfig.forDirectory(fs, config.dataDir);
-        final moving = FileChatStore(moved, AppData(moved));
+        final moving = FileChatStore(moved);
         await moving.saveState(makeState("p9"));
         fs.before = () => moving.moveChat("p9", "work");
 
@@ -501,7 +495,7 @@ void main() {
       () async {
         final fs = _BeforeRead(config.chatsDir(project: "work"));
         final deleted = AppConfig.forDirectory(fs, config.dataDir);
-        final deleting = FileChatStore(deleted, AppData(deleted));
+        final deleting = FileChatStore(deleted);
         await deleting.saveState(makeState("p10", project: "work"));
         await deleting.saveState(makeState("p11"));
         fs.before = () => deleting.deleteProject("work");
@@ -547,7 +541,7 @@ void main() {
         config.chatDir("p7"),
       ).renameSync(config.chatDir("p7", project: "work"));
 
-      final fresh = FileChatStore(config, AppData(config));
+      final fresh = FileChatStore(config);
       expect((await fresh.list()).single.project, "work");
     });
   });
@@ -693,11 +687,7 @@ void main() {
       "createArtifact and updateArtifact bump the artifact revision",
       () async {
         final revisions = ArtifactRevisions();
-        final store = FileChatStore(
-          config,
-          AppData(config),
-          revisions: revisions,
-        );
+        final store = FileChatStore(config, revisions: revisions);
         await store.saveState(makeState("a1"));
         final src = p.join(config.workspaceDir("a1"), "report");
         await Directory(src).create(recursive: true);

@@ -55,19 +55,6 @@ abstract class ChatStore {
   /// killed halfway keeps everything that had already happened.
   Future<void> append(String chatId, List<ChatRecord> records);
 
-  /// Write the chat's log anew, in place of what it held: the copy kept of
-  /// another device's, made what its home device says it is. Not an edit of the
-  /// chat, and reported as one by nothing.
-  ///
-  /// [project] is where the chat is: a copy kept of a paired device's chat is
-  /// filed under its device's project, which a chat here that took its id
-  /// would otherwise answer for.
-  Future<void> rewriteLog(
-    String chatId,
-    List<ChatRecord> records, {
-    required String? project,
-  });
-
   /// Write `state.json`, creating the chat's directories.
   Future<void> saveState(ChatState state);
 

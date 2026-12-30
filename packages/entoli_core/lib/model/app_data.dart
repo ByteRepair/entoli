@@ -1,7 +1,5 @@
 import "package:path/path.dart" as p;
 
-import "chat_log.dart" show ChatRecord;
-import "chat_log_node.dart";
 import "config.dart";
 import "data_node.dart";
 import "keyed_queue.dart";
@@ -21,22 +19,21 @@ abstract interface class RemoteWriter {
   Future<String?> writeRemote(SettingAddress at, WireFields fields);
 }
 
-/// The store every settings document and chat log is read and written through:
-/// this device's, and the copy it keeps of each paired device's.
+/// The store every settings document is read and written through: this
+/// device's, and the copy it keeps of each paired device's.
 ///
 /// An address names an origin, a level, a project and a chat. Each namespace
 /// keeps its data in the data directory — `settings.json`,
-/// `projects/<project>/project.json`, `<chat>/meta.json`, `conv.jsonl` — and a
-/// paired device's replica is filed under `sync/<deviceId>/<namespace>/`, out
-/// of every backup, except a chat's, which is held in memory alone.
+/// `projects/<project>/project.json`, `<chat>/meta.json` — and a paired
+/// device's replica is filed under `sync/<deviceId>/<namespace>/`, out of
+/// every backup, except a chat's, which is held in memory alone.
 ///
 /// The store keeps the address space, the lifetime of what is read and the
 /// order writes land in; a [DataNode] owns the format, the file and the
 /// retention of its namespace. A document is kept, keyed by the text it was
 /// read from, so a write made through [AppConfig.documents] (a notifier's
 /// save, a restore) is picked up the next time it is asked for. A write here
-/// persists at once and tells the address's listeners. A log is not kept: it
-/// is read and written as its file holds it.
+/// persists at once and tells the address's listeners.
 class AppData {
   AppData(this.config, {String? deviceId, this.remoteWriter}) {
     this.deviceId = deviceId;
@@ -48,7 +45,6 @@ class AppData {
     for (final namespace in DataNamespace.documents)
       namespace: DocumentNode(namespace),
   };
-  final ChatLogNode _log = const ChatLogNode();
 
   /// This device's id, stamped on each change made here; null before the
   /// sync identity is known.
@@ -222,30 +218,6 @@ class AppData {
     }
   }
 
-  /// [at]'s log, read from its file as it is now.
-  Future<List<ChatRecord>> log(SettingAddress at) => _log.read(_host, at);
-
-  /// Add [records] to the end of [at]'s log: the one way a conversation is
-  /// written, so a turn killed halfway keeps what it had already written.
-  Future<void> appendLog(SettingAddress at, List<ChatRecord> records) =>
-      _logTurn(at, () => _log.append(_host, at, records));
-
-  /// Write [at]'s log anew, in place of what it held: a kept copy made what
-  /// its home device says it is.
-  Future<void> rewriteLog(SettingAddress at, List<ChatRecord> records) =>
-      _logTurn(at, () => _log.replace(_host, at, records));
-
-  /// Drops [at]'s log and its file, as deleting a chat does. A write already
-  /// on its way lands first.
-  Future<void> removeLog(SettingAddress at) =>
-      _logTurn(at, () => _log.remove(_host, at));
-
-  /// A log's write in its turn on the address: a read in between is the
-  /// file's, and no reader waits. A log has no listeners: its records reach
-  /// another device over the chat mirror's own wire.
-  Future<void> _logTurn(SettingAddress at, Future<void> Function() write) =>
-      _persisting.run(_key(_log, at), write);
-
   /// Waits for every write started here to land: a closing hub calls it so
   /// none outlives the files it wrote to.
   Future<void> settle() => _persisting.settle();
@@ -274,7 +246,7 @@ class AppData {
     _documents.removeWhere((key, _) => key.deviceId == deviceId);
     _listeners.removeWhere((key, _) => key.deviceId == deviceId);
     _connected.remove(deviceId);
-    for (final DataNode<Object?> node in [..._documentNodes.values, _log]) {
+    for (final node in _documentNodes.values) {
       await node.forget(_host, deviceId);
     }
     // Each node has taken its own; the folder that held them is the store's,

@@ -55,7 +55,7 @@ void main() {
   }) {
     final data = AppData(config);
     return ChatRepository(
-      store ?? FileChatStore(config, data),
+      store ?? FileChatStore(config),
       backend,
       data,
       appSettings: (_) => settings,
@@ -1009,10 +1009,7 @@ void main() {
     expect(rewound.cardStates.of("c-r2"), isNull);
 
     await repo.cards.save();
-    final onDisk = await FileChatStore(
-      config,
-      AppData(config),
-    ).loadCardStates(id);
+    final onDisk = await FileChatStore(config).loadCardStates(id);
     expect(onDisk.of("c-r1"), {"page": 1});
     expect(onDisk.of("c-r2"), isNull);
   });
@@ -1023,7 +1020,7 @@ void main() {
     final id = chat.state.id;
     final dir = config.chatDir(id);
     await repo.cards.move(id, "call-1", {"page": 1});
-    final store = FileChatStore(config, AppData(config));
+    final store = FileChatStore(config);
 
     await repo.deleteChat(id);
     await store.saveCardStates(id, CardStates.none.moved("call-1", {})!);
@@ -1269,7 +1266,7 @@ void main() {
     late _HeldProjectStore store;
     late ChatRepository repo;
     setUp(() {
-      store = _HeldProjectStore(config, AppData(config));
+      store = _HeldProjectStore(config);
       repo = repoWith(AppSettings(), store: store);
     });
 
@@ -1829,7 +1826,7 @@ void main() {
 /// A store whose look for a chat's project can be held, so a save and a
 /// delete are made to overlap.
 class _HeldProjectStore extends FileChatStore {
-  _HeldProjectStore(super.config, super.data);
+  _HeldProjectStore(super.config);
 
   final _holds = <Completer<void>>[];
 

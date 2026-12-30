@@ -324,18 +324,15 @@ void main() {
     expect(readCold.single.env, isEmpty);
   });
 
-  test("a document per settings level, and a chat's log none of them", () {
-    // A document per settings level; a peer's offer or write may name one of
-    // those, and a chat's log travels on its own wire instead.
+  test("a document per settings level, and no other name a peer may use", () {
     for (final scope in SettingScope.values) {
       expect(DataNamespace.documents, contains(DataNamespace.of(scope)));
       expect(DataNamespace.of(scope).scope, scope);
     }
     expect(DataNamespace.values, containsAll(DataNamespace.documents));
-    expect(DataNamespace.documents, isNot(contains(DataNamespace.chatLog)));
     for (final namespace in DataNamespace.documents) {
       expect(DataNamespace.named(namespace.name), same(namespace));
     }
-    expect(DataNamespace.named(DataNamespace.chatLog.name), isNull);
+    expect(DataNamespace.named("chatLog"), isNull);
   });
 }
