@@ -17,7 +17,7 @@ import "package:file/file.dart" show FileMode, FileSystemException;
 import "package:flutter_test/flutter_test.dart";
 import "package:path/path.dart" as p;
 
-import "../harness.dart" show tempConfig;
+import "../harness.dart" show replicaFile, tempConfig;
 
 const _here = SettingsOrigin.here;
 const _home = SettingsOrigin.device("home");
@@ -101,23 +101,21 @@ void main() {
         );
         expect(
           app.path(config, const SettingAddress.app(_home)),
-          p.join(config.syncDir, "home", "settings", "settings.json"),
+          replicaFile(config, "home", ["settings", "settings.json"]),
         );
         expect(
           project.path(
             config,
             const SettingAddress.project(_home, project: "p"),
           ),
-          p.join(config.syncDir, "home", "projectSettings", "p.json"),
+          replicaFile(config, "home", ["projectSettings", "p.json"]),
         );
         expect(
           project.path(config, const SettingAddress.project(_home)),
-          p.join(
-            config.syncDir,
-            "home",
+          replicaFile(config, "home", [
             "projectSettings",
             "$defaultProjectDir.json",
-          ),
+          ]),
         );
       },
     );
@@ -169,7 +167,7 @@ void main() {
         expect(config.fs.file(path).readAsStringSync(), "{}");
         final mine = config.settingsFile;
         await app.write(host(), const SettingAddress.app(_here), "{}");
-        final stray = p.join(config.syncDir, "home", "settings", "old.json");
+        final stray = replicaFile(config, "home", ["settings", "old.json"]);
         config.fs.file(stray).writeAsStringSync("{}");
 
         await app.forget(host(), "home");
@@ -347,7 +345,7 @@ void main() {
         config.fs.directory(p.dirname(kept)).createSync(recursive: true);
         await config.documents.write(kept, "{}");
         await config.documents.write(config.settingsFile, "{}");
-        final stray = p.join(config.syncDir, "home", "leftover.json");
+        final stray = replicaFile(config, "home", ["leftover.json"]);
         config.fs.file(stray).writeAsStringSync("{}");
         expect(data.has(replica), isTrue);
 
@@ -356,7 +354,7 @@ void main() {
         expect(config.fs.file(kept).existsSync(), isFalse);
         // The folder and whatever else it held are nothing to keep.
         expect(
-          config.fs.directory(p.join(config.syncDir, "home")).existsSync(),
+          config.fs.directory(replicaFile(config, "home")).existsSync(),
           isFalse,
         );
         expect(config.fs.file(stray).existsSync(), isFalse);

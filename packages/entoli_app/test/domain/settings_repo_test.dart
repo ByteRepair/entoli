@@ -15,7 +15,7 @@ import "package:entoli_core/model/tone.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:path/path.dart" as p;
 
-import "../harness.dart" show memoryConfig, settingsIn;
+import "../harness.dart" show memoryConfig, replicaFile, settingsIn;
 
 class _Writer implements RemoteWriter {
   final calls = <(SettingAddress, WireFields)>[];
@@ -30,12 +30,6 @@ class _Writer implements RemoteWriter {
 }
 
 const _home = SettingsOrigin.device("home");
-
-String _replicaFile(
-  AppConfig config,
-  String device, [
-  List<String> rest = const [],
-]) => p.joinAll([config.syncDir, device, ...rest]);
 
 void main() {
   late AppConfig config;
@@ -487,7 +481,7 @@ void main() {
         });
       await data.persist(SettingAddress.app(_home));
       final file = config.fs.file(
-        _replicaFile(config, "home", ["settings", "settings.json"]),
+        replicaFile(config, "home", ["settings", "settings.json"]),
       );
       expect(file.existsSync(), isTrue);
       expect(jsonDecode(file.readAsStringSync()), json);
@@ -600,9 +594,7 @@ void main() {
       // One layout for every replica on disk: sync/<deviceId>/<namespace>/…
       expect(
         config.fs
-            .file(
-              _replicaFile(config, "home", ["projectSettings", "work.json"]),
-            )
+            .file(replicaFile(config, "home", ["projectSettings", "work.json"]))
             .existsSync(),
         isTrue,
       );

@@ -227,12 +227,12 @@ class AppData {
 
   /// Add [records] to the end of [at]'s log: the one way a conversation is
   /// written, so a turn killed halfway keeps what it had already written.
-  Future<void> appendLog(SettingAddress at, Iterable<ChatRecord> records) =>
+  Future<void> appendLog(SettingAddress at, List<ChatRecord> records) =>
       _logTurn(at, () => _log.append(_host, at, records));
 
   /// Write [at]'s log anew, in place of what it held: a kept copy made what
   /// its home device says it is.
-  Future<void> rewriteLog(SettingAddress at, Iterable<ChatRecord> records) =>
+  Future<void> rewriteLog(SettingAddress at, List<ChatRecord> records) =>
       _logTurn(at, () => _log.replace(_host, at, records));
 
   /// Drops [at]'s log and its file, as deleting a chat does. A write already
@@ -294,7 +294,7 @@ class AppData {
       _documentNodes[DataNamespace.of(at.scope)]!;
 
   _DataKey _key(DataNode<Object?> node, SettingAddress at) => (
-    namespace: node.namespace.name,
+    namespace: node.namespace,
     deviceId: at.origin.deviceId,
     project: at.project,
     chat: at.chat,
@@ -310,7 +310,7 @@ class AppData {
 }
 
 typedef _DataKey = ({
-  String namespace,
+  DataNamespace namespace,
   String? deviceId,
   String? project,
   String? chat,

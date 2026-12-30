@@ -92,9 +92,9 @@ class ChatLogNode extends DataNode<List<ChatRecord>> {
   Future<void> append(
     DataHost host,
     SettingAddress at,
-    Iterable<ChatRecord> records,
+    List<ChatRecord> records,
   ) async {
-    final text = encode(records.toList(), at);
+    final text = encode(records, at);
     // An append of nothing must not make the file where the chat has none.
     if (text.isEmpty) return;
     await host.config.fs
@@ -109,8 +109,8 @@ class ChatLogNode extends DataNode<List<ChatRecord>> {
   Future<void> replace(
     DataHost host,
     SettingAddress at,
-    Iterable<ChatRecord> records,
-  ) => write(host, at, encode(records.toList(), at));
+    List<ChatRecord> records,
+  ) => write(host, at, encode(records, at));
 
   /// Drop [at]'s log; nothing where there is none.
   Future<void> remove(DataHost host, SettingAddress at) async {

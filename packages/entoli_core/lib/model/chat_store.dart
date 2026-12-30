@@ -64,7 +64,7 @@ abstract class ChatStore {
   /// would otherwise answer for.
   Future<void> rewriteLog(
     String chatId,
-    Iterable<ChatRecord> records, {
+    List<ChatRecord> records, {
     required String? project,
   });
 

@@ -574,7 +574,7 @@ class ChatRepository {
   /// reported: nothing was said in the chat, it was brought up to date.
   Future<void> rewriteLog(
     String chatId,
-    Iterable<ChatRecord> records, {
+    List<ChatRecord> records, {
     required String? project,
   }) => _store.rewriteLog(chatId, records, project: project);
 

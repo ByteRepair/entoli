@@ -23,6 +23,7 @@ import "../model/models.dart";
 import "../model/plan.dart" show planFileName;
 import "../model/artifact.dart";
 import "../model/project.dart";
+import "../model/settings/address.dart";
 
 class FileChatStore implements ChatStore {
   FileChatStore(
@@ -193,11 +194,7 @@ class FileChatStore implements ChatStore {
     // The directory takes any path under it the document store still holds
     // as missing: one there again is not.
     config.documents.forgetTree(path);
-    final dir = _fs.directory(path);
-    if (dir.existsSync()) {
-      final delete = deleteTree;
-      delete != null ? await delete(path) : await dir.delete(recursive: true);
-    }
+    await _deleteDir(path);
     _projects.removeWhere((_, project) => project == name);
   }
 
@@ -298,14 +295,18 @@ class FileChatStore implements ChatStore {
   Future<ChatState?> loadState(String id) async =>
       _readState(id, await projectOf(id));
 
+  /// A chat's log address, in the project it is in.
+  Future<SettingAddress> _logAt(String chatId) async =>
+      ChatLogNode.address(chatId, project: await projectOf(chatId));
+
   @override
   Future<List<ChatRecord>> readRecords(String chatId) async =>
-      data.log(ChatLogNode.address(chatId, project: await projectOf(chatId)));
+      data.log(await _logAt(chatId));
 
   @override
   Future<void> rewriteLog(
     String chatId,
-    Iterable<ChatRecord> records, {
+    List<ChatRecord> records, {
     required String? project,
   }) async =>
       data.rewriteLog(ChatLogNode.address(chatId, project: project), records);
@@ -341,10 +342,7 @@ class FileChatStore implements ChatStore {
 
   @override
   Future<void> append(String chatId, List<ChatRecord> records) async =>
-      data.appendLog(
-        ChatLogNode.address(chatId, project: await projectOf(chatId)),
-        records,
-      );
+      data.appendLog(await _logAt(chatId), records);
 
   @override
   Future<void> saveState(ChatState state) =>

@@ -1300,6 +1300,14 @@ Future<AppConfig> loadedTempConfig() =>
 /// [TestApp.stored] is.
 SettingsRepo settingsIn(AppConfig config) => SettingsRepo(AppData(config));
 
+/// Where a paired device's replica is filed: the folder itself, or [rest] under
+/// it.
+String replicaFile(
+  AppConfig config,
+  String device, [
+  List<String> rest = const [],
+]) => p.joinAll([config.syncDir, device, ...rest]);
+
 /// Reload a project's prompt library and settle, since the reload is real file
 /// I/O; [settle] false leaves the page pumping.
 Future<void> reloadLibrary(
