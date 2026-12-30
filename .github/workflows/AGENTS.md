@@ -138,8 +138,7 @@ something on master has written it. CI writes the Linux Flutter and codegen
 ones, and the Windows SDK whenever a master push reaches `windows-sandbox`;
 the bundled tools, the Linux model server and the macOS SDK come from
 dispatches of `debug-build.yml` or `release-build.yml` on master, and the
-iSH xcframework and the macOS and Windows TinyASR from a `release-build.yml`
-dispatch alone — which is the way
+iSH xcframework from a `release-build.yml` dispatch alone — which is the way
 to warm them before a release that moved their inputs.
 
 The EntoliMLX framework warms itself: `mlx-cache.yml` builds both slices on

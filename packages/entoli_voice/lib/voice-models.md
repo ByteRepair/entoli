@@ -18,10 +18,9 @@ pick off them: one to a pack not downloaded would leave voice mode deaf.
 
 Packs and their files are pinned to one HuggingFace revision, the library to a
 ByteRepair/tinyasr release (`tool/tinyasr/AGENTS.md`): a pack's format is
-versioned against the C API (`TinyAsrLibrary.apiVersion`). Each pack downloads
-its own `silero_vad.onnx` beside the `.tzf`: TinyASR reads Silero v5 or v6,
-and the asset below is v4, sherpa's. Both are published gzipped only, which is
-`VoiceGzip`: saved as `.gz`, gunzipped in an isolate, the `.gz` deleted.
+versioned against the C API (`TinyAsrLibrary.apiVersion`). Packs are published
+gzipped only, which is `VoiceGzip`: saved as `.gz`, gunzipped in an isolate,
+the `.gz` deleted. Their VAD is the bundled Silero below.
 
 sherpa's recognition models are fetched **file by file** from HuggingFace,
 which skips the fp32 copies the release tarballs carry beside the int8 ones:
@@ -41,11 +40,13 @@ that nobody has wired an engine for yet. Whisper hears 99 languages and Kokoro
 answers in two (three of its 103 voices are English), and the honest fix for a
 third is one more const entry.
 
-Silero's detector is the exception that ships: 644 KB, an asset of this package
+Silero's detector is the exception that ships: 2.2 MB, an asset of this package
 (`assets/models/`) rather than a catalog entry, because voice mode that cannot
 start until a second and invisible download has finished is worse to explain
 than an app that is slightly bigger. Every model sherpa takes it takes as a
-path, so it is copied out of the bundle on first use. Its MIT licence is an
+path, so it is copied out of the bundle on first use. It is the v5 graph,
+TinyASR's pinned `silero_vad.onnx`: TinyASR refuses v4, and sherpa reads
+either, deciding by the graph's inputs. Its MIT licence is an
 asset too, read into `LicenseRegistry` the way the font's OFL is.
 
 **A word is pronounced from a dictionary.** sherpa-onnx dropped espeak-ng, which

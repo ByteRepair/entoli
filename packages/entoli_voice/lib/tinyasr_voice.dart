@@ -9,9 +9,8 @@ import "package:path/path.dart" as p;
 
 /// TinyASR's listening half, in the protocol `WorkerListener` speaks: windows
 /// in, a turn out each time the end-of-turn head says the sentence ended.
-/// The VAD is TinyASR's own, given the pack's Silero v5: the bundled v4 is
-/// sherpa's. Its arguments are the library's path, the `.tzf`, that Silero and
-/// the language asked for (a tag, or null).
+/// The VAD is TinyASR's own, run on the bundled Silero. Its arguments are the
+/// library's path, the `.tzf`, that Silero and the language asked for.
 const tinyAsrWorker = WorkerKind("tinyasr-listen", _tinyAsrWorker);
 
 void _tinyAsrWorker((SendPort, List<Object?>) init) async {

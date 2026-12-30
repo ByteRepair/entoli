@@ -43,7 +43,7 @@ dev_dependencies:
 
 flutter:
   assets:
-    # Silero's voice activity detector, and its licence beside it. 644 KB, so
+    # Silero's voice activity detector, and its licence beside it. 2.2 MB, so
     # it ships rather than joining the catalog: voice mode that cannot start
     # until a second, invisible download has finished is worse to explain than
     # an app that is slightly bigger. Every model sherpa takes, it takes as a
