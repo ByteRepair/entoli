@@ -16,6 +16,7 @@ void main() {
     test("takes the asked language's variant", () {
       expect(languageIn(loaded, "uz-Cyrl-UZ"), "uz-Cyrl");
       expect(languageIn(loaded, "ru_RU.UTF-8"), "ru");
+      expect(languageIn(loaded, "ru_UA"), "ru");
     });
 
     test("falls back to the pack's first", () {
@@ -29,7 +30,12 @@ void main() {
     late SherpaVoice voice;
     setUp(() {
       process = _Process();
-      voice = SherpaVoice(const _EmptyStore(), "/nowhere", process);
+      voice = SherpaVoice(
+        const _EmptyStore(),
+        "/nowhere",
+        process,
+        findTinyAsr: () async => null,
+      );
     });
 
     Future<String> refusal(RecognitionModel model) async {

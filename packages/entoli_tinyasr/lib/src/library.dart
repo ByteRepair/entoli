@@ -199,7 +199,7 @@ class TinyAsrLibrary {
   }
 
   /// A `.tzf` and Silero's VAD, read from disk, run on [threads] threads.
-  TinyAsrModels load(String tzf, String vad, {int threads = 1}) {
+  TinyAsrModels load(String tzf, String vad, {required int threads}) {
     final models = _withError(
       (err, size) => using(
         (arena) => _loadFile(
