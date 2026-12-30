@@ -269,6 +269,9 @@ class TinyAsrModels {
 class TinyAsrSession {
   TinyAsrSession._(this._lib, this._session);
 
+  /// What [push] takes: mono float samples at this rate, in [-1, 1].
+  static const sampleRate = 16000;
+
   final TinyAsrLibrary _lib;
   final Pointer<_Session> _session;
 

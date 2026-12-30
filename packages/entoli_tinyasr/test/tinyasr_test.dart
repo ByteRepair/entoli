@@ -47,6 +47,27 @@ void main() {
     expect(turns.rest(), isNull);
   });
 
+  test("a long silence ends the turn the head left open", () {
+    final turns = TinyAsrTurns(silence: 2);
+    const well = [
+      TinyAsrCommit([TinyAsrWord("Well")]),
+      TinyAsrEndOfTurn(0.3),
+    ];
+    expect(turns.add(well, seconds: 0.5), isEmpty);
+    expect(turns.add(const [], seconds: 1), isEmpty);
+    // A new word starts the count again.
+    expect(
+      turns.add(const [
+        TinyAsrCommit([TinyAsrWord("then")]),
+      ], seconds: 0.5),
+      isEmpty,
+    );
+    expect(turns.add(const [], seconds: 1.4), isEmpty);
+    expect(turns.add(const [], seconds: 0.2), ["Well then"]);
+    // Silence with nothing gathered is no turn.
+    expect(turns.add(const [], seconds: 5), isEmpty);
+  });
+
   test("the environment's path is taken over the platform's", () async {
     expect(
       await TinyAsrLibrary.locate(
