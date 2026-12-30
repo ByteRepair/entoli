@@ -1,11 +1,9 @@
 import "dart:ffi";
-import "dart:io";
 import "dart:typed_data";
 
 import "package:entoli_core/model/log.dart";
-import "package:entoli_shell/entoli_shell.dart" show BundledTools;
+import "package:entoli_shell/entoli_shell.dart" show BundledLibrary;
 import "package:ffi/ffi.dart";
-import "package:path/path.dart" as p;
 
 import "events.dart";
 
@@ -142,7 +140,7 @@ class TinyAsrLibrary {
   static Future<String?>? _found;
 
   static Future<String?> _find() async {
-    final path = await locate();
+    final path = await bundled.locate();
     if (path == null) {
       logFailure("voice", "no bundled TinyASR library on this platform");
       return null;
@@ -157,46 +155,11 @@ class TinyAsrLibrary {
   }
 
   /// Where this platform's build puts it; `ENTOLI_TINYASR_LIB` overrides it.
-  /// [environment] and [executable] are injectable for tests.
-  static Future<String?> locate({
-    Map<String, String>? environment,
-    String? executable,
-  }) async {
-    final env = environment ?? Platform.environment;
-    final override = env["ENTOLI_TINYASR_LIB"];
-    if (override != null && override.isNotEmpty) return override;
-    final exeDir = p.dirname(executable ?? Platform.resolvedExecutable);
-    final candidates = switch (Platform.operatingSystem) {
-      // The app's Frameworks, from the app or from the model host, which is a
-      // bundle four levels inside the app's Contents.
-      "macos" => [
-        p.join(exeDir, "..", "Frameworks", "libtinyasr.dylib"),
-        p.join(
-          exeDir,
-          "..",
-          "..",
-          "..",
-          "..",
-          "Frameworks",
-          "libtinyasr.dylib",
-        ),
-      ],
-      "android" => [
-        if (await BundledTools.nativeLibraryDir() case final dir?)
-          p.join(dir, "libtinyasr.so"),
-      ],
-      "windows" => [p.join(exeDir, "tinyasr.dll")],
-      "linux" => [
-        p.join(exeDir, "lib", "libtinyasr.so"),
-        p.join(exeDir, "..", "lib", "libtinyasr.so"),
-      ],
-      _ => const <String>[],
-    };
-    for (final candidate in candidates.map(p.normalize)) {
-      if (File(candidate).existsSync()) return candidate;
-    }
-    return null;
-  }
+  static const bundled = BundledLibrary(
+    "tinyasr",
+    apple: "libtinyasr.dylib",
+    env: "ENTOLI_TINYASR_LIB",
+  );
 
   /// A `.tzf` and Silero's VAD, read from disk, run on [threads] threads.
   TinyAsrModels load(String tzf, String vad, {required int threads}) {
