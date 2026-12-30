@@ -169,6 +169,7 @@ class TestApp {
     List<Trigger> triggers = const [],
     Set<String> voiceModels = const {},
     NativeVoiceEngines nativeVoice = NativeVoiceEngines.none,
+    bool tinyAsr = true,
     bool assistantGesture = true,
     Set<String> linuxes = const {},
     LinuxHost linuxHost = const NoLinux(),
@@ -359,6 +360,7 @@ class TestApp {
           if (showAdvanced != null)
             showAdvancedProvider.overrideWithValue(showAdvanced),
           voiceProvider.overrideWithValue(speech),
+          hasTinyAsrProvider.overrideWithValue(tinyAsr),
           liveDevicesProvider.overrideWithValue(liveDevices),
           voiceModelStoreProvider.overrideWithValue(models),
           // Seeded the way the app seeds it, before the first frame: see

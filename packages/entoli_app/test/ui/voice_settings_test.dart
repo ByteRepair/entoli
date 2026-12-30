@@ -96,18 +96,18 @@ void main() {
   });
 
   testWidgets(
-    "a multilingual model wears the badge and an English one does not",
+    "a multilingual model wears the badge and a one-language one does not",
     (tester) async {
       app = TestApp.create();
       await pumpOnDevice(tester);
-      await scrollTo(tester, find.text("Moonshine tiny"));
+      await scrollTo(tester, find.text("TinyASR am"));
 
       final whisper = find.ancestor(
-        of: find.text("Whisper tiny"),
+        of: find.text("Whisper small"),
         matching: find.byType(CatalogTile),
       );
-      final moonshine = find.ancestor(
-        of: find.text("Moonshine tiny"),
+      final amharic = find.ancestor(
+        of: find.text("TinyASR am"),
         matching: find.byType(CatalogTile),
       );
       expect(
@@ -115,21 +115,34 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.descendant(of: moonshine, matching: find.text("Multilingual")),
+        find.descendant(of: amharic, matching: find.text("Multilingual")),
         findsNothing,
       );
     },
   );
+
+  testWidgets("a build without TinyASR offers only its installed packs", (
+    tester,
+  ) async {
+    app = TestApp.create(tinyAsr: false, voiceModels: {"tinyasr-el"});
+    await pumpOnDevice(tester);
+    await scrollTo(tester, find.text("Whisper small"));
+
+    expect(find.text(defaultTinyAsr.name), findsNothing);
+    expect(find.text("TinyASR am"), findsNothing);
+    await scrollTo(tester, find.text("TinyASR el"));
+    expect(find.text("TinyASR el"), findsOneWidget);
+  });
 
   testWidgets("downloading one puts it on the list of what can be picked", (
     tester,
   ) async {
     app = TestApp.create();
     await pumpOnDevice(tester);
-    await scrollTo(tester, find.text("Whisper tiny"));
+    await scrollTo(tester, find.text(defaultTinyAsr.name));
 
     final row = find.ancestor(
-      of: find.text("Whisper tiny"),
+      of: find.text(defaultTinyAsr.name),
       matching: find.byType(CatalogTile),
     );
     await tester.tap(
@@ -139,7 +152,7 @@ void main() {
 
     expect(
       app.container.read(installedVoiceModelsProvider),
-      contains("whisper-tiny"),
+      contains(defaultTinyAsr.id),
     );
     expect(
       find.descendant(of: row, matching: find.byTooltip("Delete")),
@@ -322,13 +335,13 @@ void main() {
   });
 
   testWidgets("deleting the model that was picked unpicks it", (tester) async {
-    app = TestApp.create(voiceModels: const {"whisper-tiny"});
-    await pick(tester, recognition: "whisper-tiny");
+    app = TestApp.create(voiceModels: const {"whisper-small"});
+    await pick(tester, recognition: "whisper-small");
     await pumpOnDevice(tester);
-    await scrollTo(tester, find.text("Whisper tiny"));
+    await scrollTo(tester, find.text("Whisper small"));
 
     final row = find.ancestor(
-      of: find.text("Whisper tiny"),
+      of: find.text("Whisper small"),
       matching: find.byType(CatalogTile),
     );
     await tester.tap(
@@ -351,6 +364,28 @@ void main() {
       voiceRecognitionSlot.of(app.container.read(appSettingsProvider)).modelId,
       isNull,
     );
+    expect(app.voiceModels.deleted, ["whisper-small"]);
+  });
+
+  testWidgets("a retired model is listed only while it is downloaded", (
+    tester,
+  ) async {
+    app = TestApp.create(voiceModels: const {"whisper-tiny"});
+    await pumpOnDevice(tester);
+    await scrollTo(tester, find.text("Whisper tiny"));
+    expect(find.text("Whisper base"), findsNothing);
+
+    final row = find.ancestor(
+      of: find.text("Whisper tiny"),
+      matching: find.byType(CatalogTile),
+    );
+    await tester.tap(
+      find.descendant(of: row, matching: find.byTooltip("Delete")),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextButton, "Delete"));
+    await settleIo(tester);
+    expect(find.text("Whisper tiny"), findsNothing);
     expect(app.voiceModels.deleted, ["whisper-tiny"]);
   });
 

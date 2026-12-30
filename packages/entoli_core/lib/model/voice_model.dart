@@ -6,6 +6,8 @@
 /// will cost before anything is fetched.
 library;
 
+import "package:collection/collection.dart";
+
 import "l10n/translation.dart";
 
 sealed class VoiceDownload {
@@ -36,13 +38,24 @@ class VoiceArchive extends VoiceDownload {
   const VoiceArchive({required super.url, required super.bytes});
 }
 
-/// Which sherpa-onnx family a model belongs to. `androidRecognition`/
-/// `androidSpeech` are the system engines, routed to a platform channel rather
-/// than the onnx adapter.
+/// A `.gz` saved gunzipped, under its name without the `.gz`: TinyASR loads an
+/// uncompressed `.tzf` and publishes only gzipped ones.
+class VoiceGzip extends VoiceDownload {
+  const VoiceGzip({required super.url, required super.bytes});
+
+  String get path {
+    final name = url.split("/").last;
+    return name.substring(0, name.length - ".gz".length);
+  }
+}
+
+/// Which engine runs a model: a sherpa-onnx family, TinyASR, or one of the
+/// system engines, routed to a platform channel rather than the onnx adapter.
 enum VoiceEngine {
   whisper,
   moonshine,
   senseVoice,
+  tinyasr,
   vits,
   kokoro,
   kitten,
@@ -150,6 +163,67 @@ class RecognitionModel extends VoiceModel {
   final String? cachedDecoder;
 }
 
+/// A TinyASR language pack: one `.tzf` for a group of languages, of which a
+/// recognition takes exactly one. [codes] are the pack's name split, which is
+/// enough to show and to choose by; the file's own list, which can add script
+/// variants (`uz-Cyrl`, `ku-Sorani`), is what [languageFor] is asked against
+/// once it is loaded.
+class TinyAsrModel extends RecognitionModel {
+  TinyAsrModel(this.pack, {required int bytes})
+    : codes = pack.split("-"),
+      super(
+        id: "tinyasr-$pack",
+        name: "TinyASR $pack",
+        engine: VoiceEngine.tinyasr,
+        languages: Verbatim(
+          pack.split("-").map((c) => _endonyms[c] ?? c).join(", "),
+        ),
+        multilingual: pack.contains("-"),
+        note: pack.contains("-")
+            ? Phrase((tr) => tr.catalog.hearsOneLanguageAtATime)
+            : null,
+        licence: "Apache-2.0",
+        tokens: "",
+        downloads: [
+          VoiceGzip(url: "$_tinyAsr/models/$pack.tzf.gz", bytes: bytes),
+          // TinyASR reads Silero v5 or v6; the v4 sherpa ships is refused.
+          const VoiceGzip(url: "$_tinyAsr/models/$vad.gz", bytes: 1936861),
+        ],
+      );
+
+  final String pack;
+  final List<String> codes;
+
+  String get file => "$pack.tzf";
+
+  static const vad = "silero_vad.onnx";
+
+  /// Which of [codes] to recognize [tag] (BCP-47, or a POSIX locale such as
+  /// `en_US.UTF-8`) in: the same code, then one of its language sharing a
+  /// subtag (`uz-Cyrl` for `uz-Cyrl-UZ`), then its language's first. Null
+  /// where the pack has none of it.
+  static String? languageFor(String? tag, List<String> codes) {
+    if (tag == null) return null;
+    final asked = tag.split(".").first.replaceAll("_", "-").toLowerCase();
+    final parts = asked.split("-");
+    String primary(String code) => _sameLanguage[code] ?? code;
+    final same = [
+      for (final code in codes)
+        if (primary(code.split("-").first.toLowerCase()) ==
+            primary(parts.first))
+          code,
+    ];
+    return same.firstWhereOrNull((c) => c.toLowerCase() == asked) ??
+        same.firstWhereOrNull(
+          (c) => c.toLowerCase().split("-").skip(1).any(parts.contains),
+        ) ??
+        same.firstOrNull;
+  }
+
+  /// Norwegian is asked for as either written standard.
+  static const _sameLanguage = {"nb": "no", "nn": "no"};
+}
+
 class SpeechModel extends VoiceModel {
   const SpeechModel({
     required super.id,
@@ -198,24 +272,197 @@ const _hf = "https://huggingface.co";
 const _release =
     "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models";
 
+/// Pinned: a pack's format is versioned against the library, which
+/// `tool/tinyasr/versions.sh` pins to the same upstream release.
+const _tinyAsr =
+    "$_hf/TelegramMessenger/TinyASR/resolve/0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239";
+const _whisperSmall = "$_hf/csukuangfj/sherpa-onnx-whisper-small/resolve/main";
+
+/// The first row, and the pack for a language no pack has.
+final defaultTinyAsr = TinyAsrModel("en-ru-uk", bytes: 33400935);
+
+/// The pack to hear [language] (a tag or locale) with: one of only that
+/// language over a group holding it, as it spends no capacity on the others,
+/// and [defaultTinyAsr] where no pack has it.
+TinyAsrModel tinyAsrFor(String? language) {
+  bool hears(TinyAsrModel pack) =>
+      TinyAsrModel.languageFor(language, pack.codes) != null;
+  final packs = [defaultTinyAsr, ..._tinyAsrPacks];
+  return packs.firstWhereOrNull((p) => !p.multilingual && hears(p)) ??
+      packs.firstWhereOrNull(hears) ??
+      defaultTinyAsr;
+}
+
+/// Every TinyASR pack but [defaultTinyAsr], by name; sizes are the gzipped
+/// files', from the Hugging Face tree at the pinned revision.
+final _tinyAsrPacks = [
+  TinyAsrModel("am", bytes: 36730123),
+  TinyAsrModel("ar", bytes: 31288180),
+  TinyAsrModel("be", bytes: 36771925),
+  TinyAsrModel("bg-sr-hr-bs-sl-mk", bytes: 36792910),
+  TinyAsrModel("bn", bytes: 35834382),
+  TinyAsrModel("el", bytes: 35845004),
+  TinyAsrModel("en-es-it-pt", bytes: 32201841),
+  TinyAsrModel("en-fa", bytes: 30111631),
+  TinyAsrModel("en-km", bytes: 30127841),
+  TinyAsrModel("fa", bytes: 35815690),
+  TinyAsrModel("fr-de", bytes: 32274593),
+  TinyAsrModel("gu-bn-pa-si-or-as", bytes: 38290793),
+  TinyAsrModel("he", bytes: 37799563),
+  TinyAsrModel("hi-mr-ur", bytes: 31845582),
+  TinyAsrModel("hu-fi-et", bytes: 37774766),
+  TinyAsrModel("id-ms", bytes: 31307736),
+  TinyAsrModel("ja", bytes: 38764152),
+  TinyAsrModel("ka-hy", bytes: 36813389),
+  TinyAsrModel("kk-ky", bytes: 37766858),
+  TinyAsrModel("ko", bytes: 37771646),
+  TinyAsrModel("ku", bytes: 36787158),
+  TinyAsrModel("lt-lv", bytes: 36807639),
+  TinyAsrModel("mn", bytes: 36715471),
+  TinyAsrModel("my", bytes: 35838550),
+  TinyAsrModel("nl-sv-no-da-is-af", bytes: 38278216),
+  TinyAsrModel("pl-cs-sk", bytes: 31813763),
+  TinyAsrModel("ro-sq", bytes: 36809390),
+  TinyAsrModel("ta-te-kn-ml", bytes: 38749394),
+  TinyAsrModel("tg", bytes: 36742394),
+  TinyAsrModel("th-lo", bytes: 36804870),
+  TinyAsrModel("tk", bytes: 36778359),
+  TinyAsrModel("tr-az", bytes: 31313496),
+  TinyAsrModel("tt-ba", bytes: 37754681),
+  TinyAsrModel("uz", bytes: 34192838),
+  TinyAsrModel("vi", bytes: 36794068),
+  TinyAsrModel("yue", bytes: 39728127),
+  TinyAsrModel("zh", bytes: 37248428),
+];
+
+/// Each code's language in its own words, so a pack's row needs no
+/// translation.
+const _endonyms = {
+  "af": "Afrikaans",
+  "am": "አማርኛ",
+  "ar": "العربية",
+  "as": "অসমীয়া",
+  "az": "Azərbaycanca",
+  "ba": "Башҡортса",
+  "be": "Беларуская",
+  "bg": "Български",
+  "bn": "বাংলা",
+  "bs": "Bosanski",
+  "cs": "Čeština",
+  "da": "Dansk",
+  "de": "Deutsch",
+  "el": "Ελληνικά",
+  "en": "English",
+  "es": "Español",
+  "et": "Eesti",
+  "fa": "فارسی",
+  "fi": "Suomi",
+  "fr": "Français",
+  "gu": "ગુજરાતી",
+  "he": "עברית",
+  "hi": "हिन्दी",
+  "hr": "Hrvatski",
+  "hu": "Magyar",
+  "hy": "Հայերեն",
+  "id": "Bahasa Indonesia",
+  "is": "Íslenska",
+  "it": "Italiano",
+  "ja": "日本語",
+  "ka": "ქართული",
+  "kk": "Қазақша",
+  "km": "ខ្មែរ",
+  "kn": "ಕನ್ನಡ",
+  "ko": "한국어",
+  "ku": "Kurdî",
+  "ky": "Кыргызча",
+  "lo": "ລາວ",
+  "lt": "Lietuvių",
+  "lv": "Latviešu",
+  "mk": "Македонски",
+  "ml": "മലയാളം",
+  "mn": "Монгол",
+  "mr": "मराठी",
+  "ms": "Bahasa Melayu",
+  "my": "မြန်မာ",
+  "nl": "Nederlands",
+  "no": "Norsk",
+  "or": "ଓଡ଼ିଆ",
+  "pa": "ਪੰਜਾਬੀ",
+  "pl": "Polski",
+  "pt": "Português",
+  "ro": "Română",
+  "ru": "Русский",
+  "si": "සිංහල",
+  "sk": "Slovenčina",
+  "sl": "Slovenščina",
+  "sq": "Shqip",
+  "sr": "Српски",
+  "sv": "Svenska",
+  "ta": "தமிழ்",
+  "te": "తెలుగు",
+  "tg": "Тоҷикӣ",
+  "th": "ไทย",
+  "tk": "Türkmençe",
+  "tr": "Türkçe",
+  "tt": "Татарча",
+  "uk": "Українська",
+  "ur": "اردو",
+  "uz": "Oʻzbekcha",
+  "vi": "Tiếng Việt",
+  "yue": "粵語",
+  "zh": "中文",
+};
+
+/// What listens: TinyASR's packs, with Whisper small for the languages no pack
+/// has and for speech that mixes them.
+final recognitionModels = <RecognitionModel>[
+  defaultTinyAsr,
+  RecognitionModel(
+    id: "whisper-small",
+    name: "Whisper small",
+    engine: VoiceEngine.whisper,
+    languages: Phrase((tr) => tr.catalog.languages99),
+    multilingual: true,
+    note: Phrase((tr) => tr.catalog.whisperSmallFallback),
+    parameters: "244M",
+    licence: "MIT",
+    encoder: "small-encoder.int8.onnx",
+    decoder: "small-decoder.int8.onnx",
+    tokens: "small-tokens.txt",
+    downloads: [
+      VoiceFile(
+        url: "$_whisperSmall/small-encoder.int8.onnx",
+        bytes: 112442483,
+      ),
+      VoiceFile(
+        url: "$_whisperSmall/small-decoder.int8.onnx",
+        bytes: 262226114,
+      ),
+      VoiceFile(url: "$_whisperSmall/small-tokens.txt", bytes: 816730),
+    ],
+  ),
+  ..._tinyAsrPacks,
+];
+
 const _whisperTiny = "$_hf/csukuangfj/sherpa-onnx-whisper-tiny/resolve/main";
 const _whisperBase = "$_hf/csukuangfj/sherpa-onnx-whisper-base/resolve/main";
-const _whisperSmall = "$_hf/csukuangfj/sherpa-onnx-whisper-small/resolve/main";
 const _moonshineTiny =
     "$_hf/csukuangfj/sherpa-onnx-moonshine-tiny-en-int8/resolve/main";
 const _senseVoice =
     "$_hf/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/resolve/main";
 
-/// What listens, roughly smallest first. Whisper tiny is the default because
-/// it is the smallest model that understands 99 languages.
-final recognitionModels = <RecognitionModel>[
+/// Recognition models no longer offered, which TinyASR outdid. Kept so one
+/// already downloaded still runs and still shows in settings to be deleted; a
+/// pick of one is left alone, since moving it to a pack not yet downloaded
+/// would leave voice mode nothing to hear with.
+final retiredRecognitionModels = <RecognitionModel>[
   RecognitionModel(
     id: "whisper-tiny",
     name: "Whisper tiny",
     engine: VoiceEngine.whisper,
     languages: Phrase((tr) => tr.catalog.languages99),
     multilingual: true,
-    note: Phrase((tr) => tr.catalog.theSmallestAndFastestMultilingual),
+    note: Phrase((tr) => tr.catalog.noLongerOffered),
     parameters: "39M",
     licence: "MIT",
     encoder: "tiny-encoder.int8.onnx",
@@ -233,7 +480,7 @@ final recognitionModels = <RecognitionModel>[
     engine: VoiceEngine.moonshine,
     languages: Phrase((tr) => tr.catalog.englishLanguage),
     multilingual: false,
-    note: Phrase((tr) => tr.catalog.lowestLatencyTranscribesOnlyThe),
+    note: Phrase((tr) => tr.catalog.noLongerOffered),
     parameters: "27M",
     licence: "MIT",
     preprocessor: "preprocess.onnx",
@@ -261,7 +508,7 @@ final recognitionModels = <RecognitionModel>[
     engine: VoiceEngine.whisper,
     languages: Phrase((tr) => tr.catalog.languages99),
     multilingual: true,
-    note: Phrase((tr) => tr.catalog.moreAccurateThanWhisperTiny),
+    note: Phrase((tr) => tr.catalog.noLongerOffered),
     parameters: "74M",
     licence: "MIT",
     encoder: "base-encoder.int8.onnx",
@@ -277,38 +524,18 @@ final recognitionModels = <RecognitionModel>[
     id: "sense-voice",
     name: "SenseVoice small",
     engine: VoiceEngine.senseVoice,
-    languages: Phrase((tr) => tr.catalog.chineseEnglishJapaneseKoreanCantonese),
+    languages: Verbatim(
+      [
+        for (final c in ["zh", "en", "ja", "ko", "yue"]) _endonyms[c],
+      ].join(", "),
+    ),
     multilingual: true,
-    note: Phrase((tr) => tr.catalog.severalTimesFasterThanWhisper),
+    note: Phrase((tr) => tr.catalog.noLongerOffered),
     model: "model.int8.onnx",
     tokens: "tokens.txt",
     downloads: [
       VoiceFile(url: "$_senseVoice/model.int8.onnx", bytes: 239233841),
       VoiceFile(url: "$_senseVoice/tokens.txt", bytes: 315894),
-    ],
-  ),
-  RecognitionModel(
-    id: "whisper-small",
-    name: "Whisper small",
-    engine: VoiceEngine.whisper,
-    languages: Phrase((tr) => tr.catalog.languages99),
-    multilingual: true,
-    note: Phrase((tr) => tr.catalog.theMostAccurateBestSuited),
-    parameters: "244M",
-    licence: "MIT",
-    encoder: "small-encoder.int8.onnx",
-    decoder: "small-decoder.int8.onnx",
-    tokens: "small-tokens.txt",
-    downloads: [
-      VoiceFile(
-        url: "$_whisperSmall/small-encoder.int8.onnx",
-        bytes: 112442483,
-      ),
-      VoiceFile(
-        url: "$_whisperSmall/small-decoder.int8.onnx",
-        bytes: 262226114,
-      ),
-      VoiceFile(url: "$_whisperSmall/small-tokens.txt", bytes: 816730),
     ],
   ),
 ];
@@ -490,6 +717,7 @@ const _systemEngines = {
 /// which is why the sentinels are in here.
 final voiceCatalog = <VoiceModel>[
   ...recognitionModels,
+  ...retiredRecognitionModels,
   ...speechModels,
   nativeRecognition,
   nativeSpeech,

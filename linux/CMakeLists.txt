@@ -130,6 +130,14 @@ install(DIRECTORY "${MEDIA_STAGE_DIR}/"
   DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
   USE_SOURCE_PERMISSIONS OPTIONAL COMPONENT Runtime)
 
+# libtinyasr.so from tool/tinyasr/build.sh linux-x64; without it the TinyASR
+# voice models are hidden.
+set(TINYASR_STAGE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../build/tinyasr/linux-x64" CACHE PATH
+  "Where tool/tinyasr/build.sh staged the Linux speech recognizer")
+install(DIRECTORY "${TINYASR_STAGE_DIR}/"
+  DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
+  USE_SOURCE_PERMISSIONS OPTIONAL COMPONENT Runtime)
+
 # Copy the native assets provided by the build.dart from all packages.
 set(NATIVE_ASSETS_DIR "${PROJECT_BUILD_DIR}native_assets/linux/")
 install(DIRECTORY "${NATIVE_ASSETS_DIR}"

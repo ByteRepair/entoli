@@ -16,10 +16,12 @@ import "package:entoli_core/model/voice.dart";
 import "package:entoli_core/model/voice_model.dart";
 import "package:entoli_core/model/voice_model_store.dart";
 import "package:entoli_core/model/wav.dart";
+import "package:entoli_tinyasr/entoli_tinyasr.dart" show TinyAsrLibrary;
 
 import "pcm.dart";
 import "played_speaker.dart";
 import "remote_speaker.dart";
+import "tinyasr_voice.dart";
 import "voice_strategies.dart";
 
 /// Listening and speaking through sherpa-onnx: the desktops' answer, and the
@@ -42,13 +44,16 @@ class SherpaVoice extends Voice {
       "packages/entoli_voice/assets/models/silero_vad.onnx";
 
   @override
+  Future<bool> hasTinyAsr() async => await TinyAsrLibrary.find() != null;
+
+  @override
   Future<VoiceSession> start({
     Hearing? hearing,
     Speaking? speaking,
     int speaker = 0,
     String? language,
   }) async => composeSession(
-    hearing == null ? null : await sherpaListener(hearing),
+    hearing == null ? null : await listener(hearing, language: language),
     switch (speaking) {
       null => Future.value(),
       SpeakOnDevice(:final model) => sherpaSpeaker(model, speaker),
@@ -58,43 +63,69 @@ class SherpaVoice extends Voice {
     },
   );
 
-  /// The sherpa listening half; `AndroidVoice` uses it too. A provider's model
-  /// listens through the same microphone and Silero, with each utterance sent
-  /// away whole. Everything that can refuse runs before the worker is spawned,
-  /// which would otherwise load a hundred megabytes only to free them.
-  Future<SherpaListener> sherpaListener(Hearing hearing) async {
-    final model = <Object?>[];
-    if (hearing case HearOnDevice(model: final recognition)) {
-      final dir = await _store.directoryOf(recognition);
-      if (dir == null) {
-        throw LiveFailure(
-          Phrase((tr) => tr.model.nameIsNotDownloaded(name: recognition.name)),
-        );
-      }
-      model.addAll([recognition.id, dir]);
-    }
+  /// The listening half for a downloaded model or a provider's;
+  /// `AndroidVoice` uses it too. A TinyASR pack gets TinyASR's worker, the
+  /// rest sherpa's; a provider's model listens through the same microphone
+  /// and Silero, with each utterance sent away whole. Everything that can
+  /// refuse runs before the worker is spawned, which would otherwise load a
+  /// hundred megabytes only to free them.
+  Future<WorkerListener> listener(Hearing hearing, {String? language}) async {
+    final (kind, arguments) = switch (hearing) {
+      HearOnDevice(model: final TinyAsrModel pack) => (
+        tinyAsrWorker,
+        await _tinyAsrArguments(pack, language),
+      ),
+      HearOnDevice(model: final recognition) => (
+        listenWorker,
+        await _sherpaArguments(recognition),
+      ),
+      HearThrough() => (listenWorker, [await _vadPath()]),
+    };
     final recorder = await openMicrophone();
-    final vad = await _vadPath();
-    final worker = await _process.spawn(listenWorker, [vad, ...model]);
-    return SherpaListener(
+    final worker = await _process.spawn(kind, arguments);
+    return WorkerListener(
       recorder,
       worker,
       transcribe: hearing is HearThrough ? hearing.transcribe : null,
     );
   }
 
-  /// The sherpa speaking half for one speech model, for the same reason as
-  /// [sherpaListener].
-  Future<SherpaSpeaker> sherpaSpeaker(SpeechModel speech, int speaker) async {
-    final speakDir = await _store.directoryOf(speech);
-    if (speakDir == null) {
+  Future<List<Object?>> _sherpaArguments(RecognitionModel model) async {
+    final dir = await _directoryOf(model);
+    return [await _vadPath(), model.id, dir];
+  }
+
+  Future<List<Object?>> _tinyAsrArguments(
+    TinyAsrModel pack,
+    String? language,
+  ) async {
+    final library = await TinyAsrLibrary.find();
+    if (library == null) {
       throw LiveFailure(
-        Phrase((tr) => tr.model.nameIsNotDownloaded(name: speech.name)),
+        Phrase((tr) => tr.model.tinyAsrNotInThisBuild(name: pack.name)),
       );
     }
+    final dir = await _directoryOf(pack);
+    return [
+      library,
+      p.join(dir, pack.file),
+      p.join(dir, TinyAsrModel.vad),
+      language,
+    ];
+  }
+
+  Future<String> _directoryOf(VoiceModel model) async =>
+      await _store.directoryOf(model) ??
+      (throw LiveFailure(
+        Phrase((tr) => tr.model.nameIsNotDownloaded(name: model.name)),
+      ));
+
+  /// The sherpa speaking half for one speech model; `AndroidVoice` uses it
+  /// too.
+  Future<SherpaSpeaker> sherpaSpeaker(SpeechModel speech, int speaker) async {
     final worker = await _process.spawn(speakWorker, [
       speech.id,
-      speakDir,
+      await _directoryOf(speech),
       speaker,
     ]);
     return SherpaSpeaker(worker);
@@ -113,11 +144,12 @@ class SherpaVoice extends Voice {
   }
 }
 
-/// The sherpa listening half: a microphone, Silero VAD, and an offline
-/// recognizer, in one worker isolate. Silero says whether it is a voice, not
-/// whose, so this feeds the gate one [decibels] reading per 32 ms window.
-class SherpaListener extends MicrophoneListener {
-  SherpaListener(this._recorder, this._worker, {this._transcribe})
+/// A microphone feeding a listening worker one 32 ms window at a time:
+/// sherpa's (Silero and an offline recognizer) or TinyASR's. A VAD says
+/// whether it is a voice, not whose, so this feeds the gate one [decibels]
+/// reading per window.
+class WorkerListener extends MicrophoneListener {
+  WorkerListener(this._recorder, this._worker, {this._transcribe})
     : super(LoudnessGate()) {
     // An error is the worker ended under it — its process gone, or it never
     // started — which is a listener as broken as one whose model would not
@@ -319,15 +351,15 @@ const listenWorker = WorkerKind("sherpa-listen", _listenWorker);
 /// The speaking half: a speech model's id, its directory and the speaker.
 const speakWorker = WorkerKind("sherpa-speak", _speakWorker);
 
-/// Every worker this file runs, for the model host to start by name.
-const sherpaWorkers = [listenWorker, speakWorker];
+/// Every voice worker, for the model host to start by name.
+const voiceWorkers = [listenWorker, speakWorker, tinyAsrWorker];
 
 void _listenWorker((SendPort, List<Object?>) init) async {
   final (reply, argument) = init;
   final vadPath = argument[0] as String;
   final model = switch (argument) {
     [_, final String id, final String dir] => (
-      recognitionModels.firstWhere((m) => m.id == id),
+      voiceModelById(id)! as RecognitionModel,
       dir,
     ),
     _ => null,

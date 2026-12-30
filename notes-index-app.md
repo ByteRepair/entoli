@@ -100,4 +100,6 @@ the tools and the docs in `notes-index-platforms.md`.
 - `packages/entoli_menu/lib/AGENTS.md` — The menu bar on macOS and iPadOS
 - `packages/entoli_cloud/lib/AGENTS.md` — The user's iCloud
 - `packages/entoli_media/lib/AGENTS.md` — Where the library is, The call
+- `packages/entoli_tinyasr/AGENTS.md` — TinyASR's binding: the version check,
+  finding the library, turns
 - `packages/entoli_paths/lib/AGENTS.md` — Where the app's data lives
