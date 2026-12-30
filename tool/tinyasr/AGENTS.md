@@ -15,9 +15,9 @@ builds; the app then hides the TinyASR packs.
   armv7, 16 KB pages on Android, an `@rpath` install name on macOS, the CRT
   linked statically on Windows. To take a newer upstream, sync the fork and
   dispatch it.
-- **Latest, unless `TINYASR_RELEASE` names a tag.** The release's API version
-  must equal `TinyAsrLibrary.apiVersion`, and the catalog's HuggingFace
-  revision must be packs of that version; a release that moves it fails
-  `ci.yml`'s `tinyasr` job, which loads a real pack through the binding.
+- **The latest `api<TinyAsrLibrary.apiVersion>-*` release, unless
+  `TINYASR_RELEASE` names a tag.** A release of a newer API is skipped until
+  the binding moves to it. The catalog's HuggingFace revision must be packs of
+  that version; `ci.yml`'s `tinyasr` job loads a real pack through the binding.
 - Wants `gh`, signed in or given `GH_TOKEN`; `.github/actions/tinyasr` passes
   the job's token.
