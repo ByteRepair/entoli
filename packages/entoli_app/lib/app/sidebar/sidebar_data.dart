@@ -13,8 +13,8 @@ import "sidebar_project.dart";
 import "sidebar_sources.dart";
 
 /// The sidebar's data: one [SidebarChat] per chat, kept current from the
-/// repository, the paired devices' chats and the backend's running turns and
-/// activity.
+/// repository, the paired devices' chats, the backend's running turns and
+/// activity, and the browser's open tabs.
 ///
 /// The view holds a reference and reads it; only the sources this class listens
 /// to change it. A change replaces the affected item and notifies.
@@ -23,17 +23,21 @@ class SidebarData extends ChangeNotifier {
     required LocalChatsSource local,
     required PairedChatsSource remotes,
     required BusyChatsSource busy,
+    required BrowserChatsSource browser,
     required ActivityChatsSource activity,
   }) : _local = local,
        _remotesSource = remotes,
        _busy = busy,
+       _browser = browser,
        _activity = activity,
        _activitiesHere = activity.value {
     _busyHere = busy.value;
+    _browserHere = browser.value;
     _mergeRemotes();
     _subscription = local.changes.listen(_onRepoEvent);
     remotes.addListener(_onRemotes);
     busy.addListener(_syncInputs);
+    browser.addListener(_syncInputs);
     activity.addListener(_syncInputs);
     unawaited(_load());
   }
@@ -41,6 +45,7 @@ class SidebarData extends ChangeNotifier {
   final LocalChatsSource _local;
   final PairedChatsSource _remotesSource;
   final BusyChatsSource _busy;
+  final BrowserChatsSource _browser;
   final ActivityChatsSource _activity;
   late final StreamSubscription<RepoEvent> _subscription;
 
@@ -52,6 +57,7 @@ class SidebarData extends ChangeNotifier {
   final Set<String> _done = {};
 
   Set<String> _busyHere = const {};
+  Set<String> _browserHere = const {};
   Map<String, ChatActivity> _activitiesHere = const {};
   String? _opened;
   Object? _error;
@@ -196,16 +202,21 @@ class SidebarData extends ChangeNotifier {
   void _syncInputs() {
     if (_disposed) return;
     final busy = _busy.value;
+    final browser = _browser.value;
     final activity = _activity.value;
     final wasBusy = _busyHere;
+    final wasBrowser = _browserHere;
     final wasActivity = _activitiesHere;
     final changed = <String>{
       ...busy.difference(wasBusy),
       ...wasBusy.difference(busy),
+      ...browser.difference(wasBrowser),
+      ...wasBrowser.difference(browser),
       for (final id in {...wasActivity.keys, ...activity.keys})
         if (wasActivity[id] != activity[id]) id,
     };
     _busyHere = busy;
+    _browserHere = browser;
     _activitiesHere = activity;
     var touched = false;
     for (final id in changed) {
@@ -233,12 +244,16 @@ class SidebarData extends ChangeNotifier {
     return busy.contains(id) || (here != null && !here.isIdle);
   }
 
-  /// What [id] is doing, from the busy set and the backend's activity.
-  ({bool running, bool waiting, int background}) _runtime(String id) {
+  /// What [id] is doing, from the busy set, the browser's tabs and the
+  /// backend's activity.
+  ({bool running, bool waiting, bool browser, int background}) _runtime(
+    String id,
+  ) {
     final activity = _activitiesHere[id];
     return (
       running: _activeIn(_busyHere, _activitiesHere, id),
       waiting: activity?.waiting ?? false,
+      browser: _browserHere.contains(id),
       background: activity?.background ?? 0,
     );
   }
@@ -254,6 +269,7 @@ class SidebarData extends ChangeNotifier {
     final meta = chat.meta;
     if (meta.running == runtime.running &&
         meta.waiting == runtime.waiting &&
+        meta.browser == runtime.browser &&
         meta.background == runtime.background &&
         meta.done == done) {
       return false;
@@ -262,6 +278,7 @@ class SidebarData extends ChangeNotifier {
       meta: meta.copyWith(
         running: runtime.running,
         waiting: runtime.waiting,
+        browser: runtime.browser,
         background: runtime.background,
         done: done,
       ),
@@ -318,6 +335,7 @@ class SidebarData extends ChangeNotifier {
           origin: origin,
           running: running,
           waiting: runtime?.waiting ?? false,
+          browser: runtime?.browser ?? false,
           background: runtime?.background ?? 0,
           keptOffline: entry.kept,
           mutable: entry.usable,
@@ -334,6 +352,7 @@ class SidebarData extends ChangeNotifier {
       state,
       running: runtime.running,
       waiting: runtime.waiting,
+      browser: runtime.browser,
       background: runtime.background,
       done: _done.contains(state.id),
     );
@@ -350,6 +369,7 @@ class SidebarData extends ChangeNotifier {
     unawaited(_subscription.cancel());
     _remotesSource.removeListener(_onRemotes);
     _busy.removeListener(_syncInputs);
+    _browser.removeListener(_syncInputs);
     _activity.removeListener(_syncInputs);
     super.dispose();
   }

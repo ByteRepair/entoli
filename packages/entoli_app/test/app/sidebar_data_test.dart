@@ -69,6 +69,18 @@ class _FakeActivity extends ChangeNotifier implements ActivityChatsSource {
   }
 }
 
+class _FakeBrowser extends ChangeNotifier implements BrowserChatsSource {
+  Set<String> _value = const {};
+
+  @override
+  Set<String> get value => _value;
+
+  void set(Set<String> next) {
+    _value = next;
+    notifyListeners();
+  }
+}
+
 void main() {
   ChatState state(
     String id, {
@@ -106,6 +118,7 @@ void main() {
     _FakeLocal local,
     _FakePaired paired,
     _FakeBusy busy,
+    _FakeBrowser browser,
     _FakeActivity activity,
     SidebarData data,
   })
@@ -113,11 +126,13 @@ void main() {
     final local = _FakeLocal(List.of(chats));
     final paired = _FakePaired();
     final busy = _FakeBusy();
+    final browser = _FakeBrowser();
     final activity = _FakeActivity();
     final data = SidebarData(
       local: local,
       remotes: paired,
       busy: busy,
+      browser: browser,
       activity: activity,
     );
     addTearDown(data.dispose);
@@ -126,6 +141,7 @@ void main() {
       local: local,
       paired: paired,
       busy: busy,
+      browser: browser,
       activity: activity,
       data: data,
     );
@@ -155,6 +171,7 @@ void main() {
           local: local,
           remotes: paired,
           busy: busy,
+          browser: _FakeBrowser(),
           activity: _FakeActivity(),
         );
         addTearDown(data.dispose);
@@ -238,6 +255,7 @@ void main() {
         local: local,
         remotes: paired,
         busy: busy,
+        browser: _FakeBrowser(),
         activity: _FakeActivity(),
       );
       addTearDown(data.dispose);
@@ -361,6 +379,21 @@ void main() {
       expect(t.data.visible().single.meta.running, isFalse);
     });
 
+    test("a browser tab marks the chat's browser open", () async {
+      final t = build([state("a")]);
+      await pumpEventQueue();
+
+      t.browser.set({"a"});
+      await pumpEventQueue();
+      final chat = t.data.visible().single;
+      expect(chat.meta.browser, isTrue);
+      expect(chat.meta.turnRunning, isFalse);
+
+      t.browser.set({});
+      await pumpEventQueue();
+      expect(t.data.visible().single.meta.browser, isFalse);
+    });
+
     test(
       "a chat that finishes off screen is marked done until opened",
       () async {
@@ -390,6 +423,7 @@ void main() {
         local: local,
         remotes: paired,
         busy: busy,
+        browser: _FakeBrowser(),
         activity: _FakeActivity(),
       );
       addTearDown(local.events.close);

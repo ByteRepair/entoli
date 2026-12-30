@@ -2,12 +2,15 @@ import "dart:async";
 import "dart:io";
 
 import "package:file/local.dart";
+import "package:flutter/foundation.dart" show ValueListenable;
 import "package:flutter/material.dart";
 import "package:flutter/services.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/agent/memory/store.dart";
 import "package:entoli_core/model/agent_backend.dart" show ChatActivity;
+import "package:entoli_core/model/agent_browser.dart"
+    show UnavailableAgentBrowser;
 import "package:entoli_core/model/builtin_project.dart";
 import "package:entoli_core/model/chat_meta.dart";
 import "package:entoli_core/model/models.dart";
@@ -39,8 +42,12 @@ import "../harness.dart";
 
 void main() {
   late TestApp app;
+  final openTabs = ValueNotifier<Set<String>>({});
 
-  setUp(() => app = TestApp.create());
+  setUp(() {
+    openTabs.value = const {};
+    app = TestApp.create(browser: (_) => _OpenTabsBrowser(openTabs));
+  });
   tearDown(() => app.dispose());
 
   /// The wide layout: the sidebar beside the chat pane, no drawer. [beside] is
@@ -394,6 +401,51 @@ void main() {
           matching: find.byIcon(Icons.question_mark),
         ),
         findsOneWidget,
+      );
+    });
+
+    testWidgets("an open browser tab puts a planet inside the spinner", (
+      tester,
+    ) async {
+      final chat = await io(tester, () => app.seedChat());
+      await pumpBeside(tester);
+
+      app.backend.runningTurns.value = {chat.state.id};
+      openTabs.value = {chat.state.id};
+      await tester.pump();
+
+      final indicator = indicatorOf("old chat");
+      expect(
+        find.descendant(
+          of: indicator,
+          matching: find.byType(CircularProgressIndicator),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: indicator, matching: find.text("🪐")),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets("background work outranks an open browser tab", (tester) async {
+      final chat = await io(tester, () => app.seedChat());
+      await pumpBeside(tester);
+
+      openTabs.value = {chat.state.id};
+      app.backend.chatActivities.value = {
+        chat.state.id: const ChatActivity(background: 1),
+      };
+      await tester.pump();
+
+      final indicator = indicatorOf("old chat");
+      expect(
+        find.descendant(of: indicator, matching: find.text("1")),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: indicator, matching: find.text("🪐")),
+        findsNothing,
       );
     });
 
@@ -1465,4 +1517,14 @@ void main() {
       expect(find.byTooltip("Memories"), findsNothing);
     });
   });
+}
+
+/// A browser that is only its set of open tabs.
+class _OpenTabsBrowser extends UnavailableAgentBrowser {
+  _OpenTabsBrowser(this._openTabs);
+
+  final ValueNotifier<Set<String>> _openTabs;
+
+  @override
+  ValueListenable<Set<String>> get openTabs => _openTabs;
 }

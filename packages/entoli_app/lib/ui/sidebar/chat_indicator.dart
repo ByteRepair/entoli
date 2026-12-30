@@ -16,29 +16,37 @@ class SidebarChatIndicator extends StatelessWidget {
     if (meta.turnRunning) {
       return const CircularProgressIndicator(strokeWidth: 2);
     }
-    if (!meta.waiting && meta.background == 0) {
-      if (meta.done) {
-        return Icon(Icons.circle, size: 10, color: Edition.of(context).success);
-      }
-      return const SizedBox.shrink();
-    }
     final scheme = Theme.of(context).colorScheme;
-    final mark = meta.waiting
-        ? Icon(
-            Icons.question_mark,
-            size: meta.background > 0 ? 8 : 14,
-            color: scheme.primary,
-          )
-        : Text(
-            "${meta.background}",
-            style: TextStyle(
-              fontSize: 9,
-              height: 1,
-              fontWeight: FontWeight.w700,
-              color: scheme.onSurfaceVariant,
-            ),
-          );
-    return meta.background > 0 ? _Working(child: mark) : mark;
+    if (meta.waiting) {
+      final mark = Icon(
+        Icons.question_mark,
+        size: meta.background > 0 ? 8 : 14,
+        color: scheme.primary,
+      );
+      return meta.background > 0 ? _Working(child: mark) : mark;
+    }
+    if (meta.background > 0) {
+      return _Working(
+        child: Text(
+          "${meta.background}",
+          style: TextStyle(
+            fontSize: 9,
+            height: 1,
+            fontWeight: FontWeight.w700,
+            color: scheme.onSurfaceVariant,
+          ),
+        ),
+      );
+    }
+    if (meta.browser) {
+      return const _Working(
+        child: Text("🪐", style: TextStyle(fontSize: 9, height: 1)),
+      );
+    }
+    if (meta.done) {
+      return Icon(Icons.circle, size: 10, color: Edition.of(context).success);
+    }
+    return const SizedBox.shrink();
   }
 }
 

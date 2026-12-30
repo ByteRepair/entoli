@@ -22,6 +22,7 @@ final sidebarDataProvider = Provider<SidebarData>((ref) {
     local: RepositoryLocalChatsSource(ref.watch(chatRepositoryProvider)),
     remotes: paired,
     busy: ref.watch(busyChatsProvider),
+    browser: ref.watch(agentBrowserProvider).openTabs,
     activity: ref.watch(agentBackendProvider).chatActivities,
   );
   ref.onDispose(() {
