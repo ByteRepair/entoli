@@ -324,7 +324,8 @@ class _SpeakerField extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     // Nothing picked, a provider's, or the system synthesiser, whose voice is
     // set in the OS: there is no list to offer here.
-    final speakers = ref.watch(pickedSpeechProvider)?.speakers ?? 0;
+    final speech = ref.watch(pickedSpeechProvider);
+    final speakers = speech?.speakers ?? 0;
     if (speakers == 0) return const SizedBox.shrink();
     // Drawn even where the model has one voice: a field that came and went with
     // the model above would make picking one change the page.
@@ -333,7 +334,10 @@ class _SpeakerField extends ConsumerWidget {
       speakers,
       scope.resolve(SettingKeys.voiceSpeaker)!,
     );
-    String named(int speaker) => context.tr.settings.voiceN(n: speaker + 1);
+    final names = speech?.speakerNames ?? const <String>[];
+    String named(int speaker) => speaker < names.length
+        ? names[speaker]
+        : context.tr.settings.voiceN(n: speaker + 1);
     void write(int? speaker) =>
         guarded(context, () => scope.write(SettingKeys.voiceSpeaker, speaker));
     return ResettableDropdown<int>(

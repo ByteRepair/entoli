@@ -371,6 +371,24 @@ void main() {
     expect(find.text("Voice 2"), findsNothing);
   });
 
+  testWidgets("a model that names its voices offers those names", (
+    tester,
+  ) async {
+    app = TestApp.create(voiceModels: const {"kitten-nano-en"});
+    await pick(tester, speech: "kitten-nano-en");
+    await pumpVoice(tester);
+
+    expect(find.text("Jasper"), findsOneWidget);
+    expect(find.text("Voice 1"), findsNothing);
+
+    await tester.tap(find.byType(DropdownButtonFormField<int?>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text("Kiki").last);
+    await tester.pumpAndSettle();
+    await settleIo(tester);
+    expect(app.container.read(appSettingsProvider).voiceSpeaker, 7);
+  });
+
   testWidgets("starting muted is offered, and off until it is asked for", (
     tester,
   ) async {
