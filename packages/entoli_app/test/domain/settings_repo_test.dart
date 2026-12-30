@@ -265,6 +265,30 @@ void main() {
     });
   });
 
+  test("a key the owner moved to a later build's value is refused", () async {
+    data.connect("home");
+    const at = SettingAddress.chat(_home, "c1", project: "p");
+    final held = data.document(SettingAddress.chat(_home, "c1", project: "p"));
+    held.putRaw("keepOffline", "later", stamp: const Stamp(at: 10, by: "home"));
+    await data.persist(at);
+
+    final draft = repo.chatAt(_home, project: "p", chat: "c1").copy();
+    held.putRaw(
+      "keepOffline",
+      "later2",
+      stamp: const Stamp(at: 20, by: "home"),
+    );
+    await data.persist(at);
+    draft.doc.set(SettingKeys.keepOffline, null);
+    draft.headless = true;
+
+    expect(
+      await repo.writeAll(draft.doc, at),
+      "keepOffline changed on home since this page was read",
+    );
+    expect(writer.calls, isEmpty);
+  });
+
   test("a document that read nothing from the owner goes as held", () async {
     data.connect("home");
     const at = SettingAddress.chat(_home, "c1", project: "p");

@@ -188,20 +188,12 @@ class SettingsRepo {
     final device = at.origin.deviceId;
     final fields = <String, Map<String, Object?>>{};
     for (final MapEntry(key: setting, value: next) in moved.entries) {
-      final value = _landing(setting, next);
-      // A later build's value is neither the draft's to write nor to clear.
-      if (next != null && value == null) continue;
-      // A key the draft never held is not the draft's to clear, nor is one
-      // the owner holds a later build's value under.
-      if (next == null) {
-        final was = held.rawOf(setting.key);
-        if (!desired.readHas(setting.key)) continue;
-        if (was != null && _landing(setting, was) == null) continue;
-      }
+      // A key the draft never held is not the draft's to clear.
+      if (next == null && !desired.readHas(setting.key)) continue;
       final Stamp? read;
       if (desired.isCopy) {
         // The page read the owner's document: a key it has moved since is
-        // refused rather than overwritten.
+        // refused rather than overwritten, whatever the draft would do to it.
         read = desired.readStampOf(setting.key);
         if (held.stampOf(setting.key) != read) {
           return "${setting.key} changed on $device since this page was read";
@@ -210,6 +202,13 @@ class SettingsRepo {
         // Nothing was read from there: the write stands as what the owner
         // holds here now, as a single setting's does.
         read = held.stampOf(setting.key);
+      }
+      final value = _landing(setting, next);
+      // A later build's value is neither the draft's to write nor to clear.
+      if (next != null && value == null) continue;
+      if (next == null) {
+        final was = held.rawOf(setting.key);
+        if (was != null && _landing(setting, was) == null) continue;
       }
       if (_remoteRefusal(setting, at) case final refused?) return refused;
       fields[setting.key] = wireFieldOf(
