@@ -21,7 +21,8 @@ opens and drives it. `entoli_voice`'s `tinyasr_voice.dart` runs it in a worker.
 - **Returned strings belong to the object** that returned them, valid until
   its next call; nothing is freed here but the models and sessions.
 - **Only commits and end-of-turn are read.** `TinyAsrTurns` gathers committed
-  words until a pause whose `p` is above 0.5 (the library's own threshold).
+  words until a pause whose `p` is above 0.5 (the library's own threshold),
+  or 2 s of audio with no new word where the head judged a pause wrong.
   Partials would redraw text the dock does not show; `replace` comes only with
   the paragraph model, which is not loaded.
 
