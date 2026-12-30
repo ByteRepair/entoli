@@ -1,7 +1,7 @@
 # Fetching TinyASR
 
-`fetch.sh <target>...` downloads TinyASR's shared library from the latest
-release of our fork, `ByteRepair/tinyasr`, and stages it in
+`fetch.sh <target>...` downloads TinyASR's shared library from the release
+of our fork, `ByteRepair/tinyasr`, that `versions.sh` pins, and stages it in
 `build/tinyasr/<target>/`, where each platform's build picks it up:
 `linux/` and `windows/CMakeLists.txt` install the stage beside the other
 libraries, `tool/macos/embed-tinyasr.sh` (a Runner build phase) copies it into
@@ -15,9 +15,9 @@ builds; the app then hides the TinyASR packs.
   armv7, 16 KB pages on Android, an `@rpath` install name on macOS, the CRT
   linked statically on Windows. To take a newer upstream, sync the fork and
   dispatch it.
-- **The latest `api<TinyAsrLibrary.apiVersion>-*` release, unless
-  `TINYASR_RELEASE` names a tag.** A release of a newer API is skipped until
-  the binding moves to it. The catalog's HuggingFace revision must be packs of
-  that version; `ci.yml`'s `tinyasr` job loads a real pack through the binding.
-- Wants `gh`, signed in or given `GH_TOKEN`; `.github/actions/tinyasr` passes
-  the job's token.
+- **Pinned, with a sha256 per target.** Downloaded through `tool/fetch.sh`, the
+  repo's one fetch-and-verify primitive, so a cut-off or swapped library never
+  reaches a build. Bumping is `versions.sh` alone; the tag's API must equal
+  `TinyAsrLibrary.apiVersion`, and the catalog's HuggingFace revision must be
+  packs of that version. `ci.yml`'s `tinyasr` job loads a real pack through the
+  binding.
