@@ -5,7 +5,7 @@ import "dart:typed_data";
 import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/log.dart";
 import "package:audioplayers/audioplayers.dart";
-import "package:flutter/foundation.dart" show ValueListenable, ValueNotifier;
+import "package:flutter/foundation.dart" show ValueListenable;
 import "package:path/path.dart" as p;
 
 import "voice_strategies.dart";
@@ -45,7 +45,7 @@ abstract class PlayingSpeaker implements Speaker {
   late final StreamSubscription<Duration> _moves;
   late final StreamSubscription<Duration> _lastings;
   final _signals = StreamController<SpeechSignal>();
-  final _progressOf = ValueNotifier<double>(0);
+  final _progress = SpeechProgress();
 
   /// Generated audio waiting its turn, and what is playing now. Speech is
   /// generated a sentence ahead of being heard, so there is always a queue.
@@ -69,10 +69,7 @@ abstract class PlayingSpeaker implements Speaker {
   /// them it is for is the order they were asked in.
   final _awaiting = <int>[];
 
-  /// Characters handed to [speak] since the last [stop], characters already
-  /// heard, and characters of the clip playing.
-  var _handed = 0;
-  var _heard = 0;
+  /// Characters of the clip playing.
   var _current = 0;
 
   /// The position and length within the clip playing, and how long a character
@@ -158,13 +155,13 @@ abstract class PlayingSpeaker implements Speaker {
   Stream<SpeechSignal> get signals => _signals.stream;
 
   @override
-  ValueListenable<double> get progress => _progressOf;
+  ValueListenable<double> get progress => _progress.progress;
 
   /// One sentence is on its way. Answers the batch it belongs to, which is
   /// what the answer must name.
   int queued(String text) {
     _pending++;
-    _handed += text.length;
+    _progress.queued(text.length);
     _awaiting.add(text.length);
     return _generation;
   }
@@ -183,7 +180,7 @@ abstract class PlayingSpeaker implements Speaker {
   /// this is the loss that makes it the engine.
   void lost(int generation, [Phrase? why]) {
     if (!usable || generation != _generation) return;
-    _handed -= _awaiting.isEmpty ? 0 : _awaiting.removeAt(0);
+    _progress.untaken(_awaiting.isEmpty ? 0 : _awaiting.removeAt(0));
     _report();
     _dropped(why);
   }
@@ -244,7 +241,7 @@ abstract class PlayingSpeaker implements Speaker {
     } catch (_) {
       // One file the player would not take is one sentence rather than the
       // engine, and the rest of the reply is still worth hearing.
-      _handed -= _current;
+      _progress.untaken(_current);
       _current = 0;
       _playing = false;
       if (!_current(batch)) return;
@@ -258,7 +255,7 @@ abstract class PlayingSpeaker implements Speaker {
 
   /// A clip was heard out: what it was a share of is behind us now.
   Future<void> _ended() async {
-    _heard += _current;
+    _progress.heard(_current);
     _current = 0;
     _position = Duration.zero;
     _length = Duration.zero;
@@ -293,30 +290,21 @@ abstract class PlayingSpeaker implements Speaker {
     _report();
   }
 
-  /// Where reading has got to as a share of everything handed over: what has
-  /// been heard, plus how far into the clip playing the player is.
+  /// How far into the clip playing the player is, in characters of the clip.
+  double get _within => _length > Duration.zero
+      ? _current * _position.inMicroseconds / _length.inMicroseconds
+      : _position.inMicroseconds / _perChar.inMicroseconds;
+
   void _report() {
     if (_closed) return;
-    if (_handed <= 0) {
-      _progressOf.value = 0;
-      return;
-    }
-    final within = _current == 0
-        ? 0.0
-        : _length > Duration.zero
-        ? _current * _position.inMicroseconds / _length.inMicroseconds
-        : _position.inMicroseconds / _perChar.inMicroseconds;
-    final said = _heard + within.clamp(0.0, _current.toDouble());
-    _progressOf.value = (said / _handed).clamp(0.0, 1.0);
+    _progress.report(current: _current, within: _within);
   }
 
   void _clearProgress() {
-    _handed = 0;
-    _heard = 0;
     _current = 0;
     _position = Duration.zero;
     _length = Duration.zero;
-    _progressOf.value = 0;
+    _progress.clear();
   }
 
   Future<void> _discardPlayed() async {
@@ -402,7 +390,7 @@ abstract class PlayingSpeaker implements Speaker {
     await _lastings.cancel();
     await _player.stop();
     await _player.dispose();
-    _progressOf.dispose();
+    _progress.dispose();
     await _signals.close();
   }
 }

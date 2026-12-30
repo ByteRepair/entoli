@@ -1,5 +1,6 @@
 import "package:entoli_core/model/l10n/translation.dart";
-import "package:entoli_core/model/speech_text.dart" show SentenceSplitter;
+import "package:entoli_core/model/speech_text.dart"
+    show SentenceSplitter, isSpeechSpace;
 import "package:entoli_core/model/voice.dart";
 import "package:flutter/foundation.dart" show ChangeNotifier, ValueListenable;
 
@@ -40,7 +41,6 @@ class ReadAloudPlayback extends ChangeNotifier {
 
   VoiceSession? _session;
   ValueListenable<double>? _playing;
-  String? _id;
 
   /// Everything this reading says: the message as [speakable] left it.
   String _text = "";
@@ -68,9 +68,6 @@ class ReadAloudPlayback extends ChangeNotifier {
   /// the audio itself.
   int? _held;
 
-  /// The message being read out, or null where nothing is.
-  String? get id => _id;
-
   /// Whether the bar shows: a message, being read, and not a settings preview.
   bool get shown => _barred && _session != null;
 
@@ -81,26 +78,19 @@ class ReadAloudPlayback extends ChangeNotifier {
 
   ReadAloudSpeed get speed => _speed;
 
-  /// Read [text] of message [id] through [session]. [barred] is false for the
-  /// preview line, which is read through the same session with no message to
-  /// hang a bar under.
+  /// Read [text] through [session]. [barred] is false for the preview line,
+  /// which is read through the same session with no message to hang a bar
+  /// under.
   Future<void> start({
-    required String id,
     required String text,
     required VoiceSession session,
     required bool barred,
   }) async {
-    final playing = _playing;
-    playing?.removeListener(_moved);
-    final run = ++_run;
+    _reset();
+    final run = _run;
     _session = session;
-    _id = id;
     _text = text;
     _barred = barred;
-    _from = 0;
-    _progress = 0;
-    _paused = false;
-    _held = null;
     _playing = session.progress..addListener(_moved);
     _notify();
     // Nothing is playing yet, so the rate reaches everything about to be said;
@@ -113,17 +103,7 @@ class ReadAloudPlayback extends ChangeNotifier {
 
   /// Nothing is being read any more: the session itself is [ReadAloud]'s.
   void clear() {
-    _playing?.removeListener(_moved);
-    _playing = null;
-    _run++;
-    _session = null;
-    _id = null;
-    _text = "";
-    _barred = false;
-    _from = 0;
-    _progress = 0;
-    _paused = false;
-    _held = null;
+    _reset();
     _notify();
   }
 
@@ -137,7 +117,7 @@ class ReadAloudPlayback extends ChangeNotifier {
       if (held != null) {
         // The engine was stopped where it paused, so the rest is simply said.
         _from = held;
-        _progress = _text.isEmpty ? 0 : held / _text.length;
+        _progress = _share(held);
       }
       _notify();
       if (held == null) {
@@ -165,9 +145,7 @@ class ReadAloudPlayback extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
-    _run++;
-    _playing?.removeListener(_moved);
-    _playing = null;
+    _reset();
     super.dispose();
   }
 
@@ -177,16 +155,15 @@ class ReadAloudPlayback extends ChangeNotifier {
     if (session == null || _text.isEmpty) return;
     final share = fraction.isNaN ? 0.0 : fraction.clamp(0.0, 1.0);
     final at = _wordAt((share * _text.length).round());
-    _progress = at / _text.length;
     if (_paused) {
       // Where it will be read from when it goes on, which is all a seek can be
       // while nothing is being said.
       if (_held == null) await session.stopSpeaking();
       _held = at;
+      _progress = _share(at);
       _notify();
       return;
     }
-    _notify();
     await _restart(at);
   }
 
@@ -221,7 +198,7 @@ class ReadAloudPlayback extends ChangeNotifier {
     // where to read from already.
     if (_session != session || _run != run) return;
     _from = at;
-    _progress = _text.isEmpty ? 0 : at / _text.length;
+    _progress = _share(at);
     _notify();
     await _sayFrom(at);
   }
@@ -245,6 +222,20 @@ class ReadAloudPlayback extends ChangeNotifier {
     }
   }
 
+  /// Nothing is being read: what [start] and [clear] both begin from.
+  void _reset() {
+    _playing?.removeListener(_moved);
+    _playing = null;
+    _run++;
+    _session = null;
+    _text = "";
+    _barred = false;
+    _from = 0;
+    _progress = 0;
+    _paused = false;
+    _held = null;
+  }
+
   void _moved() {
     final total = _text.length;
     if (_paused || _session == null || total == 0) return;
@@ -254,15 +245,18 @@ class ReadAloudPlayback extends ChangeNotifier {
     _notify();
   }
 
-  /// How far into the batch with the engine the audio is, 0 to 1.
-  double get _within => (_playing?.value ?? 0).clamp(0.0, 1.0);
-
   /// Where reading has got to in the message, in characters: the start of the
   /// batch the engine has, plus how much of that batch it has played.
-  double get _chars => _from + _within * (_text.length - _from);
+  double get _chars {
+    final within = (_playing?.value ?? 0).clamp(0.0, 1.0);
+    return _from + within * (_text.length - _from);
+  }
 
   /// Where reading has got to in the message, in characters.
   int get _position => _chars.round().clamp(0, _text.length);
+
+  /// Where [chars] of the message is, as a share of the whole.
+  double _share(int chars) => _text.isEmpty ? 0 : chars / _text.length;
 
   /// Where the word holding [position] starts: reading again from it says that
   /// word rather than the one after it.
@@ -273,16 +267,14 @@ class ReadAloudPlayback extends ChangeNotifier {
     final last = text.length - 1;
     var at = position.clamp(0, last);
     // Back over the gap before it, then to the start of the word itself.
-    while (at > 0 && _space(text.codeUnitAt(at))) {
+    while (at > 0 && isSpeechSpace(text.codeUnitAt(at))) {
       at--;
     }
-    while (at > 0 && !_space(text.codeUnitAt(at - 1))) {
+    while (at > 0 && !isSpeechSpace(text.codeUnitAt(at - 1))) {
       at--;
     }
     return at;
   }
-
-  static bool _space(int c) => c == 0x20 || c == 0x0A || c == 0x09 || c == 0x0D;
 
   void _notify() {
     if (!_disposed) notifyListeners();

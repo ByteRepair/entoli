@@ -35,7 +35,7 @@ void main() {
   });
 
   Future<void> read(String text, {bool barred = true}) =>
-      playback.start(id: "m1", text: text, session: session, barred: barred);
+      playback.start(text: text, session: session, barred: barred);
 
   /// What has been said since the last call.
   List<String> said() {
@@ -48,7 +48,6 @@ void main() {
     await read("One two. Three four.");
 
     expect(playback.shown, isTrue);
-    expect(playback.id, "m1");
     expect(said(), ["One two.", "Three four."]);
     expect(session.hushed, 0);
   });
@@ -210,7 +209,6 @@ void main() {
 
       playback.clear();
       expect(playback.shown, isFalse);
-      expect(playback.id, isNull);
       expect(playback.progress, 0);
       expect(playback.paused, isFalse);
 
@@ -232,7 +230,6 @@ void main() {
     final slow = await gated();
     final held = slow.gate = Completer<void>();
     final reading = playback.start(
-      id: "m1",
       text: "One. Two. Three.",
       session: slow,
       barred: true,
@@ -259,7 +256,6 @@ void main() {
     slow.canPause = false;
     final held = slow.gate = Completer<void>();
     final reading = playback.start(
-      id: "m1",
       text: "One. Two. Three.",
       session: slow,
       barred: true,
@@ -305,7 +301,6 @@ void main() {
     addTearDown(second.dispose);
 
     await playback.start(
-      id: "m2",
       text: "Five six seven eight",
       session: second,
       barred: true,

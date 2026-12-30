@@ -126,18 +126,16 @@ class _ReadingState extends State<_Reading>
         final width = box.maxWidth;
         double at(Offset point) =>
             width <= 0 ? 0 : (point.dx / width).clamp(0.0, 1.0);
+        void hold(Offset point) => setState(() => _dragged = at(point));
         return GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTapUp: (detail) =>
               unawaited(playback.seekTo(at(detail.localPosition))),
-          onHorizontalDragStart: (detail) =>
-              setState(() => _dragged = at(detail.localPosition)),
-          onHorizontalDragUpdate: (detail) =>
-              setState(() => _dragged = at(detail.localPosition)),
+          onHorizontalDragStart: (detail) => hold(detail.localPosition),
+          onHorizontalDragUpdate: (detail) => hold(detail.localPosition),
           onHorizontalDragEnd: (_) => _letGo(),
           onHorizontalDragCancel: () => setState(() => _dragged = null),
           child: SizedBox(
-            width: width,
             height: _waveHeight,
             child: RepaintBoundary(
               child: CustomPaint(
@@ -204,8 +202,8 @@ class ReadAloudWavePainter extends CustomPainter {
   ReadAloudWavePainter({
     required this.progress,
     required this.phase,
-    required this.played,
-    required this.pending,
+    required Color played,
+    required Color pending,
   }) : _ink = Paint()..color = played,
        _quiet = Paint()..color = pending,
        super(repaint: phase);
@@ -213,9 +211,8 @@ class ReadAloudWavePainter extends CustomPainter {
   /// How far through the message reading has got, 0 to 1.
   final double progress;
   final Animation<double> phase;
-  final Color played;
-  final Color pending;
 
+  /// The part already said, and the rest.
   final Paint _ink;
   final Paint _quiet;
 
@@ -255,6 +252,6 @@ class ReadAloudWavePainter extends CustomPainter {
   @override
   bool shouldRepaint(ReadAloudWavePainter old) =>
       old.progress != progress ||
-      old.played != played ||
-      old.pending != pending;
+      old._ink.color != _ink.color ||
+      old._quiet.color != _quiet.color;
 }

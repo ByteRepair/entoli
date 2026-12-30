@@ -292,6 +292,10 @@ class SpeakableText {
   };
 }
 
+/// Whether [c] is a gap between spoken words: where a sentence may break, and
+/// what a seek back to the start of a word reads over.
+bool isSpeechSpace(int c) => c == 0x20 || c == 0x0A || c == 0x09 || c == 0x0D;
+
 /// Sentence-sized pieces out of a reply that is still being written, so the
 /// first one is spoken while the rest arrives. Fed the whole text each time
 /// rather than the delta: that is what the controller has, and a splitter that
@@ -412,6 +416,5 @@ class SentenceSplitter {
   /// Past this, break at the last comma or space rather than wait.
   static const _most = 300;
 
-  static bool _isSpace(int c) =>
-      c == _space || c == _newline || c == 0x09 || c == 0x0D;
+  static bool _isSpace(int c) => isSpeechSpace(c);
 }

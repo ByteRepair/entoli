@@ -201,7 +201,7 @@ void main() {
     });
     await tester.pumpAndSettle();
 
-    expect(playback().id, "preview");
+    expect(app.container.read(readAloudProvider), "preview");
     expect(_wave(), findsNothing);
     expect(find.byTooltip("Pause reading"), findsNothing);
     expect(app.voice.session!.spoken.join(" "), previewSpeech);

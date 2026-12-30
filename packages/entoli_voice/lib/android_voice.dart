@@ -2,7 +2,7 @@ import "dart:async";
 
 import "package:entoli_core/model/formatting.dart" show nonBlank;
 import "package:entoli_core/model/l10n/translation.dart";
-import "package:flutter/foundation.dart" show ValueListenable, ValueNotifier;
+import "package:flutter/foundation.dart" show ValueListenable;
 import "package:flutter/services.dart";
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/loudness.dart";
@@ -212,18 +212,15 @@ class NativeTextToSpeech implements Speaker {
 
   late final StreamSubscription<MethodCall> _calls;
   final _signals = StreamController<SpeechSignal>.broadcast();
-  final _progressOf = ValueNotifier<double>(0);
+  final _progress = SpeechProgress();
 
   final _queue = <(int, String)>[];
   int _pending = 0;
   int _generation = 0;
 
-  /// Characters handed to [speak] since the last stop, characters of those the
-  /// engine has finished, and what it still has — the first of which is being
-  /// said. The engine says only when an utterance ends, so how far into the one
-  /// being said is how long it has been going for.
-  var _handed = 0;
-  var _heard = 0;
+  /// What the engine still has — the first of which is being said. The engine
+  /// says only when an utterance ends, so how far into the one being said is
+  /// how long it has been going for.
   final _saying = <({int token, int chars})>[];
   var _tokens = 0;
   var _elapsed = Duration.zero;
@@ -312,7 +309,7 @@ class NativeTextToSpeech implements Speaker {
 
   /// One utterance was said: what it was a share of is behind us now.
   void _spoke() {
-    if (_saying.isNotEmpty) _heard += _saying.removeAt(0).chars;
+    if (_saying.isNotEmpty) _progress.heard(_saying.removeAt(0).chars);
     _elapsed = Duration.zero;
     _report();
     _settled();
@@ -327,7 +324,7 @@ class NativeTextToSpeech implements Speaker {
           ? 0
           : _saying.indexWhere((entry) => entry.token == token);
       final gone = _saying.removeAt(at < 0 ? 0 : at);
-      _handed -= gone.chars;
+      _progress.untaken(gone.chars);
     }
     _elapsed = Duration.zero;
     _report();
@@ -362,15 +359,12 @@ class NativeTextToSpeech implements Speaker {
   /// How far into everything handed over the engine has got: what it has
   /// finished, plus how long it has been on the one being said.
   void _report() {
-    if (_handed <= 0) {
-      _progressOf.value = 0;
-      return;
-    }
-    final current = _saying.isEmpty ? 0 : _saying.first.chars;
     // At a faster rate a character is said in a smaller share of the time.
-    final within = (_elapsed.inMicroseconds * _rate / _perChar.inMicroseconds)
-        .clamp(0.0, current.toDouble());
-    _progressOf.value = ((_heard + within) / _handed).clamp(0.0, 1.0);
+    final within = _elapsed.inMicroseconds * _rate / _perChar.inMicroseconds;
+    _progress.report(
+      current: _saying.isEmpty ? 0 : _saying.first.chars,
+      within: within,
+    );
   }
 
   void _ticking() {
@@ -389,26 +383,24 @@ class NativeTextToSpeech implements Speaker {
   }
 
   void _clearProgress() {
-    _handed = 0;
-    _heard = 0;
     _saying.clear();
     _elapsed = Duration.zero;
     _ticker?.cancel();
     _ticker = null;
-    _progressOf.value = 0;
+    _progress.clear();
   }
 
   @override
   Stream<SpeechSignal> get signals => _signals.stream;
 
   @override
-  ValueListenable<double> get progress => _progressOf;
+  ValueListenable<double> get progress => _progress.progress;
 
   @override
   Future<void> speak(String text) async {
     if (_closed || _failed || text.trim().isEmpty) return;
     final token = ++_tokens;
-    _handed += text.length;
+    _progress.queued(text.length);
     if (!_ready) {
       _queue.add((token, text));
       _report();
@@ -459,7 +451,7 @@ class NativeTextToSpeech implements Speaker {
       await voiceChannel.invokeMethod<String>("disposeSpeech");
     } catch (_) {}
     await _signals.close();
-    _progressOf.dispose();
+    _progress.dispose();
   }
 }
 
