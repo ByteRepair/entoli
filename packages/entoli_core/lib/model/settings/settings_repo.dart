@@ -149,30 +149,55 @@ class SettingsRepo {
     }
     if (moved.isEmpty) return null;
     if (at.origin.isHere) {
-      // One write and one save: the page's settings are one document.
-      final changes = <Setting, Object?>{};
-      for (final MapEntry(key: setting, value: next) in moved.entries) {
-        if (next == null) {
-          changes[setting] = null;
-          continue;
-        }
-        // A value this build cannot read is a later build's: it is not a
-        // clearing of the key, and writing null would hide it.
-        final value = setting.codec.decode(next);
-        if (value != null) changes[setting] = value;
-      }
-      if (changes.isEmpty) return null;
-      await data.writeAll(at, changes);
+      await _writeHere(moved, at);
       return null;
     }
-    // What the draft holds that the owner does not is the page's change, sent
-    // as one write: each key with the stamp the draft was read at, so the
-    // owner lands the group whole or refuses it whole.
-    final fields = <String, Map<String, Object?>>{};
-    final device = at.origin.deviceId;
+    return _writeThere(desired, held, moved, at);
+  }
+
+  /// The value [setting]'s [raw] lands here as, or null where it does not
+  /// land: the key is cleared ([raw] is null), or [raw] is a later build's,
+  /// which this build cannot read and writing null would hide.
+  static Object? _landing(Setting setting, Object? raw) =>
+      raw == null ? null : setting.codec.decode(raw);
+
+  /// [moved] written at this device's origin: one write and one save, since
+  /// the page's settings are one document.
+  Future<void> _writeHere(
+    Map<Setting, Object?> moved,
+    SettingAddress at,
+  ) async {
+    final changes = <Setting, Object?>{};
     for (final MapEntry(key: setting, value: next) in moved.entries) {
-      // A key the draft never held is not the draft's to clear.
-      if (next == null && !desired.readHas(setting.key)) continue;
+      final value = _landing(setting, next);
+      if (next == null || value != null) changes[setting] = value;
+    }
+    if (changes.isEmpty) return;
+    await data.writeAll(at, changes);
+  }
+
+  /// [moved] sent to [at]'s owner as one write: each key with the stamp the
+  /// draft was read at, so the owner lands the group whole or refuses it
+  /// whole.
+  Future<String?> _writeThere(
+    SettingsDocument desired,
+    SettingsDocument held,
+    Map<Setting, Object?> moved,
+    SettingAddress at,
+  ) async {
+    final device = at.origin.deviceId;
+    final fields = <String, Map<String, Object?>>{};
+    for (final MapEntry(key: setting, value: next) in moved.entries) {
+      final value = _landing(setting, next);
+      // A later build's value is neither the draft's to write nor to clear.
+      if (next != null && value == null) continue;
+      // A key the draft never held is not the draft's to clear, nor is one
+      // the owner holds a later build's value under.
+      if (next == null) {
+        final was = held.rawOf(setting.key);
+        if (!desired.readHas(setting.key)) continue;
+        if (was != null && _landing(setting, was) == null) continue;
+      }
       final Stamp? read;
       if (desired.isCopy) {
         // The page read the owner's document: a key it has moved since is
@@ -186,23 +211,11 @@ class SettingsRepo {
         // holds here now, as a single setting's does.
         read = held.stampOf(setting.key);
       }
-      final Object? value;
-      if (next == null) {
-        // A value this build cannot read is a later build's: it is not the
-        // draft's to clear, and writing null would hide it.
-        if (held.rawOf(setting.key) case final was?) {
-          if (setting.codec.decode(was) == null) continue;
-        }
-        value = null;
-      } else {
-        final decoded = setting.codec.decode(next);
-        // A value this build cannot read is a later build's: it is not a
-        // clearing of the key, and writing null would hide it.
-        if (decoded == null) continue;
-        value = setting.wireValue(decoded);
-      }
       if (_remoteRefusal(setting, at) case final refused?) return refused;
-      fields[setting.key] = wireFieldOf(value, read);
+      fields[setting.key] = wireFieldOf(
+        value == null ? null : setting.wireValue(value),
+        read,
+      );
     }
     return _send(at, fields);
   }
