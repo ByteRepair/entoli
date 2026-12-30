@@ -2,15 +2,17 @@
 
 Dart FFI over TinyASR's C API (`include/tinyasr.h` upstream,
 github.com/dkaraush/tinyasr): Telegram's streaming Zipformer, INT4 `.tzf`
-packs, Apache-2.0. The Rust library is built by `tool/tinyasr/build.sh` (see
-`tool/tinyasr/AGENTS.md`) and bundled per platform; this package only finds,
+packs, Apache-2.0. The Rust library is built in our fork's releases and
+fetched by `tool/tinyasr/fetch.sh` (see `tool/tinyasr/AGENTS.md`), then
+bundled per platform; this package only finds,
 opens and drives it. `entoli_voice`'s `tinyasr_voice.dart` runs it in a worker.
 
 - **The version is checked on open.** `TinyAsrLibrary.apiVersion` is the C API
   and pack format this binding and the catalog's pinned packs were written
   against; a library reporting another is refused, since a pack would be read
-  differently. Moving the pin moves all three together: `versions.sh`, the
-  catalog's HuggingFace revision, and this constant.
+  differently. Moving it moves all three together: the fork's release
+  (tagged `api<version>-…`), the catalog's HuggingFace revision, and this
+  constant.
 - **Finding it.** `locate` checks `ENTOLI_TINYASR_LIB`, then where each
   platform's build puts it: the app's `Contents/Frameworks` on macOS (also
   from the model host, four levels inside), `nativeLibraryDir` on Android,

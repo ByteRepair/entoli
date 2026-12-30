@@ -96,9 +96,9 @@ install(DIRECTORY "${MEDIA_STAGE_DIR}/"
   DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
   OPTIONAL COMPONENT Runtime)
 
-# tinyasr.dll from tool/tinyasr/build.sh win-x64, loaded from beside the exe.
+# tinyasr.dll from tool/tinyasr/fetch.sh win-x64, loaded from beside the exe.
 set(TINYASR_STAGE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../build/tinyasr/win-x64" CACHE PATH
-  "Where tool/tinyasr/build.sh staged the Windows speech recognizer")
+  "Where tool/tinyasr/fetch.sh staged the Windows speech recognizer")
 install(DIRECTORY "${TINYASR_STAGE_DIR}/"
   DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
   OPTIONAL COMPONENT Runtime)
