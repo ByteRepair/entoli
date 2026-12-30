@@ -115,7 +115,10 @@ void main() {
   test("a background call answers at once with its number and log", () async {
     final client = FakeLlmClient([
       [
-        bashCall("npm run dev", extra: {"background": true}),
+        bashCall(
+          "npm run dev",
+          extra: {"background": true, "description": "Run the dev server"},
+        ),
       ],
       [finish],
     ]);
@@ -141,6 +144,7 @@ void main() {
     final job = jobs.forChat("chat-1").jobs.value.single;
     expect(job.pid, 4000);
     expect(job.callId, "call-1");
+    expect(job.description, "Run the dev server");
     expect(job.logPath, p.join(workspace, ".entoli-jobs", "call-1.log"));
   });
 
@@ -485,11 +489,13 @@ void main() {
           "serve",
           callId: "c1",
           workspace: tempDir.path,
+          description: "Serve the app",
           blocking: true,
           spawn: (_) => run,
         );
         run.print("one\n");
         final ended = endsOf("c").first;
+        expect(chat.jobs.value.single.description, "Serve the app");
 
         expect(await action.background(), isTrue);
         expect(action.canBackground, isFalse);
@@ -497,7 +503,9 @@ void main() {
         final answer = await action.result;
         expect(answer.jobId, 1);
         expect(answer.output, contains("Started in the background as job 1"));
-        expect(chat.jobs.value.single.blocking, isFalse);
+        final job = chat.jobs.value.single;
+        expect(job.blocking, isFalse);
+        expect(job.description, "Serve the app");
         expect(inboxes.forChat("c").unheard, isEmpty);
 
         run.print("two\n");

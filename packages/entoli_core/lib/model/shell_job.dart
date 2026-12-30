@@ -18,6 +18,7 @@ class ShellJob {
     required this.callId,
     required this.command,
     required this.logPath,
+    this.description,
     this.pid,
     this.blocking = false,
   });
@@ -28,6 +29,10 @@ class ShellJob {
   /// The `bash` call that started it, which names its log and its end.
   final String callId;
   final String command;
+
+  /// The model's own words for what the command does, where it gave them: the
+  /// pill names the job by this instead of its command.
+  final String? description;
 
   /// The log on the host, which the pill's sheet tails.
   final String logPath;
@@ -41,6 +46,7 @@ class ShellJob {
     id: id,
     callId: callId,
     command: command,
+    description: description,
     logPath: logPath,
     pid: pid,
     blocking: blocking ?? this.blocking,

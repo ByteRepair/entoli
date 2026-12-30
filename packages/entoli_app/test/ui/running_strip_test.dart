@@ -14,10 +14,11 @@ import "../fakes.dart";
 import "../harness.dart";
 
 void main() {
-  ShellJob job(int id, String command) => ShellJob(
+  ShellJob job(int id, String command, {String? description}) => ShellJob(
     id: id,
     callId: "c$id",
     command: command,
+    description: description,
     logPath: "/w/.entoli-jobs/$id.log",
     pid: 4000 + id,
   );
@@ -110,6 +111,26 @@ void main() {
     );
     await tester.pump();
     expect(scroll.offset, 120);
+  });
+
+  testWidgets("a job's pill is named by the model's description, or its "
+      "command where it gave none", (tester) async {
+    final (_, _, jobs) = await pumpStrip(tester);
+    jobs.jobs.value = [
+      job(1, "npm run dev", description: "Run the dev server"),
+      job(2, "make watch"),
+    ];
+    await tester.pump();
+
+    await open(tester, "2 background tasks running");
+    expect(find.text("Run the dev server"), findsOneWidget);
+    expect(find.text("make watch"), findsOneWidget);
+    expect(find.text("npm run dev"), findsNothing);
+
+    // The drawer is the job's, so it still says what it runs.
+    await open(tester, "Run the dev server");
+    expect(find.text("Background job 1"), findsOneWidget);
+    expect(find.text("npm run dev"), findsOneWidget);
   });
 
   testWidgets("a pill opens the command and its log, and Stop stops it", (

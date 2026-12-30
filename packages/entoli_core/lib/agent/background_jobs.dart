@@ -116,6 +116,7 @@ class ChatJobs implements ChatShellJobs {
     String command, {
     required String callId,
     required String workspace,
+    String? description,
     String? startIn,
     String? logPath,
     required ShellRun Function(String script) spawn,
@@ -127,7 +128,10 @@ class ChatJobs implements ChatShellJobs {
     if (_closed) {
       // The chat closed as this was asked for: the run is not started, and
       // the call is answered as one that never ran.
-      return JobAction._(this, _Job.closed(id, callId, command, host));
+      return JobAction._(
+        this,
+        _Job.closed(id, callId, command, host, description),
+      );
     }
     final run = spawn(
       blocking ? command : backgroundScript(callId, command, startIn: startIn),
@@ -136,6 +140,7 @@ class ChatJobs implements ChatShellJobs {
       id: id,
       callId: callId,
       command: command,
+      description: description,
       logPath: host,
       log: logPath ?? backgroundLog(callId),
       run: run,
@@ -157,6 +162,7 @@ class ChatJobs implements ChatShellJobs {
       id: id,
       callId: callId,
       command: command,
+      description: description,
       logPath: host,
       pid: await run.pid,
       blocking: blocking,
@@ -361,6 +367,7 @@ final class _Job {
     required this.id,
     required this.callId,
     required this.command,
+    required this.description,
     required this.logPath,
     required this.log,
     required this.run,
@@ -368,11 +375,18 @@ final class _Job {
   });
 
   /// A job asked for as the chat closed: never run, answered at once.
-  factory _Job.closed(int id, String callId, String command, String logPath) {
+  factory _Job.closed(
+    int id,
+    String callId,
+    String command,
+    String logPath,
+    String? description,
+  ) {
     final job = _Job(
       id: id,
       callId: callId,
       command: command,
+      description: description,
       logPath: logPath,
       log: backgroundLog(callId),
       run: _NoRun(),
@@ -387,6 +401,9 @@ final class _Job {
   final int id;
   final String callId;
   final String command;
+
+  /// The model's own words for what the command does, where it gave them.
+  final String? description;
 
   /// The log on the host, which the pill's sheet tails.
   final String logPath;

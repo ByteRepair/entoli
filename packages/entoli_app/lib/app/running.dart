@@ -154,8 +154,8 @@ List<RunningThing> jobsRunning(
       RunningThing(
         kind: RunningKind.job,
         group: "background task",
-        label: firstLine(job.command),
-        mono: true,
+        label: firstLine(job.description ?? job.command),
+        mono: job.description == null,
         tooltip: ref.tr.transcript.backgroundJobId(id: job.id),
         opens: OpensDetail(
           JobActivity(command: job.command, jobId: job.id),

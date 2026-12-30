@@ -394,6 +394,7 @@ class BashTool extends AgentTool {
       command,
       callId: call.id,
       workspace: turn.workspace,
+      description: callDescription(call.argumentsJson),
       startIn: standing == turn.workspace ? null : standing,
       logPath: log,
       blocking: !background,
