@@ -194,8 +194,8 @@ class SpeechModel extends VoiceModel {
   /// in settings.
   final int speakers;
 
-  /// One name per speaker, in [speakers] order; empty where the model names
-  /// none and the picker falls back to numbers.
+  /// One name per speaker, in [speakers] order; empty where the model gives
+  /// them no names.
   final List<String> speakerNames;
 }
 

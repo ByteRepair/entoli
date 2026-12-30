@@ -105,9 +105,13 @@ void main() {
       expect(names.toSet(), hasLength(names.length), reason: model.id);
       expect(names, isNot(contains("")), reason: model.id);
     }
-    expect(speechModels.where((m) => m.speakerNames.isEmpty).map((m) => m.id), [
-      "piper-en_US-amy",
-    ]);
+    // A model with more than one voice is expected to name them; only a
+    // single-voice model is left to number them.
+    final silent = [
+      for (final m in speechModels)
+        if (m.speakers > 1 && m.speakerNames.isEmpty) m.id,
+    ];
+    expect(silent, isEmpty);
   });
 
   test("speaker names are the ones upstream lists, in speaker-id order", () {

@@ -64,6 +64,12 @@ void main() {
     return labels;
   }
 
+  /// The dropdown under the Voice field.
+  Finder voiceDropdown<T>() => find.descendant(
+    of: find.widgetWithText(LabelledField, "Voice"),
+    matching: find.byType(DropdownButtonFormField<T>),
+  );
+
   testWidgets("the page shows only the models the picked way uses", (
     tester,
   ) async {
@@ -304,10 +310,7 @@ void main() {
     );
     expect(app.container.read(speechReadyProvider), isTrue);
     expect(find.text("None sent"), findsNothing);
-    final voices = find.descendant(
-      of: find.widgetWithText(LabelledField, "Voice"),
-      matching: find.byType(DropdownButtonFormField<String?>),
-    );
+    final voices = voiceDropdown<String?>();
     expect(
       find.descendant(of: voices, matching: find.text("Kore")),
       findsOneWidget,
@@ -381,7 +384,8 @@ void main() {
     expect(find.text("Jasper"), findsOneWidget);
     expect(find.text("Voice 1"), findsNothing);
 
-    await tester.tap(find.byType(DropdownButtonFormField<int?>));
+    final voices = voiceDropdown<int?>();
+    await tester.tap(voices);
     await tester.pumpAndSettle();
     await tester.tap(find.text("Kiki").last);
     await tester.pumpAndSettle();

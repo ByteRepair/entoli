@@ -56,12 +56,12 @@ abstract interface class SynthesisModel implements Model {
   /// with none picked.
   List<String> get voices;
 
-  /// How many voices it has to pick between by number, none where a voice is
-  /// named or the OS picks it.
+  /// How many voices it has to pick between, none where there is nothing to
+  /// pick: the OS takes the voice, or the provider names it in [voices].
   int get speakers;
 
-  /// What each of [speakers] is called, in order; empty where it names none and
-  /// the picker numbers them instead.
+  /// What each of [speakers] is called, in order; empty where the model gives
+  /// them no names.
   List<String> get speakerNames;
 }
 

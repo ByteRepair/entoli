@@ -325,8 +325,8 @@ class _SpeakerField extends ConsumerWidget {
     // Nothing picked, a provider's, or the system synthesiser, whose voice is
     // set in the OS: there is no list to offer here.
     final speech = ref.watch(pickedSpeechProvider);
-    final speakers = speech?.speakers ?? 0;
-    if (speakers == 0) return const SizedBox.shrink();
+    if (speech == null || speech.speakers == 0) return const SizedBox.shrink();
+    final speakers = speech.speakers;
     // Drawn even where the model has one voice: a field that came and went with
     // the model above would make picking one change the page.
     final scope = scopeOf(ref, _app);
@@ -334,7 +334,7 @@ class _SpeakerField extends ConsumerWidget {
       speakers,
       scope.resolve(SettingKeys.voiceSpeaker)!,
     );
-    final names = speech?.speakerNames ?? const <String>[];
+    final names = speech.speakerNames;
     String named(int speaker) => speaker < names.length
         ? names[speaker]
         : context.tr.settings.voiceN(n: speaker + 1);
