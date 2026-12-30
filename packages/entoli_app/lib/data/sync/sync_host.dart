@@ -34,23 +34,25 @@ class SyncHost {
   /// one, which is every test that is only about the wire.
   RemoteTurns? turns;
 
-  /// [peer] is told the settings document of [chatId] in [project].
-  Future<void> shareChatMeta(LivePeer peer, String chatId, String? project) =>
-      settings.offer(
-        peer.deviceId,
-        SettingAddress.chat(SettingsOrigin.here, chatId, project: project),
-      );
-
-  /// The model windows [chatId] is measured against are this device's to
-  /// resolve, and travel in its settings document for a mirror to show them.
-  /// A write that did not land is the file's failure, not the chat's: the
+  /// [peer] is told the settings document of [chatId] in [project], with the
+  /// model windows [chatId] is measured against: this device's to resolve,
+  /// and travelling in the document for a mirror to show them. A window
+  /// write that did not land is the file's failure, not the chat's: the
   /// settings still go, with the windows the document last held.
-  Future<void> publishWindows(String chatId) async {
+  Future<void> shareChatMeta(
+    LivePeer peer,
+    String chatId,
+    String? project,
+  ) async {
     try {
       await repo?.publishContextWindows(chatId);
     } catch (e) {
       logFailure("sync", "$chatId's model windows were not kept", e);
     }
+    await settings.offer(
+      peer.deviceId,
+      SettingAddress.chat(SettingsOrigin.here, chatId, project: project),
+    );
   }
 
   Future<bool> isProject(String? project) async =>

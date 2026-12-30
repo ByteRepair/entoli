@@ -48,21 +48,6 @@ class ChatWrites implements RemoteChats, SyncFeature {
   @override
   String? homeOf(String chatId) => _homeOf(chatId)?.deviceId;
 
-  @override
-  // A copy: the settings page edits what it is given in place.
-  ChatMeta? metaOf(String chatId) {
-    final home = _homeOf(chatId);
-    final data = _host.settings.data;
-    if (home == null || data == null) return null;
-    return SettingsRepo(data)
-        .chatAt(
-          SettingsOrigin.device(home.deviceId),
-          project: home.project,
-          chat: chatId,
-        )
-        .copy();
-  }
-
   /// The device that holds [chatId] and the project it is in there, where
   /// this device is mirroring it now; null for a chat that is not a mirror in
   /// use, whose settings are its copy's own file here.
@@ -216,7 +201,6 @@ class ChatWrites implements RemoteChats, SyncFeature {
     if (repo == null) return;
     final state = await repo.loadState(chatId);
     if (state == null) return;
-    await _host.publishWindows(chatId);
     await _host.shareChatMeta(peer, chatId, state.project);
     if (peer.subscriptions.contains(chatId)) return;
     await peer.send(

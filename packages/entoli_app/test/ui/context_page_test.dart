@@ -1,7 +1,5 @@
 import "package:flutter/material.dart";
 import "package:flutter_test/flutter_test.dart";
-import "package:entoli_core/model/chat_meta.dart";
-import "package:entoli_core/model/chat_repository.dart" show RemoteChats;
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/settings/address.dart";
@@ -10,9 +8,10 @@ import "package:entoli_core/model/settings/setting.dart";
 import "package:entoli_core/model/room/room_state.dart" show ChatViewState;
 import "package:entoli_core/view/edition.dart" show Edition;
 import "package:entoli_app/data/sync/sync_hub.dart" show RemoteChatEntry;
-import "package:entoli_app/providers.dart" hide RemoteChats;
+import "package:entoli_app/providers.dart";
 import "package:entoli_app/ui/chat/context_page.dart";
 
+import "../fakes.dart";
 import "../harness.dart";
 
 void main() {
@@ -136,7 +135,7 @@ void main() {
 
     /// The repository, told whose chat this is: what the hub answers in the
     /// app. Its reads still go to the store the test seeded.
-    void runsOnHome() => app.repo.remote = _RunsOn("device-1");
+    void runsOnHome() => app.repo.remote = FakeRunsOn("device-1");
 
     testWidgets("shows its home device's Total Context, not this one's", (
       tester,
@@ -252,17 +251,4 @@ void main() {
     expect(label.style?.color, Edition.of(tester.element(text)).warning);
     expect(find.byIcon(Icons.warning_amber_rounded), findsOneWidget);
   });
-}
-
-/// A chat told to run on another device, with no mirror of its own here.
-class _RunsOn extends Fake implements RemoteChats {
-  _RunsOn(this.home);
-
-  final String home;
-
-  @override
-  String? homeOf(String chatId) => home;
-
-  @override
-  ChatMeta? metaOf(String chatId) => null;
 }

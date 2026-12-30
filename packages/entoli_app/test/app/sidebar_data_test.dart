@@ -6,7 +6,6 @@ import "package:entoli_app/app/sidebar/sidebar_data.dart";
 import "package:entoli_app/app/sidebar/sidebar_sources.dart";
 import "package:entoli_app/data/sync/paired_chats.dart";
 import "package:entoli_core/model/agent_backend.dart" show ChatActivity;
-import "package:entoli_core/model/chat_meta.dart";
 import "package:entoli_core/model/chat_repository.dart";
 import "package:entoli_core/model/models.dart";
 import "package:flutter/foundation.dart";
@@ -225,7 +224,7 @@ void main() {
       t.data.addListener(() => notified++);
 
       t.local.send(const Appended("a", []));
-      t.local.send(MetaChanged("a", ChatMeta()));
+      t.local.send(const MetaChanged("a"));
       await pumpEventQueue();
       expect(notified, 0);
     });

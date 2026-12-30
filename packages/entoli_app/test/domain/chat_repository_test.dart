@@ -33,7 +33,6 @@ import "package:entoli_core/model/app_data.dart";
 import "package:entoli_core/model/settings/address.dart";
 import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/settings/origin.dart";
-import "package:entoli_core/model/settings/settings_repo.dart";
 import "package:entoli_app/providers.dart"
     show appDataProvider, appSettingsProvider;
 
@@ -920,39 +919,6 @@ void main() {
     );
   });
 
-  group("a composer draft", () {
-    test("comes back with the text and the files it was saved with", () async {
-      final repo = repoWith(AppSettings());
-      final chat = await repo.createChat();
-      await writeChatVia(repo, chat);
-
-      await repo.setDraft(chat.state.id, (
-        text: "half written",
-        attachments: [testAttachment("notes.txt")],
-      ));
-
-      final draft = await repo.loadDraft(chat.state.id);
-      expect(draft?.text, "half written");
-      expect(draft?.attachments.single.filename, "notes.txt");
-    });
-
-    // A state naming files that are gone leaves nothing worth putting back in
-    // the composer, which is a null rather than an empty draft.
-    test("whose files are listed but unreadable is nothing", () async {
-      final repo = repoWith(AppSettings());
-      final chat = await repo.createChat();
-      await writeChatVia(repo, chat);
-      await repo.setDraft(chat.state.id, (
-        text: "",
-        attachments: [testAttachment("notes.txt")],
-      ));
-      final dir = Directory(config.draftDir(chat.state.id));
-      if (dir.existsSync()) dir.deleteSync(recursive: true);
-
-      expect(await repo.loadDraft(chat.state.id), isNull);
-    });
-  });
-
   // The library is user-editable, so a reference's meaning is recorded at
   // compose time.
   test("a composed prompt records what its references meant", () async {
@@ -1072,7 +1038,6 @@ void main() {
       await feed.repo.saveMeta(feed.chatId, ChatMeta(model: "qwen-2.5"));
       await pumpEventQueue();
       expect(feed.seen.whereType<MetaChanged>().single.chatId, feed.chatId);
-      expect(feed.seen.whereType<MetaChanged>().single.meta.model, "qwen-2.5");
 
       feed = await watchIt();
       await feed.repo.moveChat(feed.chatId, "work");
@@ -1727,15 +1692,25 @@ void main() {
         await data.persist(SettingAddress.chat(home, chatId));
         await data.update(
           SettingAddress.app(home),
-          change: (doc) => doc.setAll({SettingKeys.totalContext: 400000}),
+          change: (doc) => doc.setAll({
+            SettingKeys.totalContext: 400000,
+            SettingKeys.autoCompactPercent: 50,
+          }),
         );
-        app.repo.remote = _OnDevice("device-1", data);
-        // This device's own Total Context is not the chat's.
+        app.repo.remote = FakeRunsOn("device-1");
+        // This device's own Total Context and threshold are not the chat's.
         await app.container
             .read(appSettingsProvider.notifier)
-            .edit((s) => s.totalContext = 1000000);
+            .edit(
+              (s) => s
+                ..totalContext = 1000000
+                ..autoCompactPercent = 90,
+            );
 
         expect(await app.repo.contextWindowOf(chatId), 200000);
+        // The home device's half of the 200K window it published.
+        expect(await app.repo.fillsContext(chatId, 100000), isTrue);
+        expect(await app.repo.fillsContext(chatId, 99999), isFalse);
         expect(
           await app.repo.contextWindowOf(chatId, participant: "researcher"),
           32000,
@@ -1753,33 +1728,6 @@ void main() {
         expect(await app.repo.contextWindowOf(chatId), 100000);
       },
     );
-
-    test("compacts at its home device's threshold, not this one's", () async {
-      final app = TestApp.create();
-      addTearDown(app.dispose);
-      final data = app.container.read(appDataProvider);
-      data.document(SettingAddress.chat(home, chatId)).putRaw(
-        "contextWindows",
-        {"*": 200000},
-      );
-      await data.persist(SettingAddress.chat(home, chatId));
-      await data.update(
-        SettingAddress.app(home),
-        change: (doc) => doc.setAll({
-          SettingKeys.totalContext: 400000,
-          SettingKeys.autoCompactPercent: 50,
-        }),
-      );
-      app.repo.remote = _OnDevice("device-1", data);
-      // This device's own threshold is the default 90%.
-      await app.container
-          .read(appSettingsProvider.notifier)
-          .edit((s) => s.autoCompactPercent = 90);
-
-      // The home device's half of the 200K window it published.
-      expect(await app.repo.fillsContext(chatId, 100000), isTrue);
-      expect(await app.repo.fillsContext(chatId, 99999), isFalse);
-    });
 
     test(
       "publishes the windows it resolved with the chat's settings",
@@ -1843,23 +1791,6 @@ class _HeldProjectStore extends FileChatStore {
     if (_holds.isNotEmpty) await _holds.removeAt(0).future;
     return super.projectOf(chatId);
   }
-}
-
-/// A chat told to run on a paired device, whose settings are the copy this
-/// device keeps of that device's.
-class _OnDevice extends Fake implements RemoteChats {
-  _OnDevice(this.home, this.data);
-
-  final String home;
-  final AppData data;
-
-  @override
-  String? homeOf(String chatId) => home;
-
-  @override
-  ChatMeta? metaOf(String chatId) => SettingsRepo(
-    data,
-  ).chatAt(SettingsOrigin.device(home), chat: chatId).copy();
 }
 
 /// The host's folders, recording each worktree call instead of running git.

@@ -59,7 +59,6 @@ abstract interface class RemoteChats {
   /// The mirror's head, or null where [chatId] is not a mirror.
   ChatState? stateOf(String chatId);
   Chat? chatOf(String chatId);
-  ChatMeta? metaOf(String chatId);
 
   /// The device [chatId] runs on, where this device mirrors it; null for a
   /// chat of this one's, a copy kept here while its home is away among them.
@@ -96,10 +95,9 @@ class StateChanged extends RepoEvent {
 }
 
 class MetaChanged extends RepoEvent {
-  const MetaChanged(this.chatId, this.meta);
+  const MetaChanged(this.chatId);
 
   final String chatId;
-  final ChatMeta meta;
 }
 
 /// A chat's dynamic cards moved: the whole `sm.json`.
@@ -397,15 +395,13 @@ class ChatRepository {
     final project = await _store.projectOf(state.id) ?? state.project;
     final ttl = await _resolveTempTtl(state.id, project: project);
     final dur = tempChatTtlDuration(ttl);
-    final DateTime? since;
-    final DateTime? expiresAt;
+    DateTime? since = state.tempTtlSince;
+    DateTime? expiresAt = state.tempTtlExpiresAt;
     if (dur == null) {
       since = null;
       expiresAt = null;
     } else {
-      since = reanchor
-          ? DateTime.now()
-          : (state.tempTtlSince ?? DateTime.now());
+      since = reanchor ? DateTime.now() : (since ?? DateTime.now());
       expiresAt = since.add(dur);
     }
     final anchored = state.copyWith(
@@ -502,6 +498,7 @@ class ChatRepository {
     final state = await loadState(chatId);
     if (state == null) return null;
     final text = state.draft ?? "";
+    if (text.isEmpty && state.draftFiles.isEmpty) return null;
     final attachments = <Attachment>[];
     for (final f in state.draftFiles) {
       try {
@@ -649,24 +646,19 @@ class ChatRepository {
   ReplySuggester? get replySuggester =>
       ReplySuggester.from(_repo.app, _backend);
 
-  Future<ChatMeta> loadMeta(String chatId) async {
-    if (remote?.metaOf(chatId) case final mirrored?) return mirrored;
-    final project = await _store.projectOf(chatId);
-    return _repo
-        .chatAt(SettingsOrigin.here, project: project, chat: chatId)
-        .copy();
-  }
+  Future<ChatMeta> loadMeta(String chatId) async => _repo
+      .chatAt(originOf(chatId), project: await projectOf(chatId), chat: chatId)
+      .copy();
 
   Future<void> saveMeta(String chatId, ChatMeta meta) async {
-    if (remote?.metaOf(chatId) != null) {
+    if (!originOf(chatId).isHere) {
       await remote!.saveMeta(chatId, meta);
-      _changes.add(MetaChanged(chatId, meta));
+      _changes.add(MetaChanged(chatId));
       return;
     }
+    final project = await _store.projectOf(chatId);
     // A chat that is going or gone has nowhere to keep its settings: the
     // write would make `meta.json` again in a directory that was deleted.
-    if (_deleting.contains(chatId)) return;
-    final project = await _store.projectOf(chatId);
     if (_deleting.contains(chatId) || await _store.loadState(chatId) == null) {
       return;
     }
@@ -675,7 +667,7 @@ class ChatRepository {
       SettingAddress.chat(SettingsOrigin.here, chatId, project: project),
       "a change to $chatId's settings",
     );
-    _changes.add(MetaChanged(chatId, meta));
+    _changes.add(MetaChanged(chatId));
   }
 
   /// Writes [doc] at [at] here, logging a refusal as [about].
@@ -692,7 +684,7 @@ class ChatRepository {
   /// Reports a chat's settings written here by a paired device, the way
   /// [saveMeta] does, so everything following [changes] sees it.
   Future<void> reportMeta(String chatId) async {
-    _changes.add(MetaChanged(chatId, await loadMeta(chatId)));
+    _changes.add(MetaChanged(chatId));
   }
 
   /// Reports a project's settings written here by a paired device, the way
@@ -746,13 +738,11 @@ class ChatRepository {
     String? project,
     WireFields fields, {
     required bool localWins,
-  }) async {
-    return _mergeStored(
-      SettingAddress.project(SettingsOrigin.here, project: project),
-      fields,
-      localWins: localWins,
-    );
-  }
+  }) => _mergeStored(
+    SettingAddress.project(SettingsOrigin.here, project: project),
+    fields,
+    localWins: localWins,
+  );
 
   /// Merges [fields] into this device's document at [at]: the `everyDevice`
   /// keys only, and persisted where any moved. Whether anything changed.
@@ -761,10 +751,9 @@ class ChatRepository {
     WireFields fields, {
     required bool localWins,
   }) async {
-    final data = _data;
     var changed = false;
     // In the document's turn, so it cannot land after the document went.
-    await data.update(
+    await _data.update(
       at,
       change: (doc) {
         if (at.chat != null && _deleting.contains(at.chat)) return;
@@ -961,9 +950,7 @@ class ChatRepository {
   /// pick a model of its own under its name. A chat this device does not run
   /// has none to publish.
   Future<void> publishContextWindows(String chatId) async {
-    final data = _data;
     if (!originOf(chatId).isHere) return;
-    if (_deleting.contains(chatId)) return;
     final state = await _store.loadState(chatId);
     if (state == null) return;
     final project = state.project;
@@ -986,7 +973,7 @@ class ChatRepository {
     // Through the document's turn, as a settings write is: the chat's
     // settings page may be writing it at the same time. The same windows
     // already there make no change, so nothing is written.
-    await data.update(
+    await _data.update(
       SettingAddress.chat(SettingsOrigin.here, chatId, project: project),
       change: (doc) {
         if (_deleting.contains(chatId)) return;
@@ -1001,7 +988,7 @@ class ChatRepository {
           windows,
           stamp: Stamp(
             at: clock.now().millisecondsSinceEpoch,
-            by: data.deviceId,
+            by: _data.deviceId,
           ),
         );
       },

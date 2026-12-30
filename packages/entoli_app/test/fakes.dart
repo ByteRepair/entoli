@@ -6,7 +6,7 @@ import "dart:io";
 import "package:archive/archive.dart";
 import "package:flutter/foundation.dart";
 import "package:flutter/widgets.dart";
-import "package:flutter_test/flutter_test.dart" show addTearDown;
+import "package:flutter_test/flutter_test.dart" show Fake, addTearDown;
 import "package:path/path.dart" as p;
 import "package:entoli_core/agent/integrations/integration.dart";
 import "package:entoli_core/agent/integrations/location/location_integration.dart";
@@ -46,6 +46,9 @@ import "package:entoli_core/model/sub_agents.dart";
 import "package:entoli_core/model/background_work.dart";
 import "package:entoli_core/model/chat_log.dart";
 import "package:entoli_core/model/chat_store.dart";
+import "package:entoli_core/model/chat_repository.dart"
+    as repository
+    show RemoteChats;
 import "package:entoli_core/model/assistant_launch.dart";
 import "package:entoli_core/model/file_handoff.dart";
 import "package:entoli_core/model/link_launcher.dart";
@@ -2185,6 +2188,19 @@ class FakeRemoteChats extends RemoteChats {
 
   /// What the hub says next: a device gone away or come back.
   void set(List<RemoteChatEntry> next) => state = next;
+}
+
+/// A chat told to run on [home], with no mirror of it here.
+class FakeRunsOn extends Fake implements repository.RemoteChats {
+  FakeRunsOn(this.home);
+
+  final String home;
+
+  @override
+  ChatState? stateOf(String chatId) => null;
+
+  @override
+  String? homeOf(String chatId) => home;
 }
 
 class FakeCopiesInProgress extends CopiesInProgress {

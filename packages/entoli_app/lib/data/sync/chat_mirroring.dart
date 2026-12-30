@@ -257,7 +257,6 @@ class ChatMirroring implements SyncFeature {
     final from = _resumeFrom(records, open.fromLine, open.sharedHash);
     // The chat's settings go before its head, so the mirror holds them by the
     // time it reads the chat.
-    await _host.publishWindows(chatId);
     await _host.shareChatMeta(peer, chatId, state.project);
     // Queued in one go, so that nothing a turn appends meanwhile lands
     // between them; in pieces, so that the far end can say how far it is.
@@ -324,7 +323,6 @@ class ChatMirroring implements SyncFeature {
   Future<void> _shareMetaWithSubscribers(String chatId) async {
     final state = await _host.repo?.loadState(chatId);
     if (state == null) return;
-    await _host.publishWindows(chatId);
     // One peer's sharing awaits; a peer connecting or dropping meanwhile
     // must not move the list under it.
     for (final peer in [..._host.peers.live]) {

@@ -346,9 +346,6 @@ class _Home extends Fake implements RemoteChats {
   Chat chatOf(String chatId) => Chat(state: state);
 
   @override
-  ChatMeta metaOf(String chatId) => ChatMeta();
-
-  @override
   Future<void> saveMeta(String chatId, ChatMeta meta) async {}
 
   @override
