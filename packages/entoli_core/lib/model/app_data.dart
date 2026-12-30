@@ -300,6 +300,24 @@ class AppData {
     chat: at.chat,
   );
 
+  /// Whether [at] names one document the store holds: a peer sends the
+  /// address it names, so each of its names must be one a file may be filed
+  /// under, and the level must be the one they say.
+  static bool holds(SettingAddress at) {
+    if (!at.origin.isHere && !isDataName(at.origin.deviceId ?? "")) {
+      return false;
+    }
+    if (at.project case final project? when !isDataName(project)) {
+      return false;
+    }
+    if (at.chat case final chat? when !isDataName(chat)) return false;
+    return switch (at.scope) {
+      SettingScope.app => at.project == null && at.chat == null,
+      SettingScope.project => at.chat == null,
+      SettingScope.chat => at.chat != null,
+    };
+  }
+
   void _notify(_DataKey key) {
     final list = _listeners[key];
     if (list == null) return;

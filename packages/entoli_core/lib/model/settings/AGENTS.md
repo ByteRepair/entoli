@@ -16,7 +16,10 @@ peer's offer or write may name (`DataNamespace.named`): a document crosses as
 stamped keys, and the one namespace that is not a document, `chatLog`, crosses
 on its own wire, which the chat mirror serves (`mirroring.md` in
 `packages/entoli_app/lib/data/sync/`; `SyncHub._featureFor` routes those arms to
-it).
+it). What else a pair shares — a chat kept offline, a chat's resources, the
+secret store — is its own feature's, not a document here. `AppData.holds` is
+whether an address is one the store can hold: each name one a file may be filed
+under, and the level the address says.
 
 Where each namespace's bytes live, how they are made and which copy is kept are
 the node's: `DocumentNode` for the three levels above, `ChatLogNode` for

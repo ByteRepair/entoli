@@ -788,6 +788,44 @@ void main() {
     );
   });
 
+  test("an offer naming an address the store cannot hold is ignored", () async {
+    await joined();
+    final field = {
+      SettingKeys.description.key: {
+        "v": "planted",
+        "at": DateTime.utc(2026, 1, 9).millisecondsSinceEpoch,
+        "by": "A",
+      },
+    };
+    for (final offer in [
+      // A chat named at the project's level.
+      SyncDataOffer(
+        namespace: DataNamespace.projectSettings.name,
+        origin: "A",
+        project: "work",
+        chat: "c1",
+        fields: field,
+      ),
+      // A name that would lead out of the directory it is written in.
+      SyncDataOffer(
+        namespace: DataNamespace.projectSettings.name,
+        origin: "A",
+        project: "..",
+        fields: field,
+      ),
+    ]) {
+      await b.sync.received("A", offer);
+    }
+    await settle();
+    // Neither filed anything: no project's settings replica was made.
+    expect(
+      b.data.config.fs
+          .directory("${b.data.config.syncDir}/A/projectSettings")
+          .existsSync(),
+      isFalse,
+    );
+  });
+
   test(
     "turning MCP sharing off clears the shared servers from the replica",
     () async {

@@ -547,18 +547,13 @@ class SettingsSync {
     final data = _data;
     final namespace = DataNamespace.named(offer.namespace);
     if (data == null || namespace == null) return;
-    final origin = SettingsOrigin.device(offer.origin);
-    final project = offer.project;
-    final chat = offer.chat;
-    // A peer names the file's own path, so it must name a document this
-    // build has and one whose path stays where it is filed.
-    if (!_documentAt(namespace, project: project, chat: chat)) return;
     final at = SettingAddress(
-      origin,
+      SettingsOrigin.device(offer.origin),
       namespace.scope,
-      project: project,
-      chat: chat,
+      project: offer.project,
+      chat: offer.chat,
     );
+    if (!AppData.holds(at)) return;
     final target = data.document(at);
     final changed = mergeIntoReplica(
       target,
@@ -569,23 +564,6 @@ class SettingsSync {
     if (changed) {
       await data.persist(at);
     }
-  }
-
-  /// Whether [namespace] at [project] and [chat] names a document that can
-  /// exist: a document, whose level is the one those names say.
-  static bool _documentAt(
-    DataNamespace namespace, {
-    String? project,
-    String? chat,
-  }) {
-    if (!DataNamespace.documents.contains(namespace)) return false;
-    if (project != null && !isDataName(project)) return false;
-    if (chat != null && !isDataName(chat)) return false;
-    return switch (namespace.scope) {
-      SettingScope.app => project == null && chat == null,
-      SettingScope.project => chat == null,
-      SettingScope.chat => chat != null,
-    };
   }
 
   /// The item-merged settings [fields] carry written into the replica of the
@@ -893,15 +871,13 @@ class SettingsSync {
         project = here.project;
       }
     }
-    if (!_documentAt(namespace, project: project, chat: chat)) {
-      return "not a document here";
-    }
     final at = SettingAddress(
       SettingsOrigin.here,
       scope,
       project: project,
       chat: chat,
     );
+    if (!AppData.holds(at)) return "not a document here";
     if (scope != SettingScope.app && owns != null && !await owns!(at)) {
       return scope == SettingScope.chat
           ? "$chat is not a chat on this device"
