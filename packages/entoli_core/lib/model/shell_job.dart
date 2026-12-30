@@ -30,9 +30,15 @@ class ShellJob {
   final String callId;
   final String command;
 
-  /// The model's own words for what the command does, where it gave them: the
-  /// pill names the job by this instead of its command.
+  /// The model's own words for what the command does, where it gave them.
   final String? description;
+
+  /// What the pill names the job by: the model's words where it gave them,
+  /// the command otherwise.
+  String get pillLabel => firstLine(description ?? command);
+
+  /// Whether the pill's label is the command itself, which is drawn in mono.
+  bool get pillMono => description == null;
 
   /// The log on the host, which the pill's sheet tails.
   final String logPath;
@@ -153,7 +159,7 @@ String jobTail(String log, {int lines = 10, int maxBytes = 1024}) {
   return "…${utf8.decode(bytes.sublist(start))}";
 }
 
-String firstLine(String command, {int max = 80}) {
-  final line = command.trim().split("\n").first;
+String firstLine(String text, {int max = 80}) {
+  final line = text.trim().split("\n").first;
   return line.length <= max ? line : "${safeCut(line, max - 1)}…";
 }

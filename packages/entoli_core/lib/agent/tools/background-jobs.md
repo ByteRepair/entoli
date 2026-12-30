@@ -49,8 +49,8 @@ is) and the job then reports as any background one does. The call's own
 `timeout` is the job's while it waits; in the background the cap is
 `BackgroundJobs.timeout` again. `ShellJob.blocking` says which is which: a
 blocking job is drawn in the reply, not as a pill. `ShellJob.description` is
-the call's own `description`, the model's words for the command, which the
-pill names the job by instead of its command.
+the call's own `description`, the model's words for the command; the pill
+names the job by it, or by the command where it gave none.
 
 Offered where `Shell.canRunInBackground` (the machine's shell, a guest under
 proot included), never to a sub-agent: nobody would hear how its job ended. The

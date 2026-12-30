@@ -3,7 +3,6 @@ import "package:flutter/foundation.dart" show Listenable;
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/agent_browser.dart";
 import "package:entoli_core/model/room/room_state.dart" show ChatViewState;
-import "package:entoli_core/model/shell_job.dart" show firstLine;
 import "package:entoli_core/transcript/reader.dart" show SettingReader;
 import "package:entoli_core/transcript/activities/command.dart"
     show JobActivity;
@@ -154,8 +153,8 @@ List<RunningThing> jobsRunning(
       RunningThing(
         kind: RunningKind.job,
         group: "background task",
-        label: firstLine(job.description ?? job.command),
-        mono: job.description == null,
+        label: job.pillLabel,
+        mono: job.pillMono,
         tooltip: ref.tr.transcript.backgroundJobId(id: job.id),
         opens: OpensDetail(
           JobActivity(command: job.command, jobId: job.id),

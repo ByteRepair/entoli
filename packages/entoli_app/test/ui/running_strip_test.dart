@@ -7,6 +7,7 @@ import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/sub_agents.dart";
 import "package:entoli_core/model/room/room_state.dart";
 import "package:entoli_core/model/shell_job.dart";
+import "package:entoli_core/view/fonts.dart" show monoFamily;
 import "package:entoli_app/app/devices/chat.dart" show chatViewProvider;
 import "package:entoli_app/ui/chat/widgets/running_strip.dart";
 
@@ -126,6 +127,15 @@ void main() {
     expect(find.text("Run the dev server"), findsOneWidget);
     expect(find.text("make watch"), findsOneWidget);
     expect(find.text("npm run dev"), findsNothing);
+    // The model's words are prose; the command fallback is drawn as one.
+    expect(
+      tester.widget<Text>(find.text("Run the dev server")).style?.fontFamily,
+      isNot(monoFamily),
+    );
+    expect(
+      tester.widget<Text>(find.text("make watch")).style?.fontFamily,
+      monoFamily,
+    );
 
     // The drawer is the job's, so it still says what it runs.
     await open(tester, "Run the dev server");

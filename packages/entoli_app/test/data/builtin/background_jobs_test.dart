@@ -495,7 +495,6 @@ void main() {
         );
         run.print("one\n");
         final ended = endsOf("c").first;
-        expect(chat.jobs.value.single.description, "Serve the app");
 
         expect(await action.background(), isTrue);
         expect(action.canBackground, isFalse);
@@ -505,7 +504,7 @@ void main() {
         expect(answer.output, contains("Started in the background as job 1"));
         final job = chat.jobs.value.single;
         expect(job.blocking, isFalse);
-        expect(job.description, "Serve the app");
+        expect(job.description, "Serve the app", reason: "the move keeps it");
         expect(inboxes.forChat("c").unheard, isEmpty);
 
         run.print("two\n");

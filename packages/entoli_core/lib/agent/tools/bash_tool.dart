@@ -118,9 +118,9 @@ class BashTool extends AgentTool {
         "own output is kept up to the moment it stopped.",
   };
 
-  /// The model's own words for the command, drawn as its label and read by
-  /// the classifier as the agent's claim, unchecked: it judges the command and
-  /// asks where the two disagree.
+  /// The model's own words for the command, drawn as its label. The approval
+  /// classifier also reads it, as the agent's claim about the command,
+  /// unchecked; its prompt is in `permission_classifier.dart`.
   static const _description = {
     "type": "string",
     "description":
