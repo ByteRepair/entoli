@@ -50,7 +50,7 @@ when changing `voice_model.dart`, `sherpa_voice.dart` or
 
 See `provider-models.md` — the audio endpoints and the modalities that pick
 their models, picks resolving to `TranscriptionModel`/`SynthesisModel`, the
-`Hearing`/`Speaking` the port takes, `RemoteSpeaker` and `SherpaListener`, and
+`Hearing`/`Speaking` the port takes, `RemoteSpeaker` and `WorkerListener`, and
 Google's native `generateContent`. Read it when changing how a provider's model
 listens or speaks.
 
@@ -107,6 +107,15 @@ two rather than one because generating a spoken sentence takes about a second,
 and a single worker would have the microphone's frames queued behind it — which
 is exactly when the user is most likely to talk over the reply, and exactly the
 moment the detector would be deaf.
+
+**Which worker listens is the model's engine.** `SherpaVoice.listener`, which
+`AndroidVoice` and `MacosVoice` call too, spawns TinyASR's worker
+(`tinyasr_voice.dart`) for a `TinyAsrModel` and sherpa's for the rest; both
+speak one protocol, so `WorkerListener` drives either. TinyASR's ends a turn
+where its end-of-turn head says the sentence ended, rather than at Silero's
+pause, and starts a fresh session after each flush. A build without the library
+refuses with `tinyAsrNotInThisBuild` and settings hide the packs
+(`Voice.hasTinyAsr`).
 
 Audio in is `record` at 16 kHz mono PCM, chunked to Silero's 512-sample window
 before it is handed over. `Pcm16Reader` is what reads a chunk into samples, and

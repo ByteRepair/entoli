@@ -403,20 +403,32 @@ class _VoiceModels extends ConsumerWidget {
   _VoiceModels.recognition()
     : title = Phrase((tr) => tr.models.speechRecognition),
       description = Phrase((tr) => tr.models.transcribeSpeechInVoiceMode),
-      models = recognitionModels;
+      offered = recognitionModels,
+      retired = retiredRecognitionModels;
 
   _VoiceModels.speech()
     : title = Phrase((tr) => tr.models.speechSynthesis),
       description = Phrase((tr) => tr.models.readRepliesAloudInVoice),
-      models = speechModels;
+      offered = speechModels,
+      retired = const [];
 
   final Phrase title;
   final Phrase description;
-  final List<VoiceModel> models;
+  final List<VoiceModel> offered;
+
+  /// Drawn only while installed, so the space they take can be freed.
+  final List<VoiceModel> retired;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final installed = ref.watch(installedVoiceModelsProvider);
+    final tinyAsr = ref.watch(hasTinyAsrProvider);
+    // A row this build cannot run is drawn only to be deleted.
+    bool runs(VoiceModel m) => tinyAsr || m is! TinyAsrModel;
+    final models = [
+      ...offered.where((m) => runs(m) || installed.contains(m.id)),
+      ...retired.where((m) => installed.contains(m.id)),
+    ];
     final store = ref.read(voiceModelStoreProvider);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

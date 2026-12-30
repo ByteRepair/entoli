@@ -157,6 +157,9 @@ final appRestartProvider = Provider<AppRestart>(
 );
 final voiceProvider = Provider<Voice>((ref) => throw UnimplementedError());
 
+/// [Voice.hasTinyAsr], asked once at startup.
+final hasTinyAsrProvider = Provider<bool>((ref) => false);
+
 final liveDevicesProvider = Provider<LiveDevices>(
   (ref) => throw UnimplementedError(),
 );

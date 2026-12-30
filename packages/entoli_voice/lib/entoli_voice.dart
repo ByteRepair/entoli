@@ -18,7 +18,7 @@ import "macos_voice.dart";
 import "sherpa_voice.dart";
 
 export "live_call.dart" show PlatformLiveDevices;
-export "sherpa_voice.dart" show sherpaWorkers;
+export "sherpa_voice.dart" show voiceWorkers;
 
 /// Once per process, before anything records: Silero's licence, and on Linux
 /// the recorder that falls back to pw-record, record's own being
