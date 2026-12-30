@@ -59,7 +59,9 @@ class _VoiceSection extends ConsumerWidget {
     final settings = ref.watch(appSettingsProvider);
     final tr = context.tr.settings;
     final style = TalkStyle.of(settings.voiceStyle);
-    final systemHears = ref.watch(systemEngineProvider(style.hearsWith));
+    final hearsInOne = ref
+        .watch(voiceLanguagesProvider(style.hearsWith))
+        .isNotEmpty;
     final fields = {
       voiceTalkerSlot: [
         _VoiceModelField(
@@ -82,7 +84,7 @@ class _VoiceSection extends ConsumerWidget {
           slot: voiceSpeechSlot,
           voices: [const _SpeakerField(), _VoiceField(readingVoiceProvider)],
           // One language is heard and spoken, so it is asked once.
-          asksLanguage: !systemHears,
+          asksLanguage: !hearsInOne,
         ),
       ],
       voiceLiveSlot: [
@@ -215,8 +217,7 @@ class _VoiceModelField extends ConsumerWidget {
           write: (choice) => settings.setVoiceModel(slot, choice),
         ),
         ...voices,
-        if (asksLanguage && ref.watch(systemEngineProvider(slot)))
-          const _LanguageField(),
+        if (asksLanguage) _LanguageField(slot),
       ],
     );
   }
@@ -359,11 +360,13 @@ class _SpeakerField extends ConsumerWidget {
 
 /// Which language the device's own engines are asked to hear and speak in.
 class _LanguageField extends ConsumerWidget {
-  const _LanguageField();
+  const _LanguageField(this.slot);
+
+  final ModelSlot slot;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final offered = ref.watch(systemVoiceLanguagesProvider).value ?? const [];
+    final offered = ref.watch(voiceLanguagesProvider(slot));
     if (offered.isEmpty) return const SizedBox.shrink();
     final scope = scopeOf(ref, _app);
     final picked = scope.resolve(SettingKeys.voiceLanguage);
