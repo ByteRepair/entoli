@@ -34,7 +34,7 @@ void main() {
         const _EmptyStore(),
         "/nowhere",
         process,
-        findTinyAsr: () async => null,
+        locateTinyAsr: () async => null,
       );
     });
 

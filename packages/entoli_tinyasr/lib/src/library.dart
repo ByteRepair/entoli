@@ -132,26 +132,15 @@ class TinyAsrLibrary {
     return lib;
   }
 
-  /// The path of this platform's bundled library once it has opened at the
-  /// version expected, or null and logged once where it is missing or will
-  /// not; what the catalog's packs are offered on. Asked once: the build does
-  /// not change while it runs.
-  static Future<String?> find() => _found ??= _find();
-  static Future<String?>? _found;
-
-  static Future<String?> _find() async {
+  /// This platform's bundled library, found but not loaded, which waits for
+  /// [open] in the worker that listens; null and logged where the build put
+  /// none. What the catalog's packs are offered on.
+  static Future<String?> locate() async {
     final path = await bundled.locate();
     if (path == null) {
       logFailure("voice", "no bundled TinyASR library on this platform");
-      return null;
     }
-    try {
-      open(path);
-      return path;
-    } on TinyAsrException catch (e) {
-      logFailure("voice", "$e");
-      return null;
-    }
+    return path;
   }
 
   /// Where this platform's build puts it; `ENTOLI_TINYASR_LIB` overrides it.

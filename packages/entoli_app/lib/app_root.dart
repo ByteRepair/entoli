@@ -405,7 +405,7 @@ class AppSession {
       config,
     );
     // All started before any is awaited: a disk scan, a channel round trip and
-    // a library load, and none needs another's answer.
+    // a file check, and none needs another's answer.
     final scan = voiceModels.installed();
     final tinyAsr = voice.hasTinyAsr();
     final engines = await voice.systemEngines();
