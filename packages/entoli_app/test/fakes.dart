@@ -40,6 +40,7 @@ import "package:entoli_core/model/app_update.dart";
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/app_restart.dart";
 import "package:entoli_core/model/agent_backend.dart";
+import "package:entoli_core/model/agent_browser.dart";
 import "package:entoli_core/model/file_picker.dart";
 import "package:entoli_core/model/clipboard_files.dart";
 import "package:entoli_core/model/backup_handoff.dart";
@@ -2857,4 +2858,12 @@ class NoSettings implements SettingReader {
   @override
   void invalidate(ProviderOrFamily provider) =>
       throw UnsupportedError("NoSettings knows only the language");
+}
+
+/// A browser that is only its set of open tabs.
+class FakeTabsBrowser extends UnavailableAgentBrowser {
+  FakeTabsBrowser(this.openTabs);
+
+  @override
+  final ValueNotifier<Set<String>> openTabs;
 }

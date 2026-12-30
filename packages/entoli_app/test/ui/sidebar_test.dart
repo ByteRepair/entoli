@@ -2,21 +2,18 @@ import "dart:async";
 import "dart:io";
 
 import "package:file/local.dart";
-import "package:flutter/foundation.dart" show ValueListenable;
 import "package:flutter/material.dart";
 import "package:flutter/services.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/agent/memory/store.dart";
 import "package:entoli_core/model/agent_backend.dart" show ChatActivity;
-import "package:entoli_core/model/agent_browser.dart"
-    show UnavailableAgentBrowser;
 import "package:entoli_core/model/builtin_project.dart";
 import "package:entoli_core/model/chat_meta.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/project.dart";
 import "package:entoli_core/model/project_settings.dart";
-import "package:entoli_core/model/shell.dart" show UnavailableShell;
+import "package:entoli_core/model/shell.dart" show Shell, UnavailableShell;
 import "package:entoli_core/model/temp_chat_ttl.dart";
 import "package:entoli_core/model/tristate.dart";
 import "package:entoli_core/model/work_folders.dart";
@@ -38,15 +35,19 @@ import "package:entoli_core/view/widgets/paper_slip.dart";
 import "package:entoli_shell/host_project_folders.dart";
 
 import "../data/builtin/builtin_fakes.dart" show FakeShell, ok;
+import "../fakes.dart";
 import "../harness.dart";
 
 void main() {
   late TestApp app;
   final openTabs = ValueNotifier<Set<String>>({});
 
+  TestApp createApp({Shell? shell}) =>
+      TestApp.create(shell: shell, browser: (_) => FakeTabsBrowser(openTabs));
+
   setUp(() {
     openTabs.value = const {};
-    app = TestApp.create(browser: (_) => _OpenTabsBrowser(openTabs));
+    app = createApp();
   });
   tearDown(() => app.dispose());
 
@@ -410,7 +411,6 @@ void main() {
       final chat = await io(tester, () => app.seedChat());
       await pumpBeside(tester);
 
-      app.backend.runningTurns.value = {chat.state.id};
       openTabs.value = {chat.state.id};
       await tester.pump();
 
@@ -1104,7 +1104,7 @@ void main() {
       addTearDown(() => outside.deleteSync(recursive: true));
       useWindow(tester, const Size(1000, 1400));
       app.dispose();
-      app = TestApp.create(
+      app = createApp(
         shell: FakeShell(
           (_) => ok(""),
           folders: const HostProjectFolders(
@@ -1144,7 +1144,7 @@ void main() {
     ) async {
       useWindow(tester, const Size(1000, 1400));
       app.dispose();
-      app = TestApp.create(
+      app = createApp(
         shell: FakeShell(
           (_) => ok(""),
           folders: const HostProjectFolders(
@@ -1517,14 +1517,4 @@ void main() {
       expect(find.byTooltip("Memories"), findsNothing);
     });
   });
-}
-
-/// A browser that is only its set of open tabs.
-class _OpenTabsBrowser extends UnavailableAgentBrowser {
-  _OpenTabsBrowser(this._openTabs);
-
-  final ValueNotifier<Set<String>> _openTabs;
-
-  @override
-  ValueListenable<Set<String>> get openTabs => _openTabs;
 }

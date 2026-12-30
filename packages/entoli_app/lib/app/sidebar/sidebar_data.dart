@@ -197,8 +197,9 @@ class SidebarData extends ChangeNotifier {
     }
   }
 
-  /// Apply the latest busy set and activity: refresh the rows they changed,
-  /// and record completion even for a chat the first load has not listed yet.
+  /// Apply the latest busy set, browser tabs and activity: refresh the rows
+  /// they changed, and record completion even for a chat the first load has
+  /// not listed yet.
   void _syncInputs() {
     if (_disposed) return;
     final busy = _busy.value;
@@ -258,8 +259,9 @@ class SidebarData extends ChangeNotifier {
     );
   }
 
-  /// Rebuild [chat]'s runtime facts from the busy set and the backend's
-  /// activity, marking it done when its last piece of work finishes.
+  /// Rebuild [chat]'s runtime facts from the busy set, the browser's tabs and
+  /// the backend's activity, marking it done when its last piece of work
+  /// finishes.
   bool _refresh(SidebarChat chat) {
     if (chat.origin == SidebarOrigin.mirrored) return false;
     final id = chat.state.id;

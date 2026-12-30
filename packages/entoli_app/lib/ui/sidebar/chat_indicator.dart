@@ -13,9 +13,6 @@ class SidebarChatIndicator extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (meta.turnRunning) {
-      return const CircularProgressIndicator(strokeWidth: 2);
-    }
     final scheme = Theme.of(context).colorScheme;
     if (meta.waiting) {
       final mark = Icon(
@@ -42,6 +39,9 @@ class SidebarChatIndicator extends StatelessWidget {
       return const _Working(
         child: Text("🪐", style: TextStyle(fontSize: 9, height: 1)),
       );
+    }
+    if (meta.running) {
+      return const CircularProgressIndicator(strokeWidth: 2);
     }
     if (meta.done) {
       return Icon(Icons.circle, size: 10, color: Edition.of(context).success);

@@ -97,10 +97,6 @@ class SidebarChatMeta {
 
   bool get hasPullRequests => pullRequests.isNotEmpty;
 
-  /// Its own turn is what keeps the chat busy: nothing waits on the user, no
-  /// background work and no browser tab is up.
-  bool get turnRunning => running && !waiting && background == 0 && !browser;
-
   /// [state] replaces the state-derived flags; the running facts are kept.
   SidebarChatMeta copyWith({
     ChatState? state,

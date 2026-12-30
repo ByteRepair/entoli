@@ -45,7 +45,9 @@ class _FakePaired extends ChangeNotifier implements PairedChatsSource {
   }
 }
 
-class _FakeBusy extends ChangeNotifier implements BusyChatsSource {
+/// A set of chat ids the sidebar listens to: its busy chats, or its browser's
+/// open tabs.
+class _FakeSet extends ChangeNotifier implements ValueListenable<Set<String>> {
   Set<String> _value = const {};
 
   @override
@@ -64,18 +66,6 @@ class _FakeActivity extends ChangeNotifier implements ActivityChatsSource {
   Map<String, ChatActivity> get value => _value;
 
   void set(Map<String, ChatActivity> next) {
-    _value = next;
-    notifyListeners();
-  }
-}
-
-class _FakeBrowser extends ChangeNotifier implements BrowserChatsSource {
-  Set<String> _value = const {};
-
-  @override
-  Set<String> get value => _value;
-
-  void set(Set<String> next) {
     _value = next;
     notifyListeners();
   }
@@ -117,16 +107,16 @@ void main() {
   ({
     _FakeLocal local,
     _FakePaired paired,
-    _FakeBusy busy,
-    _FakeBrowser browser,
+    _FakeSet busy,
+    _FakeSet browser,
     _FakeActivity activity,
     SidebarData data,
   })
   build([List<ChatState> chats = const []]) {
     final local = _FakeLocal(List.of(chats));
     final paired = _FakePaired();
-    final busy = _FakeBusy();
-    final browser = _FakeBrowser();
+    final busy = _FakeSet();
+    final browser = _FakeSet();
     final activity = _FakeActivity();
     final data = SidebarData(
       local: local,
@@ -166,12 +156,12 @@ void main() {
       () async {
         final local = _FakeLocal([state("a")])..loading = Completer<void>();
         final paired = _FakePaired();
-        final busy = _FakeBusy();
+        final busy = _FakeSet();
         final data = SidebarData(
           local: local,
           remotes: paired,
           busy: busy,
-          browser: _FakeBrowser(),
+          browser: _FakeSet(),
           activity: _FakeActivity(),
         );
         addTearDown(data.dispose);
@@ -250,12 +240,12 @@ void main() {
     test("a failed read is kept until a later event reads again", () async {
       final local = _FakeLocal([state("a")])..error = Exception("disk");
       final paired = _FakePaired();
-      final busy = _FakeBusy();
+      final busy = _FakeSet();
       final data = SidebarData(
         local: local,
         remotes: paired,
         busy: busy,
-        browser: _FakeBrowser(),
+        browser: _FakeSet(),
         activity: _FakeActivity(),
       );
       addTearDown(data.dispose);
@@ -383,14 +373,17 @@ void main() {
       final t = build([state("a")]);
       await pumpEventQueue();
 
+      t.busy.set({"a"});
       t.browser.set({"a"});
       await pumpEventQueue();
       final chat = t.data.visible().single;
+      expect(chat.meta.running, isTrue);
       expect(chat.meta.browser, isTrue);
-      expect(chat.meta.turnRunning, isFalse);
 
+      t.busy.set({});
       t.browser.set({});
       await pumpEventQueue();
+      expect(t.data.visible().single.meta.running, isFalse);
       expect(t.data.visible().single.meta.browser, isFalse);
     });
 
@@ -418,12 +411,13 @@ void main() {
     test("nothing listens once disposed", () async {
       final local = _FakeLocal([state("a")]);
       final paired = _FakePaired();
-      final busy = _FakeBusy();
+      final busy = _FakeSet();
+      final browser = _FakeSet();
       final data = SidebarData(
         local: local,
         remotes: paired,
         busy: busy,
-        browser: _FakeBrowser(),
+        browser: browser,
         activity: _FakeActivity(),
       );
       addTearDown(local.events.close);
@@ -434,6 +428,7 @@ void main() {
       data.dispose();
       paired.set([remote(state("m"))]);
       busy.set({"a"});
+      browser.set({"a"});
       local.send(StateChanged(state("b")));
       await pumpEventQueue();
       expect(notified, 0);
