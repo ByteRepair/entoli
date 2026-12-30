@@ -47,7 +47,7 @@ mixin SettingsRowPart on SettingsPart {
   /// never leaves its device has nothing to show there.
   @override
   bool supported(SettingReader reader) =>
-      atOrigin(reader, at).origin.isHere ||
+      originAt(reader, at).isHere ||
       values.any((v) => v.settings.any((s) => s.sync));
 
   AdvancedSight sight(SettingReader reader) => AdvancedSight.of(

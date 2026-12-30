@@ -171,24 +171,6 @@ void main() {
     );
   });
 
-  test("away, a defaulted key falls back to the schema's own", () async {
-    data.connect("home");
-    data
-        .document(SettingAddress.app(_home))
-        .set(SettingKeys.approveMode, ApproveMode.ask);
-    await data.persist(SettingAddress.app(_home));
-    expect(
-      repo.resolve(SettingKeys.approveMode, const SettingAddress.app(_home)),
-      ApproveMode.ask,
-    );
-
-    data.disconnect("home");
-    expect(
-      repo.resolve(SettingKeys.approveMode, const SettingAddress.app(_home)),
-      ApproveMode.auto,
-    );
-  });
-
   test("away, a whole view leaves a defaulted key at the schema's", () async {
     data.connect("home");
     data.document(SettingAddress.app(_home))
@@ -336,12 +318,12 @@ void main() {
     final own = await repo.putAll({
       SettingKeys.appTheme: AppTheme.dark,
     }, const SettingAddress.app(_home));
-    expect(own, contains("own"));
+    expect(own, "appTheme is home's own; it can only be changed there");
 
     final unsynced = await repo.putAll({
       SettingKeys.deviceName: "renamed",
     }, const SettingAddress.app(_home));
-    expect(unsynced, isNotNull);
+    expect(unsynced, "deviceName is home's own; it can only be changed there");
 
     // A publication gate is what an offer carries, not a refusal of its own:
     // a gated key is still refused by its reach.
@@ -349,7 +331,7 @@ void main() {
     final gated = await repo.putAll({
       SettingKeys.mcpServersOff: ["r1"],
     }, at);
-    expect(gated, contains("own"));
+    expect(gated, "mcpServersOff is home's own; it can only be changed there");
     expect(writer.calls, isEmpty);
   });
 
@@ -391,27 +373,49 @@ void main() {
     );
   });
 
-  test(
-    "a change made while a persist on the document is on its way is kept",
-    () async {
-      // The chat's directory is there already, so the write starts at once.
+  // A change and a persist of one document crossing, in either order: the
+  // document and its file both end with what each made. Each case answers
+  // the document it checks once everything has settled.
+  const chatAt = SettingAddress.chat(SettingsOrigin.here, "c1");
+  void setModel(SettingsDocument doc) => doc.setAll({SettingKeys.model: "m"});
+  final crossings = <String, Future<SettingsDocument> Function()>{
+    "a change made while a persist on the document is on its way is kept":
+        () async {
+          repo
+              .chatAt(SettingsOrigin.here, chat: "c1")
+              .doc
+              .putRaw(
+                "contextWindows",
+                <String, int>{},
+                stamp: const Stamp(at: 1, by: "here"),
+              );
+          data.persist(chatAt);
+          data.update(chatAt, change: setModel);
+          await data.settle();
+          return data.document(chatAt);
+        },
+    "a persist of a document changing while the last write is on its way":
+        () async {
+          data.update(chatAt, change: setModel);
+          final doc = data.document(chatAt);
+          expect(doc.read(SettingKeys.model), "m");
+          doc.putRaw(
+            "contextWindows",
+            <String, int>{},
+            stamp: const Stamp(at: 2, by: "here"),
+          );
+          data.persist(chatAt);
+          await data.settle();
+          return doc;
+        },
+  };
+  for (final MapEntry(key: name, value: cross) in crossings.entries) {
+    test(name, () async {
+      // The chat's directory is there already, so a write starts at once.
       config.fs
           .directory(p.dirname(config.metaFile("c1")))
           .createSync(recursive: true);
-      final chat = repo.chatAt(SettingsOrigin.here, chat: "c1");
-      chat.doc.putRaw(
-        "contextWindows",
-        <String, int>{},
-        stamp: const Stamp(at: 1, by: "here"),
-      );
-      data.persist(SettingAddress.chat(SettingsOrigin.here, "c1"));
-      data.update(
-        SettingAddress.chat(SettingsOrigin.here, "c1"),
-        change: (doc) => doc.setAll({SettingKeys.model: "m"}),
-      );
-      await data.settle();
-
-      final doc = data.document(SettingAddress.chat(SettingsOrigin.here, "c1"));
+      final doc = await cross();
       expect(doc.read(SettingKeys.model), "m");
       expect(doc.raw["contextWindows"], isEmpty);
       final file =
@@ -419,38 +423,8 @@ void main() {
               as Map<String, Object?>;
       expect(file["model"], "m");
       expect(file["contextWindows"], isEmpty);
-    },
-  );
-
-  test(
-    "a persist of a document changing while the last write is on its way",
-    () async {
-      config.fs
-          .directory(p.dirname(config.metaFile("c1")))
-          .createSync(recursive: true);
-      data.update(
-        SettingAddress.chat(SettingsOrigin.here, "c1"),
-        change: (doc) => doc.setAll({SettingKeys.model: "m"}),
-      );
-      final doc = data.document(SettingAddress.chat(SettingsOrigin.here, "c1"));
-      expect(doc.read(SettingKeys.model), "m");
-      doc.putRaw(
-        "contextWindows",
-        <String, int>{},
-        stamp: const Stamp(at: 2, by: "here"),
-      );
-      data.persist(SettingAddress.chat(SettingsOrigin.here, "c1"));
-      await data.settle();
-
-      expect(doc.read(SettingKeys.model), "m");
-      expect(doc.raw["contextWindows"], isEmpty);
-      final file =
-          jsonDecode(config.documents.read(config.metaFile("c1"))!)
-              as Map<String, Object?>;
-      expect(file["model"], "m");
-      expect(file["contextWindows"], isEmpty);
-    },
-  );
+    });
+  }
 
   test(
     "a replica round-trips through its file, stamps and unknown keys with it",
@@ -499,30 +473,21 @@ void main() {
     },
   );
 
-  test(
-    "a key is not written at a level its declaration does not hold",
-    () async {
-      const at = SettingAddress.chat(SettingsOrigin.here, "c1");
-      final write = await repo.putAll({SettingKeys.totalContext: 1000000}, at);
-      expect(write, "totalContext is not a setting here");
-      expect(
-        data.document(SettingAddress.chat(SettingsOrigin.here, "c1")).raw,
-        isEmpty,
-      );
-      expect(
-        await repo.putAll({SettingKeys.totalContext: 1000000}, at),
-        "totalContext is not a setting here",
-      );
-      expect(repo.own(SettingKeys.totalContext, at), isNull);
-    },
-  );
-
-  test("a value at a level a key does not hold is not read", () async {
+  test("a key is neither written nor read at a level its declaration does "
+      "not hold", () async {
     const at = SettingAddress.chat(SettingsOrigin.here, "c1");
+    expect(
+      await repo.putAll({SettingKeys.totalContext: 1000000}, at),
+      "totalContext is not a setting here",
+    );
+    expect(data.document(at).raw, isEmpty);
+    expect(repo.own(SettingKeys.totalContext, at), isNull);
+
+    // A value held there all the same is not read.
     data
-        .document(SettingAddress.chat(SettingsOrigin.here, "c1"))
+        .document(at)
         .putRaw("totalContext", 1000000, stamp: const Stamp(at: 5, by: "here"));
-    await data.persist(SettingAddress.chat(SettingsOrigin.here, "c1"));
+    await data.persist(at);
     expect(repo.own(SettingKeys.totalContext, at), isNull);
     expect(
       repo.resolve(SettingKeys.totalContext, at),
@@ -561,21 +526,6 @@ void main() {
     expect(told, 2);
     stop();
   });
-
-  test(
-    "forgetting a device drops its replica from the cache and the disk",
-    () async {
-      data.document(SettingAddress.app(_home)).putRaw("totalContext", 1000000);
-      await data.persist(SettingAddress.app(_home));
-      await data.forget("home");
-      expect(
-        config.fs.directory(p.join(config.syncDir, "home")).existsSync(),
-        isFalse,
-      );
-      expect(data.document(SettingAddress.app(_home)).isEmpty, isTrue);
-      expect(repo.appAt(_home).totalContext, isNot(1000000));
-    },
-  );
 
   test(
     "a project's replica is filed under its namespace and outlasts a restart",

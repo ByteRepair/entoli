@@ -47,7 +47,7 @@ class _DeleteAllPart extends SettingsSection {
 
   @override
   bool supported(SettingReader reader) =>
-      atOrigin(reader, const AppAddress()).origin.isHere;
+      originAt(reader, const AppAddress()).isHere;
 }
 
 /// Updates, where the platform's half exists: the three desktops.

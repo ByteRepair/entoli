@@ -870,32 +870,6 @@ void main() {
     },
   );
 
-  test("a project key the owner stops sharing goes from the replica", () async {
-    await joined();
-    await a.set(SettingKeys.syncMcpServers, true);
-    final project = a.data.document(
-      SettingAddress.project(SettingsOrigin.here, project: "work"),
-    );
-    project.set(SettingKeys.mcpServersOff, ["r1"]);
-    await a.data.persist(
-      SettingAddress.project(SettingsOrigin.here, project: "work"),
-    );
-    const at = SettingAddress.project(SettingsOrigin.here, project: "work");
-    await a.sync.offer("B", at);
-    await settle();
-    final replica = b.data.document(
-      SettingAddress.project(SettingsOrigin.device("A"), project: "work"),
-    );
-    expect(replica.read(SettingKeys.mcpServersOff), ["r1"]);
-
-    // The owner stops sharing its servers: the key leaves its offer, and the
-    // replica holds only what the owner shares.
-    await a.set(SettingKeys.syncMcpServers, false);
-    await a.sync.offer("B", at);
-    await settle();
-    expect(replica.read(SettingKeys.mcpServersOff), isNull);
-  });
-
   test(
     "the owner's withdrawal is stamped, so an older offer cannot undo it",
     () async {

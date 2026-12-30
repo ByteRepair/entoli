@@ -19,16 +19,10 @@ sealed class ScopeAddress {
 
   /// The project this level is in, where it is below the app's.
   String? get project => null;
-
-  /// This same address at [origin].
-  ScopeAddress withOrigin(SettingsOrigin origin);
 }
 
 final class AppAddress extends ScopeAddress {
   const AppAddress([super.origin = SettingsOrigin.here]);
-
-  @override
-  AppAddress withOrigin(SettingsOrigin origin) => AppAddress(origin);
 }
 
 final class ProjectAddress extends ScopeAddress {
@@ -40,10 +34,6 @@ final class ProjectAddress extends ScopeAddress {
   /// Null is the default project.
   @override
   final String? project;
-
-  @override
-  ProjectAddress withOrigin(SettingsOrigin origin) =>
-      ProjectAddress(project, origin: origin);
 }
 
 /// A chat's settings as its page holds them until Save: [document] is the
@@ -55,28 +45,15 @@ final class ProjectAddress extends ScopeAddress {
 final class ChatAddress extends ScopeAddress {
   const ChatAddress(
     this.document, {
-    this.chat,
     this.project,
     SettingsOrigin origin = SettingsOrigin.here,
     required this.onChange,
   }) : super(origin);
 
   final SettingsDocument document;
-
-  /// The chat's id, where it has one: a chat not made yet has none.
-  final String? chat;
   @override
   final String? project;
   final void Function() onChange;
-
-  @override
-  ChatAddress withOrigin(SettingsOrigin origin) => ChatAddress(
-    document,
-    chat: chat,
-    project: project,
-    origin: origin,
-    onChange: onChange,
-  );
 }
 
 /// A level reads only its own document; what it inherits is its [parent]'s
@@ -95,12 +72,9 @@ sealed class SettingsScope {
   /// The project this level is in, where it is below the app's.
   String? get project => null;
 
-  /// The chat this level is in, where it is one.
-  String? get chat => null;
-
   /// This level at the device whose settings the page being built is about.
-  SettingAddress get address =>
-      SettingAddress(origin, level, project: project, chat: chat);
+  /// A chat's names no chat: its level reads the draft, not a document.
+  SettingAddress get address => SettingAddress(origin, level, project: project);
 
   SettingsScope get root => parent?.root ?? this;
 
@@ -207,14 +181,10 @@ final class ProjectScope extends SettingsScope {
 /// A chat's `meta.json` as it is being edited: written here as the page
 /// changes it, and saved whole by the page's Save.
 final class ChatScope extends SettingsScope {
-  ChatScope(this._document, this.parent, {this.chat, required this.onChange})
+  ChatScope(this._document, this.parent, {required this.onChange})
     : super(parent.repo, parent.origin);
 
   final SettingsDocument _document;
-
-  /// The chat's id, where it has one: a draft of a chat not made yet has none.
-  @override
-  final String? chat;
 
   final void Function() onChange;
 
@@ -273,24 +243,23 @@ void _watch(
   );
 }
 
-/// [at] at the device whose settings the page being built is about: an
-/// address naming this device inside a paired device's settings page means
-/// that device's (`pairedSettingsOriginProvider`).
-ScopeAddress atOrigin(SettingReader reader, ScopeAddress at) {
+/// The device [at] reads from on the page being built: an address naming
+/// this device inside a paired device's settings page means that device's
+/// (`pairedSettingsOriginProvider`).
+SettingsOrigin originAt(SettingReader reader, ScopeAddress at) {
   final device = reader.watch(pairedSettingsOriginProvider);
-  return at.origin.isHere && !device.isHere ? at.withOrigin(device) : at;
+  return at.origin.isHere ? device : at.origin;
 }
 
-SettingsScope scopeAt(SettingReader reader, ScopeAddress address) {
-  final at = atOrigin(reader, address);
+SettingsScope scopeAt(SettingReader reader, ScopeAddress at) {
+  final origin = originAt(reader, at);
   return switch (at) {
-    AppAddress() => _appScope(reader, at.origin),
-    final ProjectAddress at => _projectScopeAt(reader, at),
-    final ChatAddress at => ChatScope(
-      at.document,
-      _projectScopeAt(reader, ProjectAddress(at.project, origin: at.origin)),
-      chat: at.chat,
-      onChange: at.onChange,
+    AppAddress() => _appScope(reader, origin),
+    ProjectAddress(:final project) => _projectScope(reader, origin, project),
+    ChatAddress(:final document, :final project, :final onChange) => ChatScope(
+      document,
+      _projectScope(reader, origin, project),
+      onChange: onChange,
     ),
   };
 }
@@ -300,14 +269,17 @@ AppScope _appScope(SettingReader reader, SettingsOrigin origin) {
   return AppScope(reader.read(settingsRepoProvider), origin);
 }
 
-ProjectScope _projectScopeAt(SettingReader reader, ProjectAddress at) {
-  final app = _appScope(reader, at.origin);
+ProjectScope _projectScope(
+  SettingReader reader,
+  SettingsOrigin origin,
+  String? project,
+) {
+  final app = _appScope(reader, origin);
   final repo = reader.read(settingsRepoProvider);
   ProjectScope of(String? project, {ProjectScope? base}) {
-    _watch(reader, at.origin, SettingScope.project, project: project);
-    return ProjectScope(repo, at.origin, project, app, base: base);
+    _watch(reader, origin, SettingScope.project, project: project);
+    return ProjectScope(repo, origin, project, app, base: base);
   }
 
-  final project = at.project;
   return project == null ? of(null) : of(project, base: of(null));
 }

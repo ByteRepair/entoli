@@ -423,11 +423,10 @@ class SettingsDocument {
   /// built here is no copy and was read from nowhere.
   bool get isCopy => _read != null;
 
-  /// The stamp [key] was read at, before any change made to this copy: what a
-  /// save of a draft compares the owner's document against. Null where it was
-  /// read holding none, or not held at all ([readHas] tells the two apart).
-  Stamp? readStampOf(String key) =>
-      _read != null ? _read![key] : _modified[key];
+  /// The stamp [key] was read at, before any change made to this copy ([isCopy]
+  /// holds). Null where it was read holding none, or not held at all
+  /// ([readHas] tells the two apart).
+  Stamp? readStampOf(String key) => _read![key];
 
   /// Whether [key] was held when this copy was taken: a key the draft never
   /// held is not the draft's to clear.

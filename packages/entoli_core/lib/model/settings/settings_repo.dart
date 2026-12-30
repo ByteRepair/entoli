@@ -83,7 +83,7 @@ class SettingsRepo {
   T? own<T extends Object>(Setting<T> setting, SettingAddress at) {
     if (!setting.scopes.contains(at.scope)) return null;
     final from = answerAt(setting, at);
-    return from == null ? null : _read(setting, from);
+    return from == null ? null : data.document(from).read(setting);
   }
 
   /// [setting]'s value at [at], walking the chain inside its origin.
@@ -91,7 +91,7 @@ class SettingsRepo {
     final from = answerAt(setting, at);
     if (from != null) {
       for (final level in _chain(setting, from)) {
-        final value = _read(setting, level);
+        final value = data.document(level).read(setting);
         if (value != null) return value;
       }
     }
@@ -150,11 +150,17 @@ class SettingsRepo {
       moved[setting] = next;
     }
     if (moved.isEmpty) return null;
-    if (at.origin.isHere) {
-      await _writeHere(moved, at);
-      return null;
+    if (!at.origin.isHere) return _writeThere(desired, held, moved, at);
+    // One write and one save, since the page's settings are one document.
+    final changes = <Setting, Object?>{};
+    for (final MapEntry(key: setting, value: next) in moved.entries) {
+      final value = _landing(setting, next);
+      if (next == null || value != null) changes[setting] = value;
     }
-    return _writeThere(desired, held, moved, at);
+    if (changes.isNotEmpty) {
+      await data.update(at, change: (doc) => doc.setAll(changes));
+    }
+    return null;
   }
 
   /// The value [setting]'s [raw] lands here as, or null where it does not
@@ -162,21 +168,6 @@ class SettingsRepo {
   /// which this build cannot read and writing null would hide.
   static Object? _landing(Setting setting, Object? raw) =>
       raw == null ? null : setting.codec.decode(raw);
-
-  /// [moved] written at this device's origin: one write and one save, since
-  /// the page's settings are one document.
-  Future<void> _writeHere(
-    Map<Setting, Object?> moved,
-    SettingAddress at,
-  ) async {
-    final changes = <Setting, Object?>{};
-    for (final MapEntry(key: setting, value: next) in moved.entries) {
-      final value = _landing(setting, next);
-      if (next == null || value != null) changes[setting] = value;
-    }
-    if (changes.isEmpty) return;
-    await data.update(at, change: (doc) => doc.setAll(changes));
-  }
 
   /// [moved] sent to [at]'s owner as one write: each key with the stamp the
   /// draft was read at, so the owner lands the group whole or refuses it
@@ -258,7 +249,4 @@ class SettingsRepo {
         SettingAddress.project(at.origin),
     ];
   }
-
-  T? _read<T extends Object>(Setting<T> setting, SettingAddress at) =>
-      data.document(at).read(setting);
 }

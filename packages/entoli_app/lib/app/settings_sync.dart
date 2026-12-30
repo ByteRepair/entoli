@@ -310,11 +310,7 @@ class SettingsSyncDriver implements SyncedNodes {
     Setting setting,
     SyncedItems items, {
     Map<String, String> replaced = const {},
-  }) async {
-    final node = _node(setting);
-    if (node == null) return;
-    await node.write(items, replaced);
-  }
+  }) async => _node(setting)?.write(items, replaced);
 
   @override
   Future<void> renewed(Setting setting) async => _node(setting)?.renewed();
