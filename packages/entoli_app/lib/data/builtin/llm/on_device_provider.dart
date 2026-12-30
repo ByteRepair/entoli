@@ -58,8 +58,10 @@ class OnDeviceProvider extends LlmProvider with KeyFree {
   String? get lightModel => chatModel;
 
   @override
-  String? get transcriptionModel =>
-      _firstVoice<RecognitionModel>(recognitionModels);
+  String? get transcriptionModel => _firstVoice<RecognitionModel>([
+    ...recognitionModels,
+    ...retiredRecognitionModels,
+  ]);
 
   @override
   String? get speechModel => _firstVoice<SpeechModel>(speechModels);
