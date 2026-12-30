@@ -135,11 +135,13 @@ is printing, and its card offers Stop and Run in the background.
 
 ## The agent's browser, on screen
 
-The sidebar's spinner (and the project palette's) reads `SidebarChatMeta.running`,
-which `SidebarData` sets from `busyChatsProvider` — a turn running *or* a browser
-tab open — and for a mirror from `RemoteChatEntry.running`. A chat whose browser
-is up is active between turns, and with the browser hidden nothing else on
-screen says so.
+The sidebar's spinner draws a planet inside it for `SidebarChatMeta.browser` and
+a plain one for `running`, which `SidebarData` sets from `busyChatsProvider` (a
+turn running *or* a tab open) and for a mirror from `RemoteChatEntry.running`.
+The project palette's chat rows draw the same `SidebarChatIndicator`, and its
+project rows a plain spinner from `running` alone. A chat whose browser is up is
+active between turns, and with the browser hidden nothing else on screen says
+so.
 
 What the chat draws of the browser above the composer — the pill in
 `RunningStrip`, the card it opens, and the sign-in, hidden and upload prompts —

@@ -453,7 +453,7 @@ void main() {
     final container = ProviderContainer(
       overrides: [
         agentBackendProvider.overrideWithValue(backend),
-        agentBrowserProvider.overrideWithValue(_TabsBrowser(tabs)),
+        agentBrowserProvider.overrideWithValue(FakeTabsBrowser(tabs)),
       ],
     );
     addTearDown(container.dispose);
@@ -598,15 +598,4 @@ void main() {
       },
     );
   });
-}
-
-/// A browser that is only its set of open tabs.
-class _TabsBrowser implements AgentBrowser {
-  _TabsBrowser(this.openTabs);
-
-  @override
-  final ValueNotifier<Set<String>> openTabs;
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

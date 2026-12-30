@@ -22,6 +22,9 @@ typedef PairedChatsSource = ValueListenable<List<RemoteChatEntry>>;
 /// The chats busy here: a turn running, or its browser tab open.
 typedef BusyChatsSource = ValueListenable<Set<String>>;
 
+/// The chats with a browser tab open here.
+typedef BrowserChatsSource = ValueListenable<Set<String>>;
+
 /// What each chat is doing here: the backend's activity.
 typedef ActivityChatsSource = ValueListenable<Map<String, ChatActivity>>;
 

@@ -7,9 +7,9 @@ import "../selection.dart";
 import "sidebar_data.dart";
 import "sidebar_sources.dart";
 
-/// The sidebar's data, built once over the repository, the hub's paired chats
-/// and the backend's running turns and activity. The view takes a reference
-/// and reads it; no caller invalidates it.
+/// The sidebar's data, built once over the repository, the hub's paired chats,
+/// the backend's running turns and activity, and the browser's open tabs. The
+/// view takes a reference and reads it; no caller invalidates it.
 final sidebarDataProvider = Provider<SidebarData>((ref) {
   // The hub's list is bridged into a notifier the model listens to: watching
   // the hub here would rebuild the model, and its state with it, on every
@@ -22,6 +22,7 @@ final sidebarDataProvider = Provider<SidebarData>((ref) {
     local: RepositoryLocalChatsSource(ref.watch(chatRepositoryProvider)),
     remotes: paired,
     busy: ref.watch(busyChatsProvider),
+    browser: ref.watch(agentBrowserProvider).openTabs,
     activity: ref.watch(agentBackendProvider).chatActivities,
   );
   ref.onDispose(() {

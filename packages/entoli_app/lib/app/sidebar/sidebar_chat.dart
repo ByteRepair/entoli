@@ -25,6 +25,7 @@ class SidebarChatMeta {
     required this.running,
     required this.waiting,
     required this.background,
+    required this.browser,
     required this.keptOffline,
     required this.remote,
     required this.mutable,
@@ -37,6 +38,7 @@ class SidebarChatMeta {
     required SidebarOrigin origin,
     bool running = false,
     bool waiting = false,
+    bool browser = false,
     int background = 0,
     bool keptOffline = false,
     bool mutable = true,
@@ -49,6 +51,7 @@ class SidebarChatMeta {
     running: running,
     waiting: waiting,
     background: background,
+    browser: browser,
     keptOffline: keptOffline,
     remote: origin != SidebarOrigin.local,
     mutable: mutable,
@@ -71,6 +74,9 @@ class SidebarChatMeta {
   /// Background jobs and sub-agents running now.
   final int background;
 
+  /// The chat's browser tab is open here.
+  final bool browser;
+
   final bool keptOffline;
 
   /// A paired device's chat: its commands are its home device's.
@@ -91,15 +97,12 @@ class SidebarChatMeta {
 
   bool get hasPullRequests => pullRequests.isNotEmpty;
 
-  /// Its own turn (or browser tab) is what keeps the chat busy: nothing waits
-  /// on the user and nothing runs in the background.
-  bool get turnRunning => running && !waiting && background == 0;
-
   /// [state] replaces the state-derived flags; the running facts are kept.
   SidebarChatMeta copyWith({
     ChatState? state,
     bool? running,
     bool? waiting,
+    bool? browser,
     int? background,
     bool? done,
   }) => SidebarChatMeta(
@@ -109,6 +112,7 @@ class SidebarChatMeta {
     running: running ?? this.running,
     waiting: waiting ?? this.waiting,
     background: background ?? this.background,
+    browser: browser ?? this.browser,
     keptOffline: keptOffline,
     remote: remote,
     mutable: mutable,
@@ -132,6 +136,7 @@ class SidebarChat {
     ChatState state, {
     bool running = false,
     bool waiting = false,
+    bool browser = false,
     int background = 0,
     bool done = false,
   }) => SidebarChat(
@@ -142,6 +147,7 @@ class SidebarChat {
       origin: SidebarOrigin.local,
       running: running,
       waiting: waiting,
+      browser: browser,
       background: background,
       done: done,
     ),
