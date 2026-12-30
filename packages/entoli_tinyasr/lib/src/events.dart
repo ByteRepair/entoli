@@ -60,22 +60,33 @@ class TinyAsrWord {
   }
 }
 
-/// Committed words gathered until a pause the head says ends the sentence:
+/// Committed words gathered until a pause the head says ends the sentence, or
+/// [silence] seconds of audio with no new word where the head misjudged one:
 /// one utterance per turn, as the VAD gives sherpa.
 class TinyAsrTurns {
-  final _words = <TinyAsrWord>[];
+  TinyAsrTurns({this.silence = 2.0});
 
-  /// The turns [events] end, in order.
-  List<String> add(List<TinyAsrEvent> events) {
+  final double silence;
+
+  final _words = <TinyAsrWord>[];
+  var _quiet = 0.0;
+
+  /// The turns [events] end, in order; [seconds] is the audio they answered.
+  List<String> add(List<TinyAsrEvent> events, {double seconds = 0}) {
     final turns = <String>[];
     for (final event in events) {
       switch (event) {
         case TinyAsrCommit(:final words):
           _words.addAll(words);
+          if (words.isNotEmpty) _quiet = 0;
         case TinyAsrEndOfTurn(ends: true):
           if (rest() case final turn?) turns.add(turn);
         case TinyAsrEndOfTurn():
       }
+    }
+    _quiet += seconds;
+    if (_quiet >= silence) {
+      if (rest() case final turn?) turns.add(turn);
     }
     return turns;
   }
@@ -84,6 +95,7 @@ class TinyAsrTurns {
   String? rest() {
     final text = TinyAsrWord.joinAll(_words).trim();
     _words.clear();
+    _quiet = 0;
     return text.isEmpty ? null : text;
   }
 }

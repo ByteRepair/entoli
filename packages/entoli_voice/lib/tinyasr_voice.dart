@@ -45,7 +45,12 @@ void _tinyAsrWorker((SendPort, List<Object?>) init) async {
       final live = session;
       if (live == null) continue;
       if (message case ["audio", final Float32List frame]) {
-        say(turns.add(live.push(frame)));
+        say(
+          turns.add(
+            live.push(frame),
+            seconds: frame.length / TinyAsrSession.sampleRate,
+          ),
+        );
       } else if (message case ["flush"]) {
         // A new session rather than pushing on after finish, which the API
         // does not promise to allow; the loaded models are what is costly.
