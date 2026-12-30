@@ -53,10 +53,11 @@ void main() {
 
   setUp(() async {
     final config = tempConfig("agent_chat_sessions_");
+    final data = AppData(config);
     repo = ChatRepository(
-      FileChatStore(config),
+      FileChatStore(config, data),
       FakeBackend(),
-      AppData(config),
+      data,
       appSettings: (_) => AppSettings(),
       libraryFor: (_) => testLibrary(),
     );

@@ -89,7 +89,7 @@ void main() {
       settingsRepo: settingsIn(config),
       shell: shell,
       webSearch: FakeWebSearch(),
-      store: FileChatStore(config),
+      store: FileChatStore(config, AppData(config)),
       options: options,
       browser: browser ?? const UnavailableAgentBrowser(),
       delegation:
@@ -2994,12 +2994,13 @@ void main() {
     /// A chat's room over [backend], and the repository it serves: the room is
     /// what writes the log a reload reads back.
     Future<(ChatRoom, ChatRepository)> roomOver(BuiltinBackend backend) async {
-      final store = FileChatStore(config);
+      final data = AppData(config);
+      final store = FileChatStore(config, data);
       await store.saveState(makeState(chatId));
       final repo = ChatRepository(
         store,
         backend,
-        AppData(config),
+        data,
         appSettings: (_) => AppSettings(
           defaultProviderId: "fake",
           defaultModelId: "fake-model",

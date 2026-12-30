@@ -10,6 +10,7 @@ import "package:clock/clock.dart";
 import "package:entoli_core/model/app_data.dart";
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/chat_log.dart";
+import "package:entoli_core/model/chat_log_node.dart" show ChatLogNode;
 import "package:entoli_core/model/chat_meta.dart";
 import "package:entoli_core/model/chat_repository.dart";
 import "package:entoli_core/model/config.dart";
@@ -471,7 +472,7 @@ void main() {
         requestId: "q",
         chatId: _chat,
         fromLine: 2,
-        sharedHash: ChatFiles.hashOfLog(log.take(2)),
+        sharedHash: ChatLogNode.hash(log.take(2)),
       ),
     );
     final answer = link.sent.single as SyncCopyIndex;
@@ -812,7 +813,7 @@ class _Device {
     final data = AppData(config, deviceId: hub.identity.id, remoteWriter: hub);
     hub.data = data;
     final repo = ChatRepository(
-      FileChatStore(config),
+      FileChatStore(config, data),
       FakeBackend(),
       data,
       appSettings: (_) => AppSettings(),

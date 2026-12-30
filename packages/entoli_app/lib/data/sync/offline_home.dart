@@ -3,6 +3,7 @@ import "dart:typed_data";
 
 import "package:entoli_core/model/builtin_project.dart" show keepsOffline;
 import "package:entoli_core/model/chat_log.dart";
+import "package:entoli_core/model/chat_log_node.dart" show ChatLogNode;
 import "package:entoli_core/model/chat_repository.dart";
 import "package:entoli_core/model/keyed_queue.dart";
 import "package:entoli_core/model/log.dart";
@@ -306,5 +307,5 @@ extension on SyncCopyRequest {
       meta.isNotEmpty;
 
   bool begins(List<ChatRecord> log) =>
-      ChatFiles.logBegins(log, fromLine, sharedHash);
+      ChatLogNode.begins(log, fromLine, sharedHash);
 }

@@ -1,11 +1,9 @@
-import "dart:convert";
 import "dart:typed_data";
 
 import "package:crypto/crypto.dart";
 import "package:file/file.dart";
 import "package:path/path.dart" as p;
 
-import "../model/chat_log.dart";
 import "../model/config.dart";
 import "../model/documents.dart" show writeThroughRename, writingSuffix;
 import "../model/file_errors.dart";
@@ -79,14 +77,6 @@ class ChatFiles {
   }
 
   static String hashOf(List<int> bytes) => sha256.convert(bytes).toString();
-
-  /// What two devices' logs are told to begin alike by.
-  static String hashOfLog(Iterable<ChatRecord> records) =>
-      hashOf(utf8.encode(encodeLog(records)));
-
-  /// Whether [log] begins with the [lines] whose [hashOfLog] is [hash].
-  static bool logBegins(List<ChatRecord> log, int lines, String? hash) =>
-      lines == 0 || lines <= log.length && hashOfLog(log.take(lines)) == hash;
 }
 
 typedef ChatFile = ({String hash, int size});
@@ -123,9 +113,6 @@ class ChatFolder {
   }
 
   File get _log => _fs.file(_files._config.convFile(chatId, project: project));
-
-  Future<void> writeLog(Iterable<ChatRecord> records) =>
-      writeThroughRename(_fs, _log.path, utf8.encode(encodeLog(records)));
 
   /// Whether the files and the log come to more than [bytes].
   Future<bool> exceeds(int bytes) async {

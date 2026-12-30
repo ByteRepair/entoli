@@ -2,12 +2,12 @@ import "dart:async";
 
 import "package:collection/collection.dart" show ListExtensions;
 import "package:entoli_core/model/chat_log.dart" show ChatRecord, PartRecord;
+import "package:entoli_core/model/chat_log_node.dart" show ChatLogNode;
 import "package:entoli_core/model/chat_repository.dart";
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/models.dart"
     show ArtifactPart, ChatState, ChatStateWithoutDraft;
 import "package:entoli_core/model/sync/protocol.dart";
-import "package:entoli_core/store/chat_files.dart" show ChatFiles;
 
 import "artifact_bytes.dart";
 import "chat_resources.dart";
@@ -356,7 +356,7 @@ class ChatMirroring implements SyncFeature {
     String? sharedHash,
   ) => switch (sharedHash) {
     null => fromLine.clamp(0, records.length),
-    _ when ChatFiles.logBegins(records, fromLine, sharedHash) => fromLine,
+    _ when ChatLogNode.begins(records, fromLine, sharedHash) => fromLine,
     _ => 0,
   };
 

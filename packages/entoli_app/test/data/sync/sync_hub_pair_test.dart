@@ -41,7 +41,7 @@ import "package:entoli_core/model/sync/protocol.dart";
 import "package:entoli_core/model/sync/workspace_call.dart";
 import "package:entoli_core/model/workspace.dart" show WorkspaceText;
 import "package:entoli_app/providers.dart"
-    show syncHubProvider, appDataProvider, appSettingsProvider;
+    show syncHubProvider, appSettingsProvider;
 import "package:entoli_app/app/chat/chat_providers.dart";
 import "package:entoli_app/app/settings_sync.dart"
     show settingsSyncDriverProvider;
@@ -261,11 +261,13 @@ void main() {
   /// FileChatStore, whose head, meta and log go through three separate store
   /// calls.
   test("a chat on a real store mirrors with its records", () async {
+    final disk = await AppConfig.load(
+      const LocalFileSystem(),
+      "${tempDir.path}/disk",
+    );
     final onDisk = await _Device.create(
       "${tempDir.path}/disk",
-      store: FileChatStore(
-        await AppConfig.load(const LocalFileSystem(), "${tempDir.path}/disk"),
-      ),
+      store: FileChatStore(disk, AppData(disk)),
     );
     addTearDown(onDisk.hub.dispose);
 
@@ -2255,7 +2257,7 @@ void main() {
         final app = TestApp.create(
           hub: device.hub,
           config: device.config,
-          overrides: [appDataProvider.overrideWithValue(device.data)],
+          data: device.data,
         );
         addTearDown(app.dispose);
         app.container.read(settingsSyncDriverProvider);

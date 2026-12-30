@@ -168,6 +168,7 @@ class TestApp {
     AppUpdateHost updateHost = const UnavailableAppUpdateHost(),
     AppMenus menus = const NoAppMenus(),
     ChatStore? store,
+    AppData? data,
     Shell? shell,
     FakeFileHandoff? handoff,
     Stream<Uri> links = const Stream.empty(),
@@ -206,6 +207,7 @@ class TestApp {
     List<SetupSource> setupSources = builtInSetupSources,
   }) {
     config ??= tempConfig();
+    data ??= AppData(config);
     if (modelCatalogCached) {
       seedCatalog([
         ...testProviderModels,
@@ -236,7 +238,9 @@ class TestApp {
     final backups = FakeBackupHandoff();
     addTearDown(backups.dispose);
     final restart = FakeAppRestart();
-    final chats = store ?? FileChatStore(config);
+    // One store for the whole test: the app's settings and the chats' logs are
+    // read and written through the same one, as they are in the app.
+    final chats = store ?? FileChatStore(config, data);
     final linkOpener = FakeLinkOpener();
     final speech = voice ?? FakeVoice();
     final liveDevices = FakeLiveDevices();
@@ -302,6 +306,7 @@ class TestApp {
           setupSourcesProvider.overrideWithValue(setupSources),
           appTranslationOverride,
           chatStoreProvider.overrideWithValue(chats),
+          appDataProvider.overrideWithValue(data),
           agentBackendProvider.overrideWithValue(backend),
           retryBackoffProvider.overrideWithValue(retry.call),
           chatSubAgentsProvider.overrideWith(

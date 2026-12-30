@@ -5,31 +5,25 @@ See `../AGENTS.md` for the rest of the model notes.
 ## The store
 
 `AppData` (`packages/entoli_core/lib/model/app_data.dart`) is what every
-settings document is read and written through — this device's and the copy
-kept of each paired device's. A document is addressed by its `SettingAddress`:
-its `SettingsOrigin`, its level, its project and its chat. The namespaces are
-the `DataNamespace` enum, one per level (`DataNamespace.of(scope)`): `settings`
-(`settings.json`), `projectSettings` (`projects/<p>/project.json`) and
-`chatMeta` (`<chat>/meta.json`). `DataNamespace.replication` says how a
-namespace's data reaches another device: a document's travels as stamped keys,
-and the one namespace that is not a document, `chatLog`, on its own wire, which
-the chat mirror serves (`mirroring.md` in `packages/entoli_app/lib/data/sync/`);
-`SyncHub._featureFor` routes those arms to it.
-The store holds the documents only (`DataNamespace.documents`), and only they
-are what a peer's offer or write may name (`DataNamespace.named`).
+settings document and chat log is read and written through — this device's and
+the copy kept of each paired device's. A document is addressed by its
+`SettingAddress`: its `SettingsOrigin`, its level, its project and its chat.
+The namespaces are the `DataNamespace` enum, one per level
+(`DataNamespace.of(scope)`): `settings` (`settings.json`), `projectSettings`
+(`projects/<p>/project.json`) and `chatMeta` (`<chat>/meta.json`). The store
+holds the documents only (`DataNamespace.documents`), and only they are what a
+peer's offer or write may name (`DataNamespace.named`): a document crosses as
+stamped keys, and the one namespace that is not a document, `chatLog`, crosses
+on its own wire, which the chat mirror serves (`mirroring.md` in
+`packages/entoli_app/lib/data/sync/`; `SyncHub._featureFor` routes those arms to
+it).
 
-Where the replica of a paired device's document is kept follows from its
-level: `AppData._path` files the app's and a project's under their namespace's
-own folder, and answers null — memory alone — for a chat's, whose files are its
-home device's and are never kept here.
-
-This device's origin reads and writes the files the app always had. A paired
-device's origin, `SettingsOrigin.device(id)`, is the replica the sync layer
-fills — `sync/<deviceId>/settings/settings.json` for its app settings and
-`sync/<deviceId>/projectSettings/<project>.json` for a project's, so
-`away: cached` answers the last value it sent across a restart — memory alone
-for its chats; a write aimed at that device goes through `RemoteWriter` to its
-owner.
+Where each namespace's bytes live, how they are made and which copy is kept are
+the node's: `DocumentNode` for the three levels above, `ChatLogNode` for
+`chatLog` — see `../data.md`. A paired device's origin,
+`SettingsOrigin.device(id)`, is the replica the sync layer fills, so
+`away: cached` answers the last value it sent across a restart; a write aimed
+at that device goes through `RemoteWriter` to its owner.
 
 `AppData` holds each document once, keyed by origin, namespace, project and
 chat, and reloads it when the text under it changes (a notifier's save through

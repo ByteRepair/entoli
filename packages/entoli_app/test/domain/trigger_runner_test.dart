@@ -34,13 +34,16 @@ void main() {
     if (tmp.existsSync()) tmp.deleteSync(recursive: true);
   });
 
-  ChatRepository repo() => ChatRepository(
-    FileChatStore(config),
-    FakeBackend(),
-    AppData(config),
-    appSettings: (_) =>
-        AppSettings(defaultProviderId: "anthropic", defaultModelId: "claude"),
-  );
+  ChatRepository repo() {
+    final data = AppData(config);
+    return ChatRepository(
+      FileChatStore(config, data),
+      FakeBackend(),
+      data,
+      appSettings: (_) =>
+          AppSettings(defaultProviderId: "anthropic", defaultModelId: "claude"),
+    );
+  }
 
   /// The runner with its callbacks and fake driver captured for assertions.
   (TriggerRunner, List<Trigger>, FakeTurnSender) runner(

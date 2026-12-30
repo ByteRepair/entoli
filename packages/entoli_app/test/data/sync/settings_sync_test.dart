@@ -4,6 +4,7 @@ import "dart:convert";
 import "package:clock/clock.dart";
 import "package:entoli_app/data/sync/settings_sync.dart";
 import "package:entoli_core/model/app_data.dart";
+import "package:entoli_core/model/data_node.dart";
 import "package:entoli_core/model/mcp_server_config.dart";
 import "package:entoli_core/model/profile.dart";
 import "package:entoli_core/model/settings/address.dart";

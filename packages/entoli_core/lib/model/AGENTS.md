@@ -62,6 +62,12 @@ See `packages/entoli_core/lib/model/on-disk.md` — "Migrations". Read it when a
 See `packages/entoli_core/lib/model/on-disk.md` — "Projects". Read it when changing projects or the
 workspaces.
 
+## The data store
+
+See `packages/entoli_core/lib/model/data.md` — "The store", "A node",
+"`DocumentNode`", "`ChatLogNode`" and "What owns what". Read it when changing
+`AppData`, a node, or where a namespace's bytes live.
+
 ## The automatic update
 
 See `packages/entoli_core/lib/model/update.md` — "The automatic update". Read it when changing the

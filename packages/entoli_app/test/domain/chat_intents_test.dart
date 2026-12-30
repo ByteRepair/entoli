@@ -70,10 +70,11 @@ void main() {
   setUp(() {
     tmp = Directory.systemTemp.createTempSync("chat_intents_test_");
     config = AppConfig.forDirectory(const LocalFileSystem(), tmp.path);
+    final data = AppData(config);
     repo = ChatRepository(
-      FileChatStore(config),
+      FileChatStore(config, data),
       FakeBackend(),
-      AppData(config),
+      data,
       appSettings: (_) =>
           AppSettings(defaultProviderId: "anthropic", defaultModelId: "m"),
     );

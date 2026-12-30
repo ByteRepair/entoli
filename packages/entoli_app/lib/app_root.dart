@@ -264,7 +264,11 @@ class AppSession {
       ),
     );
     final revisions = ArtifactRevisions();
-    final store = platform.createChatStore(config, revisions: revisions);
+    final store = platform.createChatStore(
+      config,
+      appData,
+      revisions: revisions,
+    );
     // One library per project: the default's is the base set every other
     // project inherits, and a project's own overrides same-named default
     // entries for that project alone. Built once at startup so nothing

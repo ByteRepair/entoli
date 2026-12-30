@@ -1,4 +1,4 @@
-import "package:entoli_core/model/app_data.dart";
+import "package:entoli_core/model/data_node.dart";
 import "package:entoli_core/model/llm_provider.dart";
 import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/settings/setting.dart";
@@ -211,16 +211,15 @@ void main() {
     expect(readCold.single.env, isEmpty);
   });
 
-  test("the store holds the documents, and a chat's log is none of them", () {
-    // A document per settings level, and the store holds those alone.
+  test("a document per settings level, and a chat's log none of them", () {
+    // A document per settings level; a peer's offer or write may name one of
+    // those, and a chat's log travels on its own wire instead.
     for (final scope in SettingScope.values) {
       expect(DataNamespace.documents, contains(DataNamespace.of(scope)));
       expect(DataNamespace.of(scope).scope, scope);
     }
     expect(DataNamespace.values, containsAll(DataNamespace.documents));
     expect(DataNamespace.documents, isNot(contains(DataNamespace.chatLog)));
-    expect(DataNamespace.chatLog.replication, DataReplication.log);
-    // A peer's offer or write may name a document only.
     for (final namespace in DataNamespace.documents) {
       expect(DataNamespace.named(namespace.name), same(namespace));
     }

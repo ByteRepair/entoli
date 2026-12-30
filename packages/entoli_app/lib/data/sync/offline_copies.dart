@@ -3,6 +3,7 @@ import "dart:typed_data";
 
 import "package:entoli_core/model/builtin_project.dart" show keepsOffline;
 import "package:entoli_core/model/chat_log.dart" show ChatRecord;
+import "package:entoli_core/model/chat_log_node.dart" show ChatLogNode;
 import "package:entoli_core/model/chat_repository.dart";
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/offline_project.dart";
@@ -403,7 +404,7 @@ class OfflineCopies {
       chatId: chatId,
       byDefault: byDefault(),
       fromLine: sent.lines,
-      sharedHash: sent.lines == 0 ? null : ChatFiles.hashOfLog(sent.shared),
+      sharedHash: sent.lines == 0 ? null : ChatLogNode.hash(sent.shared),
       records: sent.added.toList(),
       changes: changes,
       title: head?.title == copy.state.title ? null : head?.title,
@@ -436,7 +437,7 @@ class OfflineCopies {
     await _takeProject(copy.project, answer);
     if (isOver()) return false;
     final log = [...?sent?.shared, ...answer.records];
-    await folder.writeLog(log);
+    await _repo.rewriteLog(chatId, log, project: copy.project);
     copy.lines = log.length;
     return _Taking(
       copy,

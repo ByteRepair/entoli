@@ -9,6 +9,7 @@ import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/chat_meta.dart";
 import "package:entoli_core/model/chat_log.dart" show ChatRecord;
 import "package:entoli_core/model/chat_repository.dart";
+import "package:entoli_core/model/data_node.dart" show DataNamespace;
 import "package:entoli_core/model/models.dart"
     show Attachment, Chat, ChatState, ToolApproval;
 import "package:entoli_core/model/offline_project.dart" show isOfflineProject;

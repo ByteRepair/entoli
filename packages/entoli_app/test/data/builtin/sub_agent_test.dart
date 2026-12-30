@@ -135,7 +135,8 @@ void main() {
     opened = [];
     chats = {};
     sessionStates = StreamController.broadcast(sync: true);
-    store = _HeldStore(config);
+    final data = AppData(config);
+    store = _HeldStore(config, data);
     final library = PromptLibrary([
       for (final name in ["athena", "general"])
         PromptDocument.parse(CompletionKind.agent, name, "You help."),
@@ -190,7 +191,7 @@ void main() {
     repo = ChatRepository(
       store,
       backend,
-      AppData(config),
+      data,
       appSettings: (_) => AppSettings(
         defaultProviderId: "fake",
         defaultModelId: "fake-model",
@@ -743,7 +744,7 @@ void main() {
     /// What a kill leaves of the sub-agent: its ask, and a reply with
     /// something in it and no `turnEnd` closing it.
     Future<void> seedKilledSubAgent(String text) =>
-        FileChatStore(config).appendSubAgentRecords(
+        FileChatStore(config, AppData(config)).appendSubAgentRecords(
           chatId,
           "task-1",
           recordsOf([
@@ -1080,7 +1081,7 @@ void main() {
       await TrackedDisk.atRest();
       opened.clear();
       // Gone from the disk, as a run before this one left it.
-      await FileChatStore(config).delete(chatId);
+      await FileChatStore(config, AppData(config)).delete(chatId);
 
       await chatRoom(started.id).ask(
         repo.composeUserPrompt(
@@ -2183,7 +2184,7 @@ void main() {
     test("what a chat had unheard when the app went is kept for the next "
         "launch, until it is heard", () async {
       await wire([]);
-      final store = FileChatStore(config);
+      final store = FileChatStore(config, AppData(config));
       const report = SubAgentReport(
         agentId: "s1",
         agent: "general",
@@ -2215,7 +2216,7 @@ void main() {
     test("a kept file that cannot be read is written over, and the chat "
         "still opens", () async {
       await wire([]);
-      final store = FileChatStore(config);
+      final store = FileChatStore(config, AppData(config));
       // Not UTF-8: the read itself throws.
       File(config.unheardFile(chatId)).writeAsBytesSync([0xff, 0xfe, 0xfd]);
 
@@ -2242,7 +2243,7 @@ void main() {
     test("a chat a kept report would wake is one to open at launch; one "
         "that wakes nobody is not", () async {
       await wire([]);
-      final store = FileChatStore(config);
+      final store = FileChatStore(config, AppData(config));
       Future<void> keep(SubAgentReport report) async {
         final inboxes = ChatInboxes(store);
         inboxes.forChat(chatId).post(report);

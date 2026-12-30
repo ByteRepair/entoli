@@ -23,12 +23,15 @@ void main() {
   late AppConfig config;
   late FakeBackend backend;
 
-  ChatRepository repoWith(AppSettings settings) => ChatRepository(
-    FileChatStore(config),
-    backend,
-    AppData(config),
-    appSettings: (_) => settings,
-  );
+  ChatRepository repoWith(AppSettings settings) {
+    final data = AppData(config);
+    return ChatRepository(
+      FileChatStore(config, data),
+      backend,
+      data,
+      appSettings: (_) => settings,
+    );
+  }
 
   setUp(() {
     tmp = Directory.systemTemp.createTempSync("memory_settings_test_");

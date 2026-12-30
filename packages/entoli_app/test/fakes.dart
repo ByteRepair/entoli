@@ -1244,6 +1244,13 @@ class FakeChatStore implements ChatStore {
       _logs.putIfAbsent(chatId, () => []).addAll(records);
 
   @override
+  Future<void> rewriteLog(
+    String chatId,
+    Iterable<ChatRecord> records, {
+    String? project,
+  }) async => _logs[chatId] = records.toList();
+
+  @override
   Future<void> saveState(ChatState state) async => _states[state.id] = state;
 
   @override

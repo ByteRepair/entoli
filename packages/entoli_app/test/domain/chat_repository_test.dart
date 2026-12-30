@@ -52,15 +52,18 @@ void main() {
     ProjectFolders projectFolders = const ProjectFolders.none(),
     bool Function(ModelChoice pick)? modelHere,
     FileChatStore? store,
-  }) => ChatRepository(
-    store ?? FileChatStore(config),
-    backend,
-    AppData(config),
-    appSettings: (_) => settings,
-    libraryFor: library == null ? null : (_) => library,
-    projectFolders: (_) => projectFolders,
-    modelHere: modelHere ?? (_) => true,
-  );
+  }) {
+    final data = AppData(config);
+    return ChatRepository(
+      store ?? FileChatStore(config, data),
+      backend,
+      data,
+      appSettings: (_) => settings,
+      libraryFor: library == null ? null : (_) => library,
+      projectFolders: (_) => projectFolders,
+      modelHere: modelHere ?? (_) => true,
+    );
+  }
 
   /// An agent whose file names [choice] as its preferred LLM.
   PromptDocument agentWithPreferred(String name, ModelChoice choice) =>
@@ -1006,7 +1009,10 @@ void main() {
     expect(rewound.cardStates.of("c-r2"), isNull);
 
     await repo.cards.save();
-    final onDisk = await FileChatStore(config).loadCardStates(id);
+    final onDisk = await FileChatStore(
+      config,
+      AppData(config),
+    ).loadCardStates(id);
     expect(onDisk.of("c-r1"), {"page": 1});
     expect(onDisk.of("c-r2"), isNull);
   });
@@ -1017,7 +1023,7 @@ void main() {
     final id = chat.state.id;
     final dir = config.chatDir(id);
     await repo.cards.move(id, "call-1", {"page": 1});
-    final store = FileChatStore(config);
+    final store = FileChatStore(config, AppData(config));
 
     await repo.deleteChat(id);
     await store.saveCardStates(id, CardStates.none.moved("call-1", {})!);
@@ -1263,7 +1269,7 @@ void main() {
     late _HeldProjectStore store;
     late ChatRepository repo;
     setUp(() {
-      store = _HeldProjectStore(config);
+      store = _HeldProjectStore(config, AppData(config));
       repo = repoWith(AppSettings(), store: store);
     });
 
@@ -1823,7 +1829,7 @@ void main() {
 /// A store whose look for a chat's project can be held, so a save and a
 /// delete are made to overlap.
 class _HeldProjectStore extends FileChatStore {
-  _HeldProjectStore(super.config);
+  _HeldProjectStore(super.config, super.data);
 
   final _holds = <Completer<void>>[];
 

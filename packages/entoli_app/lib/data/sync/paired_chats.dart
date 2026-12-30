@@ -2,6 +2,7 @@ import "dart:async";
 
 import "package:entoli_core/model/app_data.dart";
 import "package:entoli_core/model/chat_log.dart" show ChatRecord, chatFrom;
+import "package:entoli_core/model/chat_log_node.dart" show ChatLogNode;
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/models.dart"
     show CardStates, Chat, ChatState, ToolApproval;
@@ -11,7 +12,6 @@ import "package:entoli_core/model/settings/origin.dart";
 import "package:entoli_core/model/sub_agents.dart" show RunningSubAgent;
 import "package:entoli_core/model/sync/protocol.dart"
     show SyncAsk, SyncChatSnapshot, SyncSteering;
-import "package:entoli_core/store/chat_files.dart" show ChatFiles;
 import "package:flutter/foundation.dart";
 
 import "copy_transfers.dart";
@@ -84,7 +84,7 @@ class MirrorChat {
   /// What an open asks from: the records held, and the hash proving them.
   ({int fromLine, String? sharedHash}) get resumeAt => (
     fromLine: records.length,
-    sharedHash: records.isEmpty ? null : ChatFiles.hashOfLog(records),
+    sharedHash: records.isEmpty ? null : ChatLogNode.hash(records),
   );
 
   /// The home device answered an open: its records follow from [fromLine],
