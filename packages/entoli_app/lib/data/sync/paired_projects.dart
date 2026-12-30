@@ -2,7 +2,6 @@ import "dart:async";
 
 import "package:flutter/foundation.dart";
 
-import "package:entoli_core/model/app_data.dart";
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/project.dart"
     show ProjectRef, everyProject, isProjectName;
@@ -37,16 +36,12 @@ class RemoteProject {
 
 /// A paired device's projects, both followed here and served for others.
 class PairedProjects implements SyncFeature {
-  PairedProjects(this._host, this._offline, this._data);
+  PairedProjects(this._host, this._offline);
 
   final SyncHost _host;
 
   /// Where a kept chat's project is written while its device is away.
   final OfflineChats Function() _offline;
-
-  /// The store a project's settings document lives in; null until the
-  /// container has bound it.
-  final AppData? Function() _data;
 
   /// Per device, the projects it named last, kept while it is away so one
   /// open is not taken for gone.
@@ -119,7 +114,7 @@ class PairedProjects implements SyncFeature {
       _updates.add(project);
       return null;
     }
-    final data = _data();
+    final data = _host.settings.data;
     if (data == null) return "settings are not loaded here";
     final refused = await SettingsRepo(data).writeAll(
       settings.doc,
@@ -304,7 +299,7 @@ class PairedProjects implements SyncFeature {
     if (turns == null) return;
     if (settings) {
       // [peer] is told what this device holds of [project]'s settings document.
-      await _host.shareSettings?.call(
+      await _host.settings.offer(
         peer.deviceId,
         SettingAddress.project(SettingsOrigin.here, project: project),
       );

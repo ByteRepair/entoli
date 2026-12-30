@@ -82,16 +82,10 @@ class _Device {
   _Device(
     this.id,
     Future<void> Function(String, SyncMessage) send, {
-    SettingsLedger? ledger,
     Future<DateTime?> Function(String)? pairedAt,
   }) : data = AppData(memoryConfig(), deviceId: id) {
     sync =
-        SettingsSync(
-            selfId: id,
-            ledger: ledger ?? _Ledger(),
-            send: send,
-            pairedAt: pairedAt,
-          )
+        SettingsSync(selfId: id, ledger: ledger, send: send, pairedAt: pairedAt)
           ..data = data
           ..nodeFields.nodes = nodes;
   }
@@ -99,6 +93,7 @@ class _Device {
   final String id;
   final AppData data;
   final nodes = _Nodes({});
+  final ledger = _Ledger();
   late final SettingsSync sync;
 
   SettingsDocument get doc =>
@@ -120,11 +115,8 @@ class _Device {
 
 /// Two devices wired to each other through JSON.
 class _Pair {
-  _Pair({
-    SettingsLedger? ledgerA,
-    Future<DateTime?> Function(String)? pairedAtA,
-  }) {
-    a = _Device("A", _send("A"), ledger: ledgerA, pairedAt: pairedAtA);
+  _Pair({Future<DateTime?> Function(String)? pairedAtA}) {
+    a = _Device("A", _send("A"), pairedAt: pairedAtA);
     b = _Device("B", _send("B"));
   }
 
@@ -169,6 +161,31 @@ class _Ledger implements SettingsLedger {
   Future<void> forget(String peerId) async => states.remove(peerId);
 }
 
+/// One remote MCP server as a node holds it, with the sync turned on.
+const _servers = <String, Map<String, Object?>>{
+  "mcp": {"on": true},
+  "mcp:r1": {
+    "id": "r1",
+    "name": "github",
+    "type": "http",
+    "url": "https://mcp.example/mcp",
+  },
+};
+
+/// [_servers]' server as a replica decodes it.
+final _shared = RemoteMcpServer(
+  id: "r1",
+  name: "github",
+  url: Uri.parse("https://mcp.example/mcp"),
+);
+
+/// A field as a peer writes it: the value, and the owner's stamp it read, if
+/// any.
+Map<String, Object?> _field(Object? value, [DateTime? read]) => {
+  "v": value,
+  if (read != null) ...{"at": read.millisecondsSinceEpoch, "by": "A"},
+};
+
 void main() {
   late _Pair pair;
   late _Device a, b;
@@ -202,6 +219,19 @@ void main() {
     await connect();
     await a.sync.choose("B", "A");
     await settle();
+  }
+
+  /// [fields] written to [to] by the other device; the reply [to] sent back.
+  Future<SyncReply> writeTo(
+    _Device to,
+    Map<String, Map<String, Object?>> fields, {
+    String namespace = "settings",
+  }) async {
+    await to.sync.receivedWrite(
+      to == a ? "B" : "A",
+      SyncDataWrite(requestId: "r", namespace: namespace, fields: fields),
+    );
+    return pair.sent[to.id]!.last as SyncReply;
   }
 
   test("nothing is synced until a precedence is chosen", () async {
@@ -347,17 +377,9 @@ void main() {
         a.data.document(SettingAddress.app(SettingsOrigin.device("B"))).isEmpty,
         isTrue,
       );
-      await a.sync.receivedWrite(
-        "B",
-        SyncDataWrite(
-          requestId: "r0",
-          namespace: "chatLog",
-          fields: {
-            SettingKeys.totalContext.key: {"v": 1000000},
-          },
-        ),
-      );
-      final refused = pair.sent["A"]!.last as SyncReply;
+      final refused = await writeTo(a, {
+        SettingKeys.totalContext.key: _field(1000000),
+      }, namespace: "chatLog");
       expect(refused.ok, isFalse);
       expect(refused.reason, contains("chatLog"));
       expect(a.read(SettingKeys.totalContext), isNull);
@@ -366,17 +388,9 @@ void main() {
 
   test("a peer's write to this device's own key is refused", () async {
     await connect();
-    await b.sync.receivedWrite(
-      "A",
-      SyncDataWrite(
-        requestId: "r1",
-        namespace: "settings",
-        fields: {
-          SettingKeys.appTheme.key: {"v": "dark"},
-        },
-      ),
-    );
-    final refused = pair.sent["B"]!.last as SyncReply;
+    final refused = await writeTo(b, {
+      SettingKeys.appTheme.key: _field("dark"),
+    });
     expect(refused.ok, isFalse);
     expect(refused.reason, contains("own"));
     expect(b.read(SettingKeys.appTheme), isNull);
@@ -384,17 +398,9 @@ void main() {
 
   test("a peer's write to a shared key lands here and goes out", () async {
     await joined();
-    await b.sync.receivedWrite(
-      "A",
-      SyncDataWrite(
-        requestId: "r2",
-        namespace: "settings",
-        fields: {
-          SettingKeys.totalContext.key: {"v": 1000000},
-        },
-      ),
-    );
-    final reply = pair.sent["B"]!.last as SyncReply;
+    final reply = await writeTo(b, {
+      SettingKeys.totalContext.key: _field(1000000),
+    });
     expect(reply.ok, isTrue);
     expect(b.read(SettingKeys.totalContext), 1000000);
     await settle();
@@ -402,22 +408,11 @@ void main() {
   });
 
   test("the ledger keeps hashes, not keys", () async {
-    final ledger = _Ledger();
-    final pair = _Pair(ledgerA: ledger);
-    final a = pair.a, b = pair.b;
-    a.nodes.items = {
-      "provider:x": {"name": "X", "key": "kx"},
-    };
-    b.nodes.items = {
-      "provider:y": {"name": "Y", "key": "ky"},
-    };
-    await a.sync.greet("B");
-    await b.sync.greet("A");
-    await settle();
-    await a.sync.choose("B", "A");
-    await settle();
-    expect(ledger.states["B"], isNot(contains("kx")));
-    expect(ledger.states["B"], isNot(contains("ky")));
+    await joined();
+    expect(
+      a.ledger.states["B"],
+      allOf(isNotNull, isNot(contains("kx")), isNot(contains("ky"))),
+    );
   });
 
   test("a second edit made before the first's reply is kept", () async {
@@ -467,15 +462,7 @@ void main() {
   });
 
   test("a kind the pair stopped sharing is renewed when it comes back", () async {
-    const servers = {
-      "mcp": {"on": true},
-      "mcp:r1": {
-        "id": "r1",
-        "name": "github",
-        "url": "https://mcp.example/mcp",
-      },
-    };
-    a.nodes.items = {...a.nodes.items, ...servers};
+    a.nodes.items = {...a.nodes.items, ..._servers};
     b.nodes.items = {...a.nodes.items};
     await a.set(SettingKeys.syncMcpServers, true);
     await b.set(SettingKeys.syncMcpServers, true);
@@ -493,10 +480,10 @@ void main() {
     expect(b.nodes.renewals, isEmpty);
     // B keeps its own servers: a kind left out is not read as having been
     // removed.
-    b.nodes.items = {...b.nodes.items, ...servers};
+    b.nodes.items = {...b.nodes.items, ..._servers};
 
     // A takes the sync up again: the pair shares the kind anew.
-    a.nodes.items = {...a.nodes.items, ...servers};
+    a.nodes.items = {...a.nodes.items, ..._servers};
     a.sync.changed();
     await settle();
     expect(b.nodes.renewals, contains(SettingKeys.mcpServers));
@@ -513,59 +500,17 @@ void main() {
     await settle();
     // A write carrying the stamp its sender read, from a clock a month behind.
     final behind = DateTime.utc(2025, 12, 1);
-    await withClock(Clock.fixed(behind), () async {
-      await a.sync.receivedWrite(
-        "B",
-        SyncDataWrite(
-          requestId: "r9",
-          namespace: "settings",
-          fields: {
-            SettingKeys.totalContext.key: {
-              "v": 2000000,
-              "at": day.millisecondsSinceEpoch,
-              "by": "A",
-            },
-          },
-        ),
-      );
-    });
-    expect((pair.sent["A"]!.last as SyncReply).ok, isTrue);
+    final reply = await withClock(
+      Clock.fixed(behind),
+      () => writeTo(a, {SettingKeys.totalContext.key: _field(2000000, day)}),
+    );
+    expect(reply.ok, isTrue);
     expect(a.read(SettingKeys.totalContext), 2000000);
     // The owner stamps what it lands with its own clock.
     expect(
       a.doc.stampOf(SettingKeys.totalContext.key)?.at,
       behind.millisecondsSinceEpoch,
     );
-  });
-
-  test("a key the owner moved since it was read is refused", () async {
-    await joined();
-    final day = DateTime.utc(2026, 1, 10);
-    await withClock(Clock.fixed(day), () async {
-      await a.set(SettingKeys.totalContext, 500000);
-    });
-    await settle();
-    await withClock(Clock.fixed(DateTime.utc(2026, 1, 11)), () async {
-      await a.set(SettingKeys.totalContext, 1000000);
-    });
-    await a.sync.receivedWrite(
-      "B",
-      SyncDataWrite(
-        requestId: "r10",
-        namespace: "settings",
-        fields: {
-          SettingKeys.totalContext.key: {
-            "v": 2000000,
-            "at": day.millisecondsSinceEpoch,
-            "by": "A",
-          },
-        },
-      ),
-    );
-    final reply = pair.sent["A"]!.last as SyncReply;
-    expect(reply.ok, isFalse);
-    expect(reply.reason, contains("totalContext"));
-    expect(a.read(SettingKeys.totalContext), 1000000);
   });
 
   test("an item key the owner moved since it was read is refused", () async {
@@ -578,26 +523,18 @@ void main() {
     );
     await a.data.persist(SettingAddress.app(SettingsOrigin.here));
     await settle();
-    await a.sync.receivedWrite(
-      "B",
-      SyncDataWrite(
-        requestId: "r12",
-        namespace: "settings",
-        fields: {
-          SettingKeys.llmProviders.key: {
-            "v": const <Object?>[],
-            "at": DateTime.utc(2026, 1, 9).millisecondsSinceEpoch,
-            "by": "A",
-          },
-        },
+    final reply = await writeTo(a, {
+      SettingKeys.llmProviders.key: _field(
+        const <Object?>[],
+        DateTime.utc(2026, 1, 9),
       ),
-    );
-    final reply = pair.sent["A"]!.last as SyncReply;
+    });
     expect(reply.ok, isFalse);
     expect(reply.reason, contains("llmProviders"));
   });
 
-  test("a group with one stale key lands whole or not at all", () async {
+  test("a write with one key the owner moved since it was read is refused "
+      "whole", () async {
     await joined();
     final day = DateTime.utc(2026, 1, 10);
     await withClock(Clock.fixed(day), () async {
@@ -608,27 +545,12 @@ void main() {
     await withClock(Clock.fixed(DateTime.utc(2026, 1, 11)), () async {
       await a.set(SettingKeys.totalContext, 1000000);
     });
-    await a.sync.receivedWrite(
-      "B",
-      SyncDataWrite(
-        requestId: "r11",
-        namespace: "settings",
-        fields: {
-          SettingKeys.tone.key: {
-            "v": "kind",
-            "at": day.millisecondsSinceEpoch,
-            "by": "A",
-          },
-          SettingKeys.totalContext.key: {
-            "v": 2000000,
-            "at": day.millisecondsSinceEpoch,
-            "by": "A",
-          },
-        },
-      ),
-    );
-    final reply = pair.sent["A"]!.last as SyncReply;
+    final reply = await writeTo(a, {
+      SettingKeys.tone.key: _field("kind", day),
+      SettingKeys.totalContext.key: _field(2000000, day),
+    });
     expect(reply.ok, isFalse);
+    expect(reply.reason, contains("totalContext"));
     expect(a.read(SettingKeys.tone), Tone.formal);
     expect(a.read(SettingKeys.totalContext), 1000000);
   });
@@ -834,16 +756,7 @@ void main() {
   test(
     "turning MCP sharing off clears the shared servers from the replica",
     () async {
-      const servers = <String, Map<String, Object?>>{
-        "mcp": {"on": true},
-        "mcp:r1": {
-          "id": "r1",
-          "name": "github",
-          "type": "http",
-          "url": "https://mcp.example/mcp",
-        },
-      };
-      a.nodes.items = {...a.nodes.items, ...servers};
+      a.nodes.items = {...a.nodes.items, ..._servers};
       b.nodes.items = {...a.nodes.items};
       await a.set(SettingKeys.syncMcpServers, true);
       await b.set(SettingKeys.syncMcpServers, true);
@@ -851,12 +764,7 @@ void main() {
       final replica = b.data.document(
         SettingAddress.app(SettingsOrigin.device("A")),
       );
-      final shared = RemoteMcpServer(
-        id: "r1",
-        name: "github",
-        url: Uri.parse("https://mcp.example/mcp"),
-      );
-      expect(replica.read(SettingKeys.mcpServers), [shared]);
+      expect(replica.read(SettingKeys.mcpServers), [_shared]);
 
       // A stops sharing them: its node reports none, as turning the gate off
       // makes it.
@@ -944,16 +852,7 @@ void main() {
 
   test("a node key a closed gate cleared cannot be brought back by an older "
       "offer, and no reply declares a withdrawal", () async {
-    const servers = <String, Map<String, Object?>>{
-      "mcp": {"on": true},
-      "mcp:r1": {
-        "id": "r1",
-        "name": "github",
-        "type": "http",
-        "url": "https://mcp.example/mcp",
-      },
-    };
-    a.nodes.items = {...a.nodes.items, ...servers};
+    a.nodes.items = {...a.nodes.items, ..._servers};
     await withClock(Clock.fixed(DateTime.utc(2026, 1, 1)), () async {
       await a.set(SettingKeys.syncMcpServers, true);
       await b.set(SettingKeys.syncMcpServers, true);
@@ -962,12 +861,7 @@ void main() {
     final replica = b.data.document(
       SettingAddress.app(SettingsOrigin.device("A")),
     );
-    final shared = RemoteMcpServer(
-      id: "r1",
-      name: "github",
-      url: Uri.parse("https://mcp.example/mcp"),
-    );
-    expect(replica.read(SettingKeys.mcpServers), [shared]);
+    expect(replica.read(SettingKeys.mcpServers), [_shared]);
     final opened = DateTime.utc(2026, 1, 1).millisecondsSinceEpoch;
     expect(replica.stampOf(SettingKeys.mcpServers.key), isNotNull);
 
@@ -996,7 +890,7 @@ void main() {
       SyncDataOffer(
         namespace: DataNamespace.settings.name,
         fields: {
-          SettingKeys.mcpServers.key: {"v": servers, "at": opened, "by": "A"},
+          SettingKeys.mcpServers.key: {"v": _servers, "at": opened, "by": "A"},
         },
       ),
     );
@@ -1017,13 +911,13 @@ void main() {
     }
 
     // The gate reopens: the servers come back at the gate's later stamp.
-    a.nodes.items = {...a.nodes.items, ...servers};
+    a.nodes.items = {...a.nodes.items, ..._servers};
     await withClock(Clock.fixed(DateTime.utc(2026, 1, 3)), () async {
       await a.set(SettingKeys.syncMcpServers, true);
       a.sync.changed();
       await settle();
     });
-    expect(replica.read(SettingKeys.mcpServers), [shared]);
+    expect(replica.read(SettingKeys.mcpServers), [_shared]);
     expect(
       replica.stampOf(SettingKeys.mcpServers.key),
       Stamp(at: DateTime.utc(2026, 1, 3).millisecondsSinceEpoch, by: "A"),

@@ -115,7 +115,7 @@ class SettingsSync {
     required this.send,
     Future<DateTime?> Function(String peerId)? pairedAt,
     this.projectOf,
-    this.owns,
+    this.isProject,
     this.written,
   }) : _pairedAt = pairedAt ?? ((_) async => null);
 
@@ -129,12 +129,12 @@ class SettingsSync {
   final Future<DateTime?> Function(String peerId) _pairedAt;
 
   /// Which project holds [chatId] here (`(project: null)` for the default
-  /// one), or null where it is not a chat of this device's: a peer's write
+  /// one), or null where it is not a chat of this device's own: a peer's write
   /// naming the chat is filed where it is, or refused.
   final Future<({String? project})?> Function(String chatId)? projectOf;
 
-  /// Whether a document a peer writes to is one of this device's own.
-  final Future<bool> Function(SettingAddress at)? owns;
+  /// Whether a project a peer writes to (null for the default one) is here.
+  final Future<bool> Function(String? project)? isProject;
 
   /// A document here that [peerId]'s write of [keys] changed: the owner reports
   /// it and tells the other devices it is shared with.
@@ -154,7 +154,6 @@ class SettingsSync {
 
   set data(AppData? value) {
     _unwatch?.call();
-    _unwatch = null;
     _data = value;
     _unwatch = value?.watch(
       SettingAddress.app(SettingsOrigin.here),
@@ -181,9 +180,10 @@ class SettingsSync {
   /// writer.
   final _states = <String, SettingsPairState>{};
 
-  /// The node items this device's unanswered offer to each peer held, which
-  /// the reply is merged against; one offer is out per pair at a time.
-  final _sent = <String, SyncedItems>{};
+  /// The base of the node items this device's unanswered offer to each peer
+  /// held, which the reply is merged against; one offer is out per pair at a
+  /// time.
+  final _sent = <String, MergeBase>{};
 
   /// Peers whose offer was still out when something here changed: told once
   /// the reply to it is in, since a change while it is out is not sent.
@@ -193,9 +193,9 @@ class SettingsSync {
   /// before the next reads.
   final _queue = KeyedQueue();
 
-  /// A merge from a peer landing here: its outcome is already the peer's, so
-  /// the document's listeners are not told to offer it back. A change made
-  /// while one lands is offered once it has.
+  /// A merge from a peer landing here: the changes it makes are held back
+  /// from [changed] until it has landed, then offered once, so no peer is
+  /// sent a document half merged.
   var _merging = 0;
   var _dirty = false;
 
@@ -335,12 +335,13 @@ class SettingsSync {
   /// encode themselves.
   WireFields _plainFields(SettingsDocument doc) => offeredFields(doc, app: doc);
 
-  /// [doc]'s fields as an offer carries them, the item-merged keys encoded by
-  /// [nodeFields] from [nodeItems].
-  WireFields _fieldsOf(
-    SettingsDocument doc, {
-    required SyncedItems nodeItems,
-  }) => {..._plainFields(doc), ...nodeFields.fieldsOf(doc, items: nodeItems)};
+  /// What [doc]'s owner shares of it, with the gated keys it stopped sharing
+  /// as withdrawals: only the owner declares one, so the replica keeps the
+  /// clear.
+  WireFields _published(SettingsDocument doc, SettingsDocument app) => {
+    ...offeredFields(doc, app: app),
+    ...withdrawnFields(doc, app: app),
+  };
 
   /// What this device has, where the pair syncs; its precedence either way.
   Future<void> _offer(String peerId) async {
@@ -352,16 +353,14 @@ class SettingsSync {
     if (data == null) return;
     final nodeItems = nodeFields.all();
     final own = _ownDoc(data);
-    _sent[peerId] = nodeItems;
-    // Only the owner declares a withdrawal: the keys its gate withholds go as
-    // cleared at their stamp, so the replica keeps the clear.
+    _sent[peerId] = nodeFields.baseOf(nodeItems);
     await _tell(
       peerId,
       state,
       reply: false,
       fields: {
-        ..._fieldsOf(own, nodeItems: nodeItems),
-        ...withdrawnFields(own, app: own),
+        ..._published(own, own),
+        ...nodeFields.fieldsOf(own, items: nodeItems),
       },
     );
   }
@@ -436,8 +435,8 @@ class SettingsSync {
         }
         await _landing(
           () => offer.reply
-              ? _replied(peerId, state, offer, offered)
-              : _answer(peerId, state, offer),
+              ? _replied(data, peerId, state, offer, offered)
+              : _answer(data, peerId, state, offer),
         );
       });
 
@@ -469,57 +468,47 @@ class SettingsSync {
   /// Tells [peerId] what this device holds of the document [at] names — a
   /// project's settings or a chat's meta — where the pair syncs.
   Future<void> offer(String peerId, SettingAddress at) =>
-      _serial(peerId, () => _offerDocument(peerId, at));
+      _serial(peerId, () => shareNow(peerId, at));
 
   /// [offer] for a caller already inside this peer's turn, as the answer to a
   /// write is: queuing again would wait on itself.
-  Future<void> shareNow(String peerId, SettingAddress at) =>
-      _offerDocument(peerId, at);
-
-  Future<void> _offerDocument(String peerId, SettingAddress at) async {
+  Future<void> shareNow(String peerId, SettingAddress at) async {
     final data = _data;
     if (data == null) return;
-    final doc = data.document(at);
-    final app = _ownDoc(data);
     await send(
       peerId,
       // A node key's items travel through the node codecs, not the document: a
       // project's local MCP servers are a program on this machine and do not
-      // leave it. A gated key this device stopped sharing goes as a withdrawal.
+      // leave it.
       SyncMessage.dataOffer(
         namespace: DataNamespace.of(at.scope).name,
         project: at.project,
         chat: at.chat,
-        fields: {
-          ...offeredFields(doc, app: app),
-          ...withdrawnFields(doc, app: app),
-        },
+        fields: _published(data.document(at), _ownDoc(data)),
       ),
     );
   }
 
   /// The peer's offer merged here, and what the two now hold sent back.
   Future<void> _answer(
+    AppData data,
     String peerId,
     SettingsPairState state,
     SyncDataOffer offer,
   ) async {
-    final data = _data;
     final localWins = state.precedence!.winner == selfId;
     // A replica is the offering device's own document: the values it offers
     // are its current ones, and this device's every-device values only take a
     // tie where this device won the precedence.
     final ownerWins = state.precedence!.winner == peerId;
     final fields = offer.fields;
-    final replica = data == null
-        ? null
-        : await _settleReplica(
-            data,
-            SettingsOrigin.device(peerId),
-            fields,
-            localWins: localWins,
-            ownerWins: ownerWins,
-          );
+    final replica = await _settleReplica(
+      data,
+      SettingsOrigin.device(peerId),
+      fields,
+      localWins: localWins,
+      ownerWins: ownerWins,
+    );
     final agreed = await _mergeNodes(
       peerId,
       state,
@@ -528,16 +517,17 @@ class SettingsSync {
       base: state.base,
     );
     // An offer of this device's still out is answered against this.
-    if (_sent.containsKey(peerId) && data != null) {
-      _sent[peerId] = nodeFields.all();
+    if (_sent.containsKey(peerId)) {
+      _sent[peerId] = nodeFields.baseOf(nodeFields.all());
     }
     await _tell(
       peerId,
       state,
       reply: true,
-      fields: replica == null
-          ? const {}
-          : _fieldsOf(replica, nodeItems: agreed),
+      fields: {
+        ..._plainFields(replica),
+        ...nodeFields.fieldsOf(replica, items: agreed),
+      },
     );
   }
 
@@ -615,31 +605,30 @@ class SettingsSync {
     }
   }
 
-  /// The peer's answer to this device's offer, [offered] being the node items
-  /// it held. What it made is agreed, and an edit made here since the offer
-  /// went goes out again.
+  /// The peer's answer to this device's offer, [offered] being the base of
+  /// the node items it held. What it made is agreed, and an edit made here
+  /// since the offer went goes out again.
   Future<void> _replied(
+    AppData data,
     String peerId,
     SettingsPairState state,
     SyncDataOffer offer,
-    SyncedItems? offered,
+    MergeBase? offered,
   ) async {
-    final data = _data;
     final localWins = state.precedence!.winner == selfId;
     // The reply is this device's document as the pair settled it: only what
     // two devices share is taken from the peer's copy of it, since this
     // device's own keys are its own to write.
-    if (data != null) await _mergeOwn(data, offer.fields, localWins: localWins);
+    await _mergeOwn(data, offer.fields, localWins: localWins);
     final missed = _missed.remove(peerId);
     await _mergeNodes(
       peerId,
       state,
       offer.fields,
       localWins: localWins,
-      base: offered == null ? state.base : nodeFields.baseOf(offered),
+      base: offered ?? state.base,
       agreedIsTheirs: true,
     );
-    if (data == null) return;
     final own = _ownDoc(data);
     // The node kinds are settled item by item above and reach the peer
     // through the reply, so only a document value changed since the offer
@@ -715,10 +704,10 @@ class SettingsSync {
       chat: chat,
     );
     if (!AppData.holds(at)) return "not a document here";
-    if (scope != SettingScope.app && owns != null && !await owns!(at)) {
-      return scope == SettingScope.chat
-          ? "$chat is not a chat on this device"
-          : "${project ?? "the default project"} is not a project here";
+    if (scope == SettingScope.project &&
+        isProject != null &&
+        !await isProject!(project)) {
+      return "${project ?? "the default project"} is not a project here";
     }
     final target = data.document(at);
     if (writeCheck(target, scope: scope, fields: write.fields)

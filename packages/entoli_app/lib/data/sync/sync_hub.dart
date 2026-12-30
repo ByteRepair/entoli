@@ -91,21 +91,14 @@ class SyncHub implements ArtifactBytes, RemoteWriter {
       pairedAt: (id) async => (await registry.byId(id))?.addedAt,
       projectOf: (chatId) async =>
           switch (await _host.repo?.loadState(chatId)) {
-            final state? => (project: state.project),
-            null => null,
+            final state? when !isOfflineProject(state.project) => (
+              project: state.project,
+            ),
+            _ => null,
           },
-      owns: (at) async {
-        if (at.scope == SettingScope.project) {
-          return _host.isProject(at.project);
-        }
-        final chatId = at.chat;
-        if (chatId == null) return false;
-        final state = await _host.repo?.loadState(chatId);
-        return state != null && !isOfflineProject(state.project);
-      },
+      isProject: (project) => _host.isProject(project),
       written: _documentWritten,
     );
-    _host.shareSettings = settingsSync.offer;
     _signaling = SyncPairing(
       identity: identity,
       crypto: crypto,
@@ -197,10 +190,10 @@ class SyncHub implements ArtifactBytes, RemoteWriter {
 
   // ------------------------------------------------------------ the features
 
-  late final _host = SyncHost(_peers);
+  late final _host = SyncHost(_peers, settingsSync);
 
   /// The paired devices' chats here: what every feature about a chat reads.
-  late final _chats = PairedChats(_peers, () => settingsSync.data);
+  late final _chats = PairedChats(_peers, settingsSync);
 
   final _transfers = ResourceTransfers();
 
@@ -208,14 +201,10 @@ class SyncHub implements ArtifactBytes, RemoteWriter {
   /// its own wire.
   late final _mirroring = ChatMirroring(_host, _chats);
 
-  late final _writes = ChatWrites(_host, _chats, () => settingsSync.data);
+  late final _writes = ChatWrites(_host, _chats);
   late final _turns = DrivenTurns(_host, _chats);
   late final _subAgents = SubAgentTranscripts(_host, _chats);
-  late final _projects = PairedProjects(
-    _host,
-    () => _chats.offline,
-    () => settingsSync.data,
-  );
+  late final _projects = PairedProjects(_host, () => _chats.offline);
   late final _memories = ProjectMemories(_host);
   late final _resources = ChatResources(_host, _chats, _transfers);
   late final _workspaces = SharedWorkspaces(

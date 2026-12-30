@@ -273,8 +273,8 @@ class SettingsSyncDriver implements SyncedNodes {
       if (before?.syncMcpServers == false && now.syncMcpServers) {
         unawaited(_mcp.renewed());
       }
-      // A write into a node lands inside a merge, so the store's own
-      // `_landing` settles what to offer once it has.
+      // A change made by a merge landing is held until the landing ends, so
+      // the peers are told once.
       _sync.changed();
     });
   }

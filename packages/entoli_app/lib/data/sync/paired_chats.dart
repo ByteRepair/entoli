@@ -1,6 +1,5 @@
 import "dart:async";
 
-import "package:entoli_core/model/app_data.dart";
 import "package:entoli_core/model/chat_log.dart" show ChatRecord, chatFrom;
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/models.dart"
@@ -17,6 +16,7 @@ import "package:flutter/foundation.dart";
 import "copy_transfers.dart";
 import "offline_chats.dart";
 import "peers.dart";
+import "settings_sync.dart";
 import "sync_byte_cache.dart";
 
 /// One of a peer's chats, as this device mirrors it. RAM-only: nothing here
@@ -203,12 +203,13 @@ class RemoteChatEntry {
 /// The paired devices' chats as this device has them: a mirror of each, and
 /// for those kept offline, which of mirror and copy the chat is for now.
 class PairedChats {
-  PairedChats(this._peers, this._data);
+  PairedChats(this._peers, this._settings);
 
   final SyncPeers _peers;
 
-  /// Where a mirror's settings replica lives, so it can go with the chat.
-  final AppData? Function() _data;
+  /// Holds the store a mirror's settings replica lives in, so it can go with
+  /// the chat.
+  final SettingsSync _settings;
 
   OfflineChats offline = OfflineChats.none();
 
@@ -330,7 +331,7 @@ class PairedChats {
   /// Drops the replica kept of [peerId]'s settings for [chatId] at [project]:
   /// its settings are the chat's, so they go with it or with its move.
   void forgetSettings(String peerId, String chatId, String? project) {
-    final drop = _data()?.remove(
+    final drop = _settings.data?.remove(
       SettingAddress.chat(
         SettingsOrigin.device(peerId),
         chatId,

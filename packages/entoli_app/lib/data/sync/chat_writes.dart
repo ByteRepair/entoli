@@ -3,7 +3,6 @@ import "package:entoli_core/model/chat_repository.dart";
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/models.dart"
     show Chat, ChatState, ChatStateWithoutDraft;
-import "package:entoli_core/model/app_data.dart";
 import "package:entoli_core/model/offline_project.dart";
 import "package:entoli_core/model/settings/address.dart";
 import "package:entoli_core/model/settings/origin.dart";
@@ -20,14 +19,10 @@ import "sync_host.dart";
 /// of its own, both ends: the mirror sending each write home and waiting for
 /// its reply, and the home device running it through its own repository.
 class ChatWrites implements RemoteChats, SyncFeature {
-  ChatWrites(this._host, this._chats, this._data);
+  ChatWrites(this._host, this._chats);
 
   final SyncHost _host;
   final PairedChats _chats;
-
-  /// The store: a chat's settings are a document of its home device's, which
-  /// this device keeps a copy of for a mirror.
-  final AppData? Function() _data;
 
   @override
   Future<void> handle(LivePeer peer, SyncMessage message) => switch (message) {
@@ -57,7 +52,7 @@ class ChatWrites implements RemoteChats, SyncFeature {
   // A copy: the settings page edits what it is given in place.
   ChatMeta? metaOf(String chatId) {
     final home = _homeOf(chatId);
-    final data = _data();
+    final data = _host.settings.data;
     if (home == null || data == null) return null;
     return SettingsRepo(data)
         .chatAt(
@@ -99,7 +94,7 @@ class ChatWrites implements RemoteChats, SyncFeature {
     if (home == null || _chats.hostOf(chatId) == null) {
       throw RemoteWriteFailed("$name did not answer.");
     }
-    final data = _data();
+    final data = _host.settings.data;
     if (data == null) {
       throw RemoteWriteFailed("settings are not loaded here.");
     }

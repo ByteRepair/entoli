@@ -11,14 +11,18 @@ import "package:entoli_core/model/sync/protocol.dart";
 import "peer_requests.dart";
 import "peers.dart";
 import "remote_turns.dart";
+import "settings_sync.dart";
 
 /// What every feature of a hub reaches: the connected peers, the requests
 /// out to them, and this device's chats and turns once the container has
 /// handed them over.
 class SyncHost {
-  SyncHost(this.peers);
+  SyncHost(this.peers, this.settings);
 
   final SyncPeers peers;
+
+  /// The settings documents' exchange, which holds the store once bound.
+  final SettingsSync settings;
   final requests = PeerRequests();
   late final listing = ChatListing(this);
 
@@ -30,18 +34,12 @@ class SyncHost {
   /// one, which is every test that is only about the wire.
   RemoteTurns? turns;
 
-  /// Tells a peer what this device holds of the settings document [at] names,
-  /// where the pair syncs. Bound by the hub; null in a test that is only
-  /// about the wire.
-  Future<void> Function(String peerId, SettingAddress at)? shareSettings;
-
   /// [peer] is told the settings document of [chatId] in [project].
   Future<void> shareChatMeta(LivePeer peer, String chatId, String? project) =>
-      shareSettings?.call(
+      settings.offer(
         peer.deviceId,
         SettingAddress.chat(SettingsOrigin.here, chatId, project: project),
-      ) ??
-      Future.value();
+      );
 
   /// The model windows [chatId] is measured against are this device's to
   /// resolve, and travel in its settings document for a mirror to show them.
