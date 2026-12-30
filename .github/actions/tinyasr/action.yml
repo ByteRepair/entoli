@@ -1,42 +1,19 @@
-name: Build TinyASR
+name: Fetch TinyASR
 description: >
-  Builds TinyASR's shared library for the given targets with
-  `tool/tinyasr/build.sh`, staging each in `build/tinyasr/<target>/` where
-  the platform's build bundles it from.
+  Downloads TinyASR's shared library for the given targets from the latest
+  ByteRepair/tinyasr release with `tool/tinyasr/fetch.sh`, staging each in
+  `build/tinyasr/<target>/` where the platform's build bundles it from.
 
 inputs:
   targets:
-    description: Space-separated build.sh targets.
+    description: Space-separated fetch.sh targets.
     required: true
 
 runs:
   using: composite
   steps:
-    - name: Restore the built TinyASR
-      id: cache
-      uses: actions/cache/restore@v6.1.0
-      with:
-        path: build/tinyasr
-        key: tinyasr-${{ runner.os }}-${{ inputs.targets }}-${{ hashFiles('tool/tinyasr/versions.sh', 'tool/tinyasr/build.sh') }}
-
-    - name: Build TinyASR
-      if: steps.cache.outputs.cache-hit != 'true'
+    - name: Fetch TinyASR
       shell: bash
-      # Not through `env:`, which would blank the image's ANDROID_NDK_ROOT.
-      run: tool/tinyasr/build.sh ${{ inputs.targets }}
-
-    - name: Save the built TinyASR
-      if: github.ref_type != 'tag' && steps.cache.outputs.cache-hit != 'true'
-      uses: actions/cache/save@v6.1.0
-      with:
-        path: build/tinyasr
-        key: ${{ steps.cache.outputs.cache-primary-key }}
-
-    - name: Check every target was staged
-      shell: bash
-      run: |
-        set -euo pipefail
-        for target in ${{ inputs.targets }}; do
-          compgen -G "build/tinyasr/$target/*tinyasr*" >/dev/null ||
-            { echo "::error::no TinyASR library for $target" >&2; exit 1; }
-        done
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: tool/tinyasr/fetch.sh ${{ inputs.targets }}

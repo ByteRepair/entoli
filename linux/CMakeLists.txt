@@ -130,10 +130,10 @@ install(DIRECTORY "${MEDIA_STAGE_DIR}/"
   DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
   USE_SOURCE_PERMISSIONS OPTIONAL COMPONENT Runtime)
 
-# libtinyasr.so from tool/tinyasr/build.sh linux-x64; without it the TinyASR
+# libtinyasr.so from tool/tinyasr/fetch.sh linux-x64; without it the TinyASR
 # voice models are hidden.
 set(TINYASR_STAGE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../build/tinyasr/linux-x64" CACHE PATH
-  "Where tool/tinyasr/build.sh staged the Linux speech recognizer")
+  "Where tool/tinyasr/fetch.sh staged the Linux speech recognizer")
 install(DIRECTORY "${TINYASR_STAGE_DIR}/"
   DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
   USE_SOURCE_PERMISSIONS OPTIONAL COMPONENT Runtime)

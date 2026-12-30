@@ -1,5 +1,5 @@
 #!/bin/sh
-# Copies libtinyasr.dylib, staged by `tool/tinyasr/build.sh macos-arm64`, into
+# Copies libtinyasr.dylib, staged by `tool/tinyasr/fetch.sh macos-arm64`, into
 # the app's Frameworks, where the app and the model host both find it. Run by
 # the Runner target's last build phase. Without the stage the build goes on
 # and the TinyASR voice models are hidden.

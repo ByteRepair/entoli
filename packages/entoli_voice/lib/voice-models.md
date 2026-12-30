@@ -16,8 +16,8 @@ five times the size. Whisper tiny and base, Moonshine and SenseVoice are
 working, but listed only while installed, to be deleted. No migration moves a
 pick off them: one to a pack not downloaded would leave voice mode deaf.
 
-Packs and their files are pinned to one HuggingFace revision, the library to
-the matching upstream commit (`tool/tinyasr/versions.sh`): a pack's format is
+Packs and their files are pinned to one HuggingFace revision, the library to a
+ByteRepair/tinyasr release (`tool/tinyasr/AGENTS.md`): a pack's format is
 versioned against the C API (`TinyAsrLibrary.apiVersion`). Each pack downloads
 its own `silero_vad.onnx` beside the `.tzf`: TinyASR reads Silero v5 or v6,
 and the asset below is v4, sherpa's. Both are published gzipped only, which is

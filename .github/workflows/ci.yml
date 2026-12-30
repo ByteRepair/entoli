@@ -128,7 +128,7 @@ jobs:
           path: tool/media/build/
           key: ${{ steps.sources-cache.outputs.cache-primary-key }}
 
-  # TinyASR built from its pinned commit and loaded through the binding with a
+  # TinyASR's latest release loaded through the binding with a
   # real pack: an upstream API change fails here rather than on a device.
   tinyasr:
     needs: changes
