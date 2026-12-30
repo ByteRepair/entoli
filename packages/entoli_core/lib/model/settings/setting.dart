@@ -222,7 +222,7 @@ class Setting<T extends Object> {
     this.sync = true,
     this.away = SettingAway.cached,
     this.publishWhile,
-    this.merge = const WholeValue(),
+    this.merge,
     this.portable,
     this.advancedAt = const {},
   });
@@ -244,10 +244,10 @@ class Setting<T extends Object> {
   /// The app setting that must be on for this to travel besides [sync].
   final DefaultedSetting<bool>? publishWhile;
 
-  /// How two devices' changes to this value become one: whole values unless a
-  /// kind says the app merges its items one at a time
-  /// ([SyncedKind.perItem]).
-  final SyncedKind merge;
+  /// How two devices' items of this value settle, where the app merges them
+  /// one at a time through its own codec (`SyncedNodes`); null merges the
+  /// value whole, the later change's.
+  final SyncedKind? merge;
 
   /// How the value is written for another device, where [codec] writes what
   /// only this machine reads. Null leaves both to [codec].

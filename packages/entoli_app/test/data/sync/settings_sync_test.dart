@@ -29,7 +29,7 @@ class _Nodes implements SyncedNodes {
   @override
   SyncedItems read(Setting setting) => {
     for (final MapEntry(:key, :value) in items.entries)
-      if (setting.merge.owns(key)) key: value,
+      if (setting.merge!.owns(key)) key: value,
   };
 
   @override
@@ -46,7 +46,7 @@ class _Nodes implements SyncedNodes {
     }
     items = {
       for (final MapEntry(:key, :value) in items.entries)
-        if (!setting.merge.owns(key)) key: value,
+        if (!setting.merge!.owns(key)) key: value,
       ...incoming,
     };
   }

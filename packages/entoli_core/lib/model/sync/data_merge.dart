@@ -21,20 +21,20 @@ Map<String, Object?> wireFieldOf(Object? wireValue, Stamp? stamp) => {
 ///
 /// [app] is the document the conditional publication gates read, and their
 /// stamps are [Setting.publishedStamp]'s: a key a gate reopened carries the
-/// gate's later one. [handled] are keys the caller encodes itself — the node
-/// replicators, a provider with its stored key among its fields — and are
-/// left out here. A gated key whose gate is off is not left out silently:
-/// [withdrawnFields] declares it.
+/// gate's later one. A key merged an item at a time ([Setting.merge]) is left
+/// out: the app's codecs carry it. A gated key whose gate is off is not left
+/// out silently: [withdrawnFields] declares it.
 WireFields offeredFields(
   SettingsDocument doc, {
   required SettingsDocument app,
-  Set<String> handled = const {},
 }) {
   final out = <String, Map<String, Object?>>{};
   for (final key in doc.keys) {
-    if (handled.contains(key)) continue;
     final setting = SettingKeys.byKey[key];
-    if (setting != null && !setting.publishedBy(app)) continue;
+    if (setting != null &&
+        (setting.merge != null || !setting.publishedBy(app))) {
+      continue;
+    }
     final value = doc.rawOf(key);
     out[key] = wireFieldOf(
       setting == null ? value : setting.wireOf(value),
@@ -51,18 +51,18 @@ WireFields offeredFields(
 /// one an older copy never had — so the withdrawal travels as a field of its
 /// own and the replica keeps it as a tombstone: an offer at an older stamp
 /// cannot bring the key back, and reopening the gate stamps the value past
-/// it. Nothing is cleared on the owner's own document. [handled] are the
-/// caller's own keys, as in [offeredFields].
+/// it. Nothing is cleared on the owner's own document, and an item-merged key
+/// is the app's codecs' to withdraw, as in [offeredFields].
 WireFields withdrawnFields(
   SettingsDocument doc, {
   required SettingsDocument app,
-  Set<String> handled = const {},
 }) {
   final out = <String, Map<String, Object?>>{};
   for (final key in doc.keys) {
-    if (handled.contains(key)) continue;
     final setting = SettingKeys.byKey[key];
-    if (setting == null || !setting.withdrawnIn(app)) continue;
+    if (setting == null || setting.merge != null || !setting.withdrawnIn(app)) {
+      continue;
+    }
     out[key] = wireFieldOf(null, setting.publishedStamp(doc, app));
   }
   return out;
@@ -106,7 +106,7 @@ bool _itsOwn(Setting? setting, SettingScope scope) =>
 /// Merges [offered] into [target] key by key, for a replica of the document
 /// they came from: the later stamp wins, and on the same instant [localWins]
 /// decides. [scope] is the level [target] is, so a key that only belongs to
-/// another is not written into it. Keys in [handled] are the node replicators',
+/// another is not written into it. An item-merged key is the app's codecs',
 /// a key this build knows is unsynced stays out, and a key this build does not
 /// know is kept as it came. Only a field [offered] carries changes [target]: a
 /// key it leaves out says nothing, and a key its owner stopped sharing comes
@@ -117,12 +117,10 @@ bool mergeIntoReplica(
   WireFields offered, {
   required SettingScope scope,
   required bool localWins,
-  Set<String> handled = const {},
 }) => _mergeFields(
   target,
   offered,
   localWins: localWins,
-  handled: handled,
   allowed: (setting) => (setting?.sync ?? true) && _itsOwn(setting, scope),
 );
 
@@ -136,12 +134,10 @@ bool mergeEveryDevice(
   required SettingScope scope,
   required SettingsDocument app,
   required bool localWins,
-  Set<String> handled = const {},
 }) => _mergeFields(
   target,
   offered,
   localWins: localWins,
-  handled: handled,
   allowed: (setting) =>
       setting != null &&
       setting.reach == SettingReach.everyDevice &&
@@ -153,14 +149,14 @@ bool _mergeFields(
   SettingsDocument target,
   WireFields offered, {
   required bool localWins,
-  required Set<String> handled,
   required bool Function(Setting? setting) allowed,
 }) {
+  bool takes(Setting? setting) => setting?.merge == null && allowed(setting);
   var changed = false;
   for (final group in SettingKeys.groups) {
     final parts = [
       for (final setting in group)
-        if (!handled.contains(setting.key) && allowed(setting)) setting,
+        if (takes(setting)) setting,
     ];
     if (parts.isEmpty) continue;
     if (_mergeGroup(target, parts, offered, localWins: localWins)) {
@@ -168,10 +164,8 @@ bool _mergeFields(
     }
   }
   for (final MapEntry(key: key, value: field) in offered.entries) {
-    if (handled.contains(key) || _grouped.contains(key)) continue;
-    final setting = SettingKeys.byKey[key];
-    if (!allowed(setting)) continue;
-    if (_mergeOne(target, key, field, localWins: localWins)) changed = true;
+    if (_grouped.contains(key) || !takes(SettingKeys.byKey[key])) continue;
+    if (mergeField(target, key, field, localWins: localWins)) changed = true;
   }
   return changed;
 }
@@ -256,7 +250,9 @@ bool _takes(
   return there > here || (there == here && !localWins);
 }
 
-bool _mergeOne(
+/// Merges one wire [field] into [target] at [key]: the later stamp wins, and
+/// on the same instant [localWins] decides. Whether [target] changed.
+bool mergeField(
   SettingsDocument target,
   String key,
   Map<String, Object?> field, {
@@ -276,12 +272,6 @@ bool _mergeOne(
   return _putField(target, key, value, theirs);
 }
 
-/// The sentence a write of [setting] into this device's [scope] document is
-/// refused with, or null where it may land: only a setting of another level is
-/// refused, since the device that owns a document may change any key in it.
-String? localWriteRefusal(Setting setting, {required SettingScope scope}) =>
-    setting.scopes.contains(scope) ? null : _notHere(setting);
-
 /// The sentence a write of [setting] into [scope]'s document is refused with,
 /// or null where it may land. [owner] is the device the write would change, or
 /// null for a write into this device's own document.
@@ -291,7 +281,7 @@ String? writeRefusal(
   String? owner,
 }) => switch (setting.refusal(scope)) {
   null => null,
-  SettingRefusal.notHere => _notHere(setting),
+  SettingRefusal.notHere => "${setting.key} is not a setting here",
   SettingRefusal.ownDevice =>
     owner == null
         ? "${setting.key} is this device's own; it can only be changed here"
@@ -302,39 +292,25 @@ String? writeRefusal(
         : "${setting.key} stays on $owner",
 };
 
-String _notHere(Setting setting) => "${setting.key} is not a setting here";
-
-/// Applies a peer's write of [fields] to [target], this device's own document,
-/// each key's value stamped [at] by the device [by]. A field carries the stamp
+/// Why a peer's write of [fields] to [target], this device's own [scope]
+/// document, is refused, or null where it may land. A field carries the stamp
 /// the sender read the key at; a key that has moved here since is refused
-/// rather than overwritten, so the sender is told its page is
-/// stale. The group lands whole or not at all: every key is checked before any
-/// is written. Null where it landed, or the reason it was refused.
-String? applyWrite(
+/// rather than overwritten, so the sender is told its page is stale. Every key
+/// is checked before any is written, so the group lands whole or not at all.
+String? writeCheck(
   SettingsDocument target, {
   required SettingScope scope,
   required WireFields fields,
-  required int at,
-  required String by,
 }) {
-  final writes = <(String, Object?)>[];
   for (final MapEntry(key: key, value: field) in fields.entries) {
-    final setting = SettingKeys.byKey[key];
-    if (setting != null) {
-      final refusal = writeRefusal(setting, scope: scope);
-      if (refusal != null) return refusal;
+    if (SettingKeys.byKey[key] case final setting?) {
+      if (writeRefusal(setting, scope: scope) case final refusal?) {
+        return refusal;
+      }
     }
     if (target.stampOf(key) != Stamp.fromJson(field)) {
       return "$key changed here since it was read";
     }
-    writes.add((key, field["v"]));
-  }
-  for (final (key, value) in writes) {
-    target.putRaw(
-      key,
-      value,
-      stamp: Stamp(at: at, by: by),
-    );
   }
   return null;
 }

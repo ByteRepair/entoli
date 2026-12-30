@@ -113,9 +113,11 @@ class SettingsRepo {
   ) async {
     if (values.isEmpty) return null;
     if (at.origin.isHere) {
+      // The device that owns a document may change any key in it: only a
+      // setting of another level is refused.
       for (final setting in values.keys) {
-        if (localWriteRefusal(setting, scope: at.scope) case final refused?) {
-          return refused;
+        if (!setting.scopes.contains(at.scope)) {
+          return "${setting.key} is not a setting here";
         }
       }
       await data.update(at, change: (doc) => doc.setAll(values));

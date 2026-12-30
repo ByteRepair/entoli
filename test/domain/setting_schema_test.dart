@@ -215,13 +215,9 @@ void main() {
           },
         },
       );
+      // An item-merged key is the app's codecs' to withdraw.
       final withdrawn = withdrawnFields(owner, app: app);
       expect(withdrawn, {
-        key: {"v": null, "at": 150, "by": "device-a"},
-        SettingKeys.mcpServers.key: {"v": null, "at": 150, "by": "device-a"},
-      });
-      // A key the caller encodes itself is its own to withdraw.
-      expect(withdrawnFields(owner, app: app, handled: {"mcpServers"}), {
         key: {"v": null, "at": 150, "by": "device-a"},
       });
       expect(

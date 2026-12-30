@@ -1,4 +1,3 @@
-import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/settings/settings_merge.dart";
 import "package:flutter_test/flutter_test.dart";
 
@@ -13,15 +12,12 @@ void main() {
     SyncedItems? agreed,
     bool localWins = true,
   }) {
-    final base = agreed == null
-        ? null
-        : MergeBase.of(agreed, kinds: SettingKeys.mergeKinds);
+    final base = agreed == null ? null : MergeBase.of(agreed);
     final here = mergeSettings(
       local: local,
       remote: remote,
       base: base,
       localWins: localWins,
-      kinds: SettingKeys.mergeKinds,
     );
     // The other device, merging the same two from its side, reaches the
     // same items.
@@ -30,7 +26,6 @@ void main() {
       remote: local,
       base: base,
       localWins: !localWins,
-      kinds: SettingKeys.mergeKinds,
     );
     expect(
       sameSyncedItems(here.items, there.items),
@@ -415,7 +410,7 @@ void main() {
   test("a base holds hashes, not the values", () {
     final base = MergeBase.of({
       "provider:a": {"key": "sk-secret"},
-    }, kinds: SettingKeys.mergeKinds);
+    });
     expect("${base.toJson()}", isNot(contains("sk-secret")));
     expect(MergeBase.fromJson(base.toJson())!.items, base.items);
   });

@@ -333,8 +333,7 @@ class SettingsSync {
 
   /// [doc]'s fields as an offer carries them, less the keys the node codecs
   /// encode themselves.
-  WireFields _plainFields(SettingsDocument doc) =>
-      offeredFields(doc, app: doc, handled: NodeFields.keys);
+  WireFields _plainFields(SettingsDocument doc) => offeredFields(doc, app: doc);
 
   /// [doc]'s fields as an offer carries them, the item-merged keys encoded by
   /// [nodeFields] from [nodeItems].
@@ -382,7 +381,7 @@ class SettingsSync {
         // go as cleared at their stamp, so the replica keeps the clear.
         fields: {
           ..._fieldsOf(own, nodeItems: nodeItems),
-          ...withdrawnFields(own, app: own, handled: NodeFields.keys),
+          ...withdrawnFields(own, app: own),
         },
         state: state,
       ),
@@ -533,8 +532,8 @@ class SettingsSync {
         project: at.project,
         chat: at.chat,
         fields: {
-          ...offeredFields(doc, app: app, handled: NodeFields.keys),
-          ...withdrawnFields(doc, app: app, handled: NodeFields.keys),
+          ...offeredFields(doc, app: app),
+          ...withdrawnFields(doc, app: app),
         },
         state: state,
       ),
@@ -624,7 +623,6 @@ class SettingsSync {
       fields,
       scope: SettingScope.app,
       localWins: false,
-      handled: NodeFields.keys,
     );
     // This device's newer every-device values go back for the owner to
     // take from the reply.
@@ -634,7 +632,6 @@ class SettingsSync {
       scope: SettingScope.app,
       app: own,
       localWins: ownerWins,
-      handled: NodeFields.keys,
     );
     changed |= nodeFields.mergeReplica(replica, fields);
     if (changed) await data.persist(SettingAddress.app(origin));
@@ -655,7 +652,6 @@ class SettingsSync {
       scope: SettingScope.app,
       app: own,
       localWins: localWins,
-      handled: NodeFields.keys,
     );
     if (changed) {
       await data.persist(SettingAddress.app(SettingsOrigin.here));
@@ -695,7 +691,7 @@ class SettingsSync {
     if (missed ||
         !sameFields(mineNow, {
           for (final MapEntry(:key, :value) in offer.fields.entries)
-            if (!NodeFields.keys.contains(key)) key: value,
+            if (SettingKeys.byKey[key]?.merge == null) key: value,
         })) {
       await _offer(peerId);
     }
@@ -768,50 +764,31 @@ class SettingsSync {
           ? "$chat is not a chat on this device"
           : "${project ?? "the default project"} is not a project here";
     }
-    final merged = <String, Map<String, Object?>>{};
-    final plain = <String, Map<String, Object?>>{};
     final target = data.document(at);
+    if (writeCheck(target, scope: scope, fields: write.fields)
+        case final refused?) {
+      return refused;
+    }
+    final merged = <String, Map<String, Object?>>{};
+    final plain = <String>{};
+    final stamp = Stamp(at: clock.now().millisecondsSinceEpoch, by: peerId);
     for (final MapEntry(:key, :value) in write.fields.entries) {
-      final setting = SettingKeys.byKey[key];
-      if (scope == SettingScope.app &&
-          setting != null &&
-          setting.merge.perItem) {
-        if (writeRefusal(setting, scope: scope) case final refusal?) {
-          return refusal;
-        }
-        // The sender names the stamp it read the key under: an owner that has
-        // moved it since would drop the sender's item and answer ok.
-        if (target.stampOf(key) != Stamp.fromJson(value)) {
-          return "$key changed here since it was read";
-        }
+      if (scope == SettingScope.app && SettingKeys.byKey[key]?.merge != null) {
         merged[key] = value;
       } else {
-        plain[key] = value;
+        target.putRaw(key, value["v"], stamp: stamp);
+        plain.add(key);
       }
     }
-    final now = clock.now().millisecondsSinceEpoch;
     if (plain.isNotEmpty) {
-      final reason = applyWrite(
-        target,
-        scope: scope,
-        fields: plain,
-        at: now,
-        by: peerId,
-      );
-      if (reason != null) return reason;
       await data.persist(at);
-      if (written case final written?) {
-        await written(peerId, at, plain.keys.toSet());
-      }
+      if (written case final written?) await written(peerId, at, plain);
     }
     if (merged.isNotEmpty) {
       await _mergeNodes(
         peerId,
         state,
-        {
-          for (final MapEntry(:key, :value) in merged.entries)
-            key: wireFieldOf(value["v"], Stamp(at: now, by: peerId)),
-        },
+        merged,
         localWins: true,
         base: state.base,
       );

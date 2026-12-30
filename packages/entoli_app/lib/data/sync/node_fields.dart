@@ -1,11 +1,7 @@
-import "package:collection/collection.dart";
-
 import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/settings/setting.dart";
 import "package:entoli_core/model/settings/settings_merge.dart";
 import "package:entoli_core/model/sync/data_merge.dart";
-
-const _deep = DeepCollectionEquality();
 
 /// The app's side of a setting the schema merges an item at a time: where
 /// that setting's items are kept and how they are written back. One codec per
@@ -47,12 +43,6 @@ class NodeFields {
   /// through the app's codec for it, under its own key.
   static final _settings = SettingKeys.itemMerged;
 
-  /// The keys the codecs encode themselves, which the document's own merge
-  /// leaves to them.
-  static final Set<String> keys = Set.unmodifiable({
-    for (final setting in _settings) setting.key,
-  });
-
   /// Every item the bound codec holds: what an offer of this device's carries.
   SyncedItems all() {
     final bound = nodes;
@@ -79,8 +69,7 @@ class NodeFields {
   }
 
   /// What two devices last agreed [items] were, for the next merge's base.
-  MergeBase baseOf(SyncedItems items) =>
-      MergeBase.of(items, kinds: SettingKeys.mergeKinds);
+  MergeBase baseOf(SyncedItems items) => MergeBase.of(items);
 
   /// The item-merged settings [fields] carry written into [replica], the copy
   /// kept of the device they came from, in the shape that device's own
@@ -93,16 +82,10 @@ class NodeFields {
     for (final setting in _settings) {
       final field = fields[setting.key];
       if (field == null) continue;
-      final stamp = Stamp.fromJson(field);
       for (final MapEntry(:key, :value)
           in bound.replicaFields(setting, _itemFields(field["v"])).entries) {
-        final mine = replica.stampOf(key);
-        // An older stamp is not this replica's to take, nor an untimed one
-        // over a timed.
-        if (mine != null && (stamp == null || mine.at > stamp.at)) continue;
-        if (stamp == mine && _deep.equals(replica.rawOf(key), value)) continue;
-        replica.putRaw(key, value, stamp: stamp);
-        changed = true;
+        final item = {...field, "v": value};
+        changed |= mergeField(replica, key, item, localWins: false);
       }
     }
     return changed;
@@ -133,7 +116,7 @@ class NodeFields {
     // not sync it says nothing of it.
     final shared = {
       for (final setting in _settings)
-        setting.key: setting.merge.sharedBy(
+        setting.key: setting.merge!.sharedBy(
           localByKey[setting.key]!,
           _itemsOf(remoteItems, setting),
         ),
@@ -141,7 +124,7 @@ class NodeFields {
     final renewed = <Setting>[];
     if (base case final agreed?) {
       for (final setting in _settings) {
-        if (!setting.merge.agreedIn(agreed) && shared[setting.key]!) {
+        if (!setting.merge!.agreedIn(agreed) && shared[setting.key]!) {
           renewed.add(setting);
         }
       }
@@ -151,7 +134,6 @@ class NodeFields {
       remote: remoteItems,
       base: base,
       localWins: localWins,
-      kinds: SettingKeys.mergeKinds,
     );
     for (final setting in _settings) {
       if (!shared[setting.key]!) continue;
@@ -166,7 +148,7 @@ class NodeFields {
 
   static SyncedItems _itemsOf(SyncedItems items, Setting setting) => {
     for (final MapEntry(:key, :value) in items.entries)
-      if (setting.merge.owns(key)) key: value,
+      if (setting.merge!.owns(key)) key: value,
   };
 
   static SyncedItems _itemFields(Object? value) => value is Map

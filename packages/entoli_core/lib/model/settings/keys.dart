@@ -19,7 +19,7 @@ import "../tone.dart";
 import "../tristate.dart";
 import "setting.dart";
 import "settings_merge.dart"
-    show SyncedKinds, SyncedMcpServers, SyncedProfile, SyncedProviders;
+    show SyncedMcpServers, SyncedProfile, SyncedProviders;
 
 // A name this build does not know asks, the cautious answer.
 ApproveMode? _decodeApproveMode(Object? raw) => raw is String
@@ -330,17 +330,11 @@ abstract final class SettingKeys {
     for (final setting in all) setting.key: setting,
   };
 
-  /// The kinds the declarations merge by, each once: what a merge splits each
-  /// item's fields into and settles.
-  static final mergeKinds = SyncedKinds({
-    for (final setting in all) setting.merge,
-  });
-
   /// The declarations merged an item at a time, each carried by the app's own
   /// codec for it (`SyncedNodes`) under the key the declaration names.
   static final itemMerged = [
     for (final setting in all)
-      if (setting.merge.perItem) setting,
+      if (setting.merge != null) setting,
   ];
 
   static const defaultModelId = Setting<String>(
