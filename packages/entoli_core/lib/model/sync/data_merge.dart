@@ -274,23 +274,22 @@ bool mergeField(
 
 /// The sentence a write of [setting] into [scope]'s document is refused with,
 /// or null where it may land. [owner] is the device the write would change, or
-/// null for a write into this device's own document.
+/// null for a write into this device's own document. A key that does not sync
+/// is `thisDevice` (a test holds it), so it is refused as one. Publication
+/// gates decide what an offer carries, not what a write is allowed.
 String? writeRefusal(
   Setting setting, {
   required SettingScope scope,
   String? owner,
-}) => switch (setting.refusal(scope)) {
-  null => null,
-  SettingRefusal.notHere => "${setting.key} is not a setting here",
-  SettingRefusal.ownDevice =>
-    owner == null
-        ? "${setting.key} is this device's own; it can only be changed here"
-        : "${setting.key} is $owner's own; it can only be changed there",
-  SettingRefusal.unsynced =>
-    owner == null
-        ? "${setting.key} stays on this device"
-        : "${setting.key} stays on $owner",
-};
+}) {
+  if (!setting.scopes.contains(scope)) {
+    return "${setting.key} is not a setting here";
+  }
+  if (setting.reach != SettingReach.thisDevice) return null;
+  return owner == null
+      ? "${setting.key} is this device's own; it can only be changed here"
+      : "${setting.key} is $owner's own; it can only be changed there";
+}
 
 /// Why a peer's write of [fields] to [target], this device's own [scope]
 /// document, is refused, or null where it may land. A field carries the stamp

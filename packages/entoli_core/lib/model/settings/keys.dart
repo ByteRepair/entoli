@@ -70,8 +70,8 @@ const _rulesCodec = JsonCodec<List<PermissionRule>>(
 
 /// [LlmProviderConfig]s as another device reads them: one merge item each
 /// ([SyncedProviders.itemOf]), without what of it names this machine — the
-/// id, a CLI's program and its environment — which [here] keeps where this
-/// machine has that provider. The wire's items and the merge's are one shape.
+/// id, a CLI's program and its environment. The wire's items and the merge's
+/// are one shape.
 class SynchronizedProviders extends SettingPortable<List<LlmProviderConfig>> {
   const SynchronizedProviders();
 
@@ -82,15 +82,8 @@ class SynchronizedProviders extends SettingPortable<List<LlmProviderConfig>> {
   };
 
   @override
-  List<LlmProviderConfig>? decode(
-    Object? raw, {
-    List<LlmProviderConfig>? here,
-  }) {
+  List<LlmProviderConfig>? decode(Object? raw) {
     if (raw is! Map) return null;
-    final held = {
-      for (final provider in here ?? const <LlmProviderConfig>[])
-        provider.id: provider,
-    };
     return [
       for (final MapEntry(:key, :value) in raw.entries)
         if (key is String && value is Map)
@@ -98,7 +91,6 @@ class SynchronizedProviders extends SettingPortable<List<LlmProviderConfig>> {
             ?LlmProviderConfig.fromPortable(
               id,
               Map<String, dynamic>.from(value),
-              here: held[id],
             ),
     ];
   }
@@ -612,7 +604,6 @@ abstract final class SettingKeys {
     scopes: {SettingScope.app, SettingScope.project},
     reach: SettingReach.thisDevice,
     sync: false,
-    away: SettingAway.defaulted,
     fallback: <String, String>{},
     advancedAt: _advancedInApp,
   );

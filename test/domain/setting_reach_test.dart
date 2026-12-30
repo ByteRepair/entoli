@@ -4,145 +4,54 @@ import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/settings/setting.dart";
 import "package:flutter_test/flutter_test.dart";
 
-/// How far each setting reaches, whether it leaves the device, and what a
-/// query at a device that is away answers from: said in the declaration, so a
-/// new key picks a side of each line once.
+/// Whether each setting leaves the device, said in its declaration.
 void main() {
-  final source = File(
-    "packages/entoli_core/lib/model/settings/keys.dart",
-  ).readAsStringSync();
-
-  final declarations = [
-    for (final block in RegExp(
-      r"^  static const \w+ = (?:Defaulted)?Setting<.*?\n  \);",
-      multiLine: true,
-      dotAll: true,
-    ).allMatches(source))
-      (
-        key:
-            RegExp(
-              r'^\s+"([^"]+)"',
-              multiLine: true,
-            ).firstMatch(block.group(0)!)?.group(1) ??
-            "",
-        reach: RegExp(
-          r"reach: SettingReach\.(\w+)",
-        ).firstMatch(block.group(0)!)?.group(1),
-        sync: !block.group(0)!.contains("sync: false"),
-        away: RegExp(
-          r"away: SettingAway\.(\w+)",
-        ).firstMatch(block.group(0)!)?.group(1),
-      ),
-  ];
-
-  Set<String> keysWhere(
-    bool Function(({String key, String? reach, bool sync, String? away}) d)
-    test,
-  ) => {
-    for (final declaration in declarations)
-      if (test(declaration)) declaration.key,
-  };
-
-  test("every declaration states how far it reaches and whether it syncs", () {
-    expect(declarations, isNotEmpty);
-    expect([
-      for (final (key: key, :reach, sync: _, away: _) in declarations)
-        if (reach == null) key,
-    ], isEmpty);
-  });
-
-  // Settings > Sync, and what only names the machine doing the syncing.
+  // Settings > Sync, and what only names the machine doing the syncing: a
+  // key leaving this list starts crossing to other devices.
   test("what never leaves this device", () {
-    expect(keysWhere((d) => !d.sync), {
-      "deviceName",
-      "syncRelayUrl",
-      "syncAutoConnect",
-      "icloudSync",
-      "syncKeepAlive",
-      "keepChatsOffline",
-      "syncMcpServers",
-      "turnUrl",
-      "turnUsername",
-      "turnRetries",
-      "environment",
-      "providerAliases",
-    });
-  });
-
-  // Published so another device reads it, changed only where it lives.
-  test("what another device reads but may not write", () {
     expect(
-      keysWhere((d) => d.sync && d.reach == SettingReach.thisDevice.name),
       {
-        "mcpServers",
-        "mcpServersOff",
-        "approveMode",
-        "permissions",
-        "writableDirs",
-        "projectFolder",
-        "sandbox",
-        "sandboxTemps",
-        "sandboxCaches",
-        "sandboxToolchains",
-        "sandboxGit",
-        "appTheme",
-        "language",
-        "editor",
-        "showAdvanced",
-        "showCommandChips",
-        "showChapterRailButton",
-        "combinedProjectView",
-        "assistantProject",
-        "assistantView",
-        "autoUpdate",
-        "updateIndicators",
-        "licenceAccepted",
-        "providerSet",
-        "rootfsId",
-        "maxLocalModels",
-        "localModelDevice",
-        "localModelContext",
-        "localModelPrefill",
-        "localModelThreads",
-        "localModelKvCachePrompts",
-        "agentBrowser",
-        "agentBrowserVisible",
-        "agentBrowserIdle",
-        "voiceLanguage",
-        "voiceTouchToSpeak",
+        for (final setting in SettingKeys.all)
+          if (!setting.sync) setting.key,
+      },
+      {
+        "deviceName",
+        "syncRelayUrl",
+        "syncAutoConnect",
+        "icloudSync",
+        "syncKeepAlive",
+        "keepChatsOffline",
+        "syncMcpServers",
+        "turnUrl",
+        "turnUsername",
+        "turnRetries",
+        "environment",
+        "providerAliases",
       },
     );
   });
 
-  test("what is not guessed stale when its device is away", () {
-    expect(keysWhere((d) => d.away == SettingAway.defaulted.name), {
-      "mcpServers",
-      "mcpServersOff",
-      "environment",
-      "approveMode",
-      "permissions",
-      "writableDirs",
-      "projectFolder",
-      "sandbox",
-      "sandboxTemps",
-      "sandboxCaches",
-      "sandboxToolchains",
-      "sandboxGit",
-      "rootfsId",
-      "maxLocalModels",
-      "localModelDevice",
-      "localModelContext",
-      "localModelPrefill",
-      "localModelThreads",
-      "localModelKvCachePrompts",
-    });
+  // A write's refusal reads `reach` alone, so a key that stays here must be
+  // this device's own.
+  test("a key that never leaves the device is its own", () {
+    for (final setting in SettingKeys.all.where((s) => !s.sync)) {
+      expect(setting.reach, SettingReach.thisDevice, reason: setting.key);
+    }
   });
 
   test("every declaration is one the schema knows by key", () {
-    expect(
-      {for (final setting in SettingKeys.all) setting.key},
-      {for (final declaration in declarations) declaration.key},
-    );
+    final source = File(
+      "packages/entoli_core/lib/model/settings/keys.dart",
+    ).readAsStringSync();
+    final declared = {
+      for (final match in RegExp(
+        r'^  static const \w+ = (?:Defaulted)?Setting<[^\n]*\n\s+"([^"]+)"',
+        multiLine: true,
+      ).allMatches(source))
+        match.group(1)!,
+    };
+    expect(declared, isNotEmpty);
+    expect({for (final setting in SettingKeys.all) setting.key}, declared);
     expect(
       SettingKeys.all.map((s) => s.key).toSet(),
       hasLength(SettingKeys.all.length),

@@ -37,10 +37,8 @@ abstract class SettingPortable<T extends Object> {
   /// [value] as another device reads it.
   Object? encode(T value);
 
-  /// [raw], as [encode] wrote it, read here: [here] is this device's own
-  /// value at the same address, which keeps what of the value is the
-  /// machine's.
-  T? decode(Object? raw, {T? here});
+  /// [raw], as [encode] wrote it, read here.
+  T? decode(Object? raw);
 }
 
 /// How a value is kept in a JSON document. [decode] answers null for
@@ -201,18 +199,6 @@ class JsonCodec<T extends Object> extends SettingCodec<T> {
   bool isEmpty(T value) => empty?.call(value) ?? false;
 }
 
-/// Why a write of a setting is refused, or null where it may land.
-enum SettingRefusal {
-  /// The declaration does not put the key at that level.
-  notHere,
-
-  /// A `thisDevice` key: only the device whose document it is changes it.
-  ownDevice,
-
-  /// The key does not leave its device.
-  unsynced,
-}
-
 class Setting<T extends Object> {
   const Setting(
     this.key,
@@ -281,18 +267,6 @@ class Setting<T extends Object> {
   /// withdrawn: it was never here.
   bool withdrawnIn(SettingsDocument app) =>
       sync && publishWhile != null && !publishedBy(app);
-
-  /// Why a write of this key into [scope]'s document from another device is
-  /// refused, or null where it may land: what the declaration puts at that
-  /// level, who may change it, and whether it travels. Publication gates are
-  /// [publishedBy]'s, which decide what an offer carries, not what a write is
-  /// allowed: a key they withhold is still one this device may be asked for.
-  SettingRefusal? refusal(SettingScope scope) {
-    if (!scopes.contains(scope)) return SettingRefusal.notHere;
-    if (reach == SettingReach.thisDevice) return SettingRefusal.ownDevice;
-    if (!sync) return SettingRefusal.unsynced;
-    return null;
-  }
 
   /// [raw], as a document holds it, as another device reads it: the portable
   /// codec's writing where the setting declares one, else [raw] itself.

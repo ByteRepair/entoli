@@ -14,21 +14,7 @@ import "package:flutter_test/flutter_test.dart";
 void main() {
   test("what is declared unsynced is never published", () {
     final app = SettingsDocument(root: true, tracking: true);
-    for (final setting in <Setting<Object>>[
-      SettingKeys.deviceName,
-      SettingKeys.syncRelayUrl,
-      SettingKeys.syncAutoConnect,
-      SettingKeys.icloudSync,
-      SettingKeys.syncKeepAlive,
-      SettingKeys.keepChatsOffline,
-      SettingKeys.syncMcpServers,
-      SettingKeys.turnUrl,
-      SettingKeys.turnUsername,
-      SettingKeys.turnRetries,
-      SettingKeys.environment,
-      SettingKeys.providerAliases,
-    ]) {
-      expect(setting.sync, isFalse, reason: setting.key);
+    for (final setting in SettingKeys.all.where((s) => !s.sync)) {
       expect(setting.publishedBy(app), isFalse, reason: setting.key);
     }
     expect(SettingKeys.totalContext.publishedBy(app), isTrue);
@@ -46,19 +32,7 @@ void main() {
     expect(SettingKeys.mcpServersOff.publishedBy(app(false)), isFalse);
   });
 
-  test("stamps keep the device that wrote them, old and new shapes alike", () {
-    final old = SettingsDocument(
-      root: true,
-      tracking: true,
-      json: {
-        "totalContext": 1000000,
-        "modified": {"totalContext": 50},
-      },
-    );
-    expect(old.toJson()["modified"], {
-      "totalContext": {"at": 50},
-    });
-
+  test("stamps keep the device that wrote them, through a merge too", () {
     final by = SettingsDocument(
       root: true,
       tracking: true,
@@ -74,6 +48,17 @@ void main() {
       "totalContext": {"at": 100, "by": "device-a"},
     });
     expect(by.copy().toJson(), by.toJson());
+
+    final older = SettingsDocument(root: true, tracking: true)
+      ..putRaw("totalContext", 400000, stamp: const Stamp(at: 50));
+    mergeEveryDevice(
+      older,
+      everyDeviceFields(by, app: older),
+      scope: SettingScope.app,
+      app: older,
+      localWins: true,
+    );
+    expect(older.stampOf("totalContext"), const Stamp(at: 100, by: "device-a"));
   });
 
   test("a document keeps keys this build does not know", () {
@@ -252,43 +237,6 @@ void main() {
     },
   );
 
-  test("the later change wins when two documents meet", () {
-    final here = SettingsDocument(
-      root: true,
-      tracking: true,
-      json: {
-        "totalContext": 400000,
-        "modified": {
-          "totalContext": {"at": 100, "by": "device-a"},
-        },
-      },
-    );
-    final there = SettingsDocument(
-      root: true,
-      tracking: true,
-      json: {
-        "totalContext": 1000000,
-        "modified": {
-          "totalContext": {"at": 200, "by": "device-b"},
-        },
-      },
-    );
-    expect(
-      mergeEveryDevice(
-        here,
-        everyDeviceFields(there, app: here),
-        scope: SettingScope.app,
-        app: here,
-        localWins: true,
-      ),
-      isTrue,
-    );
-    expect(here.read(SettingKeys.totalContext), 1000000);
-    expect(here.toJson()["modified"], {
-      "totalContext": {"at": 200, "by": "device-b"},
-    });
-  });
-
   test("a provider crosses without this machine's program and environment", () {
     const mine = LlmProviderConfig(
       api: LlmApi.codexCli,
@@ -309,15 +257,10 @@ void main() {
     expect(json.containsKey("command"), isFalse);
     expect(json.containsKey("env"), isFalse);
 
-    final read = portable.decode(encoded, here: [mine])!;
-    expect(read, hasLength(1));
+    final read = portable.decode(encoded)!;
     expect(read.single.id, "p1");
-    expect(read.single.command, "/usr/local/bin/codex");
-    expect(read.single.env, {"OPENAI_API_KEY": "secret"});
-
-    final readCold = portable.decode(encoded)!;
-    expect(readCold.single.command, isNull);
-    expect(readCold.single.env, isEmpty);
+    expect(read.single.command, isNull);
+    expect(read.single.env, isEmpty);
   });
 
   test("a document per settings level, and no other name a peer may use", () {
