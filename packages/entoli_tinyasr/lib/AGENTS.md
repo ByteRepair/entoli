@@ -13,11 +13,10 @@ opens and drives it. `entoli_voice`'s `tinyasr_voice.dart` runs it in a worker.
   differently. Moving it moves all three together: the fork's release
   (tagged `api<version>-…`), the catalog's HuggingFace revision, and this
   constant.
-- **Finding it.** `locate` checks `ENTOLI_TINYASR_LIB`, then where each
-  platform's build puts it: the app's `Contents/Frameworks` on macOS (also
-  from the model host, four levels inside), `nativeLibraryDir` on Android,
-  beside the exe on Windows, `lib/` beside it on Linux. Android's answer is a
-  method channel, so a worker isolate is handed the path rather than looking.
+- **Finding it.** `TinyAsrLibrary.bundled` is entoli_shell's
+  `BundledLibrary`, the layout entoli_media's shim is found by too;
+  `ENTOLI_TINYASR_LIB` overrides it. Android's answer is a method channel, so
+  a worker isolate is handed the path rather than looking.
 - **Returned strings belong to the object** that returned them, valid until
   its next call; nothing is freed here but the models and sessions.
 - **Only commits and end-of-turn are read.** `TinyAsrTurns` gathers committed

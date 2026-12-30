@@ -445,7 +445,7 @@ jobs:
             echo "::error::The exported ipa lost WorkspaceProvider.entitlements"
             exit 1
           fi
-          tool/apple/check-media.sh "$check/Payload/Runner.app"
+          tool/apple/check-bundled.sh "$check/Payload/Runner.app"
           mkdir -p dist
           cp "$built" "dist/$IPA"
 
@@ -536,11 +536,8 @@ jobs:
           flutter build macos --release --build-number="${{ needs.version.outputs.code }}"
           tool/macos/make-dmg.sh build/macos/Build/Products/Release/Entoli.app "dist/$DMG" --sign "$IDENTITY" --profile "$PROFILE"
 
-      - name: Check the media framework in the app
-        run: tool/apple/check-media.sh build/macos/Build/Products/Release/Entoli.app/Contents
-
-      - name: Check TinyASR in the app
-        run: tool/apple/check-tinyasr.sh build/macos/Build/Products/Release/Entoli.app/Contents
+      - name: Check the bundled libraries in the app
+        run: tool/apple/check-bundled.sh build/macos/Build/Products/Release/Entoli.app/Contents
 
       # The status decides, not notarytool's exit, so a rejection still prints
       # Apple's log. Three hours: the team's first submission outlasted one.
