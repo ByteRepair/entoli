@@ -70,7 +70,7 @@ void main() {
 
   test("the environment's path is taken over the platform's", () async {
     expect(
-      await TinyAsrLibrary.locate(
+      await TinyAsrLibrary.bundled.locate(
         environment: const {"ENTOLI_TINYASR_LIB": "/x/libtinyasr.so"},
       ),
       "/x/libtinyasr.so",
@@ -79,7 +79,7 @@ void main() {
 
   test("nothing where the build put no library", () async {
     expect(
-      await TinyAsrLibrary.locate(
+      await TinyAsrLibrary.bundled.locate(
         environment: const {},
         executable: "/nowhere/at/all/entoli",
       ),

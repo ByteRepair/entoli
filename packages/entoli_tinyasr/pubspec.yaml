@@ -13,11 +13,10 @@ resolution: workspace
 dependencies:
   entoli_core:
     path: ../entoli_core
-  # Android's native library directory, asked over its channel.
+  # Where each platform's build puts the library.
   entoli_shell:
     path: ../entoli_shell
   ffi: ^2.1.4
-  path: ^1.9.1
 
 dev_dependencies:
   flutter_test:
