@@ -134,10 +134,15 @@ class TinyAsrLibrary {
     return lib;
   }
 
-  /// This platform's bundled library, opened, or null and logged where it is
-  /// missing or will not open; what the catalog's packs are offered on.
-  static Future<String?> find({Map<String, String>? environment}) async {
-    final path = await locate(environment: environment);
+  /// The path of this platform's bundled library once it has opened at the
+  /// version expected, or null and logged once where it is missing or will
+  /// not; what the catalog's packs are offered on. Asked once: the build does
+  /// not change while it runs.
+  static Future<String?> find() => _found ??= _find();
+  static Future<String?>? _found;
+
+  static Future<String?> _find() async {
+    final path = await locate();
     if (path == null) {
       logFailure("voice", "no bundled TinyASR library on this platform");
       return null;
