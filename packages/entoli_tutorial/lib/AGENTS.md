@@ -41,8 +41,10 @@ clicking or by tabbing, and turning a step returns the focus to the guide.
 A step anchors to widgets by id (`TutorialStep.anchors`): `Anchor` (the
 core's, re-exported here, so a dialog can carry one too) registers its element
 in `Anchors`, and the guide measures them after layout and sits below,
-above, or beside the box they make together, clamped inside the window; a step
-with no anchor on screen centres the guide. An anchor reports itself again when
+above, or beside the box they make together, clamped inside the window; where
+no side fits whole — anchors spread across the window — it takes the side that
+covers the least of that box. A step with no anchor on screen centres the
+guide. An anchor reports itself again when
 it is laid out to a box it was not at — a composer growing as the user types —
 and the guide re-measures, so a hole and a guide follow what they point at. An
 anchor that sits past the edge of a scrollable holding it is scrolled into view

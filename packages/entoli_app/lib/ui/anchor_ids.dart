@@ -34,6 +34,9 @@ String completionMenuAnchor(CompletionKind kind) =>
 String settingsCategoryAnchor(SettingsCategory category) =>
     "settings-category-${category.name}";
 
+/// That list as a whole, the profile card and every row under it.
+const settingsCategoriesAnchor = "settings-categories";
+
 /// The project switcher at the top of the sidebar.
 const projectSwitcherAnchor = "project-switcher";
 

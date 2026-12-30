@@ -1,6 +1,4 @@
 import "package:entoli_core/model/app_settings.dart";
-import "package:entoli_core/model/builtin_project.dart"
-    show AnonymousProject, omadaBaseProject;
 import "package:entoli_tutorial/entoli_tutorial.dart"
     show Anchors, TutorialGuide, TutorialStep, TutorialStepMode;
 import "package:flutter/material.dart";
@@ -20,24 +18,19 @@ import "package:entoli_app/ui/anchor_ids.dart"
         deleteProjectAnchor,
         dialogConfirmAnchor,
         newProjectAnchor,
-        newProjectCreateAnchor,
         newProjectDescriptionAnchor,
         newProjectNameAnchor,
-        newProjectOmadaAnchor,
         projectMemoriesAnchor,
-        projectRowAnchor,
         projectSettingsButtonAnchor,
         projectSettingsPanelAnchor,
         projectSwitcherAnchor,
         projectWorkspaceAnchor,
         projectsAreaAnchor,
-        settingsCategoryAnchor;
+        settingsCategoriesAnchor;
 import "package:entoli_app/ui/app_shell.dart";
 import "package:entoli_app/ui/chat/chat_settings_page.dart"
     show ChatSettingsPage;
 import "package:entoli_app/ui/selection.dart";
-import "package:entoli_app/ui/settings/profile_card.dart";
-import "package:entoli_app/ui/settings/settings_category.dart";
 import "package:entoli_app/ui/settings/settings_page.dart";
 import "package:entoli_app/ui/sidebar/project_palette.dart";
 import "package:entoli_app/ui/sidebar/project_settings_page.dart"
@@ -91,6 +84,7 @@ void main() {
       expect(find.byType(TutorialGuide), findsOneWidget);
       expect(find.text("Welcome to Entoli"), findsWidgets);
       expect(find.textContaining("The great connector."), findsOneWidget);
+      expect(find.textContaining("tutorial of 10 steps"), findsOneWidget);
 
       await io(tester, () => app.openSomeChat());
       await settleIo(tester);
@@ -100,9 +94,9 @@ void main() {
       expect(nextEnabled(tester), isFalse);
 
       await sendMessage(tester, "Hello, I'm testing this");
-      expect(find.text("The Chat"), findsOneWidget);
+      expect(find.text("The Composer"), findsOneWidget);
       expect(
-        find.textContaining("The response is shown in the chat."),
+        find.textContaining("The composer menu allows you to do various"),
         findsOneWidget,
       );
     },
@@ -126,7 +120,7 @@ void main() {
 
     await tester.tapAt(tester.getCenter(find.byIcon(Icons.send)));
     await settleIo(tester);
-    expect(find.text("The Chat"), findsOneWidget);
+    expect(find.text("The Composer"), findsOneWidget);
   });
 
   testWidgets("the tutorial walks every step to finished", (tester) async {
@@ -140,38 +134,28 @@ void main() {
     await io(tester, () => app.openSomeChat());
     await settleIo(tester);
 
-    // 1 → 2: welcome to talking, and sending moves it on to the chat.
+    // 1 → 2: welcome to talking, and sending moves it on to the composer.
     await next(tester);
     expect(find.text("Talking to the Model"), findsOneWidget);
     expect(nextEnabled(tester), isFalse);
     await sendMessage(tester, "Hello, I'm testing this");
 
-    // 2 → 3: the chat is highlighted.
-    expect(find.text("The Chat"), findsOneWidget);
-    expect(nextEnabled(tester), isTrue);
-    // Walking back to it keeps Next open: the message is already sent.
-    await tester.tap(find.widgetWithText(TextButton, "Previous"));
-    await settleIo(tester);
-    expect(find.text("Talking to the Model"), findsOneWidget);
-    expect(nextEnabled(tester), isTrue);
-    await next(tester);
-    expect(find.text("The Chat"), findsOneWidget);
-
-    // 3 → 4: the `+` button is clicked and its menu highlighted, blocked.
-    await next(tester);
-    expect(find.text("Composer Menu"), findsOneWidget);
+    // 2 → 3: the composer menu is highlighted and blocked, and it holds what
+    // the composer can attach or set as a goal.
+    expect(find.text("The Composer"), findsOneWidget);
     expect(
-      find.text("The composer menu allows you to do various things."),
+      find.textContaining("You can attach files and images"),
       findsOneWidget,
     );
+    expect(find.textContaining("set a goal"), findsOneWidget);
+    expect(nextEnabled(tester), isTrue);
     expect(menuItem("Image"), findsOneWidget);
     expect(menuItem("Agents"), findsOneWidget);
-    expect(nextEnabled(tester), isTrue);
     // Highlighted and blocked: an entry does nothing when tapped.
     await tester.tapAt(tester.getCenter(menuItem("New Goal")));
     await settleIo(tester);
     expect(menuItem("Image"), findsOneWidget);
-    expect(find.text("Composer Menu"), findsOneWidget);
+    expect(find.text("The Composer"), findsOneWidget);
 
     // The highlight is the whole menu, and an entry's is its whole row.
     final entries = find.byWidgetPredicate((widget) => widget is PopupMenuItem);
@@ -184,58 +168,31 @@ void main() {
     expect(goal.rect.width, menu.width);
     expect(goal.rect.height, 48);
 
-    // 4 → 5: the image and file entries.
-    await next(tester);
-    expect(find.text("Attachments"), findsOneWidget);
+    // Walking back to the message step puts the menu away, and forward opens
+    // it again.
+    await tester.tap(find.widgetWithText(TextButton, "Previous"));
+    await settleIo(tester);
+    expect(find.text("Talking to the Model"), findsOneWidget);
     expect(nextEnabled(tester), isTrue);
-
-    // 5 → 6: the goal entry.
+    expect(entries, findsNothing);
     await next(tester);
-    expect(find.text("Goal mode"), findsOneWidget);
-    expect(nextEnabled(tester), isTrue);
+    expect(find.text("The Composer"), findsOneWidget);
+    expect(menuItem("Agents"), findsOneWidget);
 
-    // 6 → 7: the agents entry is live, and clicking it opens the agents menu,
-    // which the guide turns to on its own.
+    // 3 → 4: the menu's Agents and Skills entries are live; picking either
+    // opens its menu and the guide turns to Settings on its own.
     await next(tester);
-    expect(find.text("Click the agent option."), findsOneWidget);
+    expect(find.text("Agents and Skills"), findsOneWidget);
+    expect(
+      find.textContaining("Click the Agents or Skills option."),
+      findsOneWidget,
+    );
     expect(nextEnabled(tester), isFalse);
+    expect(menuItem("Image"), findsOneWidget);
     await tester.tap(menuItem("Agents"));
     await settleIo(tester);
 
-    // 7 → 8: the agents menu is highlighted, blocked.
-    expect(
-      find.textContaining("The agents menu allows you to call"),
-      findsOneWidget,
-    );
-    expect(nextEnabled(tester), isTrue);
-    // Highlighted and blocked: picking an agent does nothing.
-    expect(find.text("@build"), findsOneWidget);
-    await tester.tapAt(tester.getCenter(find.text("@build")));
-    await settleIo(tester);
-    expect(find.text("@build"), findsOneWidget);
-    expect(
-      find.textContaining("The agents menu allows you to call"),
-      findsOneWidget,
-    );
-
-    // 8 → 9: the composer is emptied and the `+` menu opened again.
-    await next(tester);
-    expect(find.text("Click the skills option."), findsOneWidget);
-    expect(menuItem("Skills"), findsOneWidget);
-    expect(nextEnabled(tester), isFalse);
-    await tester.tap(menuItem("Skills"));
-    await settleIo(tester);
-
-    // 9 → 10: the skills menu is highlighted, blocked.
-    expect(find.textContaining("The agents can use skills"), findsOneWidget);
-    // Highlighted and blocked: picking a skill does nothing.
-    expect(find.text("/review"), findsOneWidget);
-    await tester.tapAt(tester.getCenter(find.text("/review")));
-    await settleIo(tester);
-    expect(find.text("/review"), findsOneWidget);
-
-    // 10 → 11: Settings is opened over the chat, the page shut.
-    await next(tester);
+    // 4 → 5: Settings is opened over the chat, the trigger cleared.
     expect(find.byType(SettingsPage), findsOneWidget);
     expect(find.text("The Settings Page"), findsOneWidget);
     expect(
@@ -244,99 +201,33 @@ void main() {
       ),
       findsOneWidget,
     );
-
-    // 11 → 12: the profile card, highlighted and blocked.
-    await next(tester);
-    expect(find.text("Profile Page"), findsOneWidget);
     expect(
-      Anchors.boxOf(settingsCategoryAnchor(SettingsCategory.profile))?.rect,
-      tester.getRect(
-        find.descendant(
-          of: find.byType(ProfileCard),
-          matching: find.byType(InkWell),
-        ),
-      ),
-    );
-    await tester.tapAt(tester.getCenter(find.byType(ProfileCard)));
-    await settleIo(tester);
-    expect(find.text("Profile Page"), findsOneWidget);
-    expect(find.text("Appearance"), findsOneWidget);
-
-    // Walking back out of Settings returns to the chat, and forward opens it
-    // again.
-    await tester.tap(find.widgetWithText(TextButton, "Previous"));
-    await settleIo(tester);
-    expect(find.text("The Settings Page"), findsOneWidget);
-    await tester.tap(find.widgetWithText(TextButton, "Previous"));
-    await settleIo(tester);
-    expect(find.text("Skills menu"), findsOneWidget);
-    expect(find.byType(SettingsPage), findsNothing);
-    await next(tester);
-    expect(find.byType(SettingsPage), findsOneWidget);
-    await next(tester);
-    expect(find.text("Profile Page"), findsOneWidget);
-
-    // 12 → 13: agents and skills, both highlighted.
-    await next(tester);
-    expect(find.text("Agents and Skills"), findsOneWidget);
-    final window =
-        tester.view.physicalSize.height / tester.view.devicePixelRatio;
-    for (final category in [SettingsCategory.agents, SettingsCategory.skills]) {
-      final box = Anchors.boxOf(settingsCategoryAnchor(category));
-      expect(box, isNotNull, reason: "$category");
-      expect(box!.rect.bottom, lessThanOrEqualTo(window));
-    }
-
-    // 13 → 14: the sync row, which sits below the fold, is scrolled to.
-    await next(tester);
-    expect(find.text("Sync Menu"), findsOneWidget);
-    expect(
-      find.textContaining("Pair Entoli with your other devices"),
+      find.textContaining("custom agents and skills here too"),
       findsOneWidget,
     );
-    final sync = Anchors.boxOf(settingsCategoryAnchor(SettingsCategory.sync))!;
-    expect(sync.rect.top, greaterThanOrEqualTo(0));
-    expect(sync.rect.bottom, lessThanOrEqualTo(window));
-    await tester.tapAt(sync.rect.center);
-    await settleIo(tester);
-    expect(find.text("Sync Menu"), findsOneWidget);
-    expect(find.text("Appearance"), findsOneWidget);
+    expect(find.text("@build"), findsNothing);
+    expect(Anchors.boxOf(settingsCategoriesAnchor), isNotNull);
+    expect(nextEnabled(tester), isTrue);
 
-    // 14 → 15: integrations and MCP servers.
-    await next(tester);
-    expect(find.text("Integrations and MCP Servers"), findsOneWidget);
-    final mcp = Anchors.boxOf(settingsCategoryAnchor(SettingsCategory.mcp));
-    expect(mcp, isNotNull);
-    expect(mcp!.rect.bottom, lessThanOrEqualTo(window));
-
-    // 15 → 16: image generation and voice.
-    await next(tester);
-    expect(find.text("Image Generation and Voice"), findsOneWidget);
-    for (final category in [SettingsCategory.images, SettingsCategory.voice]) {
-      final box = Anchors.boxOf(settingsCategoryAnchor(category));
-      expect(box, isNotNull, reason: "$category");
-      expect(box!.rect.bottom, lessThanOrEqualTo(window));
-    }
-
-    // 16 → 17: Settings is backed out of, and the project switcher in the
-    // sidebar is live: clicking it opens the project palette, which the guide
-    // turns to on its own.
+    // 5 → 6: Settings is backed out of, the project switcher is live, and its
+    // palette is where the step waits for the user to click it.
     await next(tester);
     expect(find.byType(SettingsPage), findsNothing);
-    expect(find.text("The Project Switcher"), findsOneWidget);
+    expect(find.text("Projects"), findsOneWidget);
+    expect(
+      find.textContaining("Click on the project switcher"),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining("group chat of all your agents"),
+      findsOneWidget,
+    );
     expect(nextEnabled(tester), isFalse);
     final switcher = Anchors.boxOf(projectSwitcherAnchor);
     expect(switcher, isNotNull);
     await tester.tapAt(switcher!.rect.center);
     await settleIo(tester);
-
-    // 17 → 18: the projects area is highlighted, blocked.
     expect(find.byType(ProjectPalette), findsOneWidget);
-    expect(find.text("Your Projects"), findsOneWidget);
-    expect(
-      find.textContaining("local and synced from other devices"),
-      findsOneWidget,
-    );
     expect(Anchors.boxOf(projectsAreaAnchor), isNotNull);
     expect(nextEnabled(tester), isTrue);
 
@@ -346,52 +237,37 @@ void main() {
     );
     final selected = app.container.read(selectedProjectProvider);
 
-    // Walking back to the switcher closes the palette it opened, so the
-    // switcher is in reach again; back once more reopens Settings.
-    await tester.tap(find.widgetWithText(TextButton, "Previous"));
-    await settleIo(tester);
-    expect(find.text("The Project Switcher"), findsOneWidget);
-    expect(find.byType(ProjectPalette), findsNothing);
-    expect(nextEnabled(tester), isFalse);
-    await tester.tap(find.widgetWithText(TextButton, "Previous"));
-    await settleIo(tester);
-    expect(find.text("Image Generation and Voice"), findsOneWidget);
-    expect(find.byType(SettingsPage), findsOneWidget);
-    await next(tester);
-    expect(find.byType(SettingsPage), findsNothing);
-    await tester.tapAt(Anchors.boxOf(projectSwitcherAnchor)!.rect.center);
-    await settleIo(tester);
-    expect(find.text("Your Projects"), findsOneWidget);
-
-    // 18 → 19: the Anon row, highlighted and blocked.
-    await next(tester);
-    expect(
-      find.textContaining("temporary chats that get deleted"),
-      findsOneWidget,
-    );
-    expect(Anchors.boxOf(projectRowAnchor(AnonymousProject().dir)), isNotNull);
+    // The builtin rows are lit and blocked.
     await tester.tapAt(tester.getCenter(row("Anon")));
     await settleIo(tester);
     expect(find.byType(ProjectPalette), findsOneWidget);
     expect(app.container.read(selectedProjectProvider), selected);
-
-    // 19 → 20: the My Team row, highlighted and blocked.
-    await next(tester);
-    expect(
-      find.textContaining("group chat of all your agents"),
-      findsOneWidget,
-    );
-    expect(Anchors.boxOf(projectRowAnchor(omadaBaseProject)), isNotNull);
     await tester.tapAt(tester.getCenter(row("My Team")));
     await settleIo(tester);
     expect(find.byType(ProjectPalette), findsOneWidget);
     expect(app.container.read(selectedProjectProvider), selected);
 
-    // 20 → 21: the New Project button is live, and the new project page it
-    // opens is where the guide turns to on its own.
+    // Walking back to Settings closes the palette and opens Settings, and
+    // forward closes Settings and brings the switcher back.
+    await tester.tap(find.widgetWithText(TextButton, "Previous"));
+    await settleIo(tester);
+    expect(find.byType(ProjectPalette), findsNothing);
+    expect(find.byType(SettingsPage), findsOneWidget);
+    expect(find.text("The Settings Page"), findsOneWidget);
+    await next(tester);
+    expect(find.byType(SettingsPage), findsNothing);
+    expect(find.text("Projects"), findsOneWidget);
+    expect(nextEnabled(tester), isFalse);
+    await tester.tapAt(Anchors.boxOf(projectSwitcherAnchor)!.rect.center);
+    await settleIo(tester);
+    expect(find.byType(ProjectPalette), findsOneWidget);
+    expect(nextEnabled(tester), isTrue);
+
+    // 6 → 7: the New Project button is live and opens the page whose fields
+    // are live, while the Omada switch stays blocked.
     await next(tester);
     expect(find.text("A New Project"), findsOneWidget);
-    expect(find.text("Let's create a new project."), findsOneWidget);
+    expect(find.textContaining("Let's create a new project."), findsOneWidget);
     expect(Anchors.boxOf(newProjectAnchor), isNotNull);
     expect(nextEnabled(tester), isFalse);
     await tester.tapAt(
@@ -403,10 +279,6 @@ void main() {
       ),
     );
     await settleIo(tester);
-
-    // 21 → 22: the two fields are live, and Next waits on a name the project
-    // can be made with — the step suggests one without asking for it.
-    expect(find.text("Project Details"), findsOneWidget);
     expect(find.text("New project"), findsOneWidget);
     expect(
       find.textContaining("You can name the project something like"),
@@ -415,51 +287,29 @@ void main() {
     expect(Anchors.boxOf(newProjectNameAnchor), isNotNull);
     expect(Anchors.boxOf(newProjectDescriptionAnchor), isNotNull);
     expect(nextEnabled(tester), isFalse);
-    // Back to the button: its page closes, and clicking it opens a fresh one.
-    await tester.tap(find.widgetWithText(TextButton, "Previous"));
-    await settleIo(tester);
-    expect(find.text("A New Project"), findsOneWidget);
-    expect(find.text("New project"), findsNothing);
-    expect(nextEnabled(tester), isFalse);
-    await tester.tapAt(
-      tester.getCenter(
-        find.descendant(
-          of: find.byType(ProjectPalette),
-          matching: find.text("New Project"),
-        ),
-      ),
-    );
-    await settleIo(tester);
-    expect(find.text("Project Details"), findsOneWidget);
-    expect(nextEnabled(tester), isFalse);
-    // Any name will do, and the description is only a suggestion.
-    await tester.enterText(find.widgetWithText(TextField, "Name"), "Holiday");
-    await tester.pump();
-    expect(nextEnabled(tester), isTrue);
-
-    // 22 → 23: the Omada switch is highlighted and blocked, the Create button
-    // is live, and making the project opens the plan chat in it.
-    await next(tester);
-    expect(find.text("Omada Toggle"), findsOneWidget);
-    expect(nextEnabled(tester), isFalse);
-    expect(Anchors.boxOf(newProjectOmadaAnchor), isNotNull);
-    expect(Anchors.boxOf(newProjectCreateAnchor), isNotNull);
     final omada = find.widgetWithText(SwitchListTile, "Team chats (Omada)");
     expect(tester.widget<SwitchListTile>(omada).value, isFalse);
     await tester.tapAt(tester.getCenter(omada));
     await settleIo(tester);
     expect(tester.widget<SwitchListTile>(omada).value, isFalse);
-    expect(find.text("Omada Toggle"), findsOneWidget);
-
+    expect(find.text("A New Project"), findsOneWidget);
+    // Any name will do, and the description is only a suggestion.
+    await tester.enterText(find.widgetWithText(TextField, "Name"), "Vacation");
+    await tester.pump();
     await tester.tapAt(tester.getCenter(find.text("Create")));
     await settleIo(tester, least: 20);
 
-    // 23 → 24: the project is made, a chat asking for a plan is opened in it,
+    // 7 → 8: the project is made, a chat asking for a plan is opened in it,
     // and the guide turns to that chat's title bar on its own.
-    expect(app.container.read(selectedProjectProvider).project, "Holiday");
+    expect(app.container.read(selectedProjectProvider).project, "Vacation");
     expect(find.byType(ProjectPalette), findsNothing);
+    expect(find.text("Your Chat"), findsOneWidget);
     expect(
       find.textContaining("Access the chat settings by clicking"),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining("sidebar's buttons open the project's workspace"),
       findsOneWidget,
     );
     expect(nextEnabled(tester), isFalse);
@@ -468,84 +318,66 @@ void main() {
     expect(find.textContaining("Let's plan this"), findsOneWidget);
     expect(find.textContaining("I've created a my-plan.md"), findsOneWidget);
     expect(Anchors.boxOf(chatTitleAnchor), isNotNull);
+    expect(Anchors.boxOf(projectWorkspaceAnchor), isNotNull);
+    expect(Anchors.boxOf(projectMemoriesAnchor), isNotNull);
     await tester.tapAt(Anchors.boxOf(chatTitleAnchor)!.rect.center);
     await settleIo(tester);
-
-    // 24 → 25: the chat settings are open, and the chat workspace row is lit
-    // and blocked.
     expect(find.byType(ChatSettingsPage), findsOneWidget);
-    expect(
-      find.textContaining("You can edit any chat settings"),
-      findsOneWidget,
-    );
     expect(Anchors.boxOf(chatWorkspaceAnchor), isNotNull);
     expect(nextEnabled(tester), isTrue);
-    // Walking back to the title closes them, and the title opens them again.
-    await tester.tap(find.widgetWithText(TextButton, "Previous"));
-    await settleIo(tester);
-    expect(find.byType(ChatSettingsPage), findsNothing);
-    expect(find.textContaining("Access the chat settings"), findsOneWidget);
-    await tester.tapAt(Anchors.boxOf(chatTitleAnchor)!.rect.center);
-    await settleIo(tester);
-    expect(find.byType(ChatSettingsPage), findsOneWidget);
 
-    // 25 → 26: the chat settings close, and the sidebar's project workspace
-    // button is lit and blocked.
+    // 8 → 9: the chat settings close and the project settings button is live.
     await next(tester);
     expect(find.byType(ChatSettingsPage), findsNothing);
+    expect(find.text("Project Settings"), findsOneWidget);
     expect(
-      find.textContaining("You can access the project workspace"),
+      find.textContaining("You can access the project settings from here"),
       findsOneWidget,
     );
-    expect(Anchors.boxOf(projectWorkspaceAnchor), isNotNull);
-    expect(nextEnabled(tester), isTrue);
-
-    // 26 → 27: the memories button is lit and blocked.
-    await next(tester);
-    expect(find.textContaining("Long-term memories"), findsOneWidget);
-    expect(Anchors.boxOf(projectMemoriesAnchor), isNotNull);
-    await tester.tapAt(Anchors.boxOf(projectMemoriesAnchor)!.rect.center);
-    await settleIo(tester);
-    expect(find.textContaining("Long-term memories"), findsOneWidget);
-
-    // 27 → 28: the project settings button is live, and clicking it opens the
-    // project settings panel, which the guide turns to on its own.
-    await next(tester);
-    expect(
-      find.textContaining("You can access the project settings"),
-      findsOneWidget,
-    );
-    expect(Anchors.boxOf(projectSettingsButtonAnchor), isNotNull);
-    expect(nextEnabled(tester), isFalse);
-    await tester.tapAt(Anchors.boxOf(projectSettingsButtonAnchor)!.rect.center);
-    await settleIo(tester);
-
-    // 28 → 29: the panel is lit and blocked.
-    expect(find.byType(ProjectSettingsPage), findsOneWidget);
     expect(
       find.textContaining("This is the project settings panel"),
       findsOneWidget,
     );
+    expect(
+      find.textContaining("Deleting a project removes all the chats"),
+      findsOneWidget,
+    );
+    expect(nextEnabled(tester), isFalse);
+    expect(Anchors.boxOf(projectSettingsButtonAnchor), isNotNull);
+    await tester.tapAt(Anchors.boxOf(projectSettingsButtonAnchor)!.rect.center);
+    await settleIo(tester);
+    expect(find.byType(ProjectSettingsPage), findsOneWidget);
     expect(Anchors.boxOf(projectSettingsPanelAnchor), isNotNull);
-    expect(nextEnabled(tester), isTrue);
-    // Back to the button closes the panel, and clicking it opens it again.
+    final window =
+        tester.view.physicalSize.height / tester.view.devicePixelRatio;
+    final delete = Anchors.boxOf(deleteProjectAnchor);
+    expect(delete, isNotNull);
+    expect(delete!.rect.top, greaterThanOrEqualTo(0));
+    expect(delete.rect.bottom, lessThanOrEqualTo(window));
+    expect(nextEnabled(tester), isFalse);
+
+    // Walking back to the chat closes the panel, and the title opens the chat
+    // settings again.
     await tester.tap(find.widgetWithText(TextButton, "Previous"));
     await settleIo(tester);
     expect(find.byType(ProjectSettingsPage), findsNothing);
+    expect(find.byType(ChatSettingsPage), findsNothing);
+    expect(find.text("Your Chat"), findsOneWidget);
+    expect(nextEnabled(tester), isFalse);
+    await tester.tapAt(Anchors.boxOf(chatTitleAnchor)!.rect.center);
+    await settleIo(tester);
+    expect(find.byType(ChatSettingsPage), findsOneWidget);
+    expect(nextEnabled(tester), isTrue);
+    await next(tester);
+    expect(find.byType(ChatSettingsPage), findsNothing);
+    expect(find.text("Project Settings"), findsOneWidget);
+    expect(nextEnabled(tester), isFalse);
     await tester.tapAt(Anchors.boxOf(projectSettingsButtonAnchor)!.rect.center);
     await settleIo(tester);
     expect(find.byType(ProjectSettingsPage), findsOneWidget);
 
-    // 29 → 30: Delete Project is live; clicking it asks, and the dialog's own
+    // 9 → 10: Delete Project is live; clicking it asks, and the dialog's own
     // confirm is live so the project can be deleted.
-    await next(tester);
-    expect(find.text("Deleting a Project"), findsOneWidget);
-    expect(
-      find.textContaining("Click the Delete Project button"),
-      findsOneWidget,
-    );
-    expect(Anchors.boxOf(deleteProjectAnchor), isNotNull);
-    expect(nextEnabled(tester), isFalse);
     await tester.tapAt(Anchors.boxOf(deleteProjectAnchor)!.rect.center);
     await settleIo(tester);
     expect(find.text("Delete project?"), findsOneWidget);
@@ -554,7 +386,7 @@ void main() {
     await tester.tapAt(confirm!.rect.center);
     await settleIo(tester, least: 20);
 
-    // 30 → 31: the project is gone and the app is back on the new chat, with
+    // 10: the project is gone and the app is back on the new chat, with
     // everything blocked.
     expect(app.container.read(selectedProjectProvider).project, isNull);
     expect(app.container.read(selectedChatIdProvider), isNull);
@@ -575,7 +407,7 @@ void main() {
     // Finish leaves the user on the welcome chat the tour made.
     expect(app.container.read(selectedProjectProvider).project, isNull);
     expect(app.container.read(selectedChatIdProvider), welcome.state.id);
-    // The trigger the last step picked is not left in the composer.
+    // The trigger the picked entry put in the composer is not left there.
     expect(
       tester.widget<TextField>(find.byType(TextField).last).controller?.text,
       isEmpty,

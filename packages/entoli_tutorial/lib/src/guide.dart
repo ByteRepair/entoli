@@ -691,8 +691,26 @@ class _GuideLayout extends SingleChildLayoutDelegate {
     final left = anchor.left - _gap - childSize.width;
     if (left >= _margin) return place(left, centredY);
 
-    // Nowhere else fits, so sit below anyway, clamped inside the window.
-    return below;
+    // Nowhere fits whole: a step's anchors can span the window. Take whichever
+    // side, clamped inside it, hides the least of what the step points at.
+    var best = below;
+    var hidden = double.infinity;
+    for (final offset in [
+      below,
+      place(centredX, above),
+      place(right, centredY),
+      place(left, centredY),
+    ]) {
+      final overlap = (offset & childSize).intersect(anchor);
+      final area = overlap.width <= 0 || overlap.height <= 0
+          ? 0.0
+          : overlap.width * overlap.height;
+      if (area < hidden) {
+        hidden = area;
+        best = offset;
+      }
+    }
+    return best;
   }
 
   @override
