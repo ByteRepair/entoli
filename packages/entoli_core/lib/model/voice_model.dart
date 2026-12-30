@@ -174,9 +174,7 @@ class TinyAsrModel extends RecognitionModel {
         id: "tinyasr-$pack",
         name: "TinyASR $pack",
         engine: VoiceEngine.tinyasr,
-        languages: Verbatim(
-          pack.split("-").map((c) => _endonyms[c] ?? c).join(", "),
-        ),
+        languages: Verbatim(pack.split("-").map(endonym).join(", ")),
         multilingual: pack.contains("-"),
         note: pack.contains("-")
             ? Phrase((tr) => tr.catalog.hearsOneLanguageAtATime)
@@ -191,7 +189,8 @@ class TinyAsrModel extends RecognitionModel {
   final String pack;
   List<String> get codes => pack.split("-");
 
-  String get file => "$pack.tzf";
+  /// The download's own name, so the engine opens what the store wrote.
+  String get file => (downloads.single as VoiceGzip).path;
 
   /// What [code] calls itself, or [code] where the table has no entry.
   static String endonym(String code) => _endonyms[code] ?? code;
@@ -484,9 +483,7 @@ final retiredRecognitionModels = <RecognitionModel>[
     name: "SenseVoice small",
     engine: VoiceEngine.senseVoice,
     languages: Verbatim(
-      [
-        for (final c in ["zh", "en", "ja", "ko", "yue"]) _endonyms[c],
-      ].join(", "),
+      ["zh", "en", "ja", "ko", "yue"].map(TinyAsrModel.endonym).join(", "),
     ),
     multilingual: true,
     note: Phrase((tr) => tr.catalog.noLongerOffered),
