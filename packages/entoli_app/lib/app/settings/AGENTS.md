@@ -21,8 +21,7 @@ write at the origin, so an `everyDevice` key set on a paired device's page is
 a `dataWrite` sent to its owner, and a refusal comes back as a `StateError`
 whose message the page shows. A `ChatScope` is a draft over the page's copy of
 the chat's settings document, written as the page changes it and saved whole by
-Save; a chat not made yet has no `chat` id, so nothing `away: local` is read for
-it.
+Save; a chat not made yet has no `chat` id.
 
 `atOrigin(reader, at)` swaps an address that names this device for the device
 the page being built is about (`pairedSettingsOriginProvider`, which

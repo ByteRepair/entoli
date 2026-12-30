@@ -89,9 +89,7 @@ whose device is not connected:
 
 - `cached` (the default) — the replica last kept here, else the fallback;
 - `defaulted` — the fallback, never a stale machine-bound value (the sandbox,
-  the rules, the approve mode, local models);
-- `local` — this device's value at the same address. No key declares it yet:
-  the policy is the schema's to carry.
+  the rules, the approve mode, local models).
 
 ## Merging
 

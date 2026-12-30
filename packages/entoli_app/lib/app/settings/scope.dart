@@ -230,24 +230,14 @@ final class ChatScope extends SettingsScope {
   /// The draft's own values, which are this page's unsaved edits; what the
   /// device being away means is the declaration's, as at every level.
   @override
-  T? own<T extends Object>(Setting<T> setting) {
-    final from = repo.answerAt(setting, address);
-    if (from == null) return null;
-    if (from != address) return chat == null ? null : repo.own(setting, from);
-    return _document.read(setting);
-  }
+  T? own<T extends Object>(Setting<T> setting) =>
+      repo.answerAt(setting, address) == null ? null : _document.read(setting);
 
   @override
-  T? resolve<T extends Object>(Setting<T> setting) {
-    final from = repo.answerAt(setting, address);
-    if (from == null) return SettingsRepo.fallbackOf(setting);
-    if (from != address) {
-      return chat == null
-          ? SettingsRepo.fallbackOf(setting)
-          : repo.resolve(setting, from);
-    }
-    return own(setting) ?? inherited(setting);
-  }
+  T? resolve<T extends Object>(Setting<T> setting) =>
+      repo.answerAt(setting, address) == null
+      ? SettingsRepo.fallbackOf(setting)
+      : own(setting) ?? inherited(setting);
 
   @override
   Future<void> writeAll(Map<Setting, Object?> values) {

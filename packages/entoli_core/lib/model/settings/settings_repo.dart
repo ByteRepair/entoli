@@ -25,8 +25,7 @@ final _awayKeys = {
 /// starting at the address's level and ending at the setting's fallback. A
 /// paired device's replica answers as its device's own document; when the
 /// device is away, the setting's `away` policy decides what an answer is:
-/// the last replica kept here, the schema fallback, or this device's value at
-/// the same address.
+/// the last replica kept here, or the schema fallback.
 ///
 /// A write lands here at this device's origin. A write aimed at a paired
 /// device is its owner's to apply: `thisDevice` keys and keys it does not
@@ -70,14 +69,12 @@ class SettingsRepo {
 
   /// Where a query for [setting] at [at] stands: [at] itself where its device
   /// is reachable or the kept copy answers, null where the declaration's own
-  /// fallback does, or this device's address at the same level for
-  /// `away: local`.
+  /// fallback does.
   SettingAddress? answerAt(Setting setting, SettingAddress at) {
     if (data.isConnected(at.origin)) return at;
     return switch (setting.away) {
       SettingAway.cached => at,
       SettingAway.defaulted => null,
-      SettingAway.local => _local(at),
     };
   }
 
@@ -250,13 +247,4 @@ class SettingsRepo {
 
   T? _read<T extends Object>(Setting<T> setting, SettingAddress at) =>
       data.document(at).read(setting);
-
-  /// [at] on this device: what `away: local` answers from. Only an absent
-  /// device reaches here, so the origin is always this one.
-  SettingAddress _local(SettingAddress at) => SettingAddress(
-    SettingsOrigin.here,
-    at.scope,
-    project: at.project,
-    chat: at.chat,
-  );
 }

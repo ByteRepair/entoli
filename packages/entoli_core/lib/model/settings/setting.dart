@@ -27,9 +27,6 @@ enum SettingAway {
 
   /// The setting's own fallback: what that machine would do unasked.
   defaulted,
-
-  /// This device's own value at the same address.
-  local,
 }
 
 /// How a value crosses to another device where what is kept here names what

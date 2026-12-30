@@ -189,32 +189,6 @@ void main() {
     );
   });
 
-  test(
-    "away, a local key answers from this device at the same address",
-    () async {
-      // No key declares `away: local` yet: the policy is the schema's to
-      // carry, so it is pinned on a declaration of its own.
-      const setting = Setting<String>(
-        "awayLocal",
-        StringCodec(),
-        reach: SettingReach.everyDevice,
-        away: SettingAway.local,
-      );
-      await config.documents.write(
-        config.settingsFile,
-        jsonEncode({"awayLocal": "here"}),
-      );
-      data.document(SettingAddress.app(_home)).putRaw("awayLocal", "there");
-      await data.persist(SettingAddress.app(_home));
-
-      data.connect("home");
-      expect(repo.resolve(setting, const SettingAddress.app(_home)), "there");
-      data.disconnect("home");
-      expect(repo.resolve(setting, const SettingAddress.app(_home)), "here");
-      expect(repo.own(setting, const SettingAddress.app(_home)), "here");
-    },
-  );
-
   test("away, a whole view leaves a defaulted key at the schema's", () async {
     data.connect("home");
     data.document(SettingAddress.app(_home))
