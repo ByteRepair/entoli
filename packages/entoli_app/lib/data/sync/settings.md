@@ -18,7 +18,7 @@ Nothing but the question travels until one has been made.
 The pieces are four, each a class. `mergeSettings`
 (`packages/entoli_core/lib/model/settings/settings_merge.dart`) is the pure
 merge: items are a map of fields each, of a `SyncedKind` — `SyncedProfile`
-(the profile, settled whole), `SyncedProviders` (`provider:<id>`) and
+(the profile, field by field), `SyncedProviders` (`provider:<id>`) and
 `SyncedMcpServers` (`mcp:<id>`) — which a declaration names by its
 `Setting.merge` and which says what else must hold of its own; the kinds are
 `SyncedKind.all`. The merge is three-way
