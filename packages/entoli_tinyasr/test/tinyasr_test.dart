@@ -6,7 +6,7 @@ import "package:flutter_test/flutter_test.dart";
 
 void main() {
   group("events", () {
-    test("commits and the end of a turn are read; partials dropped", () {
+    test("commits, partials and the end of a turn are read", () {
       final events = TinyAsrEvent.parse(
         '[{"type":"partial","open":[],"tail":[]},'
         '{"type":"commit","words":[{"text":"Hello","start":0.5,"end":0.9},'
@@ -14,8 +14,9 @@ void main() {
         '{"text":"world","start":1.0,"end":1.4}]},'
         '{"type":"eou","at":3.1,"p":0.93}]',
       );
-      expect(events, hasLength(2));
-      final commit = events.first as TinyAsrCommit;
+      expect(events, hasLength(3));
+      expect((events.first as TinyAsrPartial).speaking, isFalse);
+      final commit = events[1] as TinyAsrCommit;
       expect(TinyAsrWord.joinAll(commit.words), "Hello, world");
       expect((events.last as TinyAsrEndOfTurn).ends, isTrue);
     });
@@ -66,6 +67,19 @@ void main() {
     expect(turns.add(const [], seconds: 0.2), ["Well then"]);
     // Silence with nothing gathered is no turn.
     expect(turns.add(const [], seconds: 5), isEmpty);
+  });
+
+  test("words still open are speech, not silence", () {
+    final turns = TinyAsrTurns(silence: 2);
+    expect(
+      turns.add(const [
+        TinyAsrCommit([TinyAsrWord("Remind")]),
+      ], seconds: 1.5),
+      isEmpty,
+    );
+    expect(turns.add(const [TinyAsrPartial(true)], seconds: 1.5), isEmpty);
+    expect(turns.add(const [TinyAsrPartial(false)], seconds: 0.4), isEmpty);
+    expect(turns.add(const [], seconds: 0.2), ["Remind"]);
   });
 
   test("the environment's path is taken over the platform's", () async {
