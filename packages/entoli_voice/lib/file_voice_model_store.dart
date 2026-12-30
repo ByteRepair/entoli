@@ -99,6 +99,9 @@ class FileVoiceModelStore extends VoiceModelStore {
             DownloadProgress(received: received, total: total, unpacking: true),
           );
           await unpack();
+          // A cancel during the unpack has closed the client the next fetch
+          // would use.
+          if (run.cancelled) return;
         }
       }
       if (run.cancelled) return;

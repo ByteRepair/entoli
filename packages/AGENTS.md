@@ -5,7 +5,7 @@
 `packages/entoli_<capability>/` is one platform capability: the core's
 interfaces implemented with the Flutter plugins it takes, and nothing else.
 Adapters: voice, files, links, share, scanner, webview, sync_transport, shell,
-paths, menu, browser, integrations, cloud, media. An adapter depends on the
+paths, menu, browser, integrations, cloud, media, tinyasr. An adapter depends on the
 core and its plugins, never a front end, and on another adapter only where it
 builds on it. Each has notes in its `lib/AGENTS.md`.
 

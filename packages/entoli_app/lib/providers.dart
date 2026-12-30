@@ -73,6 +73,8 @@ import "package:entoli_core/model/tristate.dart";
 import "package:entoli_core/model/turn_keep_alive.dart";
 import "package:entoli_core/model/live_voice.dart";
 import "package:entoli_core/model/voice.dart";
+import "package:entoli_core/model/voice_model.dart"
+    show TinyAsrModel, voiceModelById;
 import "package:entoli_core/model/voice_model_store.dart";
 import "package:entoli_core/model/workspace.dart" show Workspace;
 export "package:entoli_core/transcript/handoff.dart";
@@ -285,7 +287,16 @@ final onDeviceModelsProvider = Provider<OnDeviceProvider>(
     ref.watch(localEngineProvider),
     () => ref.read(appSettingsProvider),
     texts: () => ref.read(installedLocalModelsProvider),
-    voices: () => ref.read(installedVoiceModelsProvider),
+    // A pack this build cannot run is installed only to be deleted: no
+    // default or picker may name it.
+    voices: () {
+      final installed = ref.read(installedVoiceModelsProvider);
+      if (ref.read(hasTinyAsrProvider)) return installed;
+      return {
+        for (final id in installed)
+          if (voiceModelById(id) is! TinyAsrModel) id,
+      };
+    },
   ),
 );
 

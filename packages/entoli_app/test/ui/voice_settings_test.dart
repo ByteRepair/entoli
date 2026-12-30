@@ -13,6 +13,7 @@ import "package:entoli_app/providers.dart";
 import "package:entoli_app/app/voice/talk_style.dart";
 import "package:entoli_app/app/voice/voice_models.dart";
 import "package:entoli_app/app/voice/voice_slots.dart";
+import "package:entoli_core/agent/llm/hosted_models.dart" show ModelHost;
 import "package:entoli_core/agent/llm/providers/openai.dart";
 import "package:entoli_app/ui/widgets/catalog.dart";
 import "package:entoli_app/ui/settings/voice_settings.dart";
@@ -138,6 +139,21 @@ void main() {
     expect(find.text("TinyASR am"), findsNothing);
     await scrollTo(tester, find.text("TinyASR el"));
     expect(find.text("TinyASR el"), findsOneWidget);
+  });
+
+  test("a build without TinyASR neither defaults to nor offers a pack", () {
+    app = TestApp.create(
+      tinyAsr: false,
+      voiceModels: {defaultTinyAsr.id, "whisper-tiny"},
+    );
+    final onDevice = app.container.read(onDeviceModelsProvider);
+    expect(onDevice.transcriptionModel, "whisper-tiny");
+    expect(
+      onDevice
+          .offered(ModelCatalog.empty, ModelHost.resolving())
+          .map((m) => m.ref.modelId),
+      isNot(contains(defaultTinyAsr.id)),
+    );
   });
 
   testWidgets("downloading one puts it on the list of what can be picked", (

@@ -23,7 +23,7 @@ opens and drives it. `entoli_voice`'s `tinyasr_voice.dart` runs it in a worker.
   Partials would redraw text the dock does not show; `replace` comes only with
   the paragraph model, which is not loaded.
 
-`licenses/tinyasr/LICENSE` is upstream's, embedded for the licence page by
+`../licenses/tinyasr/LICENSE` is upstream's, embedded for the licence page by
 `tool/gen_licence.dart`. The test's last case loads a real pack where
 `ENTOLI_TINYASR_LIB`, `_PACK` and `_VAD` are set, which CI's `tinyasr` job
 does.
