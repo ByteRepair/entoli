@@ -159,12 +159,10 @@ void main() {
     );
   });
 
-  test("retired models default in the catalog's order, not the disk's", () {
-    app = TestApp.create(
-      voiceModels: {"moonshine-tiny-en", "whisper-tiny", "whisper-base"},
-    );
+  test("a catalog model is the default over one the catalog dropped", () {
+    app = TestApp.create(voiceModels: {"whisper-tiny", "whisper-small"});
     final onDevice = app.container.read(onDeviceModelsProvider);
-    expect(onDevice.transcriptionModel, "whisper-base");
+    expect(onDevice.transcriptionModel, "whisper-small");
   });
 
   testWidgets("downloading one puts it on the list of what can be picked", (
@@ -397,7 +395,7 @@ void main() {
     expect(app.voiceModels.deleted, ["whisper-small"]);
   });
 
-  testWidgets("a retired model is listed only while it is downloaded", (
+  testWidgets("a dropped model is listed only while it is downloaded", (
     tester,
   ) async {
     app = TestApp.create(voiceModels: const {"whisper-tiny"});
@@ -408,6 +406,13 @@ void main() {
     final row = find.ancestor(
       of: find.text("Whisper tiny"),
       matching: find.byType(CatalogTile),
+    );
+    expect(
+      find.descendant(
+        of: row,
+        matching: find.textContaining("No longer offered"),
+      ),
+      findsOneWidget,
     );
     await tester.tap(
       find.descendant(of: row, matching: find.byTooltip("Delete")),

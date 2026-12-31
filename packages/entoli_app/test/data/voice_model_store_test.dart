@@ -186,6 +186,51 @@ void main() {
       expect(await store.directoryOf(model), isNull);
     },
   );
+
+  group("records", () {
+    FileVoiceModelStore reopened() =>
+        FileVoiceModelStore(store.root, download: startDownload(client: net));
+
+    Directory unrecorded(String folder, String id) =>
+        Directory(p.join(store.root, folder, id))
+          ..createSync(recursive: true)
+          ..childFile(".complete").writeAsStringSync("");
+
+    test("a download no catalog lists is listed by its record", () async {
+      await store.install(plainModel()).drain<void>();
+
+      final again = reopened();
+      expect(await again.installed(), {"test-stt"});
+      expect(again.modelOf("test-stt")?.name, "Test");
+      expect(
+        await again.directoryOf(again.modelOf("test-stt")!),
+        store.directoryFor(plainModel()),
+      );
+    });
+
+    test("a download from before records is described and recorded", () async {
+      final dir = unrecorded("stt", "whisper-tiny");
+
+      expect(await store.installed(), {"whisper-tiny"});
+      expect(store.modelOf("whisper-tiny")?.name, "Whisper tiny");
+      expect(dir.childFile("model.json").existsSync(), isTrue);
+    });
+
+    test("a record that will not read is skipped, not the list", () async {
+      await store.install(plainModel()).drain<void>();
+      unrecorded(
+        "stt",
+        "broken",
+      ).childFile("model.json").writeAsStringSync("{not json");
+      unrecorded("stt", "nothing-says-what");
+
+      expect(await store.installed(), {"test-stt"});
+    });
+  });
+}
+
+extension on Directory {
+  File childFile(String name) => File(p.join(path, name));
 }
 
 /// A `.tar.bz2` shaped like sherpa-onnx's: one top-level directory named after

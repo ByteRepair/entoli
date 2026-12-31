@@ -648,18 +648,15 @@ const _moonshineTiny =
 const _senseVoice =
     "$_hf/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/resolve/main";
 
-/// Recognition models no longer offered, which TinyASR outdid. Kept so one
-/// already downloaded still runs and still shows in settings to be deleted; a
-/// pick of one is left alone, since moving it to a pack not yet downloaded
-/// would leave voice mode nothing to hear with. Best first: with no pick and
-/// no current model installed, the first one here installed is the default.
-final retiredRecognitionModels = <RecognitionModel>[
+/// Models no longer offered, only to describe a download made before
+/// `model.json` records, which is then recorded and runs from its record.
+/// Delete a release or two after records shipped.
+final legacyVoiceModels = <RecognitionModel>[
   RecognitionModel(
     id: "whisper-base",
     name: "Whisper base",
     engine: VoiceEngine.whisper,
     multilingual: true,
-    note: Phrase((tr) => tr.catalog.noLongerOffered),
     parameters: "74M",
     licence: "MIT",
     encoder: "base-encoder.int8.onnx",
@@ -676,7 +673,6 @@ final retiredRecognitionModels = <RecognitionModel>[
     name: "Whisper tiny",
     engine: VoiceEngine.whisper,
     multilingual: true,
-    note: Phrase((tr) => tr.catalog.noLongerOffered),
     parameters: "39M",
     licence: "MIT",
     encoder: "tiny-encoder.int8.onnx",
@@ -694,7 +690,6 @@ final retiredRecognitionModels = <RecognitionModel>[
     engine: VoiceEngine.senseVoice,
     languageCodes: ["zh", "en", "ja", "ko", "yue"],
     multilingual: true,
-    note: Phrase((tr) => tr.catalog.noLongerOffered),
     model: "model.int8.onnx",
     tokens: "tokens.txt",
     downloads: [
@@ -709,7 +704,6 @@ final retiredRecognitionModels = <RecognitionModel>[
     languageCodes: ["en"],
     languages: Phrase((tr) => tr.catalog.englishLanguage),
     multilingual: false,
-    note: Phrase((tr) => tr.catalog.noLongerOffered),
     parameters: "27M",
     licence: "MIT",
     preprocessor: "preprocess.onnx",
@@ -1041,7 +1035,6 @@ const _systemEngines = {
 /// which is why the sentinels are in here.
 final voiceCatalog = <VoiceModel>[
   ...recognitionModels,
-  ...retiredRecognitionModels,
   ...speechModels,
   nativeRecognition,
   nativeSpeech,

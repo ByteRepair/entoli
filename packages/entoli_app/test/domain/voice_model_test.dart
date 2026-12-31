@@ -10,7 +10,7 @@ import "package:flutter_test/flutter_test.dart";
 /// The models downloaded rather than the system's, which have no files.
 final sherpaModels = <VoiceModel>[
   ...recognitionModels,
-  ...retiredRecognitionModels,
+  ...legacyVoiceModels,
   ...speechModels,
 ];
 
@@ -130,10 +130,9 @@ void main() {
     );
   });
 
-  test("the retired models are installable no more but still looked up", () {
-    for (final model in retiredRecognitionModels) {
-      expect(recognitionModels, isNot(contains(model)));
-      expect(voiceModelById(model.id), model);
+  test("a legacy model is in no catalog, so only its record lists it", () {
+    for (final model in legacyVoiceModels) {
+      expect(voiceModelById(model.id), isNull);
     }
   });
 
@@ -155,7 +154,7 @@ void main() {
   });
 
   test("looking one up by id finds it, and an unknown one finds nothing", () {
-    expect(voiceModelById("whisper-tiny")?.name, "Whisper tiny");
+    expect(voiceModelById("whisper-small")?.name, "Whisper small");
     expect(voiceModelById("nothing-like-this"), isNull);
     expect(voiceModelById(null), isNull);
   });

@@ -561,7 +561,7 @@ catalog.useYourLeChatPlan,"Χρησιμοποιήστε το πλάνο Le Chat 
 catalog.images,"Εικόνες"
 catalog.hearsOneLanguageAtATime,"Ακούει μία από τις γλώσσες του κάθε φορά: τη γλώσσα φωνής ή όποια ακούει να μιλιέται."
 catalog.whisperSmallFallback,"Για γλώσσες χωρίς πακέτο TinyASR και ομιλία που ανακατεύει γλώσσες. Αργό σε κινητό."
-catalog.noLongerOffered,"Δεν προσφέρεται πια: το αντικατέστησε το TinyASR. Διαγράψτε το για να ελευθερώσετε χώρο."
+catalog.noLongerOffered,"Δεν προσφέρεται πια. Διαγράψτε το για να ελευθερώσετε χώρο."
 catalog.aSingleLightweightVoice,"Μία ελαφριά φωνή."
 catalog.eightVoicesInASmall,"Οκτώ φωνές σε μικρή λήψη."
 catalog.theHighestQualityAndThe,"Η υψηλότερη ποιότητα και η μόνη πολύγλωσση φωνή. 103 φωνές, τρεις από τις οποίες αγγλικές."

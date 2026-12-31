@@ -3,14 +3,19 @@ import "dart:io";
 import "dart:isolate";
 
 import "package:archive/archive.dart";
+import "package:file/file.dart" show FileSystem;
+import "package:file/local.dart";
 import "package:path/path.dart" as p;
 import "package:entoli_core/model/download.dart";
+import "package:entoli_core/model/model_records.dart";
 import "package:entoli_core/model/voice_model.dart";
 import "package:entoli_core/model/voice_model_store.dart";
 import "package:entoli_core/model/workspace.dart";
 
-/// Voice models in a directory of their own — see [VoiceModelStore].
-class FileVoiceModelStore extends VoiceModelStore {
+/// Voice models in a directory of their own — see [VoiceModelStore]. Listed
+/// by their records, so one the catalog drops still runs until deleted.
+class FileVoiceModelStore extends VoiceModelStore
+    with ModelRecords<VoiceModel> {
   FileVoiceModelStore(this.root, {required this.download});
 
   /// What fetches a model: the app's, which knows how it reaches the network.
@@ -19,43 +24,49 @@ class FileVoiceModelStore extends VoiceModelStore {
   /// `<cacheDir>/models`. Holds `stt/` and `tts/` under it.
   final String root;
 
-  /// Written last, and the whole of what "installed" means: a download killed
-  /// halfway leaves files but no marker.
-  static const _marker = ".complete";
+  @override
+  FileSystem get fileSystem => const LocalFileSystem();
+
+  @override
+  Iterable<String> get recordRoots => [
+    for (final folder in voiceFolders) p.join(root, folder),
+  ];
+
+  @override
+  String get logTag => "voice";
+
+  @override
+  String idOf(VoiceModel model) => model.id;
+
+  @override
+  Map<String, Object?> encode(VoiceModel model) => model.toJson();
+
+  @override
+  VoiceModel decode(Object? json, String directory) =>
+      VoiceModel.fromJson((json! as Map).cast());
+
+  @override
+  VoiceModel? describeUnrecorded(String id, String directory) =>
+      voiceModelById(id) ??
+      legacyVoiceModels.where((m) => m.id == id).firstOrNull;
+
+  @override
+  bool holdsAll(VoiceModel model, String directory) => model.requires.every(
+    (name) => File(p.join(directory, name)).existsSync(),
+  );
 
   String directoryFor(VoiceModel model) => p.join(root, model.folder, model.id);
 
   @override
-  Future<String?> directoryOf(VoiceModel model) async {
-    final dir = directoryFor(model);
-    return _isWhole(dir, model) ? dir : null;
-  }
+  Future<String?> directoryOf(VoiceModel model) async =>
+      downloadedOfSync(model.id) == null ? null : directoryFor(model);
 
-  bool _isWhole(String dir, VoiceModel? model) =>
-      File(p.join(dir, _marker)).existsSync() &&
-      (model?.requires ?? const []).every(
-        (name) => File(p.join(dir, name)).existsSync(),
-      );
-
-  /// Read off the disk rather than off the catalog: a model the catalog has
-  /// since renamed still takes up the space it takes up.
   @override
-  Future<Set<String>> installed() async {
-    final out = <String>{};
-    for (final folder in voiceFolders) {
-      final dir = Directory(p.join(root, folder));
-      if (!dir.existsSync()) continue;
-      await for (final entry in dir.list()) {
-        if (entry is! Directory) continue;
-        final id = p.basename(entry.path);
-        if (_isWhole(entry.path, voiceModelById(id))) out.add(id);
-      }
-    }
-    return out;
-  }
+  Future<Set<String>> installed() async => rescan();
 
   @override
   Future<void> delete(VoiceModel model) async {
+    forget(model.id);
     final dir = Directory(directoryFor(model));
     if (dir.existsSync()) await dir.delete(recursive: true);
   }
@@ -103,7 +114,7 @@ class FileVoiceModelStore extends VoiceModelStore {
         }
       }
       if (run.cancelled) return;
-      await File(p.join(dir.path, _marker)).writeAsString("");
+      await recordInstalled(model, dir.path);
     },
   );
 

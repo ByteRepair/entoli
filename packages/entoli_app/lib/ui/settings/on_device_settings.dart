@@ -404,31 +404,31 @@ class _VoiceModels extends ConsumerWidget {
     : title = Phrase((tr) => tr.models.speechRecognition),
       description = Phrase((tr) => tr.models.transcribeSpeechInVoiceMode),
       offered = recognitionModels,
-      retired = retiredRecognitionModels;
+      isKind = ((m) => m is RecognitionModel);
 
   _VoiceModels.speech()
     : title = Phrase((tr) => tr.models.speechSynthesis),
       description = Phrase((tr) => tr.models.readRepliesAloudInVoice),
       offered = speechModels,
-      retired = const [];
+      isKind = ((m) => m is SpeechModel);
 
   final Phrase title;
   final Phrase description;
   final List<VoiceModel> offered;
-
-  /// Drawn only while installed, so the space they take can be freed.
-  final List<VoiceModel> retired;
+  final bool Function(VoiceModel) isKind;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final installed = ref.watch(installedVoiceModelsProvider);
     // A row this build cannot run is drawn only to be deleted.
     final runs = ref.watch(voiceModelRunsProvider);
-    final models = [
-      ...offered.where((m) => runs(m) || installed.contains(m.id)),
-      ...retired.where((m) => installed.contains(m.id)),
-    ];
     final store = ref.read(voiceModelStoreProvider);
+    final ids = {for (final m in offered) m.id};
+    // Installed ones the catalog dropped are drawn so their space can be freed.
+    final dropped = [
+      for (final m in store.downloadedSync())
+        if (isKind(m) && !ids.contains(m.id)) m,
+    ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -436,9 +436,18 @@ class _VoiceModels extends ConsumerWidget {
           title.said(context.tr),
           description: description.said(context.tr),
         ),
-        for (final model in models)
+        for (final model in [
+          ...offered.where((m) => runs(m) || installed.contains(m.id)),
+          ...dropped,
+        ])
           ModelDownloadTile(
-            model: InstallableVoiceModel(model, store),
+            model: InstallableVoiceModel(
+              model,
+              store,
+              note: dropped.contains(model)
+                  ? Phrase((tr) => tr.catalog.noLongerOffered)
+                  : null,
+            ),
             installed: installed.contains(model.id),
             deleteMessage: (m) => context.tr.models.sizeToDownloadAgainIf(
               size: formatSize(m.bytes),
