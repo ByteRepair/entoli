@@ -12,8 +12,6 @@
       padding-bottom: 4rem;
     }
 
-    /* Masthead */
-
     .page-head { margin-bottom: 2rem; }
 
     .eyebrow {
@@ -41,8 +39,6 @@
       font-style: italic;
       overflow-wrap: anywhere;
     }
-
-    /* Controls */
 
     .controls {
       display: flex;
@@ -73,8 +69,6 @@
       outline: 2px solid var(--accent, #8b1a1a);
       outline-offset: 2px;
     }
-
-    /* Export panel */
 
     .export-panel {
       margin-bottom: 2rem;
@@ -108,7 +102,12 @@
 
     .export-actions { margin-top: 0.9rem; }
 
-    /* Eval table */
+    .export-status {
+      margin-left: 0.75rem;
+      color: var(--ink-faint, #8a8a8a);
+      font-size: 0.8rem;
+      font-style: italic;
+    }
 
     .table-scroll {
       margin-top: 2rem;
@@ -161,8 +160,6 @@
     }
 
     .query-input:focus { border-color: var(--accent, #8b1a1a); }
-
-    /* Trigger toggle */
 
     .trigger-cell {
       display: flex;
@@ -220,8 +217,6 @@
 
     .trigger-state.is-on { color: #3f7a3a; }
 
-    /* Delete */
-
     .btn-delete {
       padding: 0.35rem 0.7rem;
       font-family: var(--font-body, Georgia, serif);
@@ -241,8 +236,6 @@
       border-color: var(--accent, #8b1a1a);
       color: var(--bg, #f5f1e8);
     }
-
-    /* Summary */
 
     .summary {
       margin-top: 1.25rem;
@@ -270,7 +263,7 @@
 
     <div class="controls">
       <button class="btn btn-add" onclick="addRow()">+ Add Query</button>
-      <button class="btn btn-export" onclick="exportEvalSet()">Export Eval Set</button>
+      <button class="btn" onclick="exportEvalSet()">Export Eval Set</button>
     </div>
 
     <section class="export-panel" id="export-panel" style="display:none;">
@@ -278,6 +271,7 @@
       <textarea id="export-json" readonly aria-label="Exported eval set JSON"></textarea>
       <div class="export-actions">
         <button class="btn" onclick="copyEvalSet()">Copy Eval Set</button>
+        <span class="export-status" id="export-status" role="status"></span>
       </div>
     </section>
 
@@ -330,14 +324,14 @@
         const idx = item.origIdx;
         const tr = document.createElement('tr');
         tr.innerHTML = `
-          <td><textarea class="query-input" aria-label="Eval query" onchange="updateQuery(${idx}, this.value)">${escapeHtml(item.query)}</textarea></td>
+          <td><textarea class="query-input" data-idx="${idx}" aria-label="Eval query" oninput="updateQuery(${idx}, this.value)">${escapeHtml(item.query)}</textarea></td>
           <td>
             <div class="trigger-cell">
               <label class="toggle">
                 <input type="checkbox" aria-label="Should trigger" ${item.should_trigger ? 'checked' : ''} onchange="updateTrigger(${idx}, this.checked)">
                 <span class="slider"></span>
               </label>
-              <span class="trigger-state ${item.should_trigger ? 'is-on' : 'is-off'}">${item.should_trigger ? 'Yes' : 'No'}</span>
+              <span class="trigger-state${item.should_trigger ? ' is-on' : ''}">${item.should_trigger ? 'Yes' : 'No'}</span>
             </div>
           </td>
           <td><button class="btn-delete" onclick="deleteRow(${idx})">Delete</button></td>
@@ -358,10 +352,11 @@
     function deleteRow(idx) { evalItems.splice(idx, 1); render(); }
 
     function addRow() {
+      const idx = evalItems.length;
       evalItems.push({ query: '', should_trigger: true });
       render();
-      const inputs = document.querySelectorAll('.query-input');
-      inputs[inputs.length - 1].focus();
+      const input = document.querySelector(`.query-input[data-idx="${idx}"]`);
+      if (input) input.focus();
     }
 
     function updateSummary() {
@@ -390,17 +385,18 @@
       const field = document.getElementById('export-json');
       field.focus();
       field.select();
+      let copied = false;
       try {
         await navigator.clipboard.writeText(field.value);
-        showExportStatus('Copied');
+        copied = true;
       } catch {
-        showExportStatus('Selected — press Ctrl/Cmd+C to copy');
+        try { copied = document.execCommand('copy'); } catch { copied = false; }
       }
+      showExportStatus(copied ? 'Copied' : 'Selected — copy it from the field above');
     }
 
     function showExportStatus(message) {
-      const hint = document.querySelector('.export-hint');
-      if (hint) hint.textContent = message;
+      document.getElementById('export-status').textContent = message;
     }
 
     render();

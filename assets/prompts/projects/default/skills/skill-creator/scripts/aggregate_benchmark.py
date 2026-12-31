@@ -86,65 +86,76 @@ def load_run_results(benchmark_dir: Path) -> dict:
 
     for eval_idx, eval_dir in enumerate(sorted(search_dir.glob("eval-*"))):
         metadata_path = eval_dir / "eval_metadata.json"
+        eval_id = eval_idx
+        eval_name = None
         if metadata_path.exists():
             try:
-                with open(metadata_path) as mf:
-                    eval_id = json.load(mf).get("eval_id", eval_idx)
+                with open(metadata_path, encoding="utf-8") as mf:
+                    metadata = json.load(mf)
+                eval_id = metadata.get("eval_id", eval_idx)
+                eval_name = metadata.get("eval_name")
             except (json.JSONDecodeError, OSError):
-                eval_id = eval_idx
+                pass
         else:
             try:
                 eval_id = int(eval_dir.name.split("-")[1])
             except ValueError:
-                eval_id = eval_idx
+                pass
 
-        # Discover config directories dynamically rather than hardcoding names
+        # Discover config directories dynamically rather than hardcoding names.
+        # A config holds its runs as run-N/grading.json, or one grading.json in
+        # the config directory itself when only one run was made.
         for config_dir in sorted(eval_dir.iterdir()):
             if not config_dir.is_dir():
                 continue
-            # Skip non-config directories (inputs, outputs, etc.)
-            if not list(config_dir.glob("run-*")):
-                continue
+            grading_files = sorted(config_dir.glob("run-*/grading.json"))
+            if not grading_files:
+                single = config_dir / "grading.json"
+                if not single.exists():
+                    continue
+                grading_files = [single]
             config = config_dir.name
             if config not in results:
                 results[config] = []
 
-            for run_dir in sorted(config_dir.glob("run-*")):
-                run_number = int(run_dir.name.split("-")[1])
-                grading_file = run_dir / "grading.json"
-
-                if not grading_file.exists():
-                    print(f"Warning: grading.json not found in {run_dir}")
-                    continue
-
+            for grading_file in grading_files:
+                run_dir = grading_file.parent
                 try:
-                    with open(grading_file) as f:
+                    run_number = int(run_dir.name.split("-")[1])
+                except (IndexError, ValueError):
+                    run_number = 1
+                try:
+                    with open(grading_file, encoding="utf-8") as f:
                         grading = json.load(f)
-                except json.JSONDecodeError as e:
+                except (json.JSONDecodeError, OSError) as e:
                     print(f"Warning: Invalid JSON in {grading_file}: {e}")
                     continue
 
                 # Extract metrics
                 result = {
                     "eval_id": eval_id,
+                    "eval_name": eval_name,
                     "run_number": run_number,
                     "pass_rate": grading.get("summary", {}).get("pass_rate", 0.0),
                     "passed": grading.get("summary", {}).get("passed", 0),
                     "failed": grading.get("summary", {}).get("failed", 0),
                     "total": grading.get("summary", {}).get("total", 0),
+                    "tokens": 0,
                 }
 
-                # Extract timing — check grading.json first, then sibling timing.json
+                # Timing — grading.json first, then a sibling timing.json, which
+                # can also hold the token count on its own.
                 timing = grading.get("timing", {})
                 result["time_seconds"] = timing.get("total_duration_seconds", 0.0)
                 timing_file = run_dir / "timing.json"
-                if result["time_seconds"] == 0.0 and timing_file.exists():
+                if timing_file.exists():
                     try:
-                        with open(timing_file) as tf:
+                        with open(timing_file, encoding="utf-8") as tf:
                             timing_data = json.load(tf)
-                        result["time_seconds"] = timing_data.get("total_duration_seconds", 0.0)
+                        if not result["time_seconds"]:
+                            result["time_seconds"] = timing_data.get("total_duration_seconds", 0.0)
                         result["tokens"] = timing_data.get("total_tokens", 0)
-                    except json.JSONDecodeError:
+                    except (json.JSONDecodeError, OSError):
                         pass
 
                 # Extract metrics if available
@@ -223,23 +234,21 @@ def aggregate_results(results: dict) -> dict:
             "tokens": calculate_stats(tokens)
         }
 
-    # Delta is the primary configuration (the skill) minus the baseline.
-    if len(configs) >= 2:
-        primary = run_summary.get(configs[0], {})
-        baseline = run_summary.get(configs[1], {})
-    else:
-        primary = run_summary.get(configs[0], {}) if configs else {}
-        baseline = {}
-
-    delta_pass_rate = primary.get("pass_rate", {}).get("mean", 0) - baseline.get("pass_rate", {}).get("mean", 0)
-    delta_time = primary.get("time_seconds", {}).get("mean", 0) - baseline.get("time_seconds", {}).get("mean", 0)
-    delta_tokens = primary.get("tokens", {}).get("mean", 0) - baseline.get("tokens", {}).get("mean", 0)
-
-    run_summary["delta"] = {
-        "pass_rate": f"{delta_pass_rate:+.2f}",
-        "time_seconds": f"{delta_time:+.1f}",
-        "tokens": f"{delta_tokens:+.0f}"
-    }
+    # Delta is the primary configuration (the skill) minus its baseline; with
+    # no baseline there is nothing to subtract, so no delta is reported.
+    primary_name = next((c for c in configs if c in PRIMARY_CONFIGS), None)
+    baseline_name = next((c for c in configs if c in BASELINE_CONFIGS), None)
+    if primary_name and baseline_name:
+        primary = run_summary[primary_name]
+        baseline = run_summary[baseline_name]
+        delta_pass_rate = primary["pass_rate"]["mean"] - baseline["pass_rate"]["mean"]
+        delta_time = primary["time_seconds"]["mean"] - baseline["time_seconds"]["mean"]
+        delta_tokens = primary["tokens"]["mean"] - baseline["tokens"]["mean"]
+        run_summary["delta"] = {
+            "pass_rate": f"{delta_pass_rate:+.2f}",
+            "time_seconds": f"{delta_time:+.1f}",
+            "tokens": f"{delta_tokens:+.0f}"
+        }
 
     return run_summary
 
@@ -257,6 +266,7 @@ def generate_benchmark(benchmark_dir: Path, skill_name: str = "", skill_path: st
         for result in results[config]:
             runs.append({
                 "eval_id": result["eval_id"],
+                "eval_name": result.get("eval_name"),
                 "configuration": config,
                 "run_number": result["run_number"],
                 "result": {
@@ -288,7 +298,7 @@ def generate_benchmark(benchmark_dir: Path, skill_name: str = "", skill_path: st
             "analyzer_model": "<model-name>",
             "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "evals_run": eval_ids,
-            "runs_per_configuration": 3
+            "runs_per_configuration": max((len(v) for v in results.values()), default=0)
         },
         "runs": runs,
         "run_summary": run_summary,
@@ -326,6 +336,7 @@ def generate_markdown(benchmark: dict) -> str:
     a_summary = run_summary.get(config_a, {})
     b_summary = run_summary.get(config_b, {})
     delta = run_summary.get("delta", {})
+    delta_time = delta.get("time_seconds")
 
     # Format pass rate
     a_pr = a_summary.get("pass_rate", {})
@@ -335,7 +346,8 @@ def generate_markdown(benchmark: dict) -> str:
     # Format time
     a_time = a_summary.get("time_seconds", {})
     b_time = b_summary.get("time_seconds", {})
-    lines.append(f"| Time | {a_time.get('mean', 0):.1f}s ± {a_time.get('stddev', 0):.1f}s | {b_time.get('mean', 0):.1f}s ± {b_time.get('stddev', 0):.1f}s | {delta.get('time_seconds', '—')}s |")
+    delta_time_text = f"{delta_time}s" if delta_time else "—"
+    lines.append(f"| Time | {a_time.get('mean', 0):.1f}s ± {a_time.get('stddev', 0):.1f}s | {b_time.get('mean', 0):.1f}s ± {b_time.get('stddev', 0):.1f}s | {delta_time_text} |")
 
     # Format tokens
     a_tokens = a_summary.get("tokens", {})
@@ -394,13 +406,13 @@ def main():
     output_md = output_json.with_suffix(".md")
 
     # Write benchmark.json
-    with open(output_json, "w") as f:
+    with open(output_json, "w", encoding="utf-8") as f:
         json.dump(benchmark, f, indent=2)
     print(f"Generated: {output_json}")
 
     # Write benchmark.md
     markdown = generate_markdown(benchmark)
-    with open(output_md, "w") as f:
+    with open(output_md, "w", encoding="utf-8") as f:
         f.write(markdown)
     print(f"Generated: {output_md}")
 

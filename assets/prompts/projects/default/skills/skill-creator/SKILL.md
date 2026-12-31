@@ -25,7 +25,7 @@ On the other hand, maybe they already have a draft of the skill. In this case yo
 
 Of course, you should always be flexible and if the user is like "I don't need to run a bunch of evaluations, just vibe with me", you can do that instead.
 
-Then after the skill is done (but again, the order is flexible), you can also run the skill description improver, which we have a whole separate script for, to optimize the triggering of the skill.
+Then after the skill is done (but again, the order is flexible), you can also optimize the skill's description — see Description Optimization — to improve its triggering.
 
 Cool? Cool.
 
@@ -219,17 +219,18 @@ Update the `eval_metadata.json` files and `evals/evals.json` with the assertions
 
 ### Step 3: As runs complete, capture timing data
 
-A `task` result carries no token counts here. Record what you know — start and end times of the run, noted as you spawn and collect it — in `timing.json` in the run directory, leaving out the fields you cannot know:
+A `task` result carries no token counts here. Record what you know — the start and end times of the run, noted as you spawn and collect it — in `timing.json` in the run directory, leaving out the fields you cannot know:
 
 ```json
 {
-  "total_tokens": 84852,
-  "duration_ms": 23332,
-  "total_duration_seconds": 23.3
+  "total_duration_seconds": 23.3,
+  "executor_start": "2026-01-15T10:30:00Z",
+  "executor_end": "2026-01-15T10:32:45Z",
+  "executor_duration_seconds": 165.0
 }
 ```
 
-This is the only opportunity to capture this data — it comes through the task notification and isn't persisted elsewhere. Process each notification as it arrives rather than trying to batch them.
+`timing.json` is the only place this is kept, so write it as each run finishes rather than batching at the end.
 
 ### Step 4: Grade, aggregate, and launch the viewer
 
@@ -239,7 +240,7 @@ Once all runs are done:
 
 2. **Aggregate into benchmark** — run the aggregation script from the skill-creator directory:
    ```bash
-   python -m scripts.aggregate_benchmark <workspace>/iteration-N --skill-name <name>
+   python3 -m scripts.aggregate_benchmark <workspace>/iteration-N --skill-name <name>
    ```
    This produces `benchmark.json` and `benchmark.md` with pass_rate, time, and tokens for each configuration, with mean ± stddev and the delta (with_skill minus its baseline). If generating benchmark.json manually, see `references/schemas.md` for the exact schema the viewer expects.
 
@@ -247,7 +248,7 @@ Once all runs are done:
 
 4. **Launch the viewer** with both qualitative outputs and quantitative data:
    ```bash
-   python <skill-creator-path>/eval-viewer/generate_review.py \
+   python3 <skill-creator-path>/eval-viewer/generate_review.py \
      <workspace>/iteration-N \
      --skill-name "my-skill" \
      --benchmark <workspace>/iteration-N/benchmark.json \
@@ -273,7 +274,7 @@ The "Outputs" tab shows one test case at a time:
 
 The "Benchmark" tab shows the stats summary: pass rates, timing, and token usage for each configuration, with per-eval breakdowns and analyst observations.
 
-Navigation is via prev/next buttons or arrow keys. When done, they click "Submit All Reviews", which shows the feedback as JSON to copy. (When served from the local server instead of `--static`, it saves `feedback.json` in the workspace.)
+Navigation is via prev/next buttons or arrow keys. When done, they click "Submit All Reviews", which shows the feedback as JSON to copy.
 
 ### Step 5: Read the feedback
 
@@ -421,10 +422,8 @@ You cannot install it yourself, and there is nothing else to package: the card i
 This skill ships inside Entoli, a chat app over a coding agent. The environment differs from the one this skill was written for in a few named ways:
 
 - You have sub-agents — the `task` tool — so the main workflow (spawn test cases in parallel, run baselines, grade) all works. Point each sub-agent at the draft skill by path; the sub-agent can also load it by name with the `skill` tool once it is in the library, but a draft on disk is not installed yet, so say the path.
-- There is no browser for you. Wherever this file says to open or serve an HTML file, write it into the workspace with `--static` and publish it with the `artifact` tool instead. The same goes for the eval review in Description Optimization Step 2.
-- Feedback the viewer collects comes back as JSON to copy into the chat — there is no server and no download. Ask the user to paste it into the chat, then save it as `feedback.json` in the workspace.
+- There is no browser: write each HTML page into the workspace and publish it with the `artifact` tool. Feedback the viewer collects comes back as JSON to copy into the chat — save it as `feedback.json` in the workspace. The same goes for the eval set review in Description Optimization Step 2.
 - Python is whatever the machine has: on a desktop it is the system `python3`, on Android it is inside the Linux the commands run under, and on a device with no Linux installed there is none at all. Where there is none, the parts of this skill that are scripts rather than instructions are out of reach — say so and work without them.
-- Packaging is the `create_skill` tool rather than a script: it takes the skill's directory, posts a card, and the user installs from there. There is no `.skill` file to hand over and no Settings page to point at. See the Package section.
 - Every command runs with two variables naming the workspaces, in every project: `ENTOLI_CHAT_WORKSPACE`, this conversation's own, and `ENTOLI_PROJECT_WORKSPACE`, the one shared by every conversation in the project. They hold the path as the command sees it, so they are right inside the Linux on Android too. A skill whose scripts keep state or write files should take their location from these rather than from `~` (the user's own home on a desktop) or the script's own directory (an installed skill's directory is read-only). Pick by who should see the result: the chat workspace for one conversation, the project workspace for state that should carry across conversations. Write the SKILL.md so the script reads the variable itself, rather than having the model copy a path into its command. The variables are for commands only: where the SKILL.md has the model use a file tool (`read`, `write`, `edit`, `artifact`), it names the place `chat:<path>` or `project:<path>`, which those tools resolve and `bash` does not.
 
 ---

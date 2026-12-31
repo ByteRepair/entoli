@@ -244,26 +244,6 @@
       border: 1px solid var(--rule-soft, #c9c2b3);
     }
 
-    .output-file-content table {
-      display: table;
-      width: 100%;
-      margin: 0;
-      font-size: 0.8rem;
-    }
-
-    .output-file-content th,
-    .output-file-content td {
-      padding: 0.4rem 0.6rem;
-      border: 1px solid var(--rule-soft, #c9c2b3);
-      text-align: left;
-    }
-
-    .output-file-content th {
-      background: var(--bg-alt, #ede8db);
-      font-size: 0.72rem;
-      letter-spacing: 0.08em;
-    }
-
     .download-link {
       display: inline-block;
       padding: 0.5rem 1rem;
@@ -809,8 +789,10 @@
     let feedbackMap = {};  // run_id -> feedback text
     let currentIndex = 0;
     let visitedRuns = new Set();
-    const IS_STATIC = !!EMBEDDED_DATA.static;
-    const STORAGE_KEY = "entoli-eval-feedback:" + (EMBEDDED_DATA.skill_name || "skill");
+    // Scoped to the iteration so one iteration's drafts do not pre-fill the next.
+    const STORAGE_KEY = "entoli-eval-feedback:"
+      + (EMBEDDED_DATA.skill_name || "skill")
+      + ":" + (EMBEDDED_DATA.iteration || "");
 
     function loadLocalFeedback() {
       try {
@@ -820,44 +802,23 @@
             if (typeof text === "string") feedbackMap[runId] = text;
           }
         }
-      } catch { /* storage unavailable */ }
+      } catch { /* storage unavailable: feedback starts empty */ }
     }
 
     function saveLocalFeedback() {
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(feedbackMap));
-      } catch { /* storage unavailable */ }
+        return true;
+      } catch {
+        return false;
+      }
     }
 
     // ---- Init ----
     async function init() {
-      // Load saved feedback — but only if this isn't a fresh iteration
-      // (indicated by previous_feedback being present). When previous
-      // feedback exists, saved feedback is stale from the prior iteration
-      // and should not pre-fill the textareas.
-      const hasPrevious = Object.keys(EMBEDDED_DATA.previous_feedback || {}).length > 0
-        || Object.keys(EMBEDDED_DATA.previous_outputs || {}).length > 0;
-      const instructions = document.getElementById("instructions");
-      if (IS_STATIC) {
-        instructions.textContent = "Review each output and leave feedback below. Navigate with arrow keys or buttons. When done, click Submit All Reviews and copy the feedback into the chat.";
-      } else {
-        instructions.textContent = "Review each output and leave feedback below. Navigate with arrow keys or buttons. Feedback saves to feedback.json as you type.";
-      }
-      if (!hasPrevious) {
-        if (IS_STATIC) {
-          loadLocalFeedback();
-        } else {
-          try {
-            const resp = await fetch("/api/feedback");
-            if (resp.ok) {
-              const data = await resp.json();
-              if (data.reviews) {
-                for (const r of data.reviews) feedbackMap[r.run_id] = r.feedback;
-              }
-            }
-          } catch { /* first run, no feedback yet */ }
-        }
-      }
+      document.getElementById("instructions").textContent =
+        "Review each output and leave feedback below. Navigate with arrow keys or buttons. When done, click Submit All Reviews and copy the feedback into the chat.";
+      loadLocalFeedback();
 
       document.getElementById("skill-name").textContent = EMBEDDED_DATA.skill_name;
       showRun(0);
@@ -901,9 +862,8 @@
 
       // Config badge
       const badge = document.getElementById("config-badge");
-      const configMatch = run.config ? [null, run.config] : run.id.match(/(with_skill|without_skill|new_skill|old_skill)/);
-      if (configMatch) {
-        const config = configMatch[1];
+      const config = run.config || "";
+      if (config) {
         const isBaseline = config === "without_skill" || config === "old_skill";
         badge.textContent = config.replace(/_/g, " ");
         badge.className = "config-badge " + (isBaseline ? "config-baseline" : "config-primary");
@@ -949,6 +909,58 @@
     }
 
     // ---- Render outputs ----
+    function buildFileNode(file) {
+      const fileDiv = document.createElement("div");
+      fileDiv.className = "output-file";
+
+      // Always show file header with download link
+      const header = document.createElement("div");
+      header.className = "output-file-header";
+      const nameSpan = document.createElement("span");
+      nameSpan.textContent = file.name;
+      header.appendChild(nameSpan);
+      const dlBtn = document.createElement("a");
+      dlBtn.className = "dl-btn";
+      dlBtn.textContent = "Download";
+      dlBtn.download = file.name;
+      dlBtn.href = getDownloadUri(file);
+      header.appendChild(dlBtn);
+      fileDiv.appendChild(header);
+
+      const content = document.createElement("div");
+      content.className = "output-file-content";
+
+      if (file.type === "text") {
+        const pre = document.createElement("pre");
+        pre.textContent = file.content;
+        content.appendChild(pre);
+      } else if (file.type === "image") {
+        const img = document.createElement("img");
+        img.src = file.data_uri;
+        img.alt = file.name;
+        content.appendChild(img);
+      } else if (file.type === "pdf") {
+        const iframe = document.createElement("iframe");
+        iframe.src = file.data_uri;
+        content.appendChild(iframe);
+      } else if (file.type === "binary") {
+        const a = document.createElement("a");
+        a.className = "download-link";
+        a.href = file.data_uri;
+        a.download = file.name;
+        a.textContent = "Download " + file.name;
+        content.appendChild(a);
+      } else if (file.type === "error") {
+        const pre = document.createElement("pre");
+        pre.textContent = file.content;
+        pre.style.color = "var(--accent, #8b1a1a)";
+        content.appendChild(pre);
+      }
+
+      fileDiv.appendChild(content);
+      return fileDiv;
+    }
+
     function renderOutputs(run) {
       const container = document.getElementById("outputs-body");
       container.innerHTML = "";
@@ -959,94 +971,7 @@
         return;
       }
 
-      for (const file of outputs) {
-        const fileDiv = document.createElement("div");
-        fileDiv.className = "output-file";
-
-        // Always show file header with download link
-        const header = document.createElement("div");
-        header.className = "output-file-header";
-        const nameSpan = document.createElement("span");
-        nameSpan.textContent = file.name;
-        header.appendChild(nameSpan);
-        const dlBtn = document.createElement("a");
-        dlBtn.className = "dl-btn";
-        dlBtn.textContent = "Download";
-        dlBtn.download = file.name;
-        dlBtn.href = getDownloadUri(file);
-        header.appendChild(dlBtn);
-        fileDiv.appendChild(header);
-
-        const content = document.createElement("div");
-        content.className = "output-file-content";
-
-        if (file.type === "text") {
-          const pre = document.createElement("pre");
-          pre.textContent = file.content;
-          content.appendChild(pre);
-        } else if (file.type === "image") {
-          const img = document.createElement("img");
-          img.src = file.data_uri;
-          img.alt = file.name;
-          content.appendChild(img);
-        } else if (file.type === "pdf") {
-          const iframe = document.createElement("iframe");
-          iframe.src = file.data_uri;
-          content.appendChild(iframe);
-        } else if (file.type === "xlsx") {
-          renderXlsx(content, file.data_b64);
-        } else if (file.type === "binary") {
-          const a = document.createElement("a");
-          a.className = "download-link";
-          a.href = file.data_uri;
-          a.download = file.name;
-          a.textContent = "Download " + file.name;
-          content.appendChild(a);
-        } else if (file.type === "error") {
-          const pre = document.createElement("pre");
-          pre.textContent = file.content;
-          pre.style.color = "var(--accent, #8b1a1a)";
-          content.appendChild(pre);
-        }
-
-        fileDiv.appendChild(content);
-        container.appendChild(fileDiv);
-      }
-    }
-
-    // ---- XLSX rendering (needs SheetJS when available) ----
-    function renderXlsx(container, b64Data) {
-      if (typeof XLSX === "undefined") {
-        const note = document.createElement("p");
-        note.className = "empty-state";
-        note.textContent = "Spreadsheet preview needs the SheetJS library, which is not loaded here. Download the file or ask the model to read it.";
-        container.appendChild(note);
-        return;
-      }
-      try {
-        const raw = Uint8Array.from(atob(b64Data), c => c.charCodeAt(0));
-        const wb = XLSX.read(raw, { type: "array" });
-
-        for (let i = 0; i < wb.SheetNames.length; i++) {
-          const sheetName = wb.SheetNames[i];
-          const ws = wb.Sheets[sheetName];
-
-          if (wb.SheetNames.length > 1) {
-            const sheetLabel = document.createElement("div");
-            sheetLabel.style.cssText =
-              "font-weight:700; font-size:0.68rem; letter-spacing:0.14em; text-transform:uppercase; color:var(--ink-faint, #8a8a8a); margin-top:0.75rem; margin-bottom:0.25rem;";
-            sheetLabel.textContent = "Sheet: " + sheetName;
-            container.appendChild(sheetLabel);
-          }
-
-          const htmlStr = XLSX.utils.sheet_to_html(ws, { editable: false });
-          const wrapper = document.createElement("div");
-          wrapper.innerHTML = htmlStr;
-          container.appendChild(wrapper);
-        }
-      } catch (err) {
-        container.textContent = "Error rendering spreadsheet: " + err.message;
-      }
+      for (const file of outputs) container.appendChild(buildFileNode(file));
     }
 
     // ---- Grades ----
@@ -1127,53 +1052,7 @@
       const wrapper = document.createElement("div");
       wrapper.style.padding = "1rem";
 
-      for (const file of prevOutputs) {
-        const fileDiv = document.createElement("div");
-        fileDiv.className = "output-file";
-
-        const header = document.createElement("div");
-        header.className = "output-file-header";
-        const nameSpan = document.createElement("span");
-        nameSpan.textContent = file.name;
-        header.appendChild(nameSpan);
-        const dlBtn = document.createElement("a");
-        dlBtn.className = "dl-btn";
-        dlBtn.textContent = "Download";
-        dlBtn.download = file.name;
-        dlBtn.href = getDownloadUri(file);
-        header.appendChild(dlBtn);
-        fileDiv.appendChild(header);
-
-        const fc = document.createElement("div");
-        fc.className = "output-file-content";
-
-        if (file.type === "text") {
-          const pre = document.createElement("pre");
-          pre.textContent = file.content;
-          fc.appendChild(pre);
-        } else if (file.type === "image") {
-          const img = document.createElement("img");
-          img.src = file.data_uri;
-          img.alt = file.name;
-          fc.appendChild(img);
-        } else if (file.type === "pdf") {
-          const iframe = document.createElement("iframe");
-          iframe.src = file.data_uri;
-          fc.appendChild(iframe);
-        } else if (file.type === "xlsx") {
-          renderXlsx(fc, file.data_b64);
-        } else if (file.type === "binary") {
-          const a = document.createElement("a");
-          a.className = "download-link";
-          a.href = file.data_uri;
-          a.download = file.name;
-          a.textContent = "Download " + file.name;
-          fc.appendChild(a);
-        }
-
-        fileDiv.appendChild(fc);
-        wrapper.appendChild(fileDiv);
-      }
+      for (const file of prevOutputs) wrapper.appendChild(buildFileNode(file));
 
       content.appendChild(wrapper);
     }
@@ -1185,7 +1064,7 @@
       arrow.classList.toggle("open");
     }
 
-    // ---- Feedback (saved to server -> feedback.json, or kept locally in static mode) ----
+    // ---- Feedback (kept in the page's local storage; copied back as text) ----
     function collectReviews() {
       const reviews = [];
       const ts = new Date().toISOString();
@@ -1195,83 +1074,36 @@
       return { reviews, status: "complete" };
     }
 
-    function saveCurrentFeedback() {
+    function commitCurrentRun() {
       const run = EMBEDDED_DATA.runs[currentIndex];
       const text = document.getElementById("feedback").value;
-
       if (text.trim() === "") {
         delete feedbackMap[run.id];
       } else {
         feedbackMap[run.id] = text;
       }
+    }
 
-      if (IS_STATIC) {
-        saveLocalFeedback();
-        document.getElementById("feedback-status").textContent = "Saved in this browser";
-        return;
-      }
-
-      // Build reviews array from map
-      const reviews = [];
-      for (const [run_id, feedback] of Object.entries(feedbackMap)) {
-        if (feedback.trim()) {
-          reviews.push({ run_id, feedback, timestamp: new Date().toISOString() });
-        }
-      }
-
-      fetch("/api/feedback", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ reviews, status: "in_progress" }),
-      }).then((resp) => {
-        if (!resp.ok) throw new Error("HTTP " + resp.status);
-        document.getElementById("feedback-status").textContent = "Saved";
-      }).catch(() => {
-        document.getElementById("feedback-status").textContent = "Not saved — click Submit All Reviews to copy the feedback";
-      });
+    function saveCurrentFeedback() {
+      commitCurrentRun();
+      document.getElementById("feedback-status").textContent = saveLocalFeedback()
+        ? "Saved in this browser"
+        : "Not saved — storage is unavailable; click Submit All Reviews to copy the feedback";
     }
 
     // ---- Done ----
     function showDoneDialog() {
-      const run = EMBEDDED_DATA.runs[currentIndex];
-      const text = document.getElementById("feedback").value;
-      if (text.trim() === "") {
-        delete feedbackMap[run.id];
-      } else {
-        feedbackMap[run.id] = text;
-      }
-      if (IS_STATIC) saveLocalFeedback();
+      commitCurrentRun();
+      saveLocalFeedback();
 
       // Include ALL runs so the model can distinguish "no feedback"
       // (looks good) from "not reviewed".
       const payload = JSON.stringify(collectReviews(), null, 2);
-      const doneMessage = document.getElementById("done-message");
-      const doneFeedback = document.getElementById("done-feedback");
-
-      const showCopy = (message) => {
-        doneMessage.textContent = message;
-        document.getElementById("done-json").value = payload;
-        doneFeedback.style.display = "block";
-        document.getElementById("done-overlay").classList.add("visible");
-      };
-
-      if (IS_STATIC) {
-        showCopy("Copy the feedback below into the chat to hand it back for the next iteration.");
-        return;
-      }
-
-      fetch("/api/feedback", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: payload,
-      }).then((resp) => {
-        if (!resp.ok) throw new Error("HTTP " + resp.status);
-        doneMessage.textContent = "Feedback saved to feedback.json in the workspace.";
-        doneFeedback.style.display = "none";
-        document.getElementById("done-overlay").classList.add("visible");
-      }).catch(() => {
-        showCopy("Could not save feedback.json. Copy the feedback below into the chat instead.");
-      });
+      document.getElementById("done-message").textContent =
+        "Copy the feedback below into the chat to hand it back for the next iteration.";
+      document.getElementById("done-json").value = payload;
+      document.getElementById("done-feedback").style.display = "block";
+      document.getElementById("done-overlay").classList.add("visible");
     }
 
     async function copyDoneFeedback() {
@@ -1318,15 +1150,15 @@
     // ---- Util ----
     function getDownloadUri(file) {
       if (file.data_uri) return file.data_uri;
-      if (file.data_b64) return "data:application/octet-stream;base64," + file.data_b64;
       if (file.type === "text") return "data:text/plain;charset=utf-8," + encodeURIComponent(file.content);
       return "#";
     }
 
+    // Escapes quotes as well, so the result is safe inside an attribute.
     function escapeHtml(text) {
-      const div = document.createElement("div");
-      div.textContent = text;
-      return div.innerHTML;
+      return String(text ?? "").replace(/[&<>"]/g, (c) => (
+        { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]
+      ));
     }
 
     // ---- View switching ----

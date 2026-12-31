@@ -202,8 +202,6 @@ Wall clock timing for a run. Located at `<run-dir>/timing.json`.
 
 ```json
 {
-  "total_tokens": 84852,
-  "duration_ms": 23332,
   "total_duration_seconds": 23.3,
   "executor_start": "2026-01-15T10:30:00Z",
   "executor_end": "2026-01-15T10:32:45Z",
@@ -213,6 +211,8 @@ Wall clock timing for a run. Located at `<run-dir>/timing.json`.
   "grader_duration_seconds": 26.0
 }
 ```
+
+A token count, when the runtime reports one, goes in `total_tokens`. When none is reported for a run, the benchmark's `tokens` figure falls back to the run's `execution_metrics.output_chars` — count that as output length, not tokens.
 
 ---
 
