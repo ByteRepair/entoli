@@ -28,7 +28,8 @@ with the candidates, not guessed), and **takes the next** — marks it in
 progress and answers its details — so working through a plan is one call per
 task. Go on `present_plan` takes the first the same way, so the work starts
 from what the user approved with no call spent asking for it, and yields a
-`PlanEvent(activated)` so the room records the plan's start after the reply.
+`PlanEvent(activated)` so the room records the plan's start in the reply, after
+the call it came from.
 The last `plan_done` yields `PlanEvent(done)`. `plan_next` remains for picking
 a plan back up. The trio rides the floor beside the file tools — no shell
 needed, so a turn without one has them — and is dropped for a sub-agent through

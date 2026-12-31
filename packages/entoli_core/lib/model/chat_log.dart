@@ -157,6 +157,9 @@ sealed class ChatRecord with _$ChatRecord {
     required GoalChange change,
     required String objective,
     String? reason,
+
+    /// See [GoalMark.afterParts].
+    int? afterParts,
   }) = GoalRecord;
 
   /// The chat's plan changed, said after [afterMessageId] so a rewind past that
@@ -167,6 +170,9 @@ sealed class ChatRecord with _$ChatRecord {
     required PlanChange change,
     String? title,
     String? reason,
+
+    /// See [PlanMark.afterParts].
+    int? afterParts,
   }) = PlanRecord;
 
   factory ChatRecord.fromJson(Map<String, dynamic> json) =>
@@ -593,6 +599,7 @@ extension GoalRecordMark on GoalRecord {
     change: change,
     objective: objective,
     reason: reason,
+    afterParts: afterParts,
   );
 }
 
@@ -604,5 +611,6 @@ extension PlanRecordMark on PlanRecord {
     change: change,
     title: title,
     reason: reason,
+    afterParts: afterParts,
   );
 }

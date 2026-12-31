@@ -36,11 +36,13 @@ final class PlanChanges
     String afterMessageId,
     String? title, {
     String? reason,
+    int? afterParts,
   }) => PlanRecord(
     afterMessageId: afterMessageId,
     change: change,
     title: title,
     reason: reason,
+    afterParts: afterParts,
   );
 
   @override
@@ -50,15 +52,21 @@ final class PlanChanges
   ));
 
   /// A turn moved the plan — Go activated it, or its last task was ticked:
-  /// recorded after the reply [after]. Activation takes the event's own title
-  /// so a new untitled plan does not inherit the old one's; the rest take the
-  /// live plan's, since their events name only the change.
-  void moved(PlanEvent event, {required String after}) {
+  /// recorded after the reply [after], after [afterParts] of its parts where
+  /// it landed mid-reply. Activation takes the event's own title so a new
+  /// untitled plan does not inherit the old one's; the rest take the live
+  /// plan's, since their events name only the change.
+  void moved(PlanEvent event, {required String after, int? afterParts}) {
     final live = current;
     if (!event.change.startsWork && live == null) return;
     final title = event.change.startsWork ? event.title : live?.title;
     unawaited(
-      write(event.change, (detail: title, reason: event.reason), after: after),
+      write(
+        event.change,
+        (detail: title, reason: event.reason),
+        after: after,
+        afterParts: afterParts,
+      ),
     );
   }
 }

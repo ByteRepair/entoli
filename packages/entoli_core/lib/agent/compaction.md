@@ -125,9 +125,10 @@ updates the chat it shows. Not through `ChatRepository.appendCompaction`, whose
 re-thread resets the backend's session — the one the running turn is holding.
 The divider is the one every marker gets, drawn where the cut fell: under the
 message it names where the marker carries no `coveredParts` (a compaction taken
-between turns), and inside the reply where it does — `Transcript.of` hands the
-cut to `MessageRow.cut`, and `MessageLayout` draws the divider after the parts
-it covered, so what the turn went on to say reads below it. Until the reply
+between turns), and inside the reply where it does — `Transcript.of` hands the cut to
+`MessageRow.inserts` as a `CompactionInsert`, and `MessageLayout` draws the
+divider after the parts it covered, so what the turn went on to say reads below
+it. Until the reply
 writes past the cut the divider stands at the end of what it has said, the next
 part landing below the bar as the reply grows. The projection keeps what the
 cut left: `coveredParts` says how many of the boundary reply's parts are

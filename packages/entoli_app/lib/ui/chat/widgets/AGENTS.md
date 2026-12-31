@@ -70,12 +70,14 @@ the composer — `WorkStrip` — one strip for the work the chat holds, a goal o
 a plan and never both: the goal's status and objective, or the plan's state,
 title and "n of m tasks done", with its pause or resume where it has one, and
 clear, each button sent as the `/goal` or `/plan` command it is. A cleared plan
-draws nothing. **Where it moved** is a `MarkRow` in the conversation for each
-`goal` or `plan` record, after the message it names: an activity label in the
-reply's gutter, "Goal set: …", "Plan paused: …", "Plan cleared: …" — "Replaced
-by a goal." and "Replaced by a plan." among the reasons — and "Plan answered:
-…" for a command that changed nothing, opening the same kind of drawer every
-activity has. The drawer says the state the work was left in, why — the user's
+draws nothing. **Where it moved** is a `MarkRow` for each `goal` or `plan` record: an
+activity label in the reply's gutter, "Goal set: …", "Plan paused: …", "Plan
+cleared: …", "Plan started: …" — "Replaced by a goal." and "Replaced by a
+plan." among the reasons — and "Plan answered: …" for a command that changed
+nothing, opening the same kind of drawer every activity has. A mark made while
+a reply was being written is drawn in that reply (`MarkInsert`), after the part
+it followed, so it stays where it happened as the turn goes on; every other
+stands after the message its record names. The drawer says the state the work was left in, why — the user's
 pause, the reviewer's verdict — and for a goal the prompt as the model was
 given it. Off the log, so a restart draws the same rows and a rewind takes them
 away with their message.

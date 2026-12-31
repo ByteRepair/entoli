@@ -18,11 +18,13 @@ the base both `GoalChanges` and `PlanChanges` extend, and it runs the verbs:
 `sent` asks the command what it does to the work as it stands (`onWork`) and
 the room carries that out, and `opened` writes the mark of a command that opens
 a turn after the prompt. The base also holds the room as the one writer
-(`write` — the record after the message, the mark added to the chat at once),
+(`write` — the record after the message, or at `afterParts` in it where the
+turn reports one, the mark added to the chat at once),
 the `answered` row for a command that changes nothing (`answer` over the kind's
 `writeAnswered`), and `start` for a command that runs a turn only while the
 room is idle. A mark that starts work (`WorkChange.startsWork`: a goal's set, a
-plan's Go) carries the other kind's clear (`clearRecord`) in the same append,
+plan's Go) carries the other kind's clear (`clearRecord`) at the same place and in the
+same append,
 through the `clearsOther` the room wires in `TrackedWorks`
 (`model/room/tracked_works.dart`) — the pair the room holds both kinds in and
 talks to for both — so the hand-over is one line of the log and never half of

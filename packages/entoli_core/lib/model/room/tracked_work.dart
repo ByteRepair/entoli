@@ -51,9 +51,9 @@ abstract class TrackedWork<
 
   /// The clear mark the other kind leaves after [after], where its work
   /// stands: written with the mark that starts this work, so the hand-over is
-  /// one line of the log.
+  /// one line of the log. [afterParts] places it as the starting mark is.
   @protected
-  final ChatRecord? Function(String after) clearsOther;
+  final ChatRecord? Function(String after, int? afterParts) clearsOther;
 
   /// The work as it stands in the chat on screen.
   S? get current => switch (view.chat) {
@@ -70,9 +70,16 @@ abstract class TrackedWork<
   WorkCommand<S, C, D> commandOf(String arguments);
 
   /// The record [change] leaves after [afterMessageId], carrying [detail] and
-  /// [reason], where there is one.
+  /// [reason], where there is one, and [afterParts] where it landed inside a
+  /// reply still being written.
   @protected
-  R recordOf(C change, String afterMessageId, D detail, {String? reason});
+  R recordOf(
+    C change,
+    String afterMessageId,
+    D detail, {
+    String? reason,
+    int? afterParts,
+  });
 
   /// Writes the row a command that changed nothing leaves, saying what [work]
   /// as it stands found.
@@ -82,12 +89,18 @@ abstract class TrackedWork<
   /// The clear mark this work leaves after [after] — what its clear command
   /// records, with [reason] in place of the command's — or null where no work
   /// stands. The other kind's start writes it beside its own mark.
-  R? clearRecord(String reason, String after) {
+  R? clearRecord(String reason, String after, {int? afterParts}) {
     if (commandOf(workClearWord).onWork(current) case WorkMoves(
       :final change,
       :final entry,
     )) {
-      return recordOf(change, after, entry.detail, reason: reason);
+      return recordOf(
+        change,
+        after,
+        entry.detail,
+        reason: reason,
+        afterParts: afterParts,
+      );
     }
     return null;
   }
@@ -126,12 +139,23 @@ abstract class TrackedWork<
   /// other kind: its clear goes in the same append, so the log holds the
   /// hand-over whole.
   @protected
-  Future<void> write(C change, WorkEntry<D> entry, {String? after}) {
+  Future<void> write(
+    C change,
+    WorkEntry<D> entry, {
+    String? after,
+    int? afterParts,
+  }) {
     final chat = view.chat;
     final anchor = after ?? chat?.messages.lastOrNull?.id;
     if (chat == null || anchor == null) return Future.value();
-    final clear = change.startsWork ? clearsOther(anchor) : null;
-    final record = recordOf(change, anchor, entry.detail, reason: entry.reason);
+    final clear = change.startsWork ? clearsOther(anchor, afterParts) : null;
+    final record = recordOf(
+      change,
+      anchor,
+      entry.detail,
+      reason: entry.reason,
+      afterParts: afterParts,
+    );
     final records = [?clear, record];
     final written = log.append(records);
     view.updateChat(
