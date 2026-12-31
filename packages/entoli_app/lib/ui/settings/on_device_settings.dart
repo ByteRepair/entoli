@@ -16,8 +16,10 @@ import "package:entoli_core/transcript/reader.dart" show SettingReader;
 import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/busy.dart";
 import "package:entoli_core/view/widgets/page_bar.dart";
+import "package:entoli_core/view/widgets/unfold.dart";
 
 import "../../app/downloads/model_downloads.dart";
+import "../../app/l10n/language.dart" show deviceLanguagesProvider;
 import "../../app/settings/advanced.dart";
 import "../../app/settings/on_device.dart";
 import "../../app/settings/scope.dart" show AppAddress;
@@ -425,8 +427,9 @@ class _VoiceModels extends ConsumerWidget {
     final store = ref.read(voiceModelStoreProvider);
     final ids = {for (final m in offered) m.id};
     // Installed ones the catalog dropped are drawn so their space can be freed.
+    // TinyASR's packs are not dropped models: they live inside its group.
     final dropped = store.downloadedSync().where(
-      (m) => isKind(m) && !ids.contains(m.id),
+      (m) => isKind(m) && m is! TinyAsrPack && !ids.contains(m.id),
     );
     Widget tile(VoiceModel model, {Phrase? note}) => ModelDownloadTile(
       model: InstallableVoiceModel(model, store, note: note),
@@ -442,11 +445,138 @@ class _VoiceModels extends ConsumerWidget {
           description: description.said(context.tr),
         ),
         for (final m in offered)
-          if (runs(m) || installed.contains(m.id)) tile(m),
+          if (m is TinyAsrModel)
+            _TinyAsrGroup(model: m)
+          else if (runs(m) || installed.contains(m.id))
+            tile(m),
         for (final m in dropped)
           tile(m, note: Phrase((tr) => tr.catalog.noLongerOffered)),
       ],
     );
+  }
+}
+
+/// Every TinyASR pack code the catalog lists.
+final _tinyAsrPackIds = {for (final pack in tinyAsrPacks) pack.id};
+
+/// TinyASR's packs as one row: what every pack shares on the heading, and a
+/// language pack per child row once expanded.
+class _TinyAsrGroup extends ConsumerStatefulWidget {
+  const _TinyAsrGroup({required this.model});
+
+  final TinyAsrModel model;
+
+  @override
+  ConsumerState<_TinyAsrGroup> createState() => _TinyAsrGroupState();
+}
+
+class _TinyAsrGroupState extends ConsumerState<_TinyAsrGroup> {
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final tr = context.tr;
+    final installed = ref.watch(installedVoiceModelsProvider);
+    final runs = ref.watch(voiceModelRunsProvider);
+    final store = ref.read(voiceModelStoreProvider);
+    // A pack this build cannot run is drawn only to be deleted; with neither
+    // an engine nor an installed pack the whole group is hidden. Installed
+    // packs the catalog dropped are rows here too, so they can be deleted.
+    final shown = tinyAsrPacksInOrder([
+      for (final pack in tinyAsrPacks)
+        if (runs(pack) || installed.contains(pack.id)) pack,
+      for (final pack in store.downloadedSync().whereType<TinyAsrPack>())
+        if (!_tinyAsrPackIds.contains(pack.id)) pack,
+    ]);
+    if (shown.isEmpty) return const SizedBox.shrink();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        CatalogTile(
+          title: Text(widget.model.name),
+          tags: modelTags((
+            parameters: null,
+            languages: widget.model.languages,
+            bytes: null,
+            quantisation: null,
+            context: null,
+            voices: null,
+            licence: widget.model.licence,
+          ), tr),
+          note: widget.model.note?.said(tr),
+          trailing: IconButton(
+            icon: UnfoldTurn(
+              open: _expanded,
+              turns: 0.5,
+              child: const Icon(Icons.expand_more),
+            ),
+            tooltip: _expanded
+                ? tr.models.hideLanguages
+                : tr.models.showLanguages,
+            onPressed: () => setState(() => _expanded = !_expanded),
+          ),
+        ),
+        Unfold(
+          open: _expanded,
+          builder: (context) {
+            final labels = {
+              for (final pack in shown)
+                pack.id: pack.languages.said(context.tr),
+            };
+            final packs = _ordered(shown, installed, labels);
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final pack in packs)
+                  Padding(
+                    key: ValueKey(pack.id),
+                    padding: const EdgeInsets.only(left: 16),
+                    child: ModelDownloadTile(
+                      model: InstallableVoiceModel(
+                        pack,
+                        store,
+                        note: _tinyAsrPackIds.contains(pack.id)
+                            ? null
+                            : Phrase((tr) => tr.catalog.noLongerOffered),
+                      ),
+                      installed: installed.contains(pack.id),
+                      title: labels[pack.id],
+                      summary: "${pack.pack} · ${formatSize(pack.bytes)}",
+                      showFacts: false,
+                      deleteMessage: (m) => context.tr.models
+                          .sizeToDownloadAgainIf(size: formatSize(m.bytes)),
+                    ),
+                  ),
+              ],
+            );
+          },
+        ),
+      ],
+    );
+  }
+
+  /// The device's language pack first, then installed ones, then by the
+  /// language name shown.
+  List<TinyAsrPack> _ordered(
+    List<TinyAsrPack> shown,
+    Set<String> installed,
+    Map<String, String> labels,
+  ) {
+    final device = tinyAsrPackFor(
+      ref.watch(deviceLanguagesProvider).firstOrNull,
+      shown,
+    );
+    String key(TinyAsrPack pack) => labels[pack.id]!.toLowerCase();
+    final rest =
+        [
+          for (final pack in shown)
+            if (pack != device) pack,
+        ]..sort((a, b) {
+          final ai = installed.contains(a.id) ? 0 : 1;
+          final bi = installed.contains(b.id) ? 0 : 1;
+          return ai != bi ? ai.compareTo(bi) : key(a).compareTo(key(b));
+        });
+    return [?device, ...rest];
   }
 }
 
@@ -456,11 +586,24 @@ class ModelDownloadTile extends ConsumerWidget {
     required this.model,
     required this.installed,
     required this.deleteMessage,
+    this.title,
+    this.summary,
+    this.showFacts = true,
   });
 
   final Installable model;
   final bool installed;
   final String Function(Installable model) deleteMessage;
+
+  /// What the row is called, over the installable's name.
+  final String? title;
+
+  /// The line under the title, where the row has one.
+  final String? summary;
+
+  /// Whether the row carries the model's facts and multilingual badge; false
+  /// for a TinyASR pack, whose heading and parent say those.
+  final bool showFacts;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -474,11 +617,12 @@ class ModelDownloadTile extends ConsumerWidget {
     );
     final downloads = ref.read(modelDownloadsProvider.notifier);
     final tone = Theme.of(context).colorScheme.primary;
+    final title = this.title ?? model.name;
     return CatalogTile(
       title: Row(
         children: [
-          Flexible(child: Text(model.name)),
-          if (model.multilingual) ...[
+          Flexible(child: Text(title)),
+          if (showFacts && model.multilingual) ...[
             const SizedBox(width: 8),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
@@ -496,7 +640,8 @@ class ModelDownloadTile extends ConsumerWidget {
           ],
         ],
       ),
-      tags: modelTags(model.facts, context.tr),
+      summary: summary,
+      tags: showFacts ? modelTags(model.facts, context.tr) : const [],
       note: model.note?.said(context.tr),
       failure: failure,
       progress: progress,
@@ -506,7 +651,7 @@ class ModelDownloadTile extends ConsumerWidget {
         onCancel: () => downloads.cancel(model.id),
         onDelete: () => guarded(context, () => downloads.delete(model)),
         onDownload: () => downloads.install(model),
-        deleteTitle: context.tr.settings.deleteName(name: model.name),
+        deleteTitle: context.tr.settings.deleteName(name: title),
         deleteMessage: deleteMessage(model),
       ),
     );

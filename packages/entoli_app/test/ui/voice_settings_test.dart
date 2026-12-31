@@ -53,6 +53,20 @@ void main() {
     await pumpSettings(tester, app, SettingsCategory.onDevice);
   }
 
+  /// Expands TinyASR's pack group and returns its heading tile.
+  Future<Finder> expandTinyAsr(WidgetTester tester) async {
+    await scrollTo(tester, find.text("TinyASR"));
+    final group = find.ancestor(
+      of: find.text("TinyASR"),
+      matching: find.byType(CatalogTile),
+    );
+    await tester.tap(
+      find.descendant(of: group, matching: find.byTooltip("Show languages")),
+    );
+    await tester.pumpAndSettle();
+    return group;
+  }
+
   /// What a voice picker's catalog offers, on-device and provider alike.
   Future<List<String>> offered(WidgetTester tester, String field) async {
     await openModelCatalog(
@@ -102,31 +116,48 @@ void main() {
     expect(find.text("Recognition model"), findsNothing);
   });
 
-  testWidgets(
-    "a multilingual model wears the badge and a one-language one does not",
-    (tester) async {
-      app = TestApp.create();
-      await pumpOnDevice(tester);
-      await scrollTo(tester, find.text("TinyASR am"));
+  testWidgets("TinyASR is one group; its packs are a click away", (
+    tester,
+  ) async {
+    app = TestApp.create();
+    await pumpOnDevice(tester);
+    await scrollTo(tester, find.text("TinyASR"));
 
-      final whisper = find.ancestor(
-        of: find.text("Whisper small"),
-        matching: find.byType(CatalogTile),
-      );
-      final amharic = find.ancestor(
-        of: find.text("TinyASR am"),
-        matching: find.byType(CatalogTile),
-      );
-      expect(
-        find.descendant(of: whisper, matching: find.text("Multilingual")),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(of: amharic, matching: find.text("Multilingual")),
-        findsNothing,
-      );
-    },
-  );
+    final group = find.ancestor(
+      of: find.text("TinyASR"),
+      matching: find.byType(CatalogTile),
+    );
+    expect(group, findsOneWidget);
+    expect(
+      find.descendant(of: group, matching: find.text("Apache-2.0")),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: group, matching: find.text("38 language packs")),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: group,
+        matching: find.textContaining("Hears one of its languages"),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: group, matching: find.byTooltip("Download")),
+      findsNothing,
+    );
+    // Collapsed: no pack rows.
+    expect(find.text("Français, Deutsch"), findsNothing);
+
+    await tester.tap(
+      find.descendant(of: group, matching: find.byTooltip("Show languages")),
+    );
+    await tester.pumpAndSettle();
+    await scrollTo(tester, find.text("Français, Deutsch"));
+    expect(find.text("Français, Deutsch"), findsOneWidget);
+    expect(find.textContaining("fr-de · "), findsOneWidget);
+  });
 
   testWidgets("a build without TinyASR offers only its installed packs", (
     tester,
@@ -136,27 +167,41 @@ void main() {
       voiceModels: {"tinyasr-el"},
     );
     await pumpOnDevice(tester);
-    await scrollTo(tester, find.text("Whisper small"));
+    await scrollTo(tester, find.text("TinyASR"));
 
-    expect(find.text(defaultTinyAsr.name), findsNothing);
-    expect(find.text("TinyASR am"), findsNothing);
-    await scrollTo(tester, find.text("TinyASR el"));
-    expect(find.text("TinyASR el"), findsOneWidget);
+    final group = find.ancestor(
+      of: find.text("TinyASR"),
+      matching: find.byType(CatalogTile),
+    );
+    expect(group, findsOneWidget);
+    await expandTinyAsr(tester);
+    await scrollTo(tester, find.text("Ελληνικά"));
+    expect(find.text("Ελληνικά"), findsOneWidget);
+    await scrollTo(tester, find.text("Whisper small"));
+    expect(find.text("አማርኛ"), findsNothing);
+  });
+
+  testWidgets("a build without TinyASR hides the group with no pack in", (
+    tester,
+  ) async {
+    app = TestApp.create(voiceEngines: sherpaEngines);
+    await pumpOnDevice(tester);
+    await scrollTo(tester, find.text("Whisper small"));
+    expect(find.text("TinyASR"), findsNothing);
   });
 
   test("a build without TinyASR neither defaults to nor offers a pack", () {
     app = TestApp.create(
       voiceEngines: sherpaEngines,
-      voiceModels: {defaultTinyAsr.id, "whisper-tiny"},
+      voiceModels: {tinyAsrPacks.first.id, "whisper-tiny"},
     );
     final onDevice = app.container.read(onDeviceModelsProvider);
     expect(onDevice.transcriptionModel, "whisper-tiny");
-    expect(
-      onDevice
-          .offered(ModelCatalog.empty, ModelHost.resolving())
-          .map((m) => m.ref.modelId),
-      isNot(contains(defaultTinyAsr.id)),
-    );
+    final offered = onDevice
+        .offered(ModelCatalog.empty, ModelHost.resolving())
+        .map((m) => m.ref.modelId);
+    expect(offered, isNot(contains(tinyAsrModelId)));
+    expect(offered, isNot(contains(tinyAsrPacks.first.id)));
   });
 
   test("a catalog model is the default over one the catalog dropped", () {
@@ -179,10 +224,10 @@ void main() {
   ) async {
     app = TestApp.create();
     await pumpOnDevice(tester);
-    await scrollTo(tester, find.text(defaultTinyAsr.name));
-
+    final pack = tinyAsrPacks.first;
+    await expandTinyAsr(tester);
     final row = find.ancestor(
-      of: find.text(defaultTinyAsr.name),
+      of: find.textContaining(pack.pack),
       matching: find.byType(CatalogTile),
     );
     await tester.tap(
@@ -190,13 +235,14 @@ void main() {
     );
     await settleIo(tester);
 
-    expect(
-      app.container.read(installedVoiceModelsProvider),
-      contains(defaultTinyAsr.id),
-    );
+    expect(app.container.read(installedVoiceModelsProvider), contains(pack.id));
     expect(
       find.descendant(of: row, matching: find.byTooltip("Delete")),
       findsOneWidget,
+    );
+    expect(
+      app.container.read(onDeviceModelsProvider).transcriptionModel,
+      tinyAsrModelId,
     );
   });
 
@@ -402,6 +448,36 @@ void main() {
       isNull,
     );
     expect(app.voiceModels.deleted, ["whisper-small"]);
+  });
+
+  testWidgets("deleting the last TinyASR pack unpicks the model", (
+    tester,
+  ) async {
+    final pack = tinyAsrPacks.first;
+    app = TestApp.create(voiceModels: {pack.id});
+    await pick(tester, recognition: tinyAsrModelId);
+    await pumpOnDevice(tester);
+    await expandTinyAsr(tester);
+    final row = find.ancestor(
+      of: find.textContaining(pack.pack),
+      matching: find.byType(CatalogTile),
+    );
+    await tester.tap(
+      find.descendant(of: row, matching: find.byTooltip("Delete")),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextButton, "Delete"));
+    final download = find.descendant(
+      of: row,
+      matching: find.byTooltip("Download"),
+    );
+    await pumpUntil(tester, download);
+    expect(download, findsOneWidget);
+    expect(
+      voiceRecognitionSlot.of(app.container.read(appSettingsProvider)).modelId,
+      isNull,
+    );
+    expect(app.voiceModels.deleted, [pack.id]);
   });
 
   testWidgets("a dropped model is listed only while it is downloaded", (
@@ -632,24 +708,38 @@ void main() {
       expect(app.container.read(appSettingsProvider).voiceLanguage, "el-GR");
     });
 
-    testWidgets("a TinyASR pack offers its own languages, system or not", (
+    testWidgets("TinyASR offers the installed packs' languages and Detect", (
       tester,
     ) async {
-      app = TestApp.create(voiceModels: {defaultTinyAsr.id});
-      await pick(tester, recognition: defaultTinyAsr.id);
+      app = TestApp.create(voiceModels: {tinyAsrPacks.first.id});
+      await pick(tester, recognition: tinyAsrModelId);
       await pumpVoice(tester);
 
-      // With none picked, the pack hears which of its own is spoken.
+      // With none picked, tinylid hears which of the installed languages is
+      // spoken.
       expect(find.text("Detect"), findsOneWidget);
 
       await tester.tap(find.widgetWithText(LabelledField, "Language"));
       await tester.pumpAndSettle();
-      final uk = TinyAsrModel.endonym("uk");
+      final uk = TinyAsrPack.endonym("uk");
       expect(find.text(uk), findsWidgets);
       await tester.tap(find.text(uk).last);
       await settleIo(tester);
 
       expect(app.container.read(appSettingsProvider).voiceLanguage, "uk");
+    });
+
+    testWidgets("languages from every installed pack are offered", (
+      tester,
+    ) async {
+      app = TestApp.create(voiceModels: {tinyAsrPacks.first.id, "tinyasr-el"});
+      await pick(tester, recognition: tinyAsrModelId);
+      await pumpVoice(tester);
+
+      await tester.tap(find.widgetWithText(LabelledField, "Language"));
+      await tester.pumpAndSettle();
+      expect(find.text("Ελληνικά"), findsWidgets);
+      expect(find.text(TinyAsrPack.endonym("uk")), findsWidgets);
     });
 
     testWidgets("a device that names no languages is offered no field", (

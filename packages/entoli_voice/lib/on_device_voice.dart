@@ -94,7 +94,7 @@ class OnDeviceVoice extends Voice {
       HearOnDevice(:final model) => switch (model.engine) {
         VoiceEngine.tinyasr => (
           tinyAsrWorker,
-          await _tinyAsrArguments(model as TinyAsrModel, language),
+          await _tinyAsrArguments(model, language),
         ),
         final engine when sherpaEngines.contains(engine) => (
           listenWorker,
@@ -118,24 +118,49 @@ class OnDeviceVoice extends Voice {
     return [await _vadPath(), model.toJson(), dir];
   }
 
+  /// The worker's arguments for the TinyASR packs the served model is built
+  /// over, or a pack itself where a record named one. Only packs whose
+  /// directory is whole are handed over; the first with tinylid lends it to
+  /// the whole set.
   Future<List<Object?>> _tinyAsrArguments(
-    TinyAsrModel pack,
+    RecognitionModel model,
     String? language,
   ) async {
     final library = await _locateTinyAsr();
     if (library == null) {
       throw LiveFailure(
-        Phrase((tr) => tr.model.tinyAsrNotInThisBuild(name: pack.name)),
+        Phrase((tr) => tr.model.tinyAsrNotInThisBuild(name: model.name)),
       );
     }
-    final dir = await _directoryOf(pack);
+    final packs = switch (model) {
+      TinyAsrModel(:final packs) => packs,
+      TinyAsrPack() => [model],
+      _ => const <TinyAsrPack>[],
+    };
+    final entries = <List<String>>[];
+    String? lid;
+    for (final pack in packs) {
+      final dir = await _store.directoryOf(pack);
+      if (dir == null) continue;
+      entries.add([pack.pack, p.join(dir, pack.file)]);
+      final name = pack.lid;
+      if (lid == null && name != null) {
+        final path = p.join(dir, name);
+        if (File(path).existsSync()) lid = path;
+      }
+    }
+    if (entries.isEmpty) {
+      throw LiveFailure(
+        Phrase((tr) => tr.model.nameIsNotDownloaded(name: model.name)),
+      );
+    }
     return [
       library,
-      p.join(dir, pack.file),
+      entries,
       await _vadPath(),
       language,
       Platform.localeName,
-      if (pack.lid case final lid?) p.join(dir, lid) else null,
+      lid,
     ];
   }
 

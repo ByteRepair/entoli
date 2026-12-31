@@ -74,7 +74,14 @@ import "package:entoli_core/model/turn_keep_alive.dart";
 import "package:entoli_core/model/live_voice.dart";
 import "package:entoli_core/model/voice.dart";
 import "package:entoli_core/model/voice_model.dart"
-    show VoiceEngine, VoiceLanguage, VoiceModel, sherpaEngines;
+    show
+        TinyAsrModel,
+        TinyAsrPack,
+        VoiceEngine,
+        VoiceLanguage,
+        VoiceModel,
+        sherpaEngines,
+        tinyAsrPacksInOrder;
 import "package:entoli_core/model/voice_model_store.dart";
 import "package:entoli_core/model/workspace.dart" show Workspace;
 export "package:entoli_core/transcript/handoff.dart";
@@ -290,23 +297,31 @@ final launchFailuresProvider = Provider<List<Phrase>>((ref) => const []);
 
 /// This device's models, built once; it reads the settings and installed set
 /// when asked, so its client never goes stale.
-final onDeviceModelsProvider = Provider<OnDeviceProvider>(
-  (ref) => OnDeviceProvider(
+final onDeviceModelsProvider = Provider<OnDeviceProvider>((ref) {
+  // Rebuilt with what is installed, so `voices()` answers from one scan.
+  final installed = ref.watch(installedVoiceModelsProvider);
+  final runs = ref.watch(voiceModelRunsProvider);
+  final store = ref.watch(voiceModelStoreProvider);
+  final voices = [
+    for (final id in installed)
+      if (store.modelOf(id) case final m? when runs(m)) m,
+  ];
+  // A pack this build cannot run is installed only to be deleted: no default
+  // or picker may name it. TinyASR is one model built over whichever of its
+  // packs are installed; the packs themselves are never served.
+  final packs = tinyAsrPacksInOrder(voices.whereType<TinyAsrPack>());
+  final served = [
+    for (final m in voices)
+      if (m is! TinyAsrPack) m,
+    if (packs.isNotEmpty) TinyAsrModel(packs),
+  ];
+  return OnDeviceProvider(
     ref.watch(localEngineProvider),
     () => ref.read(appSettingsProvider),
     texts: () => ref.read(installedLocalModelsProvider),
-    // A pack this build cannot run is installed only to be deleted: no
-    // default or picker may name it.
-    voices: () {
-      final runs = ref.read(voiceModelRunsProvider);
-      final store = ref.read(voiceModelStoreProvider);
-      return [
-        for (final id in ref.read(installedVoiceModelsProvider))
-          if (store.modelOf(id) case final m? when runs(m)) m,
-      ];
-    },
-  ),
-);
+    voices: () => served,
+  );
+});
 
 /// What runs downloaded models here, or nothing where no build reached it;
 /// overridden in `main`, as readers are synchronous.

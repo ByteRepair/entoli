@@ -15,7 +15,7 @@ import "../harness.dart";
 
 /// The first entry in each catalog, named once so the assertions below read as
 /// being about a download rather than about which model it is.
-final tiny = recognitionModels.first;
+final tiny = tinyAsrPacks.first;
 final aVoice = speechModels.first;
 
 /// What both catalogs get from `Downloads`, asserted through each of them.

@@ -112,10 +112,12 @@ moment the detector would be deaf.
 **Which worker listens is the model's engine.** `OnDeviceVoice.listener`, which
 `AndroidVoice` and `MacosVoice` call too, switches on `model.engine`:
 TinyASR's worker (`tinyasr_voice.dart`) for `tinyasr`, sherpa's
-(`sherpa_workers.dart`) for `sherpaEngines`; both speak one protocol, so `WorkerListener` drives either. TinyASR's ends a turn
-where its end-of-turn head says the sentence ended, rather than at Silero's
-pause, and starts a fresh session after each flush. A build without the library
-refuses with `tinyAsrNotInThisBuild` and settings hide the packs
+(`sherpa_workers.dart`) for `sherpaEngines`; both speak one protocol, so `WorkerListener` drives either. TinyASR's is handed every installed pack as a
+`[code, tzf]` pair and one tinylid path, loads only the pack a language or
+detection needs, and frees the previous one when another is loaded. It ends a
+turn where its end-of-turn head says the sentence ended, rather than at
+Silero's pause, and starts a fresh session after each flush. A build without
+the library refuses with `tinyAsrNotInThisBuild` and settings hide the packs
 (`Voice.engines` leaves `tinyasr` out, a file check at startup that also starts
 the Silero copy); only the worker loads the
 library, so one that will not load or is another version fails the listen.

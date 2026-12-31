@@ -193,9 +193,13 @@ void main() {
 
     test("a role no provider can answer here passes them by", () {
       final s = settings([google]);
-      final listener = recognitionModels.first.id;
+      final listener = tinyAsrModelId;
       final system = (providerId: localProviderId, modelId: listener);
-      final device = deviceOf(s, voices: {listener}, cutsUtterances: false);
+      final device = deviceOf(
+        s,
+        voices: {tinyAsrPacks.first.id},
+        cutsUtterances: false,
+      );
       expect(
         modelRoles.automatic(
           s,

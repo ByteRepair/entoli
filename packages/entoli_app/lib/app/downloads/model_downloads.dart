@@ -3,8 +3,11 @@ import "../../core/l10n/translation.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/installable.dart";
 import "package:entoli_core/model/local_model.dart";
+import "package:entoli_core/model/voice_model.dart";
+import "package:entoli_core/model/voice_model_store.dart";
 
 import "../../providers.dart";
+import "../voice/voice_slots.dart" show voiceRecognitionSlot;
 import "downloads.dart";
 
 /// Every on-device model's half of [Downloads], text and voice alike: each
@@ -59,10 +62,45 @@ class ModelDownloads extends Downloads<Installable> {
   /// wrong.
   @override
   Future<void> unpick(Installable model) async {
-    await ref.read(appSettingsProvider.notifier).forgetModel((
+    final settings = ref.read(appSettingsProvider.notifier);
+    await settings.forgetModel((
       providerId: localProviderId,
       modelId: model.id,
     ));
+    // TinyASR's pick is the model, not a pack: it goes with the last pack.
+    if (model case InstallableVoiceModel(model: final TinyAsrPack pack)) {
+      final runs = ref.read(voiceModelRunsProvider);
+      final remaining = [
+        for (final each
+            in ref
+                .read(voiceModelStoreProvider)
+                .downloadedSync()
+                .whereType<TinyAsrPack>())
+          if (each.id != pack.id && runs(each)) each,
+      ];
+      if (remaining.isEmpty) {
+        await settings.forgetModel((
+          providerId: localProviderId,
+          modelId: tinyAsrModelId,
+        ));
+      } else {
+        // A language the deleted pack alone covered would stay picked and be
+        // heard as another: clear it where TinyASR is what listens.
+        final pick = voiceRecognitionSlot.pick(
+          ref.read(resolvedSettingsProvider),
+        );
+        final listening =
+            pick?.providerId == localProviderId &&
+            pick?.modelId == tinyAsrModelId;
+        final language = ref.read(appSettingsProvider).voiceLanguage;
+        if (listening &&
+            language != null &&
+            pack.codes.contains(language) &&
+            tinyAsrPackFor(language, remaining) == null) {
+          await settings.setVoiceLanguage(null);
+        }
+      }
+    }
     final engine = ref.read(localEngineProvider);
     if (engine.running.value.any((each) => each.modelId == model.id)) {
       await engine.stopAll();
