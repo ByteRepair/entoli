@@ -1,6 +1,6 @@
 import "package:flutter/foundation.dart";
 import "package:flutter_test/flutter_test.dart";
-import "package:entoli_app/data/media_licence_data.dart";
+import "package:entoli_app/data/native_licence_data.dart";
 import "package:entoli_app/ui/app_licence.dart";
 import "package:entoli_core/view/theme.dart" show appTitle;
 
@@ -19,11 +19,15 @@ void main() {
     );
   });
 
-  test("the bundled media licences are on the licence page", () async {
+  test("the bundled native licences are on the licence page", () async {
     final names = {
       for (final licence in await LicenseRegistry.licenses.toList())
         ...licence.packages,
     };
-    expect(names, containsAll(bundledMediaLicences.map((entry) => entry.name)));
+    expect(names, contains("tinyasr/LICENSE"));
+    expect(
+      names,
+      containsAll(bundledNativeLicences.map((entry) => entry.name)),
+    );
   });
 }

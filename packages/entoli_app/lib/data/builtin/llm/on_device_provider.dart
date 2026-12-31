@@ -36,7 +36,7 @@ class OnDeviceProvider extends LlmProvider with KeyFree {
   /// lands while this is held, and from what is known rather than the disk,
   /// since every read of the settings asks.
   final Set<String> Function() texts;
-  final Set<String> Function() voices;
+  final List<VoiceModel> Function() voices;
 
   @override
   ProviderLogo get logo => ProviderLogo.onDevice;
@@ -45,8 +45,8 @@ class OnDeviceProvider extends LlmProvider with KeyFree {
   LlmClient client(String? apiKey) => _engine.client(_settings);
 
   /// Its own picks, where Settings has nothing to say: the catalog's first
-  /// downloaded model, then one added by link; a voice's last choice is the
-  /// system's engine.
+  /// downloaded model, then one added by link; a voice's next is one the
+  /// catalog no longer offers, and its last the system's engine.
   @override
   String? get chatModel {
     final here = texts();
@@ -65,9 +65,10 @@ class OnDeviceProvider extends LlmProvider with KeyFree {
   String? get speechModel => _firstVoice<SpeechModel>(speechModels);
 
   String? _firstVoice<T extends VoiceModel>(List<T> catalog) {
-    final here = voices();
-    return catalog.map((m) => m.id).firstWhereOrNull(here.contains) ??
-        here.firstWhereOrNull((id) => voiceModelById(id) is T);
+    final here = voices().whereType<T>().map((m) => m.id).toList();
+    // Dropped models best-first, as the legacy list orders them.
+    final ranked = [...catalog, ...legacyVoiceModels].map((m) => m.id);
+    return ranked.firstWhereOrNull(here.contains) ?? here.firstOrNull;
   }
 
   /// The text models alone, which are what a chat lists. Answered from what is
@@ -100,7 +101,7 @@ class OnDeviceProvider extends LlmProvider with KeyFree {
   List<Model> serve(String id, ModelInfo? info, ModelHost host) {
     final chat = modelInfo(id);
     final ref = (providerId: localProviderId, modelId: id);
-    final voice = voices().contains(id) ? voiceModelById(id) : null;
+    final voice = voices().firstWhereOrNull((m) => m.id == id);
     return [
       if (chat != null) hostedChat(ref, chat, host),
       if (voice is RecognitionModel) OnDeviceTranscriptionModel(ref, voice),
@@ -110,7 +111,7 @@ class OnDeviceProvider extends LlmProvider with KeyFree {
 
   @override
   Iterable<Model> offered(ModelCatalog catalog, ModelHost host) => [
-    for (final id in {..._engine.installed, ...voices()})
+    for (final id in {..._engine.installed, for (final m in voices()) m.id})
       ...serve(id, null, host),
   ];
 }
@@ -135,7 +136,7 @@ class OnDeviceTranscriptionModel implements TranscriptionModel {
   Hearing hearing({String? Function()? context}) => HearOnDevice(model);
 
   @override
-  bool get systemEngine => model.isNative;
+  VoiceLanguageChoice get voiceLanguages => model.voiceLanguages;
 }
 
 class OnDeviceSynthesisModel implements SynthesisModel {
@@ -155,7 +156,7 @@ class OnDeviceSynthesisModel implements SynthesisModel {
   Speaking speaking({String? voice}) => SpeakOnDevice(model);
 
   @override
-  bool get systemEngine => model.isNative;
+  VoiceLanguageChoice get voiceLanguages => model.voiceLanguages;
 
   @override
   bool get namesVoices => false;

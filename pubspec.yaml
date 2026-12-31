@@ -28,6 +28,7 @@ workspace:
   - packages/entoli_integrations
   - packages/entoli_cloud
   - packages/entoli_media
+  - packages/entoli_tinyasr
   - packages/entoli_app
 
 dependencies:

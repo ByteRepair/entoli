@@ -1,6 +1,6 @@
 name: entoli_voice
 description: >
-  Voice mode's engines: sherpa-onnx and the system recognisers and voices,
+  Voice mode's engines: sherpa-onnx, TinyASR and the system recognisers and voices,
   the microphone and the speaker, and the downloaded speech models on disk.
 publish_to: none
 version: 0.1.0
@@ -15,6 +15,8 @@ dependencies:
     sdk: flutter
   entoli_core:
     path: ../entoli_core
+  entoli_tinyasr:
+    path: ../entoli_tinyasr
   # A speech model that arrives as a `.tar.bz2`.
   archive: ^4.1.0
   path: ^1.9.1
@@ -41,7 +43,7 @@ dev_dependencies:
 
 flutter:
   assets:
-    # Silero's voice activity detector, and its licence beside it. 644 KB, so
+    # Silero's voice activity detector, and its licence beside it. 2.2 MB, so
     # it ships rather than joining the catalog: voice mode that cannot start
     # until a second, invisible download has finished is worse to explain than
     # an app that is slightly bigger. Every model sherpa takes, it takes as a

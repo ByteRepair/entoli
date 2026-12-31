@@ -73,6 +73,8 @@ import "package:entoli_core/model/tristate.dart";
 import "package:entoli_core/model/turn_keep_alive.dart";
 import "package:entoli_core/model/live_voice.dart";
 import "package:entoli_core/model/voice.dart";
+import "package:entoli_core/model/voice_model.dart"
+    show VoiceEngine, VoiceLanguage, VoiceModel, sherpaEngines;
 import "package:entoli_core/model/voice_model_store.dart";
 import "package:entoli_core/model/workspace.dart" show Workspace;
 export "package:entoli_core/transcript/handoff.dart";
@@ -156,6 +158,17 @@ final appRestartProvider = Provider<AppRestart>(
   (ref) => throw UnimplementedError(),
 );
 final voiceProvider = Provider<Voice>((ref) => throw UnimplementedError());
+
+/// [Voice.engines], asked once at startup: a file check, TinyASR's library
+/// loading only when a pack listens.
+final voiceEnginesProvider = Provider<Set<VoiceEngine>>((ref) => sherpaEngines);
+
+/// Whether this build can run a voice model: a system sentinel is the
+/// probe's to answer, a downloaded one needs its engine.
+final voiceModelRunsProvider = Provider<bool Function(VoiceModel)>((ref) {
+  final engines = ref.watch(voiceEnginesProvider);
+  return (m) => m.isNative || engines.contains(m.engine);
+});
 
 final liveDevicesProvider = Provider<LiveDevices>(
   (ref) => throw UnimplementedError(),
@@ -282,7 +295,16 @@ final onDeviceModelsProvider = Provider<OnDeviceProvider>(
     ref.watch(localEngineProvider),
     () => ref.read(appSettingsProvider),
     texts: () => ref.read(installedLocalModelsProvider),
-    voices: () => ref.read(installedVoiceModelsProvider),
+    // A pack this build cannot run is installed only to be deleted: no
+    // default or picker may name it.
+    voices: () {
+      final runs = ref.read(voiceModelRunsProvider);
+      final store = ref.read(voiceModelStoreProvider);
+      return [
+        for (final id in ref.read(installedVoiceModelsProvider))
+          if (store.modelOf(id) case final m? when runs(m)) m,
+      ];
+    },
   ),
 );
 

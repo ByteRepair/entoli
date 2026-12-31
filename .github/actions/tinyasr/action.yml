@@ -1,0 +1,17 @@
+name: Fetch TinyASR
+description: >
+  Downloads TinyASR's shared library for the given targets from the pinned
+  ByteRepair/tinyasr release with `tool/tinyasr/fetch.sh`, staging each in
+  `build/tinyasr/<target>/` where the platform's build bundles it from.
+
+inputs:
+  targets:
+    description: Space-separated fetch.sh targets.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Fetch TinyASR
+      shell: bash
+      run: tool/tinyasr/fetch.sh ${{ inputs.targets }}

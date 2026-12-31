@@ -649,6 +649,7 @@ settings.futoVoiceInputSpeechRecognition,"FUTO Voice Input — speech recognitio
 settings.voiceN,"Voice {n}"
 settings.language,"Language"
 settings.deviceLanguage,"Device language"
+settings.detectLanguage,"Detect"
 settings.assistant,"Assistant"
 settings.androidsAssistantGestureOpensEntoli,"Android's assistant gesture opens Entoli on a new chat, once Entoli is picked as the assistant in the system's settings. Nothing else uses these."
 settings.opens,"Opens"

@@ -43,14 +43,14 @@ release. Read it when changing `live_call.dart` or `live_audio.dart`.
 See `voice-models.md` — the catalog and its sentinels, how each model is
 fetched and unpacked, why Kokoro is the only multilingual speech model, Silero
 as a bundled asset, and the lexicons a voice needs to pronounce a word. Read it
-when changing `voice_model.dart`, `sherpa_voice.dart` or
+when changing `voice_model.dart`, `sherpa_workers.dart` or
 `file_voice_model_store.dart`.
 
 ## A provider's models
 
 See `provider-models.md` — the audio endpoints and the modalities that pick
 their models, picks resolving to `TranscriptionModel`/`SynthesisModel`, the
-`Hearing`/`Speaking` the port takes, `RemoteSpeaker` and `SherpaListener`, and
+`Hearing`/`Speaking` the port takes, `RemoteSpeaker` and `WorkerListener`, and
 Google's native `generateContent`. Read it when changing how a provider's model
 listens or speaks.
 
@@ -92,14 +92,15 @@ not thrown away.
 
 A `.complete` marker is written last in each model's directory, and it is the
 whole of what "installed" means — the same trick `turnEnd` plays in
-`conv.jsonl`. `installed()` reads the directories rather than the catalog, so a
-model the catalog has since renamed still shows as taking up the space it takes
-up. Cancelling a download cancels the subscription, and the store deletes the
+`conv.jsonl`. Beside it, `model.json` records what the model is, as the LLM
+store's do (the core's `ModelRecords`): the record lists it, not the catalog,
+so one the catalog drops still runs until deleted, and workers are handed the
+record rather than an id. `VoiceModelStore.modelOf` is the one lookup. Cancelling a download cancels the subscription, and the store deletes the
 half-written directory when its listener goes.
 
 ## Hearing and speaking
 
-`SherpaVoice.start` loads the two models and takes the microphone's grant; what
+`OnDeviceVoice.start` loads the two models and takes the microphone's grant; what
 comes back is a `VoiceSession` with the microphone still shut, and where **two
 worker isolates** live. sherpa's
 calls block, so on the UI isolate a Whisper encode is a frozen screen. They are
@@ -107,6 +108,17 @@ two rather than one because generating a spoken sentence takes about a second,
 and a single worker would have the microphone's frames queued behind it — which
 is exactly when the user is most likely to talk over the reply, and exactly the
 moment the detector would be deaf.
+
+**Which worker listens is the model's engine.** `OnDeviceVoice.listener`, which
+`AndroidVoice` and `MacosVoice` call too, switches on `model.engine`:
+TinyASR's worker (`tinyasr_voice.dart`) for `tinyasr`, sherpa's
+(`sherpa_workers.dart`) for `sherpaEngines`; both speak one protocol, so `WorkerListener` drives either. TinyASR's ends a turn
+where its end-of-turn head says the sentence ended, rather than at Silero's
+pause, and starts a fresh session after each flush. A build without the library
+refuses with `tinyAsrNotInThisBuild` and settings hide the packs
+(`Voice.engines` leaves `tinyasr` out, a file check at startup that also starts
+the Silero copy); only the worker loads the
+library, so one that will not load or is another version fails the listen.
 
 Audio in is `record` at 16 kHz mono PCM, chunked to Silero's 512-sample window
 before it is handed over. `Pcm16Reader` is what reads a chunk into samples, and

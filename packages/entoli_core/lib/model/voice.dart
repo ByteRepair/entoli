@@ -76,6 +76,11 @@ abstract class Voice {
   /// everywhere.
   bool get hasModelCatalog => true;
 
+  /// The engines this build can run a downloaded model with; a catalog row
+  /// whose engine is missing is not offered. The system engines are not here:
+  /// [systemEngines] answers for them.
+  Future<Set<VoiceEngine>> engines() async => const {};
+
   /// The native picks this platform's engines stand for: a true answer from
   /// [systemEngines] puts these in the installed set, and a null setting
   /// defaults to them. Null where there are none: the desktops whose engines
@@ -107,16 +112,6 @@ abstract class Voice {
     int speaker = 0,
     String? language,
   });
-}
-
-/// A language the device's own engines can be asked for: a BCP-47 [tag] and
-/// the [name] the device calls it by, composed there since the platform knows
-/// what the user reads Greek as.
-class VoiceLanguage {
-  const VoiceLanguage({required this.tag, required this.name});
-
-  final String tag;
-  final String name;
 }
 
 /// Which of the device's own engines are actually there, which is what the

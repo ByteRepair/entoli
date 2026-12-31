@@ -1,3 +1,5 @@
+import "dart:convert";
+
 import "package:entoli_core/model/voice_model.dart";
 import "package:flutter_test/flutter_test.dart";
 
@@ -5,9 +7,12 @@ import "package:flutter_test/flutter_test.dart";
 /// an entry naming a file nothing fetches is voice mode failing to start after
 /// a hundred-megabyte download.
 
-/// The models the sherpa adapter runs; the system sentinels are excluded
-/// because they have no files.
-final sherpaModels = <VoiceModel>[...recognitionModels, ...speechModels];
+/// The models downloaded rather than the system's, which have no files.
+final sherpaModels = <VoiceModel>[
+  ...recognitionModels,
+  ...legacyVoiceModels,
+  ...speechModels,
+];
 
 void main() {
   test("every id is unique — it is the directory a model installs into", () {
@@ -41,7 +46,8 @@ void main() {
       if (model.downloads.any((d) => d is VoiceArchive)) continue;
       final fetched = {
         for (final download in model.downloads)
-          if (download is VoiceFile) download.path,
+          if (download case VoiceFile(:final path) || VoiceGzip(:final path))
+            path,
       };
       for (final needed in _needs(model)) {
         expect(fetched, contains(needed), reason: model.id);
@@ -79,17 +85,76 @@ void main() {
   });
 
   test("a multilingual model is the only kind that wears the badge", () {
-    expect(voiceCatalog.where((m) => m.multilingual).map((m) => m.id), [
-      "whisper-tiny",
-      "whisper-base",
-      "sense-voice",
-      "whisper-small",
-      "kokoro-multi-lang",
-    ]);
+    for (final model in voiceCatalog) {
+      final many = switch (model) {
+        TinyAsrModel(:final codes) => codes.length > 1,
+        _ => const {
+          "whisper-tiny",
+          "whisper-base",
+          "sense-voice",
+          "whisper-small",
+          "kokoro-multi-lang",
+        }.contains(model.id),
+      };
+      expect(model.multilingual, many, reason: model.id);
+    }
+  });
+
+  test("TinyASR comes first; a pack is its file, with tinylid if many", () {
+    expect(recognitionModels.first, defaultTinyAsr);
+    for (final model in recognitionModels.whereType<TinyAsrModel>()) {
+      expect(model.downloads.cast<VoiceGzip>().map((d) => d.path), [
+        model.file,
+        ?model.lid,
+      ], reason: model.id);
+      expect(model.lid != null, model.multilingual, reason: model.id);
+      expect(model.codes, isNotEmpty, reason: model.id);
+    }
+  });
+
+  test("a model read back from its record is the one that was recorded", () {
+    for (final model in sherpaModels) {
+      final back = VoiceModel.fromJson(
+        jsonDecode(jsonEncode(model.toJson())) as Map<String, Object?>,
+      );
+      expect(back.runtimeType, model.runtimeType, reason: model.id);
+      expect(back.toJson(), model.toJson(), reason: model.id);
+      expect(_needs(back), _needs(model), reason: model.id);
+    }
+  });
+
+  test("a system sentinel has nothing to record", () {
+    expect(
+      () => VoiceModel.fromJson(nativeRecognition.toJson()),
+      throwsFormatException,
+    );
+  });
+
+  test("a legacy model is in no catalog, so only its record lists it", () {
+    for (final model in legacyVoiceModels) {
+      expect(voiceModelById(model.id), isNull);
+    }
+  });
+
+  group("TinyAsrModel.languageFor", () {
+    const codes = ["nl", "sv", "no", "da", "is", "af"];
+    test("takes a tag, a locale or a written standard", () {
+      expect(TinyAsrModel.languageFor("sv-SE", codes), "sv");
+      expect(TinyAsrModel.languageFor("da_DK.UTF-8", codes), "da");
+      expect(TinyAsrModel.languageFor("nb-NO", codes), "no");
+      expect(TinyAsrModel.languageFor("fr", codes), isNull);
+      expect(TinyAsrModel.languageFor(null, codes), isNull);
+    });
+
+    test("prefers the script the tag names", () {
+      const uz = ["uz", "uz-Cyrl"];
+      expect(TinyAsrModel.languageFor("uz-Cyrl-UZ", uz), "uz-Cyrl");
+      expect(TinyAsrModel.languageFor("uz-Latn", uz), "uz");
+    });
   });
 
   test("looking one up by id finds it, and an unknown one finds nothing", () {
-    expect(voiceModelById("whisper-tiny")?.name, "Whisper tiny");
+    expect(voiceModelById("whisper-small")?.name, "Whisper small");
     expect(voiceModelById("nothing-like-this"), isNull);
     expect(voiceModelById(null), isNull);
   });
@@ -133,9 +198,55 @@ void main() {
     expect(kokoro.speakerNames[58], "zm_009");
     expect(kokoro.speakerNames.last, "zm_100");
   });
+
+  test("a model says which languages can be picked for it", () {
+    // A multi-language TinyASR pack lists its own, and hears which one is
+    // spoken when none is picked.
+    final tiny = defaultTinyAsr.voiceLanguages;
+    expect(tiny, isA<ListedVoiceLanguages>());
+    expect((tiny as ListedVoiceLanguages).languages.map((l) => l.tag), [
+      "en",
+      "ru",
+      "uk",
+    ]);
+    expect(tiny.languages.first.name, "English");
+    expect(tiny.detects, isTrue);
+
+    // A pack of one has nothing to choose.
+    expect(
+      TinyAsrModel("el", bytes: 1).voiceLanguages,
+      isA<NoVoiceLanguages>(),
+    );
+  });
+
+  test("the system's own engines answer with the platform's languages", () {
+    for (final model in [
+      nativeRecognition,
+      nativeSpeech,
+      iosRecognition,
+      iosSpeech,
+      macosRecognition,
+      macosSpeech,
+    ]) {
+      expect(
+        model.voiceLanguages,
+        isA<SystemVoiceLanguages>(),
+        reason: model.id,
+      );
+    }
+  });
+
+  test("the other downloaded models offer no language to pick", () {
+    // Whisper hears any language unasked and the rest are one already.
+    for (final model in sherpaModels) {
+      if (model is TinyAsrModel && model.multilingual) continue;
+      expect(model.voiceLanguages, isA<NoVoiceLanguages>(), reason: model.id);
+    }
+  });
 }
 
 Iterable<String> _needs(VoiceModel model) => switch (model) {
+  TinyAsrModel() => [model.file, ?model.lid],
   RecognitionModel() => [
     model.tokens,
     ?model.model,

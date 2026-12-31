@@ -5,6 +5,7 @@ import "package:entoli_core/model/model_capability.dart";
 import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/settings/setting.dart";
 import "package:entoli_core/model/voice.dart";
+import "package:entoli_core/model/voice_model.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
 import "../../providers.dart";
@@ -52,13 +53,24 @@ final pickedSpeechProvider = Provider<SynthesisModel?>(
   (ref) => servedPick<SynthesisModel>(ref, voiceSpeechSlot.pick),
 );
 
-/// Whether the pick in a slot is the system's own engine, which is asked for a
-/// language where a model has those it was trained on.
-final systemEngineProvider = Provider.family<bool, ModelSlot>(
-  (ref, slot) => switch (servedPick<Model>(ref, slot.pick)) {
-    TranscriptionModel(:final systemEngine) ||
-    SynthesisModel(:final systemEngine) => systemEngine,
-    _ => false,
+/// What the voice language field offers for a slot's pick, resolved: the
+/// languages to list and whether leaving it unset hears which one is spoken.
+/// The model answers both, beside the system engine's own list, which only the
+/// platform can name.
+final voiceLanguagesProvider = Provider.family<ListedVoiceLanguages, ModelSlot>(
+  (ref, slot) {
+    final choice = switch (servedPick<Model>(ref, slot.pick)) {
+      TranscriptionModel(:final voiceLanguages) ||
+      SynthesisModel(:final voiceLanguages) => voiceLanguages,
+      _ => const NoVoiceLanguages(),
+    };
+    return switch (choice) {
+      SystemVoiceLanguages() => ListedVoiceLanguages(
+        ref.watch(systemVoiceLanguagesProvider).value ?? const [],
+      ),
+      ListedVoiceLanguages() => choice,
+      NoVoiceLanguages() => const ListedVoiceLanguages([]),
+    };
   },
 );
 

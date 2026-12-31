@@ -30,7 +30,7 @@ cached client. A provider's
 speaker is `RemoteSpeaker`: a request per sentence, one at a time — so they
 play in order, and a long reply is not a burst into a rate limit — through
 the play queue `SherpaSpeaker` shares (`PlayingSpeaker`). A provider's listener
-is `SherpaListener` with no model: Silero still cuts the microphone into
+is `WorkerListener` over sherpa's worker with no model: Silero still cuts the microphone into
 utterances on the device, the worker hands each back as a WAV, and it is
 judged by the gate *when it ends*
 — a sentence the gate would refuse is not paid for, and the room measured

@@ -9,7 +9,7 @@ import "package:entoli_voice/voice_strategies.dart"
 import "package:entoli_core/model/live_voice.dart" show LiveFailure;
 import "package:entoli_core/model/voice.dart";
 import "package:entoli_core/model/voice_model.dart"
-    show nativeSpeech, recognitionModels, speechModels;
+    show TinyAsrModel, nativeSpeech, recognitionModels, speechModels;
 
 import "../fakes.dart";
 
@@ -371,7 +371,9 @@ void main() {
   // native path never asks the store, so only the sherpa path can refuse. The
   // sentinel's dispatch is untested here: its first act is the microphone
   // grant, and `record` has no test-host implementation to answer it.
-  final sherpaRecognition = recognitionModels.first;
+  final sherpaRecognition = recognitionModels.firstWhere(
+    (m) => m is! TinyAsrModel,
+  );
   final sherpaSpeech = speechModels.first;
 
   testWidgets("a pick is the store's to answer, either half", (tester) async {

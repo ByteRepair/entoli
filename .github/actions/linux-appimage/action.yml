@@ -1,7 +1,7 @@
 name: Build the Linux app
 description: >
-  Builds the Linux bundle with the `llama-linux` model server in it and
-  packages it as an AppImage with `tool/linux/make-appimage.sh`.
+  Builds the Linux bundle with the `llama-linux` model server and TinyASR in
+  it and packages it as an AppImage with `tool/linux/make-appimage.sh`.
 
 inputs:
   mode:
@@ -67,6 +67,10 @@ runs:
 
     - uses: ./.github/actions/flutter-setup
 
+    - uses: ./.github/actions/tinyasr
+      with:
+        targets: linux-x64
+
     - name: Build and package
       id: package
       shell: bash
@@ -81,5 +85,7 @@ runs:
         test -f "$bundle/lib/libentoli_media.so"
         compgen -G "$bundle/lib/libavcodec.so*" >/dev/null ||
           { echo "::error::the bundle has no media libraries" >&2; exit 1; }
+        test -f "$bundle/lib/libtinyasr.so" ||
+          { echo "::error::the bundle has no TinyASR" >&2; exit 1; }
         tool/linux/make-appimage.sh "$bundle" "dist/$NAME"
         echo "appimage=dist/$NAME" >> "$GITHUB_OUTPUT"

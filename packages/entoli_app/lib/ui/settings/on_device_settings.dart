@@ -403,21 +403,37 @@ class _VoiceModels extends ConsumerWidget {
   _VoiceModels.recognition()
     : title = Phrase((tr) => tr.models.speechRecognition),
       description = Phrase((tr) => tr.models.transcribeSpeechInVoiceMode),
-      models = recognitionModels;
+      offered = recognitionModels,
+      isKind = ((m) => m is RecognitionModel);
 
   _VoiceModels.speech()
     : title = Phrase((tr) => tr.models.speechSynthesis),
       description = Phrase((tr) => tr.models.readRepliesAloudInVoice),
-      models = speechModels;
+      offered = speechModels,
+      isKind = ((m) => m is SpeechModel);
 
   final Phrase title;
   final Phrase description;
-  final List<VoiceModel> models;
+  final List<VoiceModel> offered;
+  final bool Function(VoiceModel) isKind;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final installed = ref.watch(installedVoiceModelsProvider);
+    // A row this build cannot run is drawn only to be deleted.
+    final runs = ref.watch(voiceModelRunsProvider);
     final store = ref.read(voiceModelStoreProvider);
+    final ids = {for (final m in offered) m.id};
+    // Installed ones the catalog dropped are drawn so their space can be freed.
+    final dropped = store.downloadedSync().where(
+      (m) => isKind(m) && !ids.contains(m.id),
+    );
+    Widget tile(VoiceModel model, {Phrase? note}) => ModelDownloadTile(
+      model: InstallableVoiceModel(model, store, note: note),
+      installed: installed.contains(model.id),
+      deleteMessage: (m) =>
+          context.tr.models.sizeToDownloadAgainIf(size: formatSize(m.bytes)),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -425,14 +441,10 @@ class _VoiceModels extends ConsumerWidget {
           title.said(context.tr),
           description: description.said(context.tr),
         ),
-        for (final model in models)
-          ModelDownloadTile(
-            model: InstallableVoiceModel(model, store),
-            installed: installed.contains(model.id),
-            deleteMessage: (m) => context.tr.models.sizeToDownloadAgainIf(
-              size: formatSize(m.bytes),
-            ),
-          ),
+        for (final m in offered)
+          if (runs(m) || installed.contains(m.id)) tile(m),
+        for (final m in dropped)
+          tile(m, note: Phrase((tr) => tr.catalog.noLongerOffered)),
       ],
     );
   }

@@ -404,9 +404,11 @@ class AppSession {
       foreground,
       config,
     );
-    // Both started before either is awaited: one is a disk scan and the other
-    // a channel round trip, and neither needs the other's answer.
+    // All started before any is awaited: a disk scan, a channel round trip and
+    // a file check (which also starts the Silero copy), and none needs
+    // another's answer.
     final scan = voiceModels.installed();
+    final runnable = voice.engines();
     final engines = await voice.systemEngines();
     // A sentinel the device can honour is usable on exactly the same terms as
     // a downloaded model, so it goes in the same set — see [InstalledVoiceModels].
@@ -511,6 +513,7 @@ class AppSession {
         appRestartProvider.overrideWithValue(relaunch),
         voiceModelStoreProvider.overrideWithValue(voiceModels),
         voiceProvider.overrideWithValue(voice),
+        voiceEnginesProvider.overrideWithValue(await runnable),
         liveDevicesProvider.overrideWithValue(platform.createLiveDevices()),
         installedVoiceModelsProvider.overrideWith(
           () => InstalledVoiceModels(installed, system: system),
