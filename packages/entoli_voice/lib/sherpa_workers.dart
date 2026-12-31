@@ -52,18 +52,19 @@ class SherpaSpeaker extends PlayingSpeaker {
 
 /// The listening half: voice activity, then the words. With no model, each
 /// utterance is sent back as samples for a provider to transcribe. Its argument
-/// is Silero's path, then the recognition model's id and directory.
+/// is Silero's path, then the recognition model's record and directory. The
+/// record rather than an id, since a model the catalog dropped has only that.
 const listenWorker = WorkerKind("sherpa-listen", _listenWorker);
 
-/// The speaking half: a speech model's id, its directory and the speaker.
+/// The speaking half: a speech model's record, its directory and the speaker.
 const speakWorker = WorkerKind("sherpa-speak", _speakWorker);
 
 void _listenWorker((SendPort, List<Object?>) init) async {
   final (reply, argument) = init;
   final vadPath = argument[0] as String;
   final model = switch (argument) {
-    [_, final String id, final String dir] => (
-      voiceModelById(id)! as RecognitionModel,
+    [_, final Map<Object?, Object?> json, final String dir] => (
+      VoiceModel.fromJson(json.cast()) as RecognitionModel,
       dir,
     ),
     _ => null,
@@ -141,7 +142,8 @@ void _listenWorker((SendPort, List<Object?>) init) async {
 /// One sentence per message, and the samples straight back.
 void _speakWorker((SendPort, List<Object?>) init) async {
   final (reply, argument) = init;
-  final model = speechModels.firstWhere((m) => m.id == argument[0]);
+  final model =
+      VoiceModel.fromJson((argument[0]! as Map).cast()) as SpeechModel;
   final dir = argument[1] as String;
   final speaker = argument[2] as int;
   final port = ReceivePort();
