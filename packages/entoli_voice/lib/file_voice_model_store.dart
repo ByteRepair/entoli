@@ -41,9 +41,14 @@ class FileVoiceModelStore extends VoiceModelStore
   @override
   Map<String, Object?> encode(VoiceModel model) => model.toJson();
 
+  /// The catalog's entry while it lists the id, so its fixes, new files and
+  /// translated text reach installs; the record only once it is dropped.
   @override
-  VoiceModel decode(Object? json, String directory) =>
-      VoiceModel.fromJson((json! as Map).cast());
+  VoiceModel decode(Object? json, String directory) {
+    final record = (json! as Map).cast<String, Object?>();
+    return voiceModelById(record["id"] as String?) ??
+        VoiceModel.fromJson(record);
+  }
 
   @override
   VoiceModel? describeUnrecorded(String id, String directory) =>
@@ -57,18 +62,26 @@ class FileVoiceModelStore extends VoiceModelStore
 
   String directoryFor(VoiceModel model) => p.join(root, model.folder, model.id);
 
+  /// Checked on disk too: the OS may clear the cache under the list.
   @override
-  Future<String?> directoryOf(VoiceModel model) async =>
-      downloadedOfSync(model.id) == null ? null : directoryFor(model);
+  Future<String?> directoryOf(VoiceModel model) async {
+    final dir = directoryFor(model);
+    if (downloadedOfSync(model.id) == null ||
+        !File(p.join(dir, ModelRecords.marker)).existsSync() ||
+        !holdsAll(model, dir)) {
+      return null;
+    }
+    return dir;
+  }
 
   @override
   Future<Set<String>> installed() async => rescan();
 
   @override
   Future<void> delete(VoiceModel model) async {
-    forget(model.id);
     final dir = Directory(directoryFor(model));
     if (dir.existsSync()) await dir.delete(recursive: true);
+    forget(model.id);
   }
 
   /// The fetching and the giving up are [download]'s.

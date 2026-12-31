@@ -63,8 +63,11 @@ mixin ModelRecords<M> {
     _downloaded = [..._without(idOf(model)), model];
   }
 
-  /// [id] off the list; deleting its directory is the store's.
-  void forget(String id) => _downloaded = _without(id);
+  /// [id] off the list, once its directory is gone; a list not yet read has
+  /// nothing to forget.
+  void forget(String id) {
+    if (_downloaded != null) _downloaded = _without(id);
+  }
 
   List<M> _without(String id) =>
       downloadedSync().where((m) => idOf(m) != id).toList();

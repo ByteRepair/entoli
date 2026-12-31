@@ -58,9 +58,9 @@ class FileLocalModelStore extends LocalModelStore
 
   @override
   Future<void> delete(String id) async {
-    forget(id);
     final dir = Directory(directoryFor(id));
     if (dir.existsSync()) await dir.delete(recursive: true);
+    forget(id);
   }
 
   /// Checks, describes and records every file; fetching and giving up are

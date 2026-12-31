@@ -1,4 +1,5 @@
 import "dart:async";
+import "dart:convert";
 import "dart:io";
 
 import "package:entoli_app/data/download.dart" show startDownload;
@@ -225,6 +226,27 @@ void main() {
       unrecorded("stt", "nothing-says-what");
 
       expect(await store.installed(), {"test-stt"});
+    });
+
+    test("a model the catalog lists reads as the catalog says", () async {
+      final small = voiceModelById("whisper-small")!;
+      final dir = unrecorded("stt", small.id);
+      for (final name in small.requires) {
+        dir.childFile(name).writeAsStringSync("");
+      }
+      final stale = {...small.toJson(), "name": "Whisper small (old)"};
+      dir.childFile("model.json").writeAsStringSync(jsonEncode(stale));
+
+      expect(await store.installed(), {small.id});
+      expect(store.modelOf(small.id), same(small));
+    });
+
+    test("a download the OS cleared has no directory", () async {
+      final model = plainModel();
+      await store.install(model).drain<void>();
+      await Directory(store.directoryFor(model)).delete(recursive: true);
+
+      expect(await store.directoryOf(model), isNull);
     });
   });
 }

@@ -217,7 +217,10 @@ sealed class VoiceModel {
     final engine = VoiceEngine.values.byName(json["engine"] as String);
     final id = json["id"] as String, name = json["name"] as String;
     final multilingual = json["multilingual"] as bool;
-    final codes = (json["languages"] as List?)?.cast<String>();
+    final codes = switch (json["languages"]) {
+      final List<Object?> list => List<String>.from(list),
+      _ => null,
+    };
     final parameters = json["parameters"] as String?;
     final licence = json["licence"] as String?;
     final downloads = [
@@ -263,7 +266,7 @@ sealed class VoiceModel {
         model: json["model"] as String,
         tokens: json["tokens"] as String,
         voices: file("voices"),
-        lexicons: (json["lexicons"] as List).cast<String>(),
+        lexicons: List<String>.from(json["lexicons"] as List),
         rules: json["rules"] as String,
         speakers: json["speakers"] as int,
         speakerNames: List<String>.from(json["speakerNames"] as List? ?? []),

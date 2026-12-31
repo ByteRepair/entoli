@@ -165,6 +165,15 @@ void main() {
     expect(onDevice.transcriptionModel, "whisper-small");
   });
 
+  test(
+    "among dropped models the default is the best, not the first by name",
+    () {
+      app = TestApp.create(voiceModels: {"moonshine-tiny-en", "whisper-base"});
+      final onDevice = app.container.read(onDeviceModelsProvider);
+      expect(onDevice.transcriptionModel, "whisper-base");
+    },
+  );
+
   testWidgets("downloading one puts it on the list of what can be picked", (
     tester,
   ) async {

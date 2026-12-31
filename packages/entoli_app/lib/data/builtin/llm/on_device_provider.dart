@@ -66,8 +66,9 @@ class OnDeviceProvider extends LlmProvider with KeyFree {
 
   String? _firstVoice<T extends VoiceModel>(List<T> catalog) {
     final here = voices().whereType<T>().map((m) => m.id).toList();
-    return catalog.map((m) => m.id).firstWhereOrNull(here.contains) ??
-        here.firstOrNull;
+    // Dropped models best-first, as the legacy list orders them.
+    final ranked = [...catalog, ...legacyVoiceModels].map((m) => m.id);
+    return ranked.firstWhereOrNull(here.contains) ?? here.firstOrNull;
   }
 
   /// The text models alone, which are what a chat lists. Answered from what is
