@@ -350,11 +350,12 @@ CompactionInsert? compactionInsertOf(ConversationCompaction marker, int parts) {
 /// Where a mark that landed after [afterParts] of a message's parts stands in
 /// a reply that has said [parts] of them: null where it is said after the
 /// whole message — a mark made between turns, or one an older log wrote with
-/// no place of its own. Held at the end of what the reply has said so far
-/// until it writes past it, as a cut is.
+/// no place of its own. Zero is a place: the top of the reply. Held at the end
+/// of what the reply has said so far until it writes past it, as a cut is.
 int? placedAfter(int? afterParts, int parts) {
-  if (afterParts == null || afterParts <= 0) return null;
-  return afterParts < parts ? afterParts : parts;
+  if (afterParts == null) return null;
+  final after = afterParts < 0 ? 0 : afterParts;
+  return after < parts ? after : parts;
 }
 
 /// A message split the way it reads: everything the model did as activities of

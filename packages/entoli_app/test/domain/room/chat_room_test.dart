@@ -10,6 +10,7 @@ import "package:entoli_core/model/models.dart"
         CallEvents,
         CardStates,
         CompletionKind,
+        GoalChange,
         IntegrationAnswer,
         IntegrationRequestPart,
         JobEnd,
@@ -254,6 +255,22 @@ void main() {
       expect(reopened.planMarks.single.afterParts, 2);
     },
   );
+
+  test("streamed text still buffered counts as said before a mark", () async {
+    app.backend.scriptedEvents = const [
+      ResponseStart("r1"),
+      TextDelta("All done."),
+      GoalEvent(GoalChange.met, "Ship it", reason: "It shipped."),
+      DoneEvent(),
+    ];
+    final (room, host) = await openRoom();
+    await room.send("did you ship it");
+    await waitFor(() => host.settled == 1, what: "the settle");
+
+    final chat = room.state.chat!;
+    expect(chat.messages.last.parts, hasLength(1));
+    expect(chat.goals.single.afterParts, 1);
+  });
 
   test("a compaction that fails inside a turn says why on the chat", () async {
     app.backend.scriptedEvents = const [

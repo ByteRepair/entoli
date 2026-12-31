@@ -272,9 +272,13 @@ final class Turn {
         _view.printing(replyId, text);
       case ErrorEvent():
         _noteFailure(event);
+      // What is still buffered was said before the review or the tool that
+      // moved the work, so it is a part the mark stands after.
       case GoalEvent():
+        _recorder.flushDeltas();
         _room.goalMoved(this, event);
       case PlanEvent():
+        _recorder.flushDeltas();
         _room.planMoved(this, event);
       case CompactionEvent(:final summary, :final chatTokens, :final reason):
         if (summary == null) {

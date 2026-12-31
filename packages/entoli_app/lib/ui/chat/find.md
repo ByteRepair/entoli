@@ -51,8 +51,9 @@ notices, a `!` command as typed, an error worded as it is drawn (with the
 in), and a steer as the bubble of its own it is. What a message says and which
 bubble it is in comes from `MessageLayout.blocks`, the layout `MessageBubble`
 draws from, and the number is the block's own (`BubbleBlock.number`),
-numbered by the layout: every steer counts, empty or not, and a compaction cut
-inside a reply opens the next bubble (`insertsOf`). The page hands in the
+numbered by the layout: every steer counts, empty or not, and anything the
+layout places inside a reply — a compaction cut or a change to the chat's
+tracked work (`insertsOf`) — opens the next bubble. The page hands in the
 `ActivityCatalog` and a `SettingReader` that laying a message out needs, and
 the `DrawnMarkdown` on the chat's `ChatFind`, which keeps each reply's drawn
 markdown by its source under a budget of characters, evicted oldest-first, so
