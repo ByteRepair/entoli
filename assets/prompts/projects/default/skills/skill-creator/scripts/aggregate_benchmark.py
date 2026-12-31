@@ -5,6 +5,7 @@ Aggregate individual run results into benchmark summary statistics.
 Reads grading.json files from run directories and produces:
 - run_summary with mean, stddev, min, max for each metric
 - delta between with_skill and without_skill configurations
+  (with_skill minus without_skill; positive means the skill scored higher)
 
 Usage:
     python aggregate_benchmark.py <benchmark_dir>
@@ -173,14 +174,33 @@ def load_run_results(benchmark_dir: Path) -> dict:
     return results
 
 
+PRIMARY_CONFIGS = ("with_skill", "new_skill")
+BASELINE_CONFIGS = ("without_skill", "old_skill")
+
+
+def ordered_configs(configs: list[str]) -> list[str]:
+    """Configurations in review order: the skill under test, then its baseline."""
+
+    def rank(config: str) -> tuple[int, int]:
+        if config in PRIMARY_CONFIGS:
+            return (0, PRIMARY_CONFIGS.index(config))
+        if config in BASELINE_CONFIGS:
+            return (1, BASELINE_CONFIGS.index(config))
+        return (2, 0)
+
+    return sorted(configs, key=rank)
+
+
 def aggregate_results(results: dict) -> dict:
     """
     Aggregate run results into summary statistics.
 
-    Returns run_summary with stats for each configuration and delta.
+    Returns run_summary with stats for each configuration and delta. The
+    primary configuration (with_skill/new_skill) comes first, the baseline
+    second, and delta is primary minus baseline.
     """
     run_summary = {}
-    configs = list(results.keys())
+    configs = ordered_configs(list(results.keys()))
 
     for config in configs:
         runs = results.get(config, [])
@@ -203,7 +223,7 @@ def aggregate_results(results: dict) -> dict:
             "tokens": calculate_stats(tokens)
         }
 
-    # Calculate delta between the first two configs (if two exist)
+    # Delta is the primary configuration (the skill) minus the baseline.
     if len(configs) >= 2:
         primary = run_summary.get(configs[0], {})
         baseline = run_summary.get(configs[1], {})

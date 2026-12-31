@@ -1,16 +1,21 @@
 #!/usr/bin/env python3
-"""Generate and serve a review page for eval results.
+"""Generate a review page for eval results, served or static.
 
 Reads the workspace directory, discovers runs (directories with outputs/),
-embeds all output data into a self-contained HTML page, and serves it via
-a tiny HTTP server. Feedback auto-saves to feedback.json in the workspace.
+and embeds all output data into a self-contained HTML page. Without --static
+it serves the page from a tiny HTTP server and feedback auto-saves to
+feedback.json; with --static the page has no server, so it offers the
+feedback as text to copy back into the chat.
 
 Usage:
     python generate_review.py <workspace-path> [--port PORT] [--skill-name NAME]
-    python generate_review.py <workspace-path> --previous-feedback /path/to/old/feedback.json
+    python generate_review.py <workspace-path> --static review.html
+    python generate_review.py <workspace-path> --previous-workspace /path/to/old
 
 No dependencies beyond the Python stdlib are required.
 """
+
+from __future__ import annotations
 
 import argparse
 import base64
@@ -57,11 +62,41 @@ def get_mime_type(path: Path) -> str:
     return mime or "application/octet-stream"
 
 
+# The candidate configurations, in the order they should be reviewed: the
+# skill under test first, then its baseline.
+PRIMARY_CONFIGS = ("with_skill", "new_skill")
+BASELINE_CONFIGS = ("without_skill", "old_skill")
+
+
+def config_rank(config: str) -> int:
+    if config in PRIMARY_CONFIGS:
+        return 0
+    if config in BASELINE_CONFIGS:
+        return 1
+    return 2
+
+
+def _eval_id_key(eval_id: object) -> tuple[int, object]:
+    """Sortable key for an eval_id that may be a number, a string, or None."""
+    if eval_id is None:
+        return (2, 0)
+    try:
+        return (0, int(eval_id))
+    except (TypeError, ValueError):
+        return (1, str(eval_id))
+
+
 def find_runs(workspace: Path) -> list[dict]:
     """Recursively find directories that contain an outputs/ subdirectory."""
     runs: list[dict] = []
     _find_runs_recursive(workspace, workspace, runs)
-    runs.sort(key=lambda r: (r.get("eval_id", float("inf")), r["id"]))
+    runs.sort(
+        key=lambda r: (
+            _eval_id_key(r.get("eval_id")),
+            config_rank(r.get("config", "")),
+            r["id"],
+        )
+    )
     return runs
 
 
@@ -82,22 +117,33 @@ def _find_runs_recursive(root: Path, current: Path, runs: list[dict]) -> None:
             _find_runs_recursive(root, child, runs)
 
 
+def _nearest_file(start: Path, root: Path, name: str) -> Path | None:
+    """The nearest file called [name] from [start] up to [root], if any."""
+    current = start
+    while True:
+        candidate = current / name
+        if candidate.exists():
+            return candidate
+        if current == root or current.parent == current:
+            return None
+        current = current.parent
+
+
 def build_run(root: Path, run_dir: Path) -> dict | None:
     """Build a run dict with prompt, outputs, and grading data."""
     prompt = ""
     eval_id = None
 
-    # Try eval_metadata.json
-    for candidate in [run_dir / "eval_metadata.json", run_dir.parent / "eval_metadata.json"]:
-        if candidate.exists():
-            try:
-                metadata = json.loads(candidate.read_text())
-                prompt = metadata.get("prompt", "")
-                eval_id = metadata.get("eval_id")
-            except (json.JSONDecodeError, OSError):
-                pass
-            if prompt:
-                break
+    # Try eval_metadata.json — in the run directory or any ancestor up to the
+    # workspace, so iteration-N/<eval>/<config>/run-1 finds <eval>'s copy.
+    metadata_path = _nearest_file(run_dir, root, "eval_metadata.json")
+    if metadata_path is not None:
+        try:
+            metadata = json.loads(metadata_path.read_text())
+            prompt = metadata.get("prompt", "")
+            eval_id = metadata.get("eval_id")
+        except (json.JSONDecodeError, OSError):
+            pass
 
     # Fall back to transcript.md
     if not prompt:
@@ -128,19 +174,18 @@ def build_run(root: Path, run_dir: Path) -> dict | None:
 
     # Load grading if present
     grading = None
-    for candidate in [run_dir / "grading.json", run_dir.parent / "grading.json"]:
-        if candidate.exists():
-            try:
-                grading = json.loads(candidate.read_text())
-            except (json.JSONDecodeError, OSError):
-                pass
-            if grading:
-                break
+    grading_path = _nearest_file(run_dir, root, "grading.json")
+    if grading_path is not None:
+        try:
+            grading = json.loads(grading_path.read_text())
+        except (json.JSONDecodeError, OSError):
+            pass
 
     return {
         "id": run_id,
         "prompt": prompt,
         "eval_id": eval_id,
+        "config": run_dir.parent.name,
         "outputs": output_files,
         "grading": grading,
     }
@@ -252,6 +297,7 @@ def generate_html(
     skill_name: str,
     previous: dict[str, dict] | None = None,
     benchmark: dict | None = None,
+    static: bool = False,
 ) -> str:
     """Generate the complete standalone HTML page with embedded data."""
     template_path = Path(__file__).parent / "viewer.html"
@@ -272,6 +318,7 @@ def generate_html(
         "runs": runs,
         "previous_feedback": previous_feedback,
         "previous_outputs": previous_outputs,
+        "static": static,
     }
     if benchmark:
         embedded["benchmark"] = benchmark
@@ -399,7 +446,7 @@ def main() -> None:
     )
     parser.add_argument(
         "--static", "-s", type=Path, default=None,
-        help="Write standalone HTML to this path instead of starting a server",
+        help="Write a standalone HTML file (feedback copied back as text) instead of starting a server",
     )
     args = parser.parse_args()
 
@@ -429,7 +476,7 @@ def main() -> None:
             pass
 
     if args.static:
-        html = generate_html(runs, skill_name, previous, benchmark)
+        html = generate_html(runs, skill_name, previous, benchmark, static=True)
         args.static.parent.mkdir(parents=True, exist_ok=True)
         args.static.write_text(html)
         print(f"\n  Static viewer written to: {args.static}\n")

@@ -31,7 +31,7 @@ Cool? Cool.
 
 ## Communicating with the user
 
-The skill creator is liable to be used by people across a wide range of familiarity with coding jargon. If you haven't heard (and how could you, it's only very recently that it started), there's a trend now where the power of Claude is inspiring plumbers to open up their terminals, parents and grandparents to google "how to install npm". On the other hand, the bulk of users are probably fairly computer-literate.
+The skill creator is liable to be used by people across a wide range of familiarity with coding jargon. If you haven't heard (and how could you, it's only very recently that it started), there's a trend now where the power of AI assistants is inspiring plumbers to open up their terminals, parents and grandparents to google "how to install npm". On the other hand, the bulk of users are probably fairly computer-literate.
 
 So please pay attention to context cues to understand how to phrase your communication! In the default case, just to give you some idea:
 
@@ -241,8 +241,7 @@ Once all runs are done:
    ```bash
    python -m scripts.aggregate_benchmark <workspace>/iteration-N --skill-name <name>
    ```
-   This produces `benchmark.json` and `benchmark.md` with pass_rate, time, and tokens for each configuration, with mean ± stddev and the delta. If generating benchmark.json manually, see `references/schemas.md` for the exact schema the viewer expects.
-Put each with_skill version before its baseline counterpart.
+   This produces `benchmark.json` and `benchmark.md` with pass_rate, time, and tokens for each configuration, with mean ± stddev and the delta (with_skill minus its baseline). If generating benchmark.json manually, see `references/schemas.md` for the exact schema the viewer expects.
 
 3. **Do an analyst pass** — read the benchmark data and surface patterns the aggregate stats might hide. See `agents/analyzer.md` (the "Analyzing Benchmark Results" section) for what to look for — things like assertions that always pass regardless of skill (non-discriminating), high-variance evals (possibly flaky), and time/token tradeoffs.
 
@@ -256,11 +255,11 @@ Put each with_skill version before its baseline counterpart.
    ```
    For iteration 2+, also pass `--previous-workspace <workspace>/iteration-<N-1>`.
 
-   Then publish `review.html` with the `artifact` tool so the user can read it in the app. Its "Submit All Reviews" button downloads a `feedback.json` file; ask the user to drop that file into the workspace (or paste what it holds into the chat) for the next iteration to pick up.
+   Then publish `review.html` with the `artifact` tool so the user can read it in the app. Its "Submit All Reviews" button shows the feedback JSON to copy; ask the user to paste it into the chat for the next iteration to pick up.
 
 Note: please use generate_review.py to create the viewer; there's no need to write custom HTML.
 
-5. **Tell the user** something like: "I've published the results as an artifact. There are two tabs — 'Outputs' lets you click through each test case and leave feedback, 'Benchmark' shows the quantitative comparison. When you're done, come back here and let me know."
+5. **Tell the user** something like: "I've published the results as an artifact. There are two tabs — 'Outputs' lets you click through each test case and leave feedback, 'Benchmark' shows the quantitative comparison. When you're done, click Submit All Reviews, copy the feedback JSON it shows, and paste it back here."
 
 ### What the user sees in the viewer
 
@@ -269,16 +268,16 @@ The "Outputs" tab shows one test case at a time:
 - **Output**: the files the skill produced, rendered inline where possible
 - **Previous Output** (iteration 2+): collapsed section showing last iteration's output
 - **Formal Grades** (if grading was run): collapsed section showing assertion pass/fail
-- **Feedback**: a textbox that auto-saves as they type
+- **Feedback**: a textbox that keeps feedback as they type
 - **Previous Feedback** (iteration 2+): their comments from last time, shown below the textbox
 
 The "Benchmark" tab shows the stats summary: pass rates, timing, and token usage for each configuration, with per-eval breakdowns and analyst observations.
 
-Navigation is via prev/next buttons or arrow keys. When done, they click "Submit All Reviews" which saves all feedback to `feedback.json`.
+Navigation is via prev/next buttons or arrow keys. When done, they click "Submit All Reviews", which shows the feedback as JSON to copy. (When served from the local server instead of `--static`, it saves `feedback.json` in the workspace.)
 
 ### Step 5: Read the feedback
 
-When the user tells you they're done, read `feedback.json`:
+When the user tells you they're done, they will have copied the feedback JSON into the chat. Save it as `feedback.json` in the iteration workspace (or read the file if they put it there):
 
 ```json
 {
@@ -292,12 +291,6 @@ When the user tells you they're done, read `feedback.json`:
 ```
 
 Empty feedback means the user thought it was fine. Focus your improvements on the test cases where the user had specific complaints.
-
-Kill the viewer server when you're done with it:
-
-```bash
-kill $VIEWER_PID 2>/dev/null
-```
 
 ---
 
@@ -382,7 +375,7 @@ Present the eval set to the user for review using the HTML template:
    - `__SKILL_DESCRIPTION_PLACEHOLDER__` → the skill's current description
 3. Write the file into the workspace (e.g., `eval_review_<skill-name>.html`) and publish it with the `artifact` tool
 4. The user can edit queries, toggle should-trigger, add/remove entries, then click "Export Eval Set"
-5. Its "Export Eval Set" button downloads `eval_set.json` — ask the user to drop that file into the workspace (or paste what it holds into the chat)
+5. "Export Eval Set" shows the eval set JSON to copy — ask the user to paste it into the chat
 
 This step matters — bad eval queries lead to bad descriptions.
 
@@ -409,7 +402,7 @@ This handles the full optimization loop automatically. It splits the eval set in
 
 ### How skill triggering works
 
-Understanding the triggering mechanism helps design better eval queries. Skills appear in the system prompt with their name + description, and the model decides whether to consult a skill based on that description. The important thing to know is that the model only consults skills for tasks it can't easily handle on its own — simple, one-step queries like "read this PDF" may not trigger a skill even if the description matches perfectly, because Claude can handle them directly with basic tools. Complex, multi-step, or specialized queries reliably trigger skills when the description matches.
+Understanding the triggering mechanism helps design better eval queries. Skills appear in the system prompt with their name + description, and the model decides whether to consult a skill based on that description. The important thing to know is that the model only consults skills for tasks it can't easily handle on its own — simple, one-step queries like "read this PDF" may not trigger a skill even if the description matches perfectly, because the model can handle them directly with basic tools. Complex, multi-step, or specialized queries reliably trigger skills when the description matches.
 
 This means your eval queries should be substantive enough that the model would actually benefit from consulting a skill. Simple queries like "read file X" are poor test cases — they won't trigger skills regardless of description quality.
 
@@ -431,17 +424,17 @@ Pass the directory that holds `SKILL.md` (the `name` argument is optional; it de
 
 The frontmatter is held to the Agent Skills spec at package time. Where the call fails, the refusal names what does not conform — an invalid `name`, a missing or oversized `description`, an unexpected top-level key — and the fix is to correct the SKILL.md and call `create_skill` again.
 
-You cannot install it yourself, and you do not need to run `scripts/package_skill.py` or point the user at Settings: the card is the whole of the hand-off. If the user changes their mind or wants a different name, re-run `create_skill` on the updated directory — each call posts a fresh card rather than overwriting the last.
+You cannot install it yourself, and there is nothing else to package: the card is the whole of the hand-off. If the user changes their mind or wants a different name, re-run `create_skill` on the updated directory — each call posts a fresh card rather than overwriting the last.
 
 ---
 
 ## Running in Entoli
 
-This skill ships inside Entoli, a chat app over a coding agent. The environment differs from Claude Code in a few named ways:
+This skill ships inside Entoli, a chat app over a coding agent. The environment differs from the one this skill was written for in a few named ways:
 
 - You have sub-agents — the `task` tool — so the main workflow (spawn test cases in parallel, run baselines, grade) all works. Point each sub-agent at the draft skill by path; the sub-agent can also load it by name with the `skill` tool once it is in the library, but a draft on disk is not installed yet, so say the path.
 - There is no browser for you. Wherever this file says to open or serve an HTML file, write it into the workspace with `--static` and publish it with the `artifact` tool instead. The same goes for the eval review in Description Optimization Step 2.
-- Feedback the viewer collects comes back as a `feedback.json` download — ask the user to drop it into the workspace or paste it into the chat.
+- Feedback the viewer collects comes back as JSON to copy into the chat — there is no server and no download. Ask the user to paste it into the chat, then save it as `feedback.json` in the workspace.
 - The `claude` CLI is not available, so Description Optimization's automated loop (Step 3) does not run; that section says what to do instead.
 - Python is whatever the machine has: on a desktop it is the system `python3`, on Android it is inside the Linux the commands run under, and on a device with no Linux installed there is none at all. Where there is none, the parts of this skill that are scripts rather than instructions are out of reach — say so and work without them.
 - Packaging is the `create_skill` tool rather than a script: it takes the skill's directory, posts a card, and the user installs from there. There is no `.skill` file to hand over and no Settings page to point at. See the Package section.

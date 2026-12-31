@@ -36,19 +36,16 @@ def generate_html(data: dict, auto_refresh: bool = False, skill_name: str = "") 
 <head>
     <meta charset="utf-8">
 """ + refresh_tag + """    <title>""" + title_prefix + """Skill Description Optimization</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600&family=Lora:wght@400;500&display=swap" rel="stylesheet">
     <style>
         body {
-            font-family: 'Lora', Georgia, serif;
+            font-family: Georgia, 'Times New Roman', serif;
             max-width: 100%;
             margin: 0 auto;
             padding: 20px;
             background: #faf9f5;
             color: #141413;
         }
-        h1 { font-family: 'Poppins', sans-serif; color: #141413; }
+        h1 { font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; color: #141413; }
         .explainer {
             background: white;
             padding: 15px;
@@ -88,7 +85,7 @@ def generate_html(data: dict, auto_refresh: bool = False, skill_name: str = "") 
             word-wrap: break-word;
         }
         th {
-            font-family: 'Poppins', sans-serif;
+            font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
             background: #141413;
             color: #faf9f5;
             font-weight: 500;
@@ -136,7 +133,7 @@ def generate_html(data: dict, auto_refresh: bool = False, skill_name: str = "") 
         th.negative-col { border-bottom: 3px solid #c44; }
         th.test-col.positive-col { border-bottom: 3px solid #788c5d; }
         th.test-col.negative-col { border-bottom: 3px solid #c44; }
-        .legend { font-family: 'Poppins', sans-serif; display: flex; gap: 20px; margin-bottom: 10px; font-size: 13px; align-items: center; }
+        .legend { font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; display: flex; gap: 20px; margin-bottom: 10px; font-size: 13px; align-items: center; }
         .legend-item { display: flex; align-items: center; gap: 6px; }
         .legend-swatch { width: 16px; height: 16px; border-radius: 3px; display: inline-block; }
         .swatch-positive { background: #141413; border-bottom: 3px solid #788c5d; }
@@ -148,7 +145,7 @@ def generate_html(data: dict, auto_refresh: bool = False, skill_name: str = "") 
 <body>
     <h1>""" + title_prefix + """Skill Description Optimization</h1>
     <div class="explainer">
-        <strong>Optimizing your skill's description.</strong> This page updates automatically as Claude tests different versions of your skill's description. Each row is an iteration — a new description attempt. The columns show test queries: green checkmarks mean the skill triggered correctly (or correctly didn't trigger), red crosses mean it got it wrong. The "Train" score shows performance on queries used to improve the description; the "Test" score shows performance on held-out queries the optimizer hasn't seen. When it's done, Claude will apply the best-performing description to your skill.
+        <strong>Optimizing your skill's description.</strong> This page updates automatically as the optimizer tests different versions of your skill's description. Each row is an iteration — a new description attempt. The columns show test queries: green checkmarks mean the skill triggered correctly (or correctly didn't trigger), red crosses mean it got it wrong. The "Train" score shows performance on queries used to improve the description; the "Test" score shows performance on held-out queries the optimizer hasn't seen. When it's done, the best-performing description is applied to your skill.
     </div>
 """]
 
