@@ -603,6 +603,9 @@ void main() {
       await pick(tester, recognition: defaultTinyAsr.id);
       await pumpVoice(tester);
 
+      // With none picked, the pack hears which of its own is spoken.
+      expect(find.text("Detect"), findsOneWidget);
+
       await tester.tap(find.widgetWithText(LabelledField, "Language"));
       await tester.pumpAndSettle();
       final uk = TinyAsrModel.endonym("uk");

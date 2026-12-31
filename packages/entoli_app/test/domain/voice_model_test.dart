@@ -139,6 +139,44 @@ void main() {
     expect(voiceModelById("nothing-like-this"), isNull);
     expect(voiceModelById(null), isNull);
   });
+
+  test("a model says which languages can be picked for it", () {
+    // A multi-language TinyASR pack lists its own, and hears which one is
+    // spoken when none is picked.
+    final tiny = defaultTinyAsr.voiceLanguages as ListedVoiceLanguages;
+    expect(tiny.languages.map((l) => l.tag), defaultTinyAsr.codes);
+    expect(
+      tiny.languages.first.name,
+      TinyAsrModel.endonym(defaultTinyAsr.codes.first),
+    );
+    expect(tiny.detects, isTrue);
+
+    // A pack of one has nothing to choose.
+    expect(
+      TinyAsrModel("el", bytes: 1).voiceLanguages,
+      isA<NoVoiceLanguages>(),
+    );
+  });
+
+  test(
+    "only the system's own engines answer with the platform's languages",
+    () {
+      for (final model in voiceCatalog) {
+        final choice = model.voiceLanguages;
+        if (model.isNative) {
+          expect(choice, isA<SystemVoiceLanguages>(), reason: model.id);
+        } else if (model case TinyAsrModel(
+          :final multilingual,
+        ) when multilingual) {
+          expect(choice, isA<ListedVoiceLanguages>(), reason: model.id);
+        } else {
+          // Whisper hears any language and takes no pick; a model of one is
+          // already that one.
+          expect(choice, isA<NoVoiceLanguages>(), reason: model.id);
+        }
+      }
+    },
+  );
 }
 
 Iterable<String> _needs(VoiceModel model) => switch (model) {

@@ -5,11 +5,9 @@ import "package:entoli_core/model/model_capability.dart";
 import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/settings/setting.dart";
 import "package:entoli_core/model/voice.dart";
-import "package:entoli_core/model/voice_model.dart" show TinyAsrModel;
+import "package:entoli_core/model/voice_model.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
-import "../../data/builtin/llm/on_device_provider.dart"
-    show OnDeviceTranscriptionModel;
 import "../../providers.dart";
 import "../settings/model_roles.dart" show ModelSlot;
 import "voice_slots.dart";
@@ -55,47 +53,33 @@ final pickedSpeechProvider = Provider<SynthesisModel?>(
   (ref) => servedPick<SynthesisModel>(ref, voiceSpeechSlot.pick),
 );
 
-/// Whether the pick in a slot is the system's own engine, which is asked for a
-/// language where a model has those it was trained on.
-final systemEngineProvider = Provider.family<bool, ModelSlot>(
-  (ref, slot) => switch (servedPick<Model>(ref, slot.pick)) {
-    TranscriptionModel(:final systemEngine) ||
-    SynthesisModel(:final systemEngine) => systemEngine,
-    _ => false,
-  },
-);
+/// What the voice language field offers for a slot's pick: the languages the
+/// user can choose from, and whether leaving it unset hears which one is
+/// spoken. The model answers both, beside the system engine's own list, which
+/// only the platform can name.
+typedef VoiceLanguageOffer = ({List<VoiceLanguage> languages, bool detects});
 
-/// What the voice language can be set to for a slot's pick: the system
-/// engine's languages, or a multi-language TinyASR pack's own, which is all a
-/// desktop has; empty where the pick takes none.
-final voiceLanguagesProvider = Provider.family<List<VoiceLanguage>, ModelSlot>((
+final voiceLanguagesProvider = Provider.family<VoiceLanguageOffer, ModelSlot>((
   ref,
   slot,
 ) {
-  if (ref.watch(systemEngineProvider(slot))) {
-    return ref.watch(systemVoiceLanguagesProvider).value ?? const [];
-  }
-  return switch (servedPick<Model>(ref, slot.pick)) {
-    OnDeviceTranscriptionModel(
-      model: TinyAsrModel(multilingual: true, :final codes),
-    ) =>
-      [
-        for (final code in codes)
-          VoiceLanguage(tag: code, name: TinyAsrModel.endonym(code)),
-      ],
-    _ => const [],
+  final choice = switch (servedPick<Model>(ref, slot.pick)) {
+    TranscriptionModel(:final voiceLanguages) ||
+    SynthesisModel(:final voiceLanguages) => voiceLanguages,
+    _ => const NoVoiceLanguages(),
+  };
+  return switch (choice) {
+    SystemVoiceLanguages() => (
+      languages: ref.watch(systemVoiceLanguagesProvider).value ?? const [],
+      detects: false,
+    ),
+    ListedVoiceLanguages(:final languages, :final detects) => (
+      languages: languages,
+      detects: detects,
+    ),
+    NoVoiceLanguages() => (languages: const <VoiceLanguage>[], detects: false),
   };
 });
-
-/// Whether a slot's pick, with no voice language set, hears which one is
-/// spoken rather than taking the device's: a multi-language TinyASR pack,
-/// through tinylid.
-final detectsLanguageProvider = Provider.family<bool, ModelSlot>(
-  (ref, slot) => switch (servedPick<Model>(ref, slot.pick)) {
-    OnDeviceTranscriptionModel(model: TinyAsrModel(lid: _?)) => true,
-    _ => false,
-  },
-);
 
 /// Whether a message can be read out: a speech model picked that a provider
 /// serves, less than voice mode needs since reading out has nothing to hear.
