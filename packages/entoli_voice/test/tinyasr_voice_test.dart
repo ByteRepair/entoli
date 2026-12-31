@@ -1,3 +1,5 @@
+import "dart:io";
+
 import "package:entoli_core/model/download.dart";
 import "package:entoli_core/model/live_voice.dart" show LiveFailure;
 import "package:entoli_core/model/model_process.dart";
@@ -7,6 +9,7 @@ import "package:entoli_core/model/voice_model_store.dart";
 import "package:entoli_voice/on_device_voice.dart";
 import "package:entoli_voice/tinyasr_voice.dart";
 import "package:flutter_test/flutter_test.dart";
+import "package:path/path.dart" as p;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -58,6 +61,31 @@ void main() {
       expect(await refusal(whisper), contains("not downloaded"));
       expect(process.spawned, isEmpty);
     });
+  });
+
+  test("a Silero copy that failed at startup is tried again", () async {
+    final root = await Directory.systemTemp.createTemp("vad");
+    addTearDown(() => root.delete(recursive: true));
+    // A file where the cache directory's parent should be: the copy fails.
+    final blocker = File(p.join(root.path, "cache"))..writeAsStringSync("");
+    final voice = OnDeviceVoice(
+      const _EmptyStore(),
+      p.join(blocker.path, "voice"),
+      _Process(),
+      locateTinyAsr: () async => null,
+    );
+    final copied = File(p.join(blocker.path, "voice", "silero_vad_v5.onnx"));
+
+    await voice.engines();
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    expect(copied.existsSync(), isFalse);
+
+    blocker.deleteSync();
+    await voice.engines();
+    for (var i = 0; i < 50 && !copied.existsSync(); i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+    expect(copied.existsSync(), isTrue);
   });
 }
 

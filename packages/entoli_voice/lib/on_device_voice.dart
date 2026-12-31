@@ -165,7 +165,12 @@ class OnDeviceVoice extends Voice {
   /// The Silero model on disk, copied out of the bundle the first time. Named
   /// for its graph: a v4 copy an older build left under the plain name is one
   /// TinyASR refuses.
-  Future<String> _vadPath() => _vad ??= _copyVad();
+  /// A failed copy is not kept, so the next listen tries again.
+  Future<String> _vadPath() =>
+      _vad ??= _copyVad().catchError((Object e, StackTrace s) {
+        _vad = null;
+        Error.throwWithStackTrace(e, s);
+      });
   Future<String>? _vad;
 
   /// Written beside and renamed into place, so a copy cut short is never
