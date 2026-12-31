@@ -8,27 +8,31 @@ Reads grading.json files from run directories and produces:
   (with_skill minus without_skill; positive means the skill scored higher)
 
 Usage:
-    python aggregate_benchmark.py <benchmark_dir>
+    python3 aggregate_benchmark.py <benchmark_dir>
 
 Example:
-    python aggregate_benchmark.py benchmarks/2026-01-15T10-30-00/
+    python3 aggregate_benchmark.py benchmarks/2026-01-15T10-30-00/
+
+An eval directory is any directory holding a configuration directory with a
+grading.json (either <config>/grading.json or <config>/run-N/grading.json), so
+it may be called eval-N or the eval's descriptive name.
 
 The script supports two directory layouts:
 
     Workspace layout (from skill-creator iterations):
     <benchmark_dir>/
-    └── eval-N/
+    └── <eval>/
         ├── with_skill/
-        │   ├── run-1/grading.json
-        │   └── run-2/grading.json
+        │   ├── grading.json
+        │   └── run-1/grading.json
         └── without_skill/
-            ├── run-1/grading.json
-            └── run-2/grading.json
+            ├── grading.json
+            └── run-1/grading.json
 
     Legacy layout (with runs/ subdirectory):
     <benchmark_dir>/
     └── runs/
-        └── eval-N/
+        └── <eval>/
             ├── with_skill/
             │   └── run-1/grading.json
             └── without_skill/
@@ -65,6 +69,26 @@ def calculate_stats(values: list[float]) -> dict:
     }
 
 
+def _grading_files(config_dir: Path) -> list[Path]:
+    """A configuration's grading.json files: one per run-N, or a lone one."""
+    files = sorted(config_dir.glob("run-*/grading.json"))
+    if not files and (config_dir / "grading.json").is_file():
+        files = [config_dir / "grading.json"]
+    return files
+
+
+def _eval_dirs(search_dir: Path) -> list[Path]:
+    """Directories under [search_dir] that hold at least one graded config."""
+    return [
+        d
+        for d in sorted(search_dir.iterdir())
+        if d.is_dir()
+        and any(
+            _grading_files(child) for child in d.iterdir() if child.is_dir()
+        )
+    ]
+
+
 def load_run_results(benchmark_dir: Path) -> dict:
     """
     Load all run results from a benchmark directory.
@@ -74,17 +98,19 @@ def load_run_results(benchmark_dir: Path) -> dict:
     """
     # Support both layouts: eval dirs directly under benchmark_dir, or under runs/
     runs_dir = benchmark_dir / "runs"
-    if runs_dir.exists():
+    if runs_dir.is_dir() and _eval_dirs(runs_dir):
         search_dir = runs_dir
-    elif list(benchmark_dir.glob("eval-*")):
-        search_dir = benchmark_dir
     else:
-        print(f"No eval directories found in {benchmark_dir} or {benchmark_dir / 'runs'}")
+        search_dir = benchmark_dir
+
+    eval_dirs = _eval_dirs(search_dir)
+    if not eval_dirs:
+        print(f"No eval directories found in {benchmark_dir} or {runs_dir}")
         return {}
 
     results: dict[str, list] = {}
 
-    for eval_idx, eval_dir in enumerate(sorted(search_dir.glob("eval-*"))):
+    for eval_idx, eval_dir in enumerate(eval_dirs):
         metadata_path = eval_dir / "eval_metadata.json"
         eval_id = eval_idx
         eval_name = None
@@ -92,14 +118,15 @@ def load_run_results(benchmark_dir: Path) -> dict:
             try:
                 with open(metadata_path, encoding="utf-8") as mf:
                     metadata = json.load(mf)
-                eval_id = metadata.get("eval_id", eval_idx)
-                eval_name = metadata.get("eval_name")
+                if isinstance(metadata, dict):
+                    eval_id = metadata.get("eval_id", eval_idx)
+                    eval_name = metadata.get("eval_name")
             except (json.JSONDecodeError, OSError):
                 pass
         else:
             try:
                 eval_id = int(eval_dir.name.split("-")[1])
-            except ValueError:
+            except (IndexError, ValueError):
                 pass
 
         # Discover config directories dynamically rather than hardcoding names.
@@ -108,12 +135,9 @@ def load_run_results(benchmark_dir: Path) -> dict:
         for config_dir in sorted(eval_dir.iterdir()):
             if not config_dir.is_dir():
                 continue
-            grading_files = sorted(config_dir.glob("run-*/grading.json"))
+            grading_files = _grading_files(config_dir)
             if not grading_files:
-                single = config_dir / "grading.json"
-                if not single.exists():
-                    continue
-                grading_files = [single]
+                continue
             config = config_dir.name
             if config not in results:
                 results[config] = []
@@ -130,36 +154,44 @@ def load_run_results(benchmark_dir: Path) -> dict:
                 except (json.JSONDecodeError, OSError) as e:
                     print(f"Warning: Invalid JSON in {grading_file}: {e}")
                     continue
+                if not isinstance(grading, dict):
+                    print(f"Warning: {grading_file} is not a JSON object")
+                    continue
 
                 # Extract metrics
+                summary = grading.get("summary")
+                summary = summary if isinstance(summary, dict) else {}
                 result = {
                     "eval_id": eval_id,
                     "eval_name": eval_name,
                     "run_number": run_number,
-                    "pass_rate": grading.get("summary", {}).get("pass_rate", 0.0),
-                    "passed": grading.get("summary", {}).get("passed", 0),
-                    "failed": grading.get("summary", {}).get("failed", 0),
-                    "total": grading.get("summary", {}).get("total", 0),
+                    "pass_rate": summary.get("pass_rate", 0.0),
+                    "passed": summary.get("passed", 0),
+                    "failed": summary.get("failed", 0),
+                    "total": summary.get("total", 0),
                     "tokens": 0,
                 }
 
                 # Timing — grading.json first, then a sibling timing.json, which
                 # can also hold the token count on its own.
-                timing = grading.get("timing", {})
+                timing = grading.get("timing")
+                timing = timing if isinstance(timing, dict) else {}
                 result["time_seconds"] = timing.get("total_duration_seconds", 0.0)
                 timing_file = run_dir / "timing.json"
                 if timing_file.exists():
                     try:
                         with open(timing_file, encoding="utf-8") as tf:
                             timing_data = json.load(tf)
-                        if not result["time_seconds"]:
-                            result["time_seconds"] = timing_data.get("total_duration_seconds", 0.0)
-                        result["tokens"] = timing_data.get("total_tokens", 0)
+                        if isinstance(timing_data, dict):
+                            if not result["time_seconds"]:
+                                result["time_seconds"] = timing_data.get("total_duration_seconds", 0.0)
+                            result["tokens"] = timing_data.get("total_tokens", 0)
                     except (json.JSONDecodeError, OSError):
                         pass
 
                 # Extract metrics if available
-                metrics = grading.get("execution_metrics", {})
+                metrics = grading.get("execution_metrics")
+                metrics = metrics if isinstance(metrics, dict) else {}
                 result["tool_calls"] = metrics.get("total_tool_calls", 0)
                 if not result.get("tokens"):
                     result["tokens"] = metrics.get("output_chars", 0)
@@ -167,13 +199,16 @@ def load_run_results(benchmark_dir: Path) -> dict:
 
                 # Extract expectations — viewer requires fields: text, passed, evidence
                 raw_expectations = grading.get("expectations", [])
+                if not isinstance(raw_expectations, list):
+                    raw_expectations = []
                 for exp in raw_expectations:
-                    if "text" not in exp or "passed" not in exp:
+                    if not isinstance(exp, dict) or "text" not in exp or "passed" not in exp:
                         print(f"Warning: expectation in {grading_file} missing required fields (text, passed, evidence): {exp}")
                 result["expectations"] = raw_expectations
 
                 # Extract notes from user_notes_summary
-                notes_summary = grading.get("user_notes_summary", {})
+                notes_summary = grading.get("user_notes_summary")
+                notes_summary = notes_summary if isinstance(notes_summary, dict) else {}
                 notes = []
                 notes.extend(notes_summary.get("uncertainties", []))
                 notes.extend(notes_summary.get("needs_review", []))
@@ -313,12 +348,33 @@ def generate_markdown(benchmark: dict) -> str:
     metadata = benchmark["metadata"]
     run_summary = benchmark["run_summary"]
 
-    # Determine config names (excluding "delta")
     configs = [k for k in run_summary if k != "delta"]
-    config_a = configs[0] if len(configs) >= 1 else "config_a"
-    config_b = configs[1] if len(configs) >= 2 else "config_b"
-    label_a = config_a.replace("_", " ").title()
-    label_b = config_b.replace("_", " ").title()
+    delta = run_summary.get("delta", {})
+    has_baseline = len(configs) >= 2
+    shown = configs[:2]
+    labels = [c.replace("_", " ").title() for c in shown]
+
+    header = "| Metric | " + " | ".join(labels)
+    divider = "|--------|" + "|".join("------------" for _ in shown)
+    if has_baseline:
+        header += " | Delta |"
+        divider += "|-------|"
+    else:
+        header += " |"
+        divider += "|"
+
+    def cell(config: str, key: str, fmt: str) -> str:
+        stat = (run_summary.get(config) or {}).get(key) or {}
+        mean = stat.get("mean", 0)
+        stddev = stat.get("stddev", 0)
+        return fmt.format(mean=mean, stddev=stddev)
+
+    def row(name: str, cells: list[str], delta_key: str, suffix: str = "") -> str:
+        line = f"| {name} | " + " | ".join(cells)
+        if has_baseline:
+            value = delta.get(delta_key, "—")
+            line += f" | {value}{suffix if value != '—' else ''}"
+        return line + " |"
 
     lines = [
         f"# Skill Benchmark: {metadata['skill_name']}",
@@ -329,38 +385,16 @@ def generate_markdown(benchmark: dict) -> str:
         "",
         "## Summary",
         "",
-        f"| Metric | {label_a} | {label_b} | Delta |",
-        "|--------|------------|---------------|-------|",
+        header,
+        divider,
+        row("Pass Rate", [cell(c, "pass_rate", "{mean:.0%} ± {stddev:.0%}") for c in shown], "pass_rate"),
+        row("Time", [cell(c, "time_seconds", "{mean:.1f}s ± {stddev:.1f}s") for c in shown], "time_seconds", "s"),
+        row("Tokens", [cell(c, "tokens", "{mean:.0f} ± {stddev:.0f}") for c in shown], "tokens"),
     ]
-
-    a_summary = run_summary.get(config_a, {})
-    b_summary = run_summary.get(config_b, {})
-    delta = run_summary.get("delta", {})
-    delta_time = delta.get("time_seconds")
-
-    # Format pass rate
-    a_pr = a_summary.get("pass_rate", {})
-    b_pr = b_summary.get("pass_rate", {})
-    lines.append(f"| Pass Rate | {a_pr.get('mean', 0)*100:.0f}% ± {a_pr.get('stddev', 0)*100:.0f}% | {b_pr.get('mean', 0)*100:.0f}% ± {b_pr.get('stddev', 0)*100:.0f}% | {delta.get('pass_rate', '—')} |")
-
-    # Format time
-    a_time = a_summary.get("time_seconds", {})
-    b_time = b_summary.get("time_seconds", {})
-    delta_time_text = f"{delta_time}s" if delta_time else "—"
-    lines.append(f"| Time | {a_time.get('mean', 0):.1f}s ± {a_time.get('stddev', 0):.1f}s | {b_time.get('mean', 0):.1f}s ± {b_time.get('stddev', 0):.1f}s | {delta_time_text} |")
-
-    # Format tokens
-    a_tokens = a_summary.get("tokens", {})
-    b_tokens = b_summary.get("tokens", {})
-    lines.append(f"| Tokens | {a_tokens.get('mean', 0):.0f} ± {a_tokens.get('stddev', 0):.0f} | {b_tokens.get('mean', 0):.0f} ± {b_tokens.get('stddev', 0):.0f} | {delta.get('tokens', '—')} |")
 
     # Notes section
     if benchmark.get("notes"):
-        lines.extend([
-            "",
-            "## Notes",
-            ""
-        ])
+        lines.extend(["", "## Notes", ""])
         for note in benchmark["notes"]:
             lines.append(f"- {note}")
 

@@ -369,9 +369,9 @@ Present the eval set to the user for review using the HTML template:
 
 1. Read the template from `assets/eval_review.html`
 2. Replace the placeholders:
-   - `__EVAL_DATA_PLACEHOLDER__` → the JSON array of eval items (no quotes around it — it's a JS variable assignment)
-   - `__SKILL_NAME_PLACEHOLDER__` → the skill's name
-   - `__SKILL_DESCRIPTION_PLACEHOLDER__` → the skill's current description
+   - `__EVAL_DATA_PLACEHOLDER__` → the JSON array of eval items (no quotes around it — it's a JS variable assignment). Escape `<` inside the JSON as `\u003c` so a query holding `</script>` cannot end the script block.
+   - `__SKILL_NAME_PLACEHOLDER__` → the skill's name, HTML-escaped
+   - `__SKILL_DESCRIPTION_PLACEHOLDER__` → the skill's current description, HTML-escaped
 3. Write the file into the workspace (e.g., `eval_review_<skill-name>.html`) and publish it with the `artifact` tool
 4. The user can edit queries, toggle should-trigger, add/remove entries, then click "Export Eval Set"
 5. "Export Eval Set" shows the eval set JSON to copy — ask the user to paste it into the chat

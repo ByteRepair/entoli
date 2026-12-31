@@ -185,7 +185,10 @@
 
     /* ---- Outputs ---- */
 
-    #outputs-body { display: grid; gap: 1rem; }
+    #outputs-body,
+    .prev-outputs-list { display: grid; gap: 1rem; }
+
+    .prev-outputs-list { padding: 1rem; }
 
     .output-file {
       min-width: 0;
@@ -1050,7 +1053,7 @@
       // Render the files into the content area
       content.innerHTML = "";
       const wrapper = document.createElement("div");
-      wrapper.style.padding = "1rem";
+      wrapper.className = "prev-outputs-list";
 
       for (const file of prevOutputs) wrapper.appendChild(buildFileNode(file));
 
