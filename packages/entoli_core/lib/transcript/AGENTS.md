@@ -65,8 +65,8 @@ knowing only the one below:
 - **The rows** (`transcript.dart`). `Transcript.of` walks the thread into
   `MessageRow`s and the lines between them — the mode flips, a compaction's
   divider (which opens the summary it stands for, and whose failed row carries
-  the retry), a mark on the chat's tracked work (`GoalRow`, `PlanRow`, a
-  `WorkRow` whose label and detail are the core's too) — each under a `key`
+  the retry), a mark on the chat's tracked work (`GoalRow`, `PlanRow`: a
+  `WorkMarkRow`, whose label and detail are the core's too) — each under a `key`
   stable across a streamed delta. A compaction that cut the reply it names, and
   a mark that landed in one, go in `MessageRow.inserts` (`insertsOf`) instead
   of being rows of their own: the divider or the label is then the reply's own,

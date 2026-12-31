@@ -263,6 +263,38 @@ void main() {
     },
   );
 
+  testWidgets("a bubble lays out again when only the chat's work changes", (
+    tester,
+  ) async {
+    final message = _message(MessageRole.assistant, const [
+      MessagePart.text(text: "Working on it."),
+    ]);
+    const mark = PlanMark(
+      afterMessageId: "m1",
+      change: PlanChange.activated,
+      title: "Ship it",
+      afterParts: 1,
+    );
+
+    await pump(tester, message);
+    expect(
+      find.textContaining("Plan started", findRichText: true),
+      findsNothing,
+    );
+
+    // The message is the same object; only the mark it carries is new.
+    await pump(
+      tester,
+      message,
+      inserts: const [MarkInsert(PlanRow(mark, key: "plan:m1:0"), after: 1)],
+    );
+    expect(
+      find.textContaining("Plan started: Ship it", findRichText: true),
+      findsOneWidget,
+    );
+    expect(dy(tester, "Working on it."), lessThan(dy(tester, "Plan started")));
+  });
+
   testWidgets("reactions stay in the action row while the actions hide, and "
       "the smiley adds one", (tester) async {
     final picked = <Reaction>[];

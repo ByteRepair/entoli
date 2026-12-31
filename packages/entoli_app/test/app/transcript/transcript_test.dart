@@ -196,6 +196,25 @@ void main() {
       expect((insert.row as PlanRow).mark, mark);
     }
 
+    // A mark that landed before the reply's first part stands at its top.
+    final top = Transcript.of(
+      "c",
+      withMark(
+        2,
+        placed: const PlanMark(
+          afterMessageId: "r",
+          change: PlanChange.activated,
+          title: "Ship it",
+          afterParts: 0,
+        ),
+      ),
+    ).rows;
+    expect(top.whereType<PlanRow>(), isEmpty);
+    expect(
+      (top.whereType<MessageRow>().single.inserts.single as MarkInsert).after,
+      0,
+    );
+
     // A mark with no place of its own stands after the whole message.
     final whole = Transcript.of(
       "c",

@@ -124,11 +124,12 @@ class Transcript {
   final List<TranscriptRow> rows;
 }
 
-/// What [chat] places inside [message] between its parts, in the order they
-/// were made: the compaction that cut the reply while it was being written,
-/// and the changes to the chat's tracked work that landed in it, each after
-/// the parts it followed. What `Transcript.of` gives the reply's own row, so a
-/// find numbers the bubbles the page draws.
+/// What [chat] places inside [message] between its parts: the compaction that
+/// cut the reply while it was being written, then the changes to the chat's
+/// tracked work that landed in it — a goal's before the plan's, the order a
+/// hand-over is written in — each after the parts it followed. What
+/// `Transcript.of` gives the reply's own row, so a find numbers the bubbles
+/// the page draws.
 List<MessageInsert> insertsOf(Chat chat, Message message) {
   final parts = message.parts.length;
   final marker = chat.compactions
@@ -219,9 +220,9 @@ final class MessageRow extends TranscriptRow {
 
   final CardStates cardStates;
 
-  /// What the reply draws between its parts, in the order made: a compaction
-  /// that took it over while it was being written, and the changes to the
-  /// chat's tracked work that landed in it, each after the parts it followed.
+  /// What the reply draws between its parts: a compaction that took it over
+  /// while it was being written, and the changes to the chat's tracked work
+  /// that landed in it, each after the parts it followed (`insertsOf`).
   final List<MessageInsert> inserts;
 
   @override
