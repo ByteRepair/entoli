@@ -2,6 +2,7 @@ import "dart:async";
 
 import "package:entoli_core/model/formatting.dart" show nonBlank;
 import "package:entoli_core/model/l10n/translation.dart";
+import "package:flutter/foundation.dart" show ValueListenable;
 import "package:flutter/services.dart";
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/loudness.dart";
@@ -211,10 +212,25 @@ class NativeTextToSpeech implements Speaker {
 
   late final StreamSubscription<MethodCall> _calls;
   final _signals = StreamController<SpeechSignal>.broadcast();
+  final _progress = SpeechProgress();
 
-  final _queue = <String>[];
-  int _pending = 0;
+  final _queue = <(int, String)>[];
   int _generation = 0;
+
+  /// What the engine still has — the first of which is being said. The engine
+  /// says only when an utterance ends, so how far into the one being said is
+  /// how long it has been going for.
+  final _saying = <({int token, int chars})>[];
+  var _tokens = 0;
+  var _elapsed = Duration.zero;
+  Timer? _ticker;
+
+  /// The rate asked for, sent with every utterance: the engine has no rate to
+  /// set under one already being said.
+  var _rate = 1.0;
+
+  static const _perChar = Duration(milliseconds: 60);
+  static const _tick = Duration(milliseconds: 100);
 
   /// One utterance failing is not the engine failing; a run of them is.
   final _failures = SpeechFailures();
@@ -252,22 +268,19 @@ class NativeTextToSpeech implements Speaker {
         _watchdog?.cancel();
         final queued = List.of(_queue);
         _queue.clear();
-        for (final text in queued) {
-          unawaited(_dispatch(text));
+        for (final (token, text) in queued) {
+          unawaited(_dispatch(token, text));
         }
       case "speechDone":
         // Named by the generation it was queued under, so one arriving after a
         // `stop` is not counted against the batch that replaced it.
         if ((call.arguments as int? ?? 0) != _generation) return;
         _failures.spoke();
-        _pending--;
-        if (_pending <= 0) {
-          _pending = 0;
-          _signals.add(const SpeechSilent());
-        }
+        _spoke();
+        if (_saying.isEmpty) _signals.add(const SpeechSilent());
       case "speechUtteranceError":
         if ((call.arguments as int? ?? -1) != _generation) return;
-        _utteranceDropped();
+        _untaken(null);
       case "speechError":
         _fatal(
           _told(
@@ -284,57 +297,143 @@ class NativeTextToSpeech implements Speaker {
     _failed = true;
     _watchdog?.cancel();
     _queue.clear();
-    _pending = 0;
+    _clearProgress();
     _signals.add(SpeechFailed(message));
   }
 
-  /// See [SpeechFailures] for how many of these in a row is an engine rather
-  /// than a sentence.
-  void _utteranceDropped() {
-    if (_pending > 0) _pending--;
+  /// One utterance was said: what it was a share of is behind us now.
+  void _spoke() {
+    if (_saying.isNotEmpty) _progress.heard(_saying.removeAt(0).chars);
+    _elapsed = Duration.zero;
+    _report();
+    _settled();
+  }
+
+  /// One utterance is not going to be said — reported by the engine, or never
+  /// taken by it, which is [token]'s to name. See [SpeechFailures] for how many
+  /// of these in a row is an engine rather than a sentence.
+  void _untaken(int? token) {
+    if (_closed) return;
+    // Without a token the engine names only the batch it refused, and the one
+    // it was on is the first. An utterance no longer held answers for a batch
+    // that has already been let go, and is nobody's to count.
+    final at = token == null
+        ? (_saying.isEmpty ? -1 : 0)
+        : _saying.indexWhere((entry) => entry.token == token);
+    if (at < 0) return;
+    _progress.untaken(_saying.removeAt(at).chars);
+    // Only the utterance being said has been going for [_elapsed]: one queued
+    // behind it has not started.
+    if (at == 0) _elapsed = Duration.zero;
+    _report();
+    _settled();
     if (_failures.dropped()) {
       _fatal(Phrase((tr) => tr.model.speechPlaybackKeepsFailing));
-    } else if (_pending == 0) {
+    } else if (_saying.isEmpty) {
       _signals.add(const SpeechSilent());
     }
   }
 
-  Future<void> _dispatch(String text) async {
-    _pending++;
+  Future<void> _dispatch(int token, String text) async {
+    // [_elapsed] is how long the utterance being said has been going: one
+    // queued behind it starts its own count when that one is done.
+    _saying.add((token: token, chars: text.length));
+    _ticking();
+    final batch = _generation;
     try {
       await voiceChannel.invokeMethod<String>("speak", {
         "text": text,
-        "generation": _generation,
+        "generation": batch,
+        "rate": _rate,
       });
     } catch (_) {
       // The engine never took the utterance — the same shape a
-      // `speechUtteranceError` reports from the other side.
-      _utteranceDropped();
+      // `speechUtteranceError` reports from the other side. One from a batch a
+      // `stop` has since let go is not this batch's to count.
+      if (batch != _generation) return;
+      _untaken(token);
     }
+  }
+
+  /// How far into everything handed over the engine has got: what it has
+  /// finished, plus how long it has been on the one being said.
+  void _report() {
+    // At a faster rate a character is said in a smaller share of the time.
+    final within = _elapsed.inMicroseconds * _rate / _perChar.inMicroseconds;
+    _progress.report(
+      current: _saying.isEmpty ? 0 : _saying.first.chars,
+      within: within,
+    );
+  }
+
+  void _ticking() {
+    _ticker ??= Timer.periodic(_tick, (_) {
+      _elapsed += _tick;
+      _report();
+    });
+  }
+
+  /// Nothing left with the engine, so nothing left to follow.
+  void _settled() {
+    if (_saying.isNotEmpty) return;
+    _ticker?.cancel();
+    _ticker = null;
+    _elapsed = Duration.zero;
+  }
+
+  void _clearProgress() {
+    _saying.clear();
+    _settled();
+    _progress.clear();
   }
 
   @override
   Stream<SpeechSignal> get signals => _signals.stream;
 
   @override
+  ValueListenable<double> get progress => _progress.progress;
+
+  @override
   Future<void> speak(String text) async {
     if (_closed || _failed || text.trim().isEmpty) return;
+    final token = ++_tokens;
+    _progress.queued(text.length);
     if (!_ready) {
-      _queue.add(text);
+      _queue.add((token, text));
+      _report();
       return;
     }
-    await _dispatch(text);
+    await _dispatch(token, text);
   }
 
   @override
   Future<void> stop() async {
     _generation++;
-    _pending = 0;
     _failures.spoke();
     _queue.clear();
+    _clearProgress();
     try {
       await voiceChannel.invokeMethod<String>("stopSpeech");
     } catch (_) {}
+  }
+
+  /// The platform's synthesiser speaks a whole utterance at a time with no
+  /// pause of its own: the caller says the rest again from the word it was at.
+  @override
+  bool get canPause => false;
+
+  @override
+  Future<void> pause() async {}
+
+  @override
+  Future<void> resume() async {}
+
+  /// A rate change reaches only what is said next: the engine cannot change the
+  /// rate of what it is already saying, so the caller says the rest again.
+  @override
+  Future<bool> setRate(double rate) async {
+    _rate = rate;
+    return false;
   }
 
   @override
@@ -342,11 +441,13 @@ class NativeTextToSpeech implements Speaker {
     _closed = true;
     _watchdog?.cancel();
     _queue.clear();
+    _clearProgress();
     await _calls.cancel();
     try {
       await voiceChannel.invokeMethod<String>("disposeSpeech");
     } catch (_) {}
     await _signals.close();
+    _progress.dispose();
   }
 }
 

@@ -41,6 +41,10 @@ object VoiceChannel {
     // Whether [tts] has said it is ready; the object outlives the isolate that
     // asked, so a second `initSpeech` must be answered from this.
     private var ttsReady = false
+
+    // The rate last handed to the engine, NaN for a fresh one: a speed picked
+    // once is set once, not again for every sentence at it.
+    private var speechRate = Float.NaN
     private var recognizer: SpeechRecognizer? = null
 
     // What Settings picked, or null for whatever the device is set to. One
@@ -96,7 +100,8 @@ object VoiceChannel {
             "speak" -> {
                 val text = call.argument<String>("text") ?: ""
                 val generation = call.argument<Int>("generation") ?: 0
-                speak(text, generation)
+                val rate = (call.argument<Double>("rate") ?: 1.0).toFloat()
+                speak(text, generation, rate)
                 result.success(null)
             }
             "stopSpeech" -> { tts?.stop(); result.success(null) }
@@ -241,15 +246,27 @@ object VoiceChannel {
         val locale = asked()
         val set = runCatching { engine.setLanguage(locale) }
             .getOrDefault(TextToSpeech.LANG_NOT_SUPPORTED)
+        // A language change may leave the engine reading at its own rate again.
+        speechRate = Float.NaN
         if (set >= TextToSpeech.LANG_AVAILABLE) return
         Log.w(TAG, "the synthesiser cannot speak ${locale.toLanguageTag()}")
         engine.language = Locale.getDefault()
     }
 
-    private fun speak(text: String, generation: Int) {
+    private fun speak(text: String, generation: Int, rate: Float) {
         val engine = tts ?: run {
             send("speechError", "Text-to-speech is not ready.")
             return
+        }
+        // The rate rides with each utterance: it only reaches what is said from
+        // here on, which is why Dart says the rest again after a speed change.
+        val asked = rate.coerceIn(0.25f, 3.0f)
+        if (asked != speechRate) {
+            // A refused rate is not the one being read at, so the next
+            // utterance asks again rather than taking the cache's word for it.
+            if (engine.setSpeechRate(asked) == TextToSpeech.SUCCESS) {
+                speechRate = asked
+            }
         }
         // The generation rides as the utterance id, so `onDone` names the batch
         // it belongs to, and one arriving after a `stop` is ignored.
@@ -261,6 +278,7 @@ object VoiceChannel {
         tts?.shutdown()
         tts = null
         ttsReady = false
+        speechRate = Float.NaN
     }
 
     // --- Speech recognition ---

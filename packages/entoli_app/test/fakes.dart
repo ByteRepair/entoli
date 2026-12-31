@@ -1811,6 +1811,26 @@ class FakeVoiceSession implements VoiceSession {
   @override
   final ValueNotifier<double> level = ValueNotifier(0);
 
+  /// How far through what it was handed the audio is, 0 to 1, which is what the
+  /// read-aloud bar follows.
+  @override
+  final ValueNotifier<double> progress = ValueNotifier(0);
+
+  /// Whether [pause] holds what is playing. False is an engine with no pause,
+  /// which leaves the caller to say the rest again from a word.
+  @override
+  bool canPause = true;
+
+  /// What the engine answers [setRate] with: false is one whose rate reaches
+  /// only what comes next, leaving the caller to say the rest again.
+  var rateTakes = false;
+
+  /// What [setRate] was last asked for.
+  double? rate;
+
+  var pauses = 0;
+  var resumes = 0;
+
   @override
   Stream<VoiceEvent> get events => _events.stream;
 
@@ -1819,6 +1839,18 @@ class FakeVoiceSession implements VoiceSession {
 
   @override
   Future<void> stopSpeaking() async => hushed++;
+
+  @override
+  Future<bool> setRate(double value) async {
+    rate = value;
+    return rateTakes;
+  }
+
+  @override
+  Future<void> pause() async => pauses++;
+
+  @override
+  Future<void> resume() async => resumes++;
 
   @override
   Future<void> setListening(bool on, {bool finish = false}) async {
@@ -1834,6 +1866,7 @@ class FakeVoiceSession implements VoiceSession {
     disposed = true;
     await disposing?.future;
     await _events.close();
+    progress.dispose();
   }
 
   void hear(String text) => _events.add(VoiceHeard(text));
