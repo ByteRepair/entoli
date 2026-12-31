@@ -37,7 +37,7 @@ class SystemVoiceLanguages extends VoiceLanguageChoice {
   const SystemVoiceLanguages();
 }
 
-/// The model's own languages, one pickable each. [detects] is whether, with
+/// Languages the field lists, one pickable each. [detects] is whether, with
 /// none picked, it hears which one is spoken (TinyASR's tinylid) rather than
 /// taking the device's.
 class ListedVoiceLanguages extends VoiceLanguageChoice {
@@ -231,12 +231,12 @@ class TinyAsrModel extends RecognitionModel {
       );
 
   final String pack;
-  List<String> get codes => pack.split("-");
+  late final List<String> codes = List.unmodifiable(pack.split("-"));
 
   /// A multi-language pack offers its own languages to pick from, and detects
   /// which is spoken through tinylid; a pack of one has nothing to choose.
   @override
-  VoiceLanguageChoice get voiceLanguages => multilingual
+  late final VoiceLanguageChoice voiceLanguages = multilingual
       ? ListedVoiceLanguages([
           for (final code in codes)
             VoiceLanguage(tag: code, name: endonym(code)),

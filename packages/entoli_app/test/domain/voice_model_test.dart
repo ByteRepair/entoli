@@ -143,12 +143,14 @@ void main() {
   test("a model says which languages can be picked for it", () {
     // A multi-language TinyASR pack lists its own, and hears which one is
     // spoken when none is picked.
-    final tiny = defaultTinyAsr.voiceLanguages as ListedVoiceLanguages;
-    expect(tiny.languages.map((l) => l.tag), defaultTinyAsr.codes);
-    expect(
-      tiny.languages.first.name,
-      TinyAsrModel.endonym(defaultTinyAsr.codes.first),
-    );
+    final tiny = defaultTinyAsr.voiceLanguages;
+    expect(tiny, isA<ListedVoiceLanguages>());
+    expect((tiny as ListedVoiceLanguages).languages.map((l) => l.tag), [
+      "en",
+      "ru",
+      "uk",
+    ]);
+    expect(tiny.languages.first.name, "English");
     expect(tiny.detects, isTrue);
 
     // A pack of one has nothing to choose.
@@ -158,25 +160,30 @@ void main() {
     );
   });
 
-  test(
-    "only the system's own engines answer with the platform's languages",
-    () {
-      for (final model in voiceCatalog) {
-        final choice = model.voiceLanguages;
-        if (model.isNative) {
-          expect(choice, isA<SystemVoiceLanguages>(), reason: model.id);
-        } else if (model case TinyAsrModel(
-          :final multilingual,
-        ) when multilingual) {
-          expect(choice, isA<ListedVoiceLanguages>(), reason: model.id);
-        } else {
-          // Whisper hears any language and takes no pick; a model of one is
-          // already that one.
-          expect(choice, isA<NoVoiceLanguages>(), reason: model.id);
-        }
-      }
-    },
-  );
+  test("the system's own engines answer with the platform's languages", () {
+    for (final model in [
+      nativeRecognition,
+      nativeSpeech,
+      iosRecognition,
+      iosSpeech,
+      macosRecognition,
+      macosSpeech,
+    ]) {
+      expect(
+        model.voiceLanguages,
+        isA<SystemVoiceLanguages>(),
+        reason: model.id,
+      );
+    }
+  });
+
+  test("the other downloaded models offer no language to pick", () {
+    // Whisper hears any language unasked and the rest are one already.
+    for (final model in sherpaModels) {
+      if (model is TinyAsrModel && model.multilingual) continue;
+      expect(model.voiceLanguages, isA<NoVoiceLanguages>(), reason: model.id);
+    }
+  });
 }
 
 Iterable<String> _needs(VoiceModel model) => switch (model) {

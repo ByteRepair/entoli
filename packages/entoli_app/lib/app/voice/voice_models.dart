@@ -53,33 +53,26 @@ final pickedSpeechProvider = Provider<SynthesisModel?>(
   (ref) => servedPick<SynthesisModel>(ref, voiceSpeechSlot.pick),
 );
 
-/// What the voice language field offers for a slot's pick: the languages the
-/// user can choose from, and whether leaving it unset hears which one is
-/// spoken. The model answers both, beside the system engine's own list, which
-/// only the platform can name.
-typedef VoiceLanguageOffer = ({List<VoiceLanguage> languages, bool detects});
-
-final voiceLanguagesProvider = Provider.family<VoiceLanguageOffer, ModelSlot>((
-  ref,
-  slot,
-) {
-  final choice = switch (servedPick<Model>(ref, slot.pick)) {
-    TranscriptionModel(:final voiceLanguages) ||
-    SynthesisModel(:final voiceLanguages) => voiceLanguages,
-    _ => const NoVoiceLanguages(),
-  };
-  return switch (choice) {
-    SystemVoiceLanguages() => (
-      languages: ref.watch(systemVoiceLanguagesProvider).value ?? const [],
-      detects: false,
-    ),
-    ListedVoiceLanguages(:final languages, :final detects) => (
-      languages: languages,
-      detects: detects,
-    ),
-    NoVoiceLanguages() => (languages: const <VoiceLanguage>[], detects: false),
-  };
-});
+/// What the voice language field offers for a slot's pick, resolved: the
+/// languages to list and whether leaving it unset hears which one is spoken.
+/// The model answers both, beside the system engine's own list, which only the
+/// platform can name.
+final voiceLanguagesProvider = Provider.family<ListedVoiceLanguages, ModelSlot>(
+  (ref, slot) {
+    final choice = switch (servedPick<Model>(ref, slot.pick)) {
+      TranscriptionModel(:final voiceLanguages) ||
+      SynthesisModel(:final voiceLanguages) => voiceLanguages,
+      _ => const NoVoiceLanguages(),
+    };
+    return switch (choice) {
+      SystemVoiceLanguages() => ListedVoiceLanguages(
+        ref.watch(systemVoiceLanguagesProvider).value ?? const [],
+      ),
+      ListedVoiceLanguages() => choice,
+      NoVoiceLanguages() => const ListedVoiceLanguages([]),
+    };
+  },
+);
 
 /// Whether a message can be read out: a speech model picked that a provider
 /// serves, less than voice mode needs since reading out has nothing to hear.

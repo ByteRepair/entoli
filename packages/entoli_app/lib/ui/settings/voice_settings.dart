@@ -59,10 +59,11 @@ class _VoiceSection extends ConsumerWidget {
     final settings = ref.watch(appSettingsProvider);
     final tr = context.tr.settings;
     final style = TalkStyle.of(settings.voiceStyle);
-    final hearsInOne = ref
-        .watch(voiceLanguagesProvider(style.hearsWith))
-        .languages
-        .isNotEmpty;
+    final hearsInOne = ref.watch(
+      voiceLanguagesProvider(
+        style.hearsWith,
+      ).select((offer) => offer.languages.isNotEmpty),
+    );
     final fields = {
       voiceTalkerSlot: [
         _VoiceModelField(
@@ -372,19 +373,21 @@ class _LanguageField extends ConsumerWidget {
     if (offer.languages.isEmpty) return const SizedBox.shrink();
     final scope = scopeOf(ref, _app);
     final picked = scope.resolve(SettingKeys.voiceLanguage);
+    final options = {
+      for (final language in offer.languages) language.tag: language.name,
+    };
+    // A settings file carried off another phone names a language this one has
+    // no entry for: kept and named by its tag.
+    if (picked != null && !options.containsKey(picked)) {
+      options[picked] = picked;
+    }
     return InstalledPicker(
       label: context.tr.settings.language,
       none: offer.detects
           ? context.tr.settings.detectLanguage
           : context.tr.settings.deviceLanguage,
       value: picked,
-      options: {
-        for (final language in offer.languages) language.tag: language.name,
-        // A settings file carried off another phone names a language this one
-        // has no entry for: kept and named by its tag.
-        if (picked != null && !offer.languages.any((l) => l.tag == picked))
-          picked: picked,
-      },
+      options: options,
       onPick: (tag) =>
           guarded(context, () => scope.write(SettingKeys.voiceLanguage, tag)),
     );
