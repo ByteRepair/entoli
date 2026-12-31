@@ -196,25 +196,22 @@ class _Categories extends ConsumerWidget {
         ),
       );
     }
-    return Anchor(
-      id: settingsCategoriesAnchor,
-      child: Material(
-        type: MaterialType.transparency,
-        child: SafeArea(
-          // A list with a row per category and no more: every row is laid out,
-          // so one below the fold can be scrolled to.
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                ProfileCard(
-                  selected: selected == SettingsCategory.profile,
-                  onTap: () => onSelect(SettingsCategory.profile),
-                ),
-                ...tiles,
-              ],
-            ),
+    return Material(
+      type: MaterialType.transparency,
+      child: SafeArea(
+        // A list with a row per category and no more: every row is laid out,
+        // so one below the fold can be scrolled to.
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ProfileCard(
+                selected: selected == SettingsCategory.profile,
+                onTap: () => onSelect(SettingsCategory.profile),
+              ),
+              ...tiles,
+            ],
           ),
         ),
       ),

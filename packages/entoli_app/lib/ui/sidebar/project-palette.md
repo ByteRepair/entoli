@@ -43,5 +43,6 @@ can point at any of them without the palette knowing the steps. So do the
 switcher itself, the workspace, memories and settings buttons beside it, and
 the project settings page — its body and its Delete Project button. The page
 lays its rows out whole rather than lazily, so the delete button below the fold
-is there to point at. Create is live only once the typed name is one a project
-can be made with.
+is there to point at. The new-project page publishes whether the typed name is
+one a project can be made with (`NewProjectNamed`), for what sits under it and
+for the Create button alike.

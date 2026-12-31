@@ -34,29 +34,32 @@ alongside. The tutorial's steps, the copy and the app events they wait on are
 `ui/anchor_ids.dart`'s, named for the widget they mark, so a widget carrying
 one needs nothing of the steps. Each composer menu entry
 carries two: its own and the whole menu's, whose box is the one covering them
-all. The tour is ten steps covering a page each. The first introduces Entoli,
-and the next asks the user to send a message, so its holes take the field and
-the send button and it moves on when a message is written. The composer step
-opens the `+` menu itself and points at it, blocked. The Agents and Skills
-entries are the live holes of the step after it (`TutorialStep.live`): clicking
-either opens its menu and moves the step on (`tutorialCompletionMenuShown`).
-The Settings step opens Settings over the chat and points at its whole category
-list, blocked; the list lays every row out so a row below the fold is there,
-and the guide scrolls it into view. The Projects step brings the sidebar out
-and is live on the project switcher, which opens the palette it points at,
-blocked. New Project is live until its page opens, and then the page's two
-fields and Create are live, the Omada switch left out (the name is only
-suggested); creating the project writes a `Plan` chat into it — a prompt and
-Athena's reply, no turn run — and opens it. The chat step lights the chat's
-workspace and sidebar's project workspace and memories buttons but keeps them
-shut; its title bar alone is live, opening the chat settings whose workspace
-row it also points at. The project settings step is live on the settings button
-and opens its panel, then Delete Project with the confirmation dialog's own
-button (`dialogConfirmAnchor`, the core's), which removes the project the tour
-made. The last step is the new chat the deletion leaves, blocked but for
-Finish, which ends the tour, opens the Entoli welcome party chat (the newest
-chat with no project and the welcome chat's title), and records the tutorial as
-finished. Skipping records it too.
+all. The steps that point into the `+` menu keep it up: the composer menu step
+opens it, the agents step reopens it where the guide is walked back to from the
+agents menu (the pick cleared away first), and the skills step empties the
+composer the pick left a trigger in and opens it again. The chat step closes it
+again where the guide is walked back to it. The Settings steps come after the
+composer's: the step that opens it empties the composer, closing the menu the
+pick left, and pushes the route, the ones after point at a category in its list
+(the profile card for Profile) and are blocked, and a step on the chat closes
+Settings again when the guide is walked back to it. The guide scrolls a row
+below the fold into view, which is why the categories list lays every row out.
+The project steps end it: the sidebar's project switcher is lit and live, the
+palette it opens is pointed at (its whole list of project rows, then the Anon
+row, then My Team) and blocked, the New Project button is live and opens the
+new-project page, whose two fields are live until the name is one a project can
+be made with (the step only suggests one), and the step after that lights the
+Omada switch and the Create button but keeps only the button live
+(`TutorialStep.live`). Making the project writes a `Plan` chat into it — a
+prompt and Athena's reply, no turn run — and opens it, and the steps left point
+at that chat: its title bar is live and opens the chat settings, whose chat
+workspace row is blocked, then the sidebar's project workspace and memories
+buttons, then the project settings button, live and opening the panel whose
+body is blocked, then Delete Project live with the confirmation dialog's own
+button (`dialogConfirmAnchor`, the core's) along with it, and finally the new
+chat the deletion leaves, blocked but for Finish, which ends the tour, opens
+the Entoli welcome party chat (the newest chat with no project and the welcome
+chat's title), and records the tutorial as finished. Skipping records it too.
 The tour runs once, when it has not been finished; replaying it from Settings
 runs it regardless (`openTutorialIfNeeded(…, force: true)`), so it records
 itself again. Finishing clears no draft. A command is not `anywhere` unless
