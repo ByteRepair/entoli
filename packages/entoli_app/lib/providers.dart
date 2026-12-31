@@ -74,7 +74,7 @@ import "package:entoli_core/model/turn_keep_alive.dart";
 import "package:entoli_core/model/live_voice.dart";
 import "package:entoli_core/model/voice.dart";
 import "package:entoli_core/model/voice_model.dart"
-    show VoiceEngine, VoiceModel, sherpaEngines, voiceModelById;
+    show VoiceEngine, VoiceLanguage, VoiceModel, sherpaEngines, voiceModelById;
 import "package:entoli_core/model/voice_model_store.dart";
 import "package:entoli_core/model/workspace.dart" show Workspace;
 export "package:entoli_core/transcript/handoff.dart";

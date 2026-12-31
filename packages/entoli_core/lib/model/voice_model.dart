@@ -10,6 +10,43 @@ import "package:collection/collection.dart";
 
 import "l10n/translation.dart";
 
+/// A language a model, or the device's own engines, can be asked for: a
+/// BCP-47 [tag] and the [name] the device or the catalog calls it by.
+class VoiceLanguage {
+  const VoiceLanguage({required this.tag, required this.name});
+
+  final String tag;
+  final String name;
+}
+
+/// What the voice language setting offers for a model: which languages the
+/// user can choose, and whether leaving it unset lets the model hear which one
+/// is spoken.
+sealed class VoiceLanguageChoice {
+  const VoiceLanguageChoice();
+}
+
+/// No field at all: a model of one language has nothing to choose, and one
+/// that hears any (Whisper) takes none.
+class NoVoiceLanguages extends VoiceLanguageChoice {
+  const NoVoiceLanguages();
+}
+
+/// The device's own engines' languages, which the platform names.
+class SystemVoiceLanguages extends VoiceLanguageChoice {
+  const SystemVoiceLanguages();
+}
+
+/// Languages the field lists, one pickable each. [detects] is whether, with
+/// none picked, it hears which one is spoken (TinyASR's tinylid) rather than
+/// taking the device's.
+class ListedVoiceLanguages extends VoiceLanguageChoice {
+  const ListedVoiceLanguages(this.languages, {this.detects = false});
+
+  final List<VoiceLanguage> languages;
+  final bool detects;
+}
+
 sealed class VoiceDownload {
   const VoiceDownload({required this.url, required this.bytes});
 
@@ -115,6 +152,12 @@ sealed class VoiceModel {
   /// Files an install from before the engine wanted them may lack, which
   /// makes it one to fetch again.
   Iterable<String> get requires => const [];
+
+  /// Which languages the voice language field offers for this model: the
+  /// device's for a system engine, and none for a downloaded one unless it
+  /// says otherwise.
+  VoiceLanguageChoice get voiceLanguages =>
+      isNative ? const SystemVoiceLanguages() : const NoVoiceLanguages();
 }
 
 /// The two halves of the model directory: a store walks these, so a model's
@@ -188,7 +231,17 @@ class TinyAsrModel extends RecognitionModel {
       );
 
   final String pack;
-  List<String> get codes => pack.split("-");
+  late final List<String> codes = List.unmodifiable(pack.split("-"));
+
+  /// A multi-language pack offers its own languages to pick from, and detects
+  /// which is spoken through tinylid; a pack of one has nothing to choose.
+  @override
+  late final VoiceLanguageChoice voiceLanguages = multilingual
+      ? ListedVoiceLanguages([
+          for (final code in codes)
+            VoiceLanguage(tag: code, name: endonym(code)),
+        ], detects: true)
+      : const NoVoiceLanguages();
 
   /// The download's own name, so the engine opens what the store wrote.
   String get file => (downloads.first as VoiceGzip).path;

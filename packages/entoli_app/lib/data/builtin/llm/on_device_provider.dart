@@ -137,7 +137,7 @@ class OnDeviceTranscriptionModel implements TranscriptionModel {
   Hearing hearing({String? Function()? context}) => HearOnDevice(model);
 
   @override
-  bool get systemEngine => model.isNative;
+  VoiceLanguageChoice get voiceLanguages => model.voiceLanguages;
 }
 
 class OnDeviceSynthesisModel implements SynthesisModel {
@@ -157,7 +157,7 @@ class OnDeviceSynthesisModel implements SynthesisModel {
   Speaking speaking({String? voice}) => SpeakOnDevice(model);
 
   @override
-  bool get systemEngine => model.isNative;
+  VoiceLanguageChoice get voiceLanguages => model.voiceLanguages;
 
   @override
   bool get namesVoices => false;

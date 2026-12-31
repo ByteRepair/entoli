@@ -114,16 +114,6 @@ abstract class Voice {
   });
 }
 
-/// A language the device's own engines can be asked for: a BCP-47 [tag] and
-/// the [name] the device calls it by, composed there since the platform knows
-/// what the user reads Greek as.
-class VoiceLanguage {
-  const VoiceLanguage({required this.tag, required this.name});
-
-  final String tag;
-  final String name;
-}
-
 /// Which of the device's own engines are actually there, which is what the
 /// Android-system sentinels resolve to. Asked of the platform rather than
 /// inferred: `TextToSpeech` needs an engine, and a phone with no Google apps on

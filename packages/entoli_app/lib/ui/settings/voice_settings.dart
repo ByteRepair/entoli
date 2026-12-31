@@ -59,9 +59,11 @@ class _VoiceSection extends ConsumerWidget {
     final settings = ref.watch(appSettingsProvider);
     final tr = context.tr.settings;
     final style = TalkStyle.of(settings.voiceStyle);
-    final hearsInOne = ref
-        .watch(voiceLanguagesProvider(style.hearsWith))
-        .isNotEmpty;
+    final hearsInOne = ref.watch(
+      voiceLanguagesProvider(
+        style.hearsWith,
+      ).select((offer) => offer.languages.isNotEmpty),
+    );
     final fields = {
       voiceTalkerSlot: [
         _VoiceModelField(
@@ -362,7 +364,8 @@ class _SpeakerField extends ConsumerWidget {
   }
 }
 
-/// Which language the device's own engines are asked to hear and speak in.
+/// Which language the model is asked to hear and speak in, where it offers a
+/// choice of them.
 class _LanguageField extends ConsumerWidget {
   const _LanguageField(this.slot);
 
@@ -370,23 +373,25 @@ class _LanguageField extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final offered = ref.watch(voiceLanguagesProvider(slot));
-    if (offered.isEmpty) return const SizedBox.shrink();
+    final offer = ref.watch(voiceLanguagesProvider(slot));
+    if (offer.languages.isEmpty) return const SizedBox.shrink();
     final scope = scopeOf(ref, _app);
     final picked = scope.resolve(SettingKeys.voiceLanguage);
+    final options = {
+      for (final language in offer.languages) language.tag: language.name,
+    };
+    // A settings file carried off another phone names a language this one has
+    // no entry for: kept and named by its tag.
+    if (picked != null && !options.containsKey(picked)) {
+      options[picked] = picked;
+    }
     return InstalledPicker(
       label: context.tr.settings.language,
-      none: ref.watch(detectsLanguageProvider(slot))
+      none: offer.detects
           ? context.tr.settings.detectLanguage
           : context.tr.settings.deviceLanguage,
       value: picked,
-      options: {
-        for (final language in offered) language.tag: language.name,
-        // A settings file carried off another phone names a language this one
-        // has no entry for: kept and named by its tag.
-        if (picked != null && !offered.any((l) => l.tag == picked))
-          picked: picked,
-      },
+      options: options,
       onPick: (tag) =>
           guarded(context, () => scope.write(SettingKeys.voiceLanguage, tag)),
     );
