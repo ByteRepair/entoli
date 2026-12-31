@@ -2139,9 +2139,7 @@ class FakeVoiceModelStore extends VoiceModelStore {
   /// Described as the real store describes a download that predates records.
   @override
   List<VoiceModel> downloadedSync() => [
-    for (final id in _installed)
-      ?voiceModelById(id) ??
-          legacyVoiceModels.where((m) => m.id == id).firstOrNull,
+    for (final id in _installed) ?catalogOrLegacyVoiceModel(id),
   ];
 
   @override

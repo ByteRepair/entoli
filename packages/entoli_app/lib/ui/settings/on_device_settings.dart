@@ -425,10 +425,15 @@ class _VoiceModels extends ConsumerWidget {
     final store = ref.read(voiceModelStoreProvider);
     final ids = {for (final m in offered) m.id};
     // Installed ones the catalog dropped are drawn so their space can be freed.
-    final dropped = [
-      for (final m in store.downloadedSync())
-        if (isKind(m) && !ids.contains(m.id)) m,
-    ];
+    final dropped = store.downloadedSync().where(
+      (m) => isKind(m) && !ids.contains(m.id),
+    );
+    Widget tile(VoiceModel model, {Phrase? note}) => ModelDownloadTile(
+      model: InstallableVoiceModel(model, store, note: note),
+      installed: installed.contains(model.id),
+      deleteMessage: (m) =>
+          context.tr.models.sizeToDownloadAgainIf(size: formatSize(m.bytes)),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -436,23 +441,10 @@ class _VoiceModels extends ConsumerWidget {
           title.said(context.tr),
           description: description.said(context.tr),
         ),
-        for (final model in [
-          ...offered.where((m) => runs(m) || installed.contains(m.id)),
-          ...dropped,
-        ])
-          ModelDownloadTile(
-            model: InstallableVoiceModel(
-              model,
-              store,
-              note: dropped.contains(model)
-                  ? Phrase((tr) => tr.catalog.noLongerOffered)
-                  : null,
-            ),
-            installed: installed.contains(model.id),
-            deleteMessage: (m) => context.tr.models.sizeToDownloadAgainIf(
-              size: formatSize(m.bytes),
-            ),
-          ),
+        for (final m in offered)
+          if (runs(m) || installed.contains(m.id)) tile(m),
+        for (final m in dropped)
+          tile(m, note: Phrase((tr) => tr.catalog.noLongerOffered)),
       ],
     );
   }

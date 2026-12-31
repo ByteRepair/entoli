@@ -1,7 +1,7 @@
 import "dart:convert";
 
-import "package:collection/collection.dart";
 import "package:file/file.dart";
+import "package:file/local.dart";
 import "package:path/path.dart" as p;
 
 import "log.dart";
@@ -14,7 +14,7 @@ import "log.dart";
 /// The list is cached, since pickers read it synchronously and often; only
 /// [recordInstalled], [forget] and [rescan] change it.
 mixin ModelRecords<M> {
-  FileSystem get fileSystem;
+  FileSystem get fileSystem => const LocalFileSystem();
 
   /// The directories holding one directory per model, named by its id.
   Iterable<String> get recordRoots;
@@ -46,14 +46,13 @@ mixin ModelRecords<M> {
 
   List<M> downloadedSync() => _downloaded ??= _scan();
 
-  M? downloadedOfSync(String id) =>
-      downloadedSync().firstWhereOrNull((m) => idOf(m) == id);
-
   /// The ids on disk, read again.
   Set<String> rescan() {
     _downloaded = null;
     return {for (final model in downloadedSync()) idOf(model)};
   }
+
+  Future<Set<String>> installed() async => rescan();
 
   /// [model] recorded into [directory], its files already there; the marker
   /// goes last.

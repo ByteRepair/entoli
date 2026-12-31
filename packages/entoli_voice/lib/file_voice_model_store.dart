@@ -3,8 +3,6 @@ import "dart:io";
 import "dart:isolate";
 
 import "package:archive/archive.dart";
-import "package:file/file.dart" show FileSystem;
-import "package:file/local.dart";
 import "package:path/path.dart" as p;
 import "package:entoli_core/model/download.dart";
 import "package:entoli_core/model/model_records.dart";
@@ -23,9 +21,6 @@ class FileVoiceModelStore extends VoiceModelStore
 
   /// `<cacheDir>/models`. Holds `stt/` and `tts/` under it.
   final String root;
-
-  @override
-  FileSystem get fileSystem => const LocalFileSystem();
 
   @override
   Iterable<String> get recordRoots => [
@@ -52,12 +47,11 @@ class FileVoiceModelStore extends VoiceModelStore
 
   @override
   VoiceModel? describeUnrecorded(String id, String directory) =>
-      voiceModelById(id) ??
-      legacyVoiceModels.where((m) => m.id == id).firstOrNull;
+      catalogOrLegacyVoiceModel(id);
 
   @override
   bool holdsAll(VoiceModel model, String directory) => model.requires.every(
-    (name) => File(p.join(directory, name)).existsSync(),
+    (name) => fileSystem.file(p.join(directory, name)).existsSync(),
   );
 
   String directoryFor(VoiceModel model) => p.join(root, model.folder, model.id);
@@ -66,16 +60,12 @@ class FileVoiceModelStore extends VoiceModelStore
   @override
   Future<String?> directoryOf(VoiceModel model) async {
     final dir = directoryFor(model);
-    if (downloadedOfSync(model.id) == null ||
-        !File(p.join(dir, ModelRecords.marker)).existsSync() ||
-        !holdsAll(model, dir)) {
-      return null;
-    }
-    return dir;
+    final whole =
+        downloadedOfSync(model.id) != null &&
+        fileSystem.file(p.join(dir, ModelRecords.marker)).existsSync() &&
+        holdsAll(model, dir);
+    return whole ? dir : null;
   }
-
-  @override
-  Future<Set<String>> installed() async => rescan();
 
   @override
   Future<void> delete(VoiceModel model) async {

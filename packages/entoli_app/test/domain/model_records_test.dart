@@ -89,13 +89,13 @@ void main() {
     dir("/m/a/old");
     final store = _Store(fs, known: {"old": "legacy"});
 
-    expect(store.downloadedOfSync("old"), (id: "old", kind: "legacy"));
+    expect(store.downloadedSync(), [(id: "old", kind: "legacy")]);
     expect(
       jsonDecode(fs.file("/m/a/old/${ModelRecords.record}").readAsStringSync()),
       {"id": "old", "kind": "legacy"},
     );
     // The record now answers, with nothing left to describe it from.
-    expect(_Store(fs).downloadedOfSync("old")?.kind, "legacy");
+    expect(_Store(fs).downloadedSync().single.kind, "legacy");
   });
 
   test("a record that will not read is skipped and logged, not the list", () {

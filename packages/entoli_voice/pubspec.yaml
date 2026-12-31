@@ -19,8 +19,6 @@ dependencies:
     path: ../entoli_tinyasr
   # A speech model that arrives as a `.tar.bz2`.
   archive: ^4.1.0
-  # The file system the core's `ModelRecords` reads.
-  file: ^7.0.1
   path: ^1.9.1
   # Speech recognition, speech synthesis and voice activity detection from one
   # dependency: `record` opens the microphone and `audioplayers` says the reply

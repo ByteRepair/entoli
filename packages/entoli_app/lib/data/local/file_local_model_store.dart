@@ -1,7 +1,5 @@
 import "dart:io";
 
-import "package:file/file.dart" show FileSystem;
-import "package:file/local.dart";
 import "package:path/path.dart" as p;
 import "package:http/http.dart" as http;
 import "package:entoli_core/model/local_model.dart";
@@ -28,9 +26,6 @@ class FileLocalModelStore extends LocalModelStore
   final ModelFormat format;
 
   @override
-  FileSystem get fileSystem => const LocalFileSystem();
-
-  @override
   Iterable<String> get recordRoots => [root];
 
   @override
@@ -52,9 +47,6 @@ class FileLocalModelStore extends LocalModelStore
       format.describe(id, directory);
 
   String directoryFor(String id) => p.join(root, id);
-
-  @override
-  Future<Set<String>> installed() async => rescan();
 
   @override
   Future<void> delete(String id) async {

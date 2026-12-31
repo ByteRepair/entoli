@@ -651,6 +651,10 @@ const _moonshineTiny =
 const _senseVoice =
     "$_hf/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/resolve/main";
 
+/// The catalog's model [id], else a [legacyVoiceModels] entry.
+VoiceModel? catalogOrLegacyVoiceModel(String id) =>
+    voiceModelById(id) ?? legacyVoiceModels.firstWhereOrNull((m) => m.id == id);
+
 /// Models no longer offered, only to describe a download made before
 /// `model.json` records, which is then recorded and runs from its record.
 /// Delete a release or two after records shipped.

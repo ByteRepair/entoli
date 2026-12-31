@@ -7,6 +7,7 @@ import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_voice/file_voice_model_store.dart";
 import "package:entoli_core/model/voice_model.dart";
 import "package:archive/archive.dart";
+import "package:file/local.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:path/path.dart" as p;
 
@@ -192,8 +193,8 @@ void main() {
     FileVoiceModelStore reopened() =>
         FileVoiceModelStore(store.root, download: startDownload(client: net));
 
-    Directory unrecorded(String folder, String id) =>
-        Directory(p.join(store.root, folder, id))
+    unrecorded(String folder, String id) =>
+        const LocalFileSystem().directory(p.join(store.root, folder, id))
           ..createSync(recursive: true)
           ..childFile(".complete").writeAsStringSync("");
 
@@ -249,10 +250,6 @@ void main() {
       expect(await store.directoryOf(model), isNull);
     });
   });
-}
-
-extension on Directory {
-  File childFile(String name) => File(p.join(path, name));
 }
 
 /// A `.tar.bz2` shaped like sherpa-onnx's: one top-level directory named after
