@@ -12,7 +12,7 @@ import "package:entoli_core/model/models.dart";
 import "../../harness.dart";
 
 /// A `.skill` zip from [files], wrapped in a top-level [folder] — the shape
-/// `package_skill.py` writes.
+/// the Skills settings page takes in.
 Uint8List skillZip(Map<String, String> files, {String? folder}) {
   final archive = Archive();
   for (final entry in files.entries) {

@@ -29,12 +29,11 @@ locally written skills and agents) and tagged per project, so the library the
 model reads cannot be poisoned from the skills directory and a project sees
 only what it is meant to.
 
-**The presets are the local skills; the fork's skills are the marketplace's.**
-Skills once bundled from `ByteRepair/skills` releases moved out: the
-marketplace repo carries the skills tree as a submodule pinned at a release
-tag and imports entries into `data/skills/` there (see the marketplace repo's
-notes). What a release ships is the fork's; the marketplace imports it, the app
-bundles none of it, the Skills tab serves those entries internally, and the
+**The presets are the local skills; ported upstream skills are the marketplace's.**
+Skills once bundled from a fork of `anthropics/skills` moved out to the
+marketplace repo, which carries them as local entries in `data/skills/` there
+(see the marketplace repo's notes), ported by hand and marked internal. The app
+bundles none of them, the Skills tab serves those entries internally, and the
 user installs what they want. A locally written skill's licence files in its own directory,
 registered per skill for the licence page (see "What the app is" in
 `packages/entoli_app/lib/ui/settings/AGENTS.md`). A non-text file (a font, an

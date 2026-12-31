@@ -25,13 +25,13 @@ On the other hand, maybe they already have a draft of the skill. In this case yo
 
 Of course, you should always be flexible and if the user is like "I don't need to run a bunch of evaluations, just vibe with me", you can do that instead.
 
-Then after the skill is done (but again, the order is flexible), you can also run the skill description improver, which we have a whole separate script for, to optimize the triggering of the skill.
+Then after the skill is done (but again, the order is flexible), you can also optimize the skill's description — see Description Optimization — to improve its triggering.
 
 Cool? Cool.
 
 ## Communicating with the user
 
-The skill creator is liable to be used by people across a wide range of familiarity with coding jargon. If you haven't heard (and how could you, it's only very recently that it started), there's a trend now where the power of Claude is inspiring plumbers to open up their terminals, parents and grandparents to google "how to install npm". On the other hand, the bulk of users are probably fairly computer-literate.
+The skill creator is liable to be used by people across a wide range of familiarity with coding jargon. If you haven't heard (and how could you, it's only very recently that it started), there's a trend now where the power of AI assistants is inspiring plumbers to open up their terminals, parents and grandparents to google "how to install npm". On the other hand, the bulk of users are probably fairly computer-literate.
 
 So please pay attention to context cues to understand how to phrase your communication! In the default case, just to give you some idea:
 
@@ -69,7 +69,7 @@ Based on the user interview, fill in these components:
   enforces: a skill whose frontmatter does not conform is refused at package
   and import time with the reasons.
 - **description**: When to trigger, what it does. Required, up to 1024
-  characters. This is the primary triggering mechanism - include both what the skill does AND specific contexts for when to use it. All "when to use" info goes here, not in the body. Note: models have a tendency to "undertrigger" skills -- to not use them when they'd be useful. To combat this, please make the skill descriptions a little bit "pushy". So for instance, instead of "How to build a simple fast dashboard to display internal Anthropic data.", you might write "How to build a simple fast dashboard to display internal Anthropic data. Make sure to use this skill whenever the user mentions dashboards, data visualization, internal metrics, or wants to display any kind of company data, even if they don't explicitly ask for a 'dashboard.'" Make the first sentence say by itself what the skill is for: an installed skill is listed to the model by that sentence alone, and the rest is read when it searches.
+  characters. This is the primary triggering mechanism - include both what the skill does AND specific contexts for when to use it. All "when to use" info goes here, not in the body. Note: models have a tendency to "undertrigger" skills -- to not use them when they'd be useful. To combat this, please make the skill descriptions a little bit "pushy". So for instance, instead of "How to build a simple fast dashboard to display internal company data.", you might write "How to build a simple fast dashboard to display internal company data. Make sure to use this skill whenever the user mentions dashboards, data visualization, internal metrics, or wants to display any kind of company data, even if they don't explicitly ask for a 'dashboard.'" Make the first sentence say by itself what the skill is for: an installed skill is listed to the model by that sentence alone, and the rest is read when it searches.
 - **compatibility**: Required tools, dependencies (optional, rarely needed;
   up to 500 characters)
 - **metadata**: A string-to-string map for client-specific settings — Entoli's
@@ -177,7 +177,7 @@ See `references/schemas.md` for the full schema (including the `assertions` fiel
 
 This section is one continuous sequence — don't stop partway through. Do NOT use `/skill-test` or any other testing skill.
 
-Put results in `<skill-name>-workspace/` as a sibling to the skill directory. Within the workspace, organize results by iteration (`iteration-1/`, `iteration-2/`, etc.) and within that, each test case gets a directory (`eval-0/`, `eval-1/`, etc.). Don't create all of this upfront — just create directories as you go.
+Put results in `<skill-name>-workspace/` as a sibling to the skill directory. Within the workspace, organize results by iteration (`iteration-1/`, `iteration-2/`, etc.) and within that, each test case gets a directory named after it (see Step 1). Don't create all of this upfront — just create directories as you go.
 
 ### Step 1: Spawn all runs (with-skill AND baseline) in the same turn
 
@@ -190,7 +190,7 @@ Execute this task:
 - Skill path: <path-to-skill>
 - Task: <eval prompt>
 - Input files: <eval files if any, or "none">
-- Save outputs to: <workspace>/iteration-<N>/eval-<ID>/with_skill/outputs/
+- Save outputs to: <workspace>/iteration-<N>/<eval-name>/with_skill/outputs/
 - Outputs to save: <what the user cares about — e.g., "the .docx file", "the final CSV">
 ```
 
@@ -219,17 +219,18 @@ Update the `eval_metadata.json` files and `evals/evals.json` with the assertions
 
 ### Step 3: As runs complete, capture timing data
 
-A `task` result carries no token counts here. Record what you know — start and end times of the run, noted as you spawn and collect it — in `timing.json` in the run directory, leaving out the fields you cannot know:
+A `task` result carries no token counts here. Record what you know — the start and end times of the run, noted as you spawn and collect it — in `timing.json` in the run directory, leaving out the fields you cannot know:
 
 ```json
 {
-  "total_tokens": 84852,
-  "duration_ms": 23332,
-  "total_duration_seconds": 23.3
+  "total_duration_seconds": 23.3,
+  "executor_start": "2026-01-15T10:30:00Z",
+  "executor_end": "2026-01-15T10:32:45Z",
+  "executor_duration_seconds": 165.0
 }
 ```
 
-This is the only opportunity to capture this data — it comes through the task notification and isn't persisted elsewhere. Process each notification as it arrives rather than trying to batch them.
+`timing.json` is the only place this is kept, so write it as each run finishes rather than batching at the end.
 
 ### Step 4: Grade, aggregate, and launch the viewer
 
@@ -239,16 +240,15 @@ Once all runs are done:
 
 2. **Aggregate into benchmark** — run the aggregation script from the skill-creator directory:
    ```bash
-   python -m scripts.aggregate_benchmark <workspace>/iteration-N --skill-name <name>
+   python3 -m scripts.aggregate_benchmark <workspace>/iteration-N --skill-name <name>
    ```
-   This produces `benchmark.json` and `benchmark.md` with pass_rate, time, and tokens for each configuration, with mean ± stddev and the delta. If generating benchmark.json manually, see `references/schemas.md` for the exact schema the viewer expects.
-Put each with_skill version before its baseline counterpart.
+   This produces `benchmark.json` and `benchmark.md` with pass_rate, time, and tokens for each configuration, with mean ± stddev and the delta (with_skill minus its baseline). If generating benchmark.json manually, see `references/schemas.md` for the exact schema the viewer expects.
 
 3. **Do an analyst pass** — read the benchmark data and surface patterns the aggregate stats might hide. See `agents/analyzer.md` (the "Analyzing Benchmark Results" section) for what to look for — things like assertions that always pass regardless of skill (non-discriminating), high-variance evals (possibly flaky), and time/token tradeoffs.
 
 4. **Launch the viewer** with both qualitative outputs and quantitative data:
    ```bash
-   python <skill-creator-path>/eval-viewer/generate_review.py \
+   python3 <skill-creator-path>/eval-viewer/generate_review.py \
      <workspace>/iteration-N \
      --skill-name "my-skill" \
      --benchmark <workspace>/iteration-N/benchmark.json \
@@ -256,11 +256,11 @@ Put each with_skill version before its baseline counterpart.
    ```
    For iteration 2+, also pass `--previous-workspace <workspace>/iteration-<N-1>`.
 
-   Then publish `review.html` with the `artifact` tool so the user can read it in the app. Its "Submit All Reviews" button downloads a `feedback.json` file; ask the user to drop that file into the workspace (or paste what it holds into the chat) for the next iteration to pick up.
+   Then publish `review.html` with the `artifact` tool so the user can read it in the app. Its "Submit All Reviews" button shows the feedback JSON to copy; ask the user to paste it into the chat for the next iteration to pick up.
 
 Note: please use generate_review.py to create the viewer; there's no need to write custom HTML.
 
-5. **Tell the user** something like: "I've published the results as an artifact. There are two tabs — 'Outputs' lets you click through each test case and leave feedback, 'Benchmark' shows the quantitative comparison. When you're done, come back here and let me know."
+5. **Tell the user** something like: "I've published the results as an artifact. There are two tabs — 'Outputs' lets you click through each test case and leave feedback, 'Benchmark' shows the quantitative comparison. When you're done, click Submit All Reviews, copy the feedback JSON it shows, and paste it back here."
 
 ### What the user sees in the viewer
 
@@ -269,16 +269,16 @@ The "Outputs" tab shows one test case at a time:
 - **Output**: the files the skill produced, rendered inline where possible
 - **Previous Output** (iteration 2+): collapsed section showing last iteration's output
 - **Formal Grades** (if grading was run): collapsed section showing assertion pass/fail
-- **Feedback**: a textbox that auto-saves as they type
+- **Feedback**: a textbox that keeps feedback as they type
 - **Previous Feedback** (iteration 2+): their comments from last time, shown below the textbox
 
 The "Benchmark" tab shows the stats summary: pass rates, timing, and token usage for each configuration, with per-eval breakdowns and analyst observations.
 
-Navigation is via prev/next buttons or arrow keys. When done, they click "Submit All Reviews" which saves all feedback to `feedback.json`.
+Navigation is via prev/next buttons or arrow keys. When done, they click "Submit All Reviews", which shows the feedback as JSON to copy.
 
 ### Step 5: Read the feedback
 
-When the user tells you they're done, read `feedback.json`:
+When the user tells you they're done, they will have copied the feedback JSON into the chat. Save it as `feedback.json` in the iteration workspace (or read the file if they put it there):
 
 ```json
 {
@@ -292,12 +292,6 @@ When the user tells you they're done, read `feedback.json`:
 ```
 
 Empty feedback means the user thought it was fine. Focus your improvements on the test cases where the user had specific complaints.
-
-Kill the viewer server when you're done with it:
-
-```bash
-kill $VIEWER_PID 2>/dev/null
-```
 
 ---
 
@@ -346,8 +340,6 @@ This is optional, requires subagents, and most users won't need it. The human re
 
 The description field in SKILL.md frontmatter is the primary mechanism that determines whether the model invokes a skill. After creating or improving a skill, offer to optimize the description for better triggering accuracy.
 
-**This section's Step 3 shells out to the `claude` CLI, which is not available here.** Do Steps 1 and 2 — the trigger eval queries and the user's review of them — then improve the description yourself from what the eval set says, and skip the automated loop.
-
 ### Step 1: Generate trigger eval queries
 
 Create 20 eval queries — a mix of should-trigger and should-not-trigger. Save as JSON:
@@ -377,45 +369,35 @@ Present the eval set to the user for review using the HTML template:
 
 1. Read the template from `assets/eval_review.html`
 2. Replace the placeholders:
-   - `__EVAL_DATA_PLACEHOLDER__` → the JSON array of eval items (no quotes around it — it's a JS variable assignment)
-   - `__SKILL_NAME_PLACEHOLDER__` → the skill's name
-   - `__SKILL_DESCRIPTION_PLACEHOLDER__` → the skill's current description
+   - `__EVAL_DATA_PLACEHOLDER__` → the JSON array of eval items (no quotes around it — it's a JS variable assignment). Escape `<` inside the JSON as `\u003c` so a query holding `</script>` cannot end the script block.
+   - `__SKILL_NAME_PLACEHOLDER__` → the skill's name, HTML-escaped
+   - `__SKILL_DESCRIPTION_PLACEHOLDER__` → the skill's current description, HTML-escaped
 3. Write the file into the workspace (e.g., `eval_review_<skill-name>.html`) and publish it with the `artifact` tool
 4. The user can edit queries, toggle should-trigger, add/remove entries, then click "Export Eval Set"
-5. Its "Export Eval Set" button downloads `eval_set.json` — ask the user to drop that file into the workspace (or paste what it holds into the chat)
+5. "Export Eval Set" shows the eval set JSON to copy — ask the user to paste it into the chat
 
 This step matters — bad eval queries lead to bad descriptions.
 
-### Step 3: Run the optimization loop
+### Step 3: Test candidate descriptions
 
-Tell the user: "This will take some time — I'll run the optimization loop in the background and check on it periodically."
+Save the reviewed eval set as JSON in the workspace (e.g. `trigger-eval.json`) and split it into 60% train and 40% held-out test, keeping the same split across candidates.
 
-Save the eval set to the workspace, then run in the background:
+Test a candidate description with independent sub-agents:
 
-```bash
-python -m scripts.run_loop \
-  --eval-set <path-to-trigger-eval.json> \
-  --skill-path <path-to-skill> \
-  --model <model-id-powering-this-session> \
-  --max-iterations 5 \
-  --verbose
-```
-
-Use the model ID from your system prompt (the one powering the current session) so the triggering test matches what the user actually experiences.
-
-While it runs, periodically tail the output to give the user updates on which iteration it's on and what the scores look like.
-
-This handles the full optimization loop automatically. It splits the eval set into 60% train and 40% held-out test, evaluates the current description (running each query 3 times to get a reliable trigger rate), then calls the model to propose improvements based on what failed. It re-evaluates each new description on both train and test, iterating up to 5 times. When it's done, it opens an HTML report in the browser showing the results per iteration and returns JSON with `best_description` — selected by test score rather than train score to avoid overfitting.
+1. Spawn three sub-agents with the `task` tool. Give each the skill's name and candidate description and the eval queries without their `should_trigger` labels, and ask it to answer, for every query, whether it would load the skill, with a one-line reason.
+2. The majority answer per query is its trigger. A query passes when that matches its label; the train and test scores are the share of queries that pass.
+3. Improve the description from the train failures, then test the new candidate the same way. Try up to 5 candidates; keep the one with the best test score, not the best train score, to avoid overfitting.
+4. Show the user the candidates' scores and the description you propose.
 
 ### How skill triggering works
 
-Understanding the triggering mechanism helps design better eval queries. Skills appear in the system prompt with their name + description, and the model decides whether to consult a skill based on that description. The important thing to know is that the model only consults skills for tasks it can't easily handle on its own — simple, one-step queries like "read this PDF" may not trigger a skill even if the description matches perfectly, because Claude can handle them directly with basic tools. Complex, multi-step, or specialized queries reliably trigger skills when the description matches.
+Understanding the triggering mechanism helps design better eval queries. Skills appear in the system prompt with their name + description, and the model decides whether to consult a skill based on that description. The important thing to know is that the model only consults skills for tasks it can't easily handle on its own — simple, one-step queries like "read this PDF" may not trigger a skill even if the description matches perfectly, because the model can handle them directly with basic tools. Complex, multi-step, or specialized queries reliably trigger skills when the description matches.
 
 This means your eval queries should be substantive enough that the model would actually benefit from consulting a skill. Simple queries like "read file X" are poor test cases — they won't trigger skills regardless of description quality.
 
 ### Step 4: Apply the result
 
-Take `best_description` from the JSON output and update the skill's SKILL.md frontmatter. Show the user before/after and report the scores.
+Update the skill's SKILL.md frontmatter with the best description. Show the user the before and after and the scores.
 
 ---
 
@@ -431,20 +413,17 @@ Pass the directory that holds `SKILL.md` (the `name` argument is optional; it de
 
 The frontmatter is held to the Agent Skills spec at package time. Where the call fails, the refusal names what does not conform — an invalid `name`, a missing or oversized `description`, an unexpected top-level key — and the fix is to correct the SKILL.md and call `create_skill` again.
 
-You cannot install it yourself, and you do not need to run `scripts/package_skill.py` or point the user at Settings: the card is the whole of the hand-off. If the user changes their mind or wants a different name, re-run `create_skill` on the updated directory — each call posts a fresh card rather than overwriting the last.
+You cannot install it yourself, and there is nothing else to package: the card is the whole of the hand-off. If the user changes their mind or wants a different name, re-run `create_skill` on the updated directory — each call posts a fresh card rather than overwriting the last.
 
 ---
 
 ## Running in Entoli
 
-This skill ships inside Entoli, a chat app over a coding agent. The environment differs from Claude Code in a few named ways:
+This skill ships inside Entoli, a chat app over a coding agent. The environment differs from the one this skill was written for in a few named ways:
 
 - You have sub-agents — the `task` tool — so the main workflow (spawn test cases in parallel, run baselines, grade) all works. Point each sub-agent at the draft skill by path; the sub-agent can also load it by name with the `skill` tool once it is in the library, but a draft on disk is not installed yet, so say the path.
-- There is no browser for you. Wherever this file says to open or serve an HTML file, write it into the workspace with `--static` and publish it with the `artifact` tool instead. The same goes for the eval review in Description Optimization Step 2.
-- Feedback the viewer collects comes back as a `feedback.json` download — ask the user to drop it into the workspace or paste it into the chat.
-- The `claude` CLI is not available, so Description Optimization's automated loop (Step 3) does not run; that section says what to do instead.
+- There is no browser: write each HTML page into the workspace and publish it with the `artifact` tool. Feedback the viewer collects comes back as JSON to copy into the chat — save it as `feedback.json` in the workspace. The same goes for the eval set review in Description Optimization Step 2.
 - Python is whatever the machine has: on a desktop it is the system `python3`, on Android it is inside the Linux the commands run under, and on a device with no Linux installed there is none at all. Where there is none, the parts of this skill that are scripts rather than instructions are out of reach — say so and work without them.
-- Packaging is the `create_skill` tool rather than a script: it takes the skill's directory, posts a card, and the user installs from there. There is no `.skill` file to hand over and no Settings page to point at. See the Package section.
 - Every command runs with two variables naming the workspaces, in every project: `ENTOLI_CHAT_WORKSPACE`, this conversation's own, and `ENTOLI_PROJECT_WORKSPACE`, the one shared by every conversation in the project. They hold the path as the command sees it, so they are right inside the Linux on Android too. A skill whose scripts keep state or write files should take their location from these rather than from `~` (the user's own home on a desktop) or the script's own directory (an installed skill's directory is read-only). Pick by who should see the result: the chat workspace for one conversation, the project workspace for state that should carry across conversations. Write the SKILL.md so the script reads the variable itself, rather than having the model copy a path into its command. The variables are for commands only: where the SKILL.md has the model use a file tool (`read`, `write`, `edit`, `artifact`), it names the place `chat:<path>` or `project:<path>`, which those tools resolve and `bash` does not.
 
 ---
