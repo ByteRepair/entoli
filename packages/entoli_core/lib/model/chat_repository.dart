@@ -1554,8 +1554,13 @@ class ChatRepository {
       // must still reach the turn waiting on it.
       try {
         await _keepGrant(chatId, r, approval);
-      } catch (error) {
-        logFailure("perms", "keeping an always-allow for $chatId", error);
+      } catch (error, stack) {
+        logFailure(
+          "perms",
+          "keeping an always-allow for $chatId",
+          error,
+          stack,
+        );
       }
     }
     await _backend.respondApproval(chatId, approvalId, r);

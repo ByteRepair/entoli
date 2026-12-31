@@ -2,21 +2,11 @@ import "package:entoli_app/data/sync/settings_ledger.dart";
 import "package:entoli_app/data/sync/settings_sync.dart";
 import "package:entoli_app/providers.dart";
 import "package:entoli_core/model/llm_provider.dart";
+import "package:file/memory.dart";
 import "package:flutter_test/flutter_test.dart";
 
 import "../harness.dart";
-
-class _NoLedger implements SettingsLedger {
-  @override
-  Future<SettingsPairState> read(String peerId) async =>
-      SettingsPairState.fromJson(null);
-
-  @override
-  Future<void> write(String peerId, SettingsPairState state) async {}
-
-  @override
-  Future<void> forget(String peerId) async {}
-}
+import "../tracked_disk.dart";
 
 /// Counts the offers asked for outside the store's watch: no driver is bound,
 /// so a document change asks for none here.
@@ -24,7 +14,7 @@ class _CountingSync extends SettingsSync {
   _CountingSync()
     : super(
         selfId: "A",
-        ledger: _NoLedger(),
+        ledger: FileSettingsLedger(MemoryFileSystem(), "/sync/settings"),
         send: (_, _) async {},
         projectOf: (_) async => null,
         chatProject: (_) async => null,
@@ -61,7 +51,11 @@ void main() {
   AppSettingsNotifier notifier() =>
       app.container.read(appSettingsProvider.notifier);
 
-  test("a key alone asks for an offer", () async {
+  test("a key alone asks for one offer, the same key again none", () async {
+    await notifier().upsertProvider(box, setKey: "");
+    expect(sync.calls, 0, reason: "no key to clear");
+    await notifier().upsertProvider(box, setKey: "sk-1");
+    expect(sync.calls, 1);
     await notifier().upsertProvider(box, setKey: "sk-1");
     expect(sync.calls, 1);
   });
@@ -72,5 +66,16 @@ void main() {
       setKey: "sk-1",
     );
     expect(sync.calls, 0);
+  });
+
+  test("a key whose settings the disk refused is still offered", () async {
+    TrackedDisk.refuseWriteTo = "settings.json";
+    addTearDown(() => TrackedDisk.refuseWriteTo = null);
+    await expectLater(
+      notifier().upsertProvider(box.copyWith(name: "Renamed"), setKey: "sk-1"),
+      throwsStateError,
+    );
+    expect(app.secrets.providerKey(box.id), "sk-1");
+    expect(sync.calls, 1);
   });
 }

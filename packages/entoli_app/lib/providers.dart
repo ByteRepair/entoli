@@ -806,11 +806,9 @@ class AppSettingsNotifier extends _DocumentNotifier<AppSettings> {
     // The key first: the settings state change below is what rebuilds the
     // section drawing the row, and the row reads the store — so the key has
     // to be in it before that rebuild runs.
-    if (setKey != null) {
-      await ref
-          .read(appSecretsProvider)
-          .setProviderKey(provider.id, setKey.isEmpty ? null : setKey);
-    }
+    final keyMoved =
+        setKey != null &&
+        await ref.read(appSecretsProvider).setProviderKey(provider.id, setKey);
     final existing = state.llmProviders;
     final isNew = existing.every((p) => p.id != provider.id);
     // A key is kept outside the document: where the document did not move,
@@ -832,9 +830,12 @@ class AppSettingsNotifier extends _DocumentNotifier<AppSettings> {
       });
     } finally {
       unwatch();
+      // A refused write leaves the key stored all the same.
+      if (ref.mounted) {
+        if (keyMoved && !written) ref.read(settingsSyncProvider)?.changed();
+        ref.invalidate(availableModelsProvider);
+      }
     }
-    if (setKey != null && !written) ref.read(settingsSyncProvider)?.changed();
-    ref.invalidate(availableModelsProvider);
   }
 
   /// Writes the endpoints as given, deleting a removed provider's stored key

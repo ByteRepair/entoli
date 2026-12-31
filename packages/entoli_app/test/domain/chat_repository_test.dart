@@ -1554,7 +1554,7 @@ void main() {
     test(
       "an always answer the disk will not keep still reaches the turn",
       () async {
-        config = AppConfig.forDirectory(TrackedDisk(), tmp.path);
+        config = tempConfig();
         final repo = repoWith(AppSettings());
         final chat = await savedChat(repo);
         TrackedDisk.refuseWriteTo = "meta.json";
@@ -1570,6 +1570,8 @@ void main() {
           ),
         );
         expect(TrackedDisk.refuseWriteTo, isNull, reason: "the save was tried");
+        final meta = await repo.loadMeta(chat.state.id);
+        expect(meta.permissions, isEmpty, reason: "the refused write was it");
         expect(
           backend.approvals.single.response,
           ApprovalResponse.alwaysAllowChat,
