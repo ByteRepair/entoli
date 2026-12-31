@@ -93,6 +93,46 @@ void main() {
     expect(voiceModelById("nothing-like-this"), isNull);
     expect(voiceModelById(null), isNull);
   });
+
+  test("a model either names every speaker or names none", () {
+    for (final model in speechModels) {
+      final names = model.speakerNames;
+      expect(
+        names,
+        anyOf(isEmpty, hasLength(model.speakers)),
+        reason: model.id,
+      );
+      expect(names.toSet(), hasLength(names.length), reason: model.id);
+      expect(names, isNot(contains("")), reason: model.id);
+    }
+    // A model with more than one voice is expected to name them; only a
+    // single-voice model is left to number them.
+    final silent = [
+      for (final m in speechModels)
+        if (m.speakers > 1 && m.speakerNames.isEmpty) m.id,
+    ];
+    expect(silent, isEmpty);
+  });
+
+  test("speaker names are the ones upstream lists, in speaker-id order", () {
+    SpeechModel speech(String id) => voiceModelById(id) as SpeechModel;
+    // KittenTTS v0.8's voice_aliases against the sherpa-onnx sid table.
+    expect(speech("kitten-nano-en").speakerNames, [
+      "Jasper",
+      "Bella",
+      "Bruno",
+      "Luna",
+      "Hugo",
+      "Rosie",
+      "Leo",
+      "Kiki",
+    ]);
+    // kokoro-multi-lang-v1_1's sid -> name table.
+    final kokoro = speech("kokoro-multi-lang");
+    expect(kokoro.speakerNames.take(4), ["Maple", "Sol", "Vale", "zf_001"]);
+    expect(kokoro.speakerNames[58], "zm_009");
+    expect(kokoro.speakerNames.last, "zm_100");
+  });
 }
 
 Iterable<String> _needs(VoiceModel model) => switch (model) {

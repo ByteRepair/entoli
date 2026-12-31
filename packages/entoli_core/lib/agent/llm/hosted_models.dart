@@ -120,6 +120,9 @@ class HostedSynthesisModel implements SynthesisModel {
 
   @override
   int get speakers => 0;
+
+  @override
+  List<String> get speakerNames => const [];
 }
 
 class HostedSpeechToSpeechModel implements SpeechToSpeechModel {
