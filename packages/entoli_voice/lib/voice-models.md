@@ -4,7 +4,7 @@ The core's `model/voice_model.dart` is the catalog: the recognition models and
 three speech ones, each naming its files, what it costs to fetch, and which
 engine runs it, and the system sentinels beside them (Android's, iOS's and
 macOS's). A model Entoli can run is one someone wired an engine for, so a new
-entry is a line there and, for a new family, a case in `sherpa_voice.dart`.
+entry is a line there and, for a new family, a case in `sherpa_workers.dart`.
 
 **Recognition is TinyASR first, Whisper small beside it.** TinyASR
 (`packages/entoli_tinyasr/`) is Telegram's streaming Zipformer: 37 INT4 packs,
