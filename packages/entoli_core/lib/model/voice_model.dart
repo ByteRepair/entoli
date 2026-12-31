@@ -55,6 +55,20 @@ sealed class VoiceDownload {
   /// What the server will send: the downloader believes `Content-Length` when
   /// it gets one, and this is what the row says beforehand.
   final int bytes;
+
+  String get _kind;
+
+  Map<String, Object?> toJson() => {"kind": _kind, "url": url, "bytes": bytes};
+
+  static VoiceDownload fromJson(Map<String, Object?> json) {
+    final url = json["url"] as String, bytes = json["bytes"] as int;
+    return switch (json["kind"]) {
+      "file" => VoiceFile(url: url, bytes: bytes),
+      "archive" => VoiceArchive(url: url, bytes: bytes),
+      "gzip" => VoiceGzip(url: url, bytes: bytes),
+      final kind => throw FormatException("no download kind $kind"),
+    };
+  }
 }
 
 /// Saved under the model's own directory. Recognition models are two to four of
@@ -62,6 +76,9 @@ sealed class VoiceDownload {
 /// tarballs carry beside the int8 ones.
 class VoiceFile extends VoiceDownload {
   const VoiceFile({required super.url, required super.bytes});
+
+  @override
+  String get _kind => "file";
 
   /// Derived rather than given: a name that disagreed with its URL would be a
   /// model installed under something the engine cannot find.
@@ -73,12 +90,18 @@ class VoiceFile extends VoiceDownload {
 /// the model.
 class VoiceArchive extends VoiceDownload {
   const VoiceArchive({required super.url, required super.bytes});
+
+  @override
+  String get _kind => "archive";
 }
 
 /// A `.gz` saved gunzipped, under its name without the `.gz`: TinyASR loads an
 /// uncompressed `.tzf` and publishes only gzipped ones.
 class VoiceGzip extends VoiceDownload {
   const VoiceGzip({required super.url, required super.bytes});
+
+  @override
+  String get _kind => "gzip";
 
   String get path {
     final name = url.split("/").last;
@@ -104,14 +127,20 @@ enum VoiceEngine {
   macosSpeech,
 }
 
+/// A model's facts, and what a store records beside its files (`toJson`): an
+/// installed model is read back from that record, so one the catalog drops
+/// still runs. The catalog's translated [note] and [languages] are not
+/// recorded, being prose; a record-only row says [languages] from
+/// [languageCodes].
 sealed class VoiceModel {
   const VoiceModel({
     required this.id,
     required this.name,
     required this.engine,
-    required this.languages,
     required this.multilingual,
     required this.downloads,
+    this.languageCodes,
+    this._languages,
     this.note,
     this.parameters,
     this.licence,
@@ -124,7 +153,19 @@ sealed class VoiceModel {
   final String name;
   final VoiceEngine engine;
 
-  final Phrase languages;
+  /// What it hears or speaks, as BCP-47 codes; null for one that hears any
+  /// (Whisper).
+  final List<String>? languageCodes;
+
+  /// The catalog's own words for [languageCodes], where it has some.
+  final Phrase? _languages;
+
+  Phrase get languages =>
+      _languages ??
+      switch (languageCodes) {
+        null => Phrase((tr) => tr.catalog.languages99),
+        final codes => Verbatim(codes.map(TinyAsrModel.endonym).join(", ")),
+      };
 
   /// Whether the row wears the multilingual badge. Read off the model rather
   /// than off [languages], which is prose.
@@ -158,6 +199,81 @@ sealed class VoiceModel {
   /// says otherwise.
   VoiceLanguageChoice get voiceLanguages =>
       isNative ? const SystemVoiceLanguages() : const NoVoiceLanguages();
+
+  Map<String, Object?> toJson() => {
+    "id": id,
+    "name": name,
+    "engine": engine.name,
+    "multilingual": multilingual,
+    "languages": ?languageCodes,
+    "parameters": ?parameters,
+    "licence": ?licence,
+    "downloads": [for (final d in downloads) d.toJson()],
+  };
+
+  /// A record read back; the engine says which kind. Throws where [json] is
+  /// not one, and a system sentinel never is: nothing of it is downloaded.
+  static VoiceModel fromJson(Map<String, Object?> json) {
+    final engine = VoiceEngine.values.byName(json["engine"] as String);
+    final id = json["id"] as String, name = json["name"] as String;
+    final multilingual = json["multilingual"] as bool;
+    final codes = switch (json["languages"]) {
+      final List<Object?> list => List<String>.from(list),
+      _ => null,
+    };
+    final parameters = json["parameters"] as String?;
+    final licence = json["licence"] as String?;
+    final downloads = [
+      for (final d in json["downloads"] as List)
+        VoiceDownload.fromJson((d as Map).cast()),
+    ];
+    String? file(String key) => json[key] as String?;
+    return switch (engine) {
+      VoiceEngine.tinyasr => TinyAsrModel(
+        json["pack"] as String,
+        bytes: downloads.first.bytes,
+      ),
+      VoiceEngine.whisper ||
+      VoiceEngine.moonshine ||
+      VoiceEngine.senseVoice => RecognitionModel(
+        id: id,
+        name: name,
+        engine: engine,
+        multilingual: multilingual,
+        languageCodes: codes,
+        parameters: parameters,
+        licence: licence,
+        downloads: downloads,
+        tokens: json["tokens"] as String,
+        model: file("model"),
+        encoder: file("encoder"),
+        decoder: file("decoder"),
+        preprocessor: file("preprocessor"),
+        uncachedDecoder: file("uncachedDecoder"),
+        cachedDecoder: file("cachedDecoder"),
+      ),
+      VoiceEngine.vits ||
+      VoiceEngine.kokoro ||
+      VoiceEngine.kitten => SpeechModel(
+        id: id,
+        name: name,
+        engine: engine,
+        multilingual: multilingual,
+        languageCodes: codes,
+        parameters: parameters,
+        licence: licence,
+        downloads: downloads,
+        model: json["model"] as String,
+        tokens: json["tokens"] as String,
+        voices: file("voices"),
+        lexicons: List<String>.from(json["lexicons"] as List),
+        rules: json["rules"] as String,
+        speakers: json["speakers"] as int,
+        speakerNames: List<String>.from(json["speakerNames"] as List? ?? []),
+      ),
+      _ => throw FormatException("$engine is the system's, never recorded"),
+    };
+  }
 }
 
 /// The two halves of the model directory: a store walks these, so a model's
@@ -171,10 +287,11 @@ class RecognitionModel extends VoiceModel {
     required super.id,
     required super.name,
     required super.engine,
-    required super.languages,
     required super.multilingual,
     required super.downloads,
     required this.tokens,
+    super.languageCodes,
+    super.languages,
     super.note,
     super.parameters,
     super.licence,
@@ -188,6 +305,18 @@ class RecognitionModel extends VoiceModel {
 
   @override
   String get folder => "stt";
+
+  @override
+  Map<String, Object?> toJson() => {
+    ...super.toJson(),
+    "tokens": tokens,
+    "model": ?model,
+    "encoder": ?encoder,
+    "decoder": ?decoder,
+    "preprocessor": ?preprocessor,
+    "uncachedDecoder": ?uncachedDecoder,
+    "cachedDecoder": ?cachedDecoder,
+  };
 
   final String tokens;
 
@@ -217,7 +346,7 @@ class TinyAsrModel extends RecognitionModel {
         id: "tinyasr-$pack",
         name: "TinyASR $pack",
         engine: VoiceEngine.tinyasr,
-        languages: Verbatim(pack.split("-").map(endonym).join(", ")),
+        languageCodes: pack.split("-"),
         multilingual: pack.contains("-"),
         note: pack.contains("-")
             ? Phrase((tr) => tr.catalog.hearsOneLanguageAtATime)
@@ -242,6 +371,10 @@ class TinyAsrModel extends RecognitionModel {
             VoiceLanguage(tag: code, name: endonym(code)),
         ], detects: true)
       : const NoVoiceLanguages();
+
+  /// The rest is the pack's name and the pinned release's.
+  @override
+  Map<String, Object?> toJson() => {...super.toJson(), "pack": pack};
 
   /// The download's own name, so the engine opens what the store wrote.
   String get file => (downloads.first as VoiceGzip).path;
@@ -291,11 +424,12 @@ class SpeechModel extends VoiceModel {
     required super.id,
     required super.name,
     required super.engine,
-    required super.languages,
     required super.multilingual,
     required super.downloads,
     required this.model,
     required this.tokens,
+    super.languageCodes,
+    super.languages,
     super.note,
     super.parameters,
     super.licence,
@@ -333,6 +467,18 @@ class SpeechModel extends VoiceModel {
   /// One name per speaker, in [speakers] order; empty where the model gives
   /// them no names.
   final List<String> speakerNames;
+
+  @override
+  Map<String, Object?> toJson() => {
+    ...super.toJson(),
+    "model": model,
+    "tokens": tokens,
+    "voices": ?voices,
+    "lexicons": lexicons,
+    "rules": rules,
+    "speakers": speakers,
+    if (speakerNames.isNotEmpty) "speakerNames": speakerNames,
+  };
 }
 
 const _hf = "https://huggingface.co";
@@ -476,7 +622,6 @@ final recognitionModels = <RecognitionModel>[
     id: "whisper-small",
     name: "Whisper small",
     engine: VoiceEngine.whisper,
-    languages: Phrase((tr) => tr.catalog.languages99),
     multilingual: true,
     note: Phrase((tr) => tr.catalog.whisperSmallFallback),
     parameters: "244M",
@@ -506,19 +651,19 @@ const _moonshineTiny =
 const _senseVoice =
     "$_hf/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/resolve/main";
 
-/// Recognition models no longer offered, which TinyASR outdid. Kept so one
-/// already downloaded still runs and still shows in settings to be deleted; a
-/// pick of one is left alone, since moving it to a pack not yet downloaded
-/// would leave voice mode nothing to hear with. Best first: with no pick and
-/// no current model installed, the first one here installed is the default.
-final retiredRecognitionModels = <RecognitionModel>[
+/// The catalog's model [id], else a [legacyVoiceModels] entry.
+VoiceModel? catalogOrLegacyVoiceModel(String id) =>
+    voiceModelById(id) ?? legacyVoiceModels.firstWhereOrNull((m) => m.id == id);
+
+/// Models no longer offered, only to describe a download made before
+/// `model.json` records, which is then recorded and runs from its record.
+/// Delete a release or two after records shipped.
+final legacyVoiceModels = <RecognitionModel>[
   RecognitionModel(
     id: "whisper-base",
     name: "Whisper base",
     engine: VoiceEngine.whisper,
-    languages: Phrase((tr) => tr.catalog.languages99),
     multilingual: true,
-    note: Phrase((tr) => tr.catalog.noLongerOffered),
     parameters: "74M",
     licence: "MIT",
     encoder: "base-encoder.int8.onnx",
@@ -534,9 +679,7 @@ final retiredRecognitionModels = <RecognitionModel>[
     id: "whisper-tiny",
     name: "Whisper tiny",
     engine: VoiceEngine.whisper,
-    languages: Phrase((tr) => tr.catalog.languages99),
     multilingual: true,
-    note: Phrase((tr) => tr.catalog.noLongerOffered),
     parameters: "39M",
     licence: "MIT",
     encoder: "tiny-encoder.int8.onnx",
@@ -552,11 +695,8 @@ final retiredRecognitionModels = <RecognitionModel>[
     id: "sense-voice",
     name: "SenseVoice small",
     engine: VoiceEngine.senseVoice,
-    languages: Verbatim(
-      ["zh", "en", "ja", "ko", "yue"].map(TinyAsrModel.endonym).join(", "),
-    ),
+    languageCodes: ["zh", "en", "ja", "ko", "yue"],
     multilingual: true,
-    note: Phrase((tr) => tr.catalog.noLongerOffered),
     model: "model.int8.onnx",
     tokens: "tokens.txt",
     downloads: [
@@ -568,9 +708,9 @@ final retiredRecognitionModels = <RecognitionModel>[
     id: "moonshine-tiny-en",
     name: "Moonshine tiny",
     engine: VoiceEngine.moonshine,
+    languageCodes: ["en"],
     languages: Phrase((tr) => tr.catalog.englishLanguage),
     multilingual: false,
-    note: Phrase((tr) => tr.catalog.noLongerOffered),
     parameters: "27M",
     licence: "MIT",
     preprocessor: "preprocess.onnx",
@@ -613,6 +753,7 @@ final speechModels = <SpeechModel>[
     id: "piper-en_US-amy",
     name: "Piper (Amy)",
     engine: VoiceEngine.vits,
+    languageCodes: ["en"],
     languages: Phrase((tr) => tr.catalog.englishLanguage),
     multilingual: false,
     note: Phrase((tr) => tr.catalog.aSingleLightweightVoice),
@@ -633,6 +774,7 @@ final speechModels = <SpeechModel>[
     id: "kitten-nano-en",
     name: "Kitten nano",
     engine: VoiceEngine.kitten,
+    languageCodes: ["en"],
     languages: Phrase((tr) => tr.catalog.englishLanguage),
     multilingual: false,
     note: Phrase((tr) => tr.catalog.eightVoicesInASmall),
@@ -668,6 +810,7 @@ final speechModels = <SpeechModel>[
     id: "kokoro-multi-lang",
     name: "Kokoro",
     engine: VoiceEngine.kokoro,
+    languageCodes: ["en", "zh"],
     languages: Phrase((tr) => tr.catalog.englishChinese),
     multilingual: true,
     note: Phrase((tr) => tr.catalog.theHighestQualityAndThe),
@@ -899,7 +1042,6 @@ const _systemEngines = {
 /// which is why the sentinels are in here.
 final voiceCatalog = <VoiceModel>[
   ...recognitionModels,
-  ...retiredRecognitionModels,
   ...speechModels,
   nativeRecognition,
   nativeSpeech,

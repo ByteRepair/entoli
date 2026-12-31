@@ -1,4 +1,5 @@
 import "dart:async";
+import "dart:convert";
 import "dart:io";
 
 import "package:entoli_app/data/download.dart" show startDownload;
@@ -6,6 +7,7 @@ import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_voice/file_voice_model_store.dart";
 import "package:entoli_core/model/voice_model.dart";
 import "package:archive/archive.dart";
+import "package:file/local.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:path/path.dart" as p;
 
@@ -186,6 +188,68 @@ void main() {
       expect(await store.directoryOf(model), isNull);
     },
   );
+
+  group("records", () {
+    FileVoiceModelStore reopened() =>
+        FileVoiceModelStore(store.root, download: startDownload(client: net));
+
+    unrecorded(String folder, String id) =>
+        const LocalFileSystem().directory(p.join(store.root, folder, id))
+          ..createSync(recursive: true)
+          ..childFile(".complete").writeAsStringSync("");
+
+    test("a download no catalog lists is listed by its record", () async {
+      await store.install(plainModel()).drain<void>();
+
+      final again = reopened();
+      expect(await again.installed(), {"test-stt"});
+      expect(again.modelOf("test-stt")?.name, "Test");
+      expect(
+        await again.directoryOf(again.modelOf("test-stt")!),
+        store.directoryFor(plainModel()),
+      );
+    });
+
+    test("a download from before records is described and recorded", () async {
+      final dir = unrecorded("stt", "whisper-tiny");
+
+      expect(await store.installed(), {"whisper-tiny"});
+      expect(store.modelOf("whisper-tiny")?.name, "Whisper tiny");
+      expect(dir.childFile("model.json").existsSync(), isTrue);
+    });
+
+    test("a record that will not read is skipped, not the list", () async {
+      await store.install(plainModel()).drain<void>();
+      unrecorded(
+        "stt",
+        "broken",
+      ).childFile("model.json").writeAsStringSync("{not json");
+      unrecorded("stt", "nothing-says-what");
+
+      expect(await store.installed(), {"test-stt"});
+    });
+
+    test("a model the catalog lists reads as the catalog says", () async {
+      final small = voiceModelById("whisper-small")!;
+      final dir = unrecorded("stt", small.id);
+      for (final name in small.requires) {
+        dir.childFile(name).writeAsStringSync("");
+      }
+      final stale = {...small.toJson(), "name": "Whisper small (old)"};
+      dir.childFile("model.json").writeAsStringSync(jsonEncode(stale));
+
+      expect(await store.installed(), {small.id});
+      expect(store.modelOf(small.id), same(small));
+    });
+
+    test("a download the OS cleared has no directory", () async {
+      final model = plainModel();
+      await store.install(model).drain<void>();
+      await Directory(store.directoryFor(model)).delete(recursive: true);
+
+      expect(await store.directoryOf(model), isNull);
+    });
+  });
 }
 
 /// A `.tar.bz2` shaped like sherpa-onnx's: one top-level directory named after

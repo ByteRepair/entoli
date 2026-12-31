@@ -12,10 +12,12 @@ entry is a line there and, for a new family, a case in `sherpa_workers.dart`.
 session**: `voiceLanguage` where set (`languageIn` in `tinyasr_voice.dart`),
 else what tinylid hears in the first seconds (a multilingual pack also fetches
 `tinylid.bin`, 4 MB), else the device's language, else the pack's first. Whisper small is the one fallback: any of 99 languages, unasked, at
-five times the size. Whisper tiny and base, Moonshine and SenseVoice are
-`retiredRecognitionModels`: still looked up and run, so a pick of one keeps
-working, but listed only while installed, to be deleted. No migration moves a
-pick off them: one to a pack not downloaded would leave voice mode deaf.
+five times the size. Whisper tiny and base, Moonshine and SenseVoice are no
+longer offered; one installed runs from its record (see "Where the models
+live" in `AGENTS.md`), so a pick of one keeps working, and settings list it to
+be deleted. No migration moves a pick off them: one to a pack not downloaded
+would leave voice mode deaf. `legacyVoiceModels` only describes such a download
+from before records, once.
 
 Packs and their files are pinned to one HuggingFace revision, the library to a
 ByteRepair/tinyasr release (`tool/tinyasr/AGENTS.md`): a pack's format is

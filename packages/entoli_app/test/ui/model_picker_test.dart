@@ -10,6 +10,7 @@ import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/llm_provider.dart";
 import "package:entoli_core/model/model_registry.dart";
 import "package:entoli_core/model/models.dart";
+import "package:entoli_core/model/voice_model.dart";
 import "package:entoli_app/app/settings/model_roles.dart";
 import "package:entoli_app/providers.dart";
 import "package:entoli_app/ui/widgets/model_catalog_page.dart"
@@ -86,7 +87,7 @@ void main() {
       const NoLocalEngine(),
       () => AppSettings(),
       texts: () => const {},
-      voices: () => const {"whisper-tiny", "piper-en_US-amy"},
+      voices: () => [defaultTinyAsr, speechModels.first],
     );
     List<String> offered(ModelRole role) => [
       for (final e in catalogEntries(
@@ -101,10 +102,10 @@ void main() {
     // An endpoint's own listing is taken for chat, never for speech.
     expect(offered(ModelRole.transcription), [
       "test/stt",
-      "on-device/whisper-tiny",
+      "on-device/${defaultTinyAsr.id}",
     ]);
     expect(offered(ModelRole.speech), [
-      "on-device/piper-en_US-amy",
+      "on-device/${speechModels.first.id}",
       "test/tts",
     ]);
   });

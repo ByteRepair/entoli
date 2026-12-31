@@ -115,7 +115,7 @@ class OnDeviceVoice extends Voice {
 
   Future<List<Object?>> _sherpaArguments(RecognitionModel model) async {
     final dir = await _directoryOf(model);
-    return [await _vadPath(), model.id, dir];
+    return [await _vadPath(), model.toJson(), dir];
   }
 
   Future<List<Object?>> _tinyAsrArguments(
@@ -149,7 +149,7 @@ class OnDeviceVoice extends Voice {
   /// too.
   Future<SherpaSpeaker> sherpaSpeaker(SpeechModel speech, int speaker) async {
     final worker = await _process.spawn(speakWorker, [
-      speech.id,
+      speech.toJson(),
       await _directoryOf(speech),
       speaker,
     ]);

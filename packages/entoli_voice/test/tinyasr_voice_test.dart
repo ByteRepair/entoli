@@ -92,6 +92,9 @@ class _EmptyStore extends VoiceModelStore {
   Future<Set<String>> installed() async => {};
 
   @override
+  List<VoiceModel> downloadedSync() => const [];
+
+  @override
   Future<String?> directoryOf(VoiceModel model) async => null;
 
   @override

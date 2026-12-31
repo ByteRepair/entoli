@@ -92,9 +92,10 @@ not thrown away.
 
 A `.complete` marker is written last in each model's directory, and it is the
 whole of what "installed" means — the same trick `turnEnd` plays in
-`conv.jsonl`. `installed()` reads the directories rather than the catalog, so a
-model the catalog has since renamed still shows as taking up the space it takes
-up. Cancelling a download cancels the subscription, and the store deletes the
+`conv.jsonl`. Beside it, `model.json` records what the model is, as the LLM
+store's do (the core's `ModelRecords`): the record lists it, not the catalog,
+so one the catalog drops still runs until deleted, and workers are handed the
+record rather than an id. `VoiceModelStore.modelOf` is the one lookup. Cancelling a download cancels the subscription, and the store deletes the
 half-written directory when its listener goes.
 
 ## Hearing and speaking

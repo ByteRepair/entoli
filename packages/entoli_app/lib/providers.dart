@@ -74,7 +74,7 @@ import "package:entoli_core/model/turn_keep_alive.dart";
 import "package:entoli_core/model/live_voice.dart";
 import "package:entoli_core/model/voice.dart";
 import "package:entoli_core/model/voice_model.dart"
-    show VoiceEngine, VoiceLanguage, VoiceModel, sherpaEngines, voiceModelById;
+    show VoiceEngine, VoiceLanguage, VoiceModel, sherpaEngines;
 import "package:entoli_core/model/voice_model_store.dart";
 import "package:entoli_core/model/workspace.dart" show Workspace;
 export "package:entoli_core/transcript/handoff.dart";
@@ -299,10 +299,11 @@ final onDeviceModelsProvider = Provider<OnDeviceProvider>(
     // default or picker may name it.
     voices: () {
       final runs = ref.read(voiceModelRunsProvider);
-      return {
+      final store = ref.read(voiceModelStoreProvider);
+      return [
         for (final id in ref.read(installedVoiceModelsProvider))
-          if (voiceModelById(id) case final m when m == null || runs(m)) id,
-      };
+          if (store.modelOf(id) case final m? when runs(m)) m,
+      ];
     },
   ),
 );

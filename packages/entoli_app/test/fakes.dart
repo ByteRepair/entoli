@@ -2169,6 +2169,12 @@ class FakeVoiceModelStore extends VoiceModelStore {
   @override
   Future<Set<String>> installed() async => {..._installed};
 
+  /// Described as the real store describes a download that predates records.
+  @override
+  List<VoiceModel> downloadedSync() => [
+    for (final id in _installed) ?catalogOrLegacyVoiceModel(id),
+  ];
+
   @override
   Future<String?> directoryOf(VoiceModel model) async =>
       _installed.contains(model.id) ? "/models/${model.id}" : null;
