@@ -352,9 +352,6 @@ class TinyAsrPack extends RecognitionModel {
         engine: VoiceEngine.tinyasr,
         languageCodes: pack.split("-"),
         multilingual: pack.contains("-"),
-        note: pack.contains("-")
-            ? Phrase((tr) => tr.catalog.hearsOneLanguageAtATime)
-            : null,
         licence: "Apache-2.0",
         tokens: "",
         downloads: [
@@ -372,6 +369,12 @@ class TinyAsrPack extends RecognitionModel {
 
   /// The download's own name, so the engine opens what the store wrote.
   String get file => (downloads.first as VoiceGzip).path;
+
+  /// The pack file is what the worker opens, so a directory without it is not
+  /// an install; tinylid is not required, since a record from before it shipped
+  /// with every pack still hears its one language.
+  @override
+  Iterable<String> get requires => [file];
 
   /// Whether the pack carries tinylid. Every pack installed now does, so
   /// Detect can hear the languages of any installed set; a single-language
@@ -428,13 +431,22 @@ TinyAsrPack? tinyAsrPackFor(String? tag, Iterable<TinyAsrPack> packs) {
     final code = TinyAsrPack.languageFor(tag, pack.codes);
     if (code == null) continue;
     if (pack.codes.length == 1) return pack;
-    if (pack.codes.first.toLowerCase() == code.toLowerCase()) {
+    if (pack.codes.first == code) {
       primary ??= pack;
     } else {
       any ??= pack;
     }
   }
   return primary ?? any;
+}
+
+/// [packs] in catalog order, with any the catalog no longer lists last.
+List<TinyAsrPack> tinyAsrPacksInOrder(Iterable<TinyAsrPack> packs) {
+  final byId = {for (final pack in packs) pack.id: pack};
+  return [
+    for (final pack in tinyAsrPacks) ?byId.remove(pack.id),
+    ...byId.values,
+  ];
 }
 
 /// TinyASR's id as the model the backend and the pickers see; the packs are
@@ -446,18 +458,19 @@ const tinyAsrModelId = "tinyasr";
 /// lists the languages they cover, and with none chosen the worker runs tinylid
 /// over all of them.
 class TinyAsrModel extends RecognitionModel {
-  TinyAsrModel(this.packs)
+  factory TinyAsrModel(List<TinyAsrPack> packs) =>
+      TinyAsrModel._(packs, tinyAsrCodesOf(packs));
+
+  TinyAsrModel._(this.packs, List<String> codes)
     : super(
         id: tinyAsrModelId,
         name: "TinyASR",
         engine: VoiceEngine.tinyasr,
         multilingual: packs.any((p) => p.multilingual),
-        languageCodes: tinyAsrCodesOf(packs),
+        languageCodes: codes,
         languages: packs.isEmpty
             ? Phrase((tr) => tr.catalog.languagePacks(n: tinyAsrPacks.length))
-            : Verbatim(
-                tinyAsrCodesOf(packs).map(TinyAsrPack.endonym).join(", "),
-              ),
+            : null,
         note: Phrase((tr) => tr.catalog.hearsOneLanguageAtATime),
         licence: "Apache-2.0",
         tokens: "",
@@ -469,7 +482,7 @@ class TinyAsrModel extends RecognitionModel {
 
   @override
   late final VoiceLanguageChoice voiceLanguages = () {
-    final codes = tinyAsrCodesOf(packs);
+    final codes = languageCodes!;
     if (codes.length <= 1) return const NoVoiceLanguages();
     return ListedVoiceLanguages([
       for (final code in codes)
@@ -480,13 +493,11 @@ class TinyAsrModel extends RecognitionModel {
 
 /// Every language [packs] cover between them, once each, in their order.
 List<String> tinyAsrCodesOf(Iterable<TinyAsrPack> packs) {
-  final codes = <String>[];
+  final codes = <String>{};
   for (final pack in packs) {
-    for (final code in pack.codes) {
-      if (!codes.contains(code)) codes.add(code);
-    }
+    codes.addAll(pack.codes);
   }
-  return codes;
+  return codes.toList();
 }
 
 class SpeechModel extends VoiceModel {

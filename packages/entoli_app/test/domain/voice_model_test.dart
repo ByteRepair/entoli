@@ -119,6 +119,7 @@ void main() {
         pack.lid,
       ], reason: pack.id);
       expect(pack.hasLid, isTrue, reason: pack.id);
+      expect(pack.requires, [pack.file], reason: pack.id);
       expect(pack.codes, isNotEmpty, reason: pack.id);
     }
     // A record written before every pack carried tinylid has one file.

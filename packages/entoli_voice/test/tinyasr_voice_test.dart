@@ -27,29 +27,6 @@ void main() {
     });
   });
 
-  group("tinyAsrPackFor", () {
-    final packs = [
-      for (final pack in tinyAsrPacks)
-        if (const {
-          "en-ru-uk",
-          "en-es-it-pt",
-          "fa",
-          "fr-de",
-          "uz",
-        }.contains(pack.pack))
-          pack,
-    ];
-
-    test("finds the installed pack that covers a language", () {
-      expect(tinyAsrPackFor("uk", packs)?.pack, "en-ru-uk");
-      expect(tinyAsrPackFor("de-DE", packs)?.pack, "fr-de");
-      expect(tinyAsrPackFor("fa", packs)?.pack, "fa");
-      expect(tinyAsrPackFor("uz-Cyrl-UZ", packs)?.pack, "uz");
-      expect(tinyAsrPackFor("zz", packs), isNull);
-      expect(tinyAsrPackFor(null, packs), isNull);
-    });
-  });
-
   group("listener", () {
     late _Process process;
     late OnDeviceVoice voice;

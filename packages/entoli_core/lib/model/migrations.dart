@@ -8,6 +8,7 @@ import "package:path/path.dart" as p;
 import "documents.dart";
 import "local_model.dart" show localProviderId;
 import "log.dart";
+import "voice_model.dart" show tinyAsrModelId, tinyAsrPackById;
 
 /// Deletes a directory whole, what is read-only or a guest's included.
 typedef DeleteTree = Future<void> Function(String path);
@@ -587,7 +588,15 @@ Future<void> _tinyAsrModel(FileSystem fs, String dataDir, DeleteTree _) =>
       if (pack is! String || !pack.startsWith("tinyasr-")) return false;
       final provider = json["voiceRecognitionProviderId"];
       if (provider != null && provider != localProviderId) return false;
-      json["voiceRecognitionModelId"] = "tinyasr";
+      json["voiceRecognitionModelId"] = tinyAsrModelId;
+      // A one-language pack pinned its language; the one model would otherwise
+      // detect among every installed pack's languages.
+      final known = tinyAsrPackById(pack);
+      final code = known?.pack ?? pack.substring("tinyasr-".length);
+      if (json["voiceLanguage"] == null &&
+          !(known?.multilingual ?? code.contains("-"))) {
+        json["voiceLanguage"] = code;
+      }
       return true;
     });
 

@@ -53,6 +53,20 @@ void main() {
     await pumpSettings(tester, app, SettingsCategory.onDevice);
   }
 
+  /// Expands TinyASR's pack group and returns its heading tile.
+  Future<Finder> expandTinyAsr(WidgetTester tester) async {
+    await scrollTo(tester, find.text("TinyASR"));
+    final group = find.ancestor(
+      of: find.text("TinyASR"),
+      matching: find.byType(CatalogTile),
+    );
+    await tester.tap(
+      find.descendant(of: group, matching: find.byTooltip("Show languages")),
+    );
+    await tester.pumpAndSettle();
+    return group;
+  }
+
   /// What a voice picker's catalog offers, on-device and provider alike.
   Future<List<String>> offered(WidgetTester tester, String field) async {
     await openModelCatalog(
@@ -160,10 +174,7 @@ void main() {
       matching: find.byType(CatalogTile),
     );
     expect(group, findsOneWidget);
-    await tester.tap(
-      find.descendant(of: group, matching: find.byTooltip("Show languages")),
-    );
-    await tester.pumpAndSettle();
+    await expandTinyAsr(tester);
     await scrollTo(tester, find.text("Ελληνικά"));
     expect(find.text("Ελληνικά"), findsOneWidget);
     await scrollTo(tester, find.text("Whisper small"));
@@ -214,15 +225,7 @@ void main() {
     app = TestApp.create();
     await pumpOnDevice(tester);
     final pack = tinyAsrPacks.first;
-    await scrollTo(tester, find.text("TinyASR"));
-    final group = find.ancestor(
-      of: find.text("TinyASR"),
-      matching: find.byType(CatalogTile),
-    );
-    await tester.tap(
-      find.descendant(of: group, matching: find.byTooltip("Show languages")),
-    );
-    await tester.pumpAndSettle();
+    await expandTinyAsr(tester);
     final row = find.ancestor(
       of: find.textContaining(pack.pack),
       matching: find.byType(CatalogTile),
@@ -445,6 +448,36 @@ void main() {
       isNull,
     );
     expect(app.voiceModels.deleted, ["whisper-small"]);
+  });
+
+  testWidgets("deleting the last TinyASR pack unpicks the model", (
+    tester,
+  ) async {
+    final pack = tinyAsrPacks.first;
+    app = TestApp.create(voiceModels: {pack.id});
+    await pick(tester, recognition: tinyAsrModelId);
+    await pumpOnDevice(tester);
+    await expandTinyAsr(tester);
+    final row = find.ancestor(
+      of: find.textContaining(pack.pack),
+      matching: find.byType(CatalogTile),
+    );
+    await tester.tap(
+      find.descendant(of: row, matching: find.byTooltip("Delete")),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextButton, "Delete"));
+    final download = find.descendant(
+      of: row,
+      matching: find.byTooltip("Download"),
+    );
+    await pumpUntil(tester, download);
+    expect(download, findsOneWidget);
+    expect(
+      voiceRecognitionSlot.of(app.container.read(appSettingsProvider)).modelId,
+      isNull,
+    );
+    expect(app.voiceModels.deleted, [pack.id]);
   });
 
   testWidgets("a dropped model is listed only while it is downloaded", (

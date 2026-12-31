@@ -99,8 +99,13 @@ class _Recognition {
       locale,
       lidPath,
     );
-    recognition._start(asked);
-    recognition._begin();
+    try {
+      recognition._start(asked);
+      recognition._begin();
+    } catch (_) {
+      recognition.free();
+      rethrow;
+    }
     return recognition;
   }
 
@@ -111,20 +116,22 @@ class _Recognition {
   final String? _lidPath;
 
   /// The packs as catalog entries, for [tinyAsrPackFor] and the languages
-  /// their names cover.
+  /// their names cover. A pack the catalog no longer lists is described by
+  /// name alone.
   late final List<TinyAsrPack> _models = [
-    for (final pack in _packs) TinyAsrPack(pack.code, bytes: 0),
+    for (final pack in _packs)
+      tinyAsrPackById("tinyasr-${pack.code}") ??
+          TinyAsrPack(pack.code, bytes: 0, withLid: false),
   ];
 
   /// Every language the installed packs name between them, once each.
   late final List<String> _languages = tinyAsrCodesOf(_models);
 
-  late final Map<String, String> _files = {
-    for (final pack in _packs) pack.code: pack.file,
-  };
+  /// The device's language pack, where nothing else names one.
+  late final TinyAsrPack _fallbackPack =
+      tinyAsrPackFor(_locale, _models) ?? _models.first;
 
-  TinyAsrModels? _modelsNow;
-  String? _loaded;
+  ({String code, TinyAsrModels models})? _loaded;
   TinyLid? _lid;
   TinyAsrSession? _session;
   TinyAsrDetection? _detection;
@@ -132,61 +139,47 @@ class _Recognition {
   /// The language every session is heard in; null where each detects its own.
   String? _fixed;
 
-  /// Where a session heard no speech for tinylid to choose from.
-  late ({String pack, String language}) _fallback;
-
   void _start(String? asked) {
-    _fallback = _fallbackFor(_locale);
     if (asked != null) {
       if (tinyAsrPackFor(asked, _models) case final pack?) {
         _loadPack(pack.pack);
-        _fixed = languageIn(_modelsNow!.languages, asked);
+        _fixed = languageIn(_loaded!.models.languages, asked);
         return;
       }
       logFailure(
         "voice",
-        "TinyASR has no pack for $asked; hearing ${_fallback.language}",
+        "TinyASR has no pack for $asked; hearing in $_locale",
       );
-      _loadPack(_fallback.pack);
-      _fixed = languageIn(_modelsNow!.languages, _locale);
-      return;
     }
-    if (_lidPath != null && _languages.length > 1) {
+    if (asked == null && _lidPath != null && _languages.length > 1) {
       try {
         _lid = _lib.lid(_lidPath, _vad, threads: 2);
         return;
       } catch (e) {
-        logFailure(
-          "voice",
-          "tinylid would not load, hearing ${_fallback.language}: $e",
-        );
+        logFailure("voice", "tinylid would not load, hearing in $_locale: $e");
       }
     }
-    _loadPack(_fallback.pack);
-    _fixed = languageIn(_modelsNow!.languages, _fallback.language);
-  }
-
-  ({String pack, String language}) _fallbackFor(String locale) {
-    final pack = tinyAsrPackFor(locale, _models) ?? _models.first;
-    final code =
-        TinyAsrPack.languageFor(locale, pack.codes) ?? pack.codes.first;
-    return (pack: pack.pack, language: code);
+    _loadPack(_fallbackPack.pack);
+    _fixed = languageIn(_loaded!.models.languages, _locale);
   }
 
   void _loadPack(String code) {
-    if (_loaded == code) return;
+    if (_loaded?.code == code) return;
     _session?.free();
     _session = null;
-    _modelsNow?.free();
-    final file = _files[code];
-    if (file == null) throw StateError("TinyASR pack $code is not installed");
-    _modelsNow = _lib.load(file, _vad, threads: 2);
-    _loaded = code;
+    _loaded?.models.free();
+    _loaded = null;
+    final file = _packs.firstWhere((p) => p.code == code).file;
+    try {
+      _loaded = (code: code, models: _lib.load(file, _vad, threads: 2));
+    } catch (e) {
+      throw TinyAsrException("pack $code: $e");
+    }
   }
 
   void _begin() {
     if (_fixed case final language?) {
-      _session = _modelsNow!.session(language);
+      _session = _loaded!.models.session(language);
     } else {
       _detection = TinyAsrDetection((audio) => _lid!.detect(audio, _languages));
     }
@@ -225,15 +218,10 @@ class _Recognition {
   }
 
   TinyAsrSession _sessionIn(String? language) {
-    if (language == null) {
-      _loadPack(_fallback.pack);
-      return _modelsNow!.session(
-        languageIn(_modelsNow!.languages, _fallback.language),
-      );
-    }
-    final pack = tinyAsrPackFor(language, _models) ?? _models.first;
+    final tag = language ?? _locale;
+    final pack = tinyAsrPackFor(tag, _models) ?? _fallbackPack;
     _loadPack(pack.pack);
-    return _modelsNow!.session(languageIn(_modelsNow!.languages, language));
+    return _loaded!.models.session(languageIn(_loaded!.models.languages, tag));
   }
 
   List<String> _feed(TinyAsrSession live, List<Float32List> frames) => [
@@ -249,7 +237,7 @@ class _Recognition {
   void free() {
     _session?.free();
     _lid?.free();
-    _modelsNow?.free();
+    _loaded?.models.free();
   }
 }
 

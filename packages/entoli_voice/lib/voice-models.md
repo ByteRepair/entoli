@@ -16,8 +16,11 @@ The voice language field lists the languages the installed packs cover. A pack
 hears **one language per session**: `voiceLanguage` where set (`languageIn` in
 `tinyasr_voice.dart`), else what tinylid hears — over the union of every
 installed pack's languages, loading the pack that covers the winner — else the
-device's language, else a pack's first. Every pack fetches `tinylid.bin`, 4 MB,
-beside its `.tzf`; installing several still keeps a copy each. Whisper small is
+device's language, else a pack's first. tinylid is asked over the packs'
+filename codes, not the script variants a `.tzf` declares, so a variant such
+as `no-Nynorsk` or `sr_latn` is heard with its language's first model. Every
+pack fetches `tinylid.bin`, 4 MB, beside its `.tzf`; installing several still
+keeps a copy each. Whisper small is
 the one fallback: any of 99 languages, unasked, at five times the size. Whisper
 tiny and base, Moonshine and SenseVoice are no longer offered; one installed
 runs from its record (see "Where the models live" in `AGENTS.md`), so a pick of

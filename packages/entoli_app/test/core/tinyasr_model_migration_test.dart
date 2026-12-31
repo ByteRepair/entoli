@@ -50,10 +50,22 @@ void main() {
       final (json, stamp) = await migrated({
         "voiceRecognitionModelId": "tinyasr-ja",
       });
-      expect(json, {"voiceRecognitionModelId": "tinyasr"});
+      // A one-language pack pinned its language; the model keeps it.
+      expect(json, {
+        "voiceRecognitionModelId": "tinyasr",
+        "voiceLanguage": "ja",
+      });
       expect(stamp, "tinyasr-model");
     },
   );
+
+  test("a multi-language pack with no language left Detect on", () async {
+    final (json, stamp) = await migrated({
+      "voiceRecognitionModelId": "tinyasr-en-ru-uk",
+    });
+    expect(json, {"voiceRecognitionModelId": "tinyasr"});
+    expect(stamp, "tinyasr-model");
+  });
 
   test("another provider's pick or model is left as it was", () async {
     final (openai, openaiStamp) = await migrated({

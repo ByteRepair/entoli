@@ -118,10 +118,10 @@ class OnDeviceVoice extends Voice {
     return [await _vadPath(), model.toJson(), dir];
   }
 
-  /// The worker's arguments for every installed TinyASR pack: the model is
-  /// the one the backend serves, or a pack itself where an older record named
-  /// one. Only packs whose directory is whole are handed over; the first with
-  /// tinylid lends it to the whole set.
+  /// The worker's arguments for the TinyASR packs the served model is built
+  /// over, or a pack itself where a record named one. Only packs whose
+  /// directory is whole are handed over; the first with tinylid lends it to
+  /// the whole set.
   Future<List<Object?>> _tinyAsrArguments(
     RecognitionModel model,
     String? language,
@@ -132,17 +132,10 @@ class OnDeviceVoice extends Voice {
         Phrase((tr) => tr.model.tinyAsrNotInThisBuild(name: model.name)),
       );
     }
-    final installed = {
-      for (final each in _store.downloadedSync())
-        if (each is TinyAsrPack) each.pack: each,
-    };
     final packs = switch (model) {
+      TinyAsrModel(:final packs) => packs,
       TinyAsrPack() => [model],
-      _ => [
-        for (final pack in tinyAsrPacks) ?installed[pack.pack],
-        for (final pack in installed.values)
-          if (tinyAsrPackById(pack.id) == null) pack,
-      ],
+      _ => const <TinyAsrPack>[],
     };
     final entries = <List<String>>[];
     String? lid;

@@ -72,9 +72,9 @@ where a model setting held nothing (nothing being Automatic now).
 `memory-without-index` deletes the search index each project kept beside its
 memories. `byte-repair-skills` makes the built-in Byte Repair project ordinary
 with its chats and workspace, or removes it where it had none. The last,
-`tinyasr-model`, turns a saved TinyASR pack pick into the one TinyASR model,
-leaving `voiceLanguage` as it was so the language a pack was hearing in still
-applies. Removing an old name
+`tinyasr-model`, turns a saved TinyASR pack pick into the one TinyASR model:
+the language a one-language pack pinned becomes `voiceLanguage`, and an unset
+one on a multi-language pack stays unset so Detect applies. Removing an old name
 from a reader is safe against sync only because every build on the current
 `SyncIdentity.protocolVersion` already writes today's name: a peer sends
 `toJson`, never a file, so the day one does not, the protocol is bumped with
