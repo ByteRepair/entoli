@@ -115,7 +115,8 @@ TinyASR's worker (`tinyasr_voice.dart`) for `tinyasr`, sherpa's
 where its end-of-turn head says the sentence ended, rather than at Silero's
 pause, and starts a fresh session after each flush. A build without the library
 refuses with `tinyAsrNotInThisBuild` and settings hide the packs
-(`Voice.engines` leaves `tinyasr` out, a file check at startup); only the worker loads the
+(`Voice.engines` leaves `tinyasr` out, a file check at startup that also starts
+the Silero copy); only the worker loads the
 library, so one that will not load or is another version fails the listen.
 
 Audio in is `record` at 16 kHz mono PCM, chunked to Silero's 512-sample window

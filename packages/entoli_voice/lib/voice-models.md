@@ -45,7 +45,8 @@ Silero's detector is the exception that ships: 2.2 MB, an asset of this package
 (`assets/models/`) rather than a catalog entry, because voice mode that cannot
 start until a second and invisible download has finished is worse to explain
 than an app that is slightly bigger. Every model sherpa takes it takes as a
-path, so it is copied out of the bundle on first use. It is the v5 graph,
+path, so it is copied out of the bundle at startup (`Voice.engines`), and
+again on a listen where that failed. It is the v5 graph,
 TinyASR's pinned `silero_vad.onnx`: TinyASR refuses v4, and sherpa reads
 either, deciding by the graph's inputs. Its MIT licence is an
 asset too, read into `LicenseRegistry` the way the font's OFL is.

@@ -405,7 +405,8 @@ class AppSession {
       config,
     );
     // All started before any is awaited: a disk scan, a channel round trip and
-    // a file check, and none needs another's answer.
+    // a file check (which also starts the Silero copy), and none needs
+    // another's answer.
     final scan = voiceModels.installed();
     final runnable = voice.engines();
     final engines = await voice.systemEngines();

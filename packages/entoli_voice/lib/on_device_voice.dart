@@ -59,13 +59,7 @@ class OnDeviceVoice extends Voice {
   /// would otherwise wait on it.
   @override
   Future<Set<VoiceEngine>> engines() async {
-    unawaited(
-      _vadPath().then<void>(
-        (_) {},
-        onError: (Object e) =>
-            logFailure("voice", "could not copy the Silero model", e),
-      ),
-    );
+    unawaited(warmUp());
     return {
       ...sherpaEngines,
       if (await _locateTinyAsr() != null) VoiceEngine.tinyasr,
@@ -162,9 +156,18 @@ class OnDeviceVoice extends Voice {
     return SherpaSpeaker(worker);
   }
 
+  /// The Silero copy, ahead of a listen; a failure is logged, not thrown.
+  @visibleForTesting
+  Future<void> warmUp() => _vadPath().then<void>(
+    (_) {},
+    onError: (Object e) =>
+        logFailure("voice", "could not copy the Silero model", e),
+  );
+
   /// The Silero model on disk, copied out of the bundle the first time. Named
   /// for its graph: a v4 copy an older build left under the plain name is one
   /// TinyASR refuses.
+  ///
   /// A failed copy is not kept, so the next listen tries again.
   Future<String> _vadPath() =>
       _vad ??= _copyVad().catchError((Object e, StackTrace s) {
@@ -174,18 +177,27 @@ class OnDeviceVoice extends Voice {
   Future<String>? _vad;
 
   /// Written beside and renamed into place, so a copy cut short is never
-  /// taken for the model.
+  /// taken for the model; the part is this process's own, since two
+  /// instances can share the cache and both copy at startup.
   Future<String> _copyVad() async {
     final path = p.join(_cacheDir, "silero_vad_v5.onnx");
     final file = File(path);
     if (!file.existsSync()) {
       final data = await rootBundle.load(_vadAsset);
       await file.parent.create(recursive: true);
-      final part = File("$path.part");
-      await part.writeAsBytes(data.buffer.asUint8List(), flush: true);
+      final part = File("$path.$pid.part");
+      // A bundle's ByteData can be a view into a larger buffer.
+      await part.writeAsBytes(
+        data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
+        flush: true,
+      );
       await part.rename(path);
-      final v4 = File(p.join(_cacheDir, "silero_vad.onnx"));
-      if (v4.existsSync()) await v4.delete();
+      try {
+        final v4 = File(p.join(_cacheDir, "silero_vad.onnx"));
+        if (v4.existsSync()) await v4.delete();
+      } catch (e) {
+        logFailure("voice", "could not delete the old Silero model", e);
+      }
     }
     return path;
   }
