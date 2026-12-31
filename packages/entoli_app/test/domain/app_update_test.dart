@@ -57,4 +57,36 @@ void main() {
       expect(latestTagOf(Uri.parse("https://github.com/$updateRepo")), isNull);
     });
   });
+
+  group("updateProgressLabel", () {
+    const mb = 1 << 20;
+
+    test("says what has arrived against the size, and how far along", () {
+      expect(
+        updateProgressLabel(
+          const UpdateStatus(
+            UpdateStage.downloading,
+            progress: 0.5,
+            received: 90 * mb,
+            total: 180 * mb,
+          ),
+        ),
+        "90MB/180MB (50%)",
+      );
+    });
+
+    test("a release that declares no length is what has arrived alone", () {
+      expect(
+        updateProgressLabel(
+          const UpdateStatus(UpdateStage.downloading, received: 6 * mb),
+        ),
+        "6MB",
+      );
+      expect(
+        updateProgressLabel(const UpdateStatus(UpdateStage.downloading)),
+        isNull,
+        reason: "nothing has arrived and nothing is known",
+      );
+    });
+  });
 }

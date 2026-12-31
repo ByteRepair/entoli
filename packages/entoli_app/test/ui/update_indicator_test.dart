@@ -87,6 +87,88 @@ void main() {
     );
   });
 
+  testWidgets("the bar says how much has arrived, on its right", (
+    tester,
+  ) async {
+    await pumpShell(tester);
+    report(
+      UpdateStatus(
+        UpdateStage.downloading,
+        progress: 0.033,
+        received: 6 << 20,
+        total: 180 << 20,
+      ),
+    );
+    await settle(tester);
+
+    final label = find.text("6MB/180MB (3%)");
+    expect(label, findsOneWidget);
+    expect(
+      tester.getRect(label).left,
+      greaterThan(tester.getRect(find.byType(LinearProgressIndicator)).right),
+      reason: "it sits beside the bar, not over it",
+    );
+  });
+
+  testWidgets("the close button is in the card's top right corner", (
+    tester,
+  ) async {
+    await pumpShell(tester);
+    report(const UpdateStatus(UpdateStage.downloading, progress: 0.2));
+    await settle(tester);
+
+    final close = tester.getRect(find.byTooltip("Close"));
+    final message = tester.getRect(find.text("New update found, updating..."));
+    expect(
+      close.right,
+      greaterThan(tester.getRect(find.byType(LinearProgressIndicator)).right),
+      reason: "anchored to the card, not to the end of the words",
+    );
+    expect(close.top, lessThan(message.center.dy));
+  });
+
+  testWidgets(
+    "a completed update stays five seconds and then takes itself away",
+    (tester) async {
+      await pumpShell(tester);
+      report(const UpdateStatus(UpdateStage.downloading, progress: 0.4));
+      await settle(tester);
+      report(const UpdateStatus(UpdateStage.done, progress: 1));
+      await settle(tester);
+      const done = "Update completed. New version will launch next time.";
+      expect(find.text(done), findsOneWidget);
+
+      await tester.pump(const Duration(seconds: 4));
+      expect(find.text(done), findsOneWidget, reason: "it lingers");
+
+      await tester.pump(const Duration(seconds: 2));
+      expect(find.text(done), findsNothing, reason: "then it goes on its own");
+    },
+  );
+
+  testWidgets("a download after a finished one is a new update", (
+    tester,
+  ) async {
+    await pumpShell(tester);
+    report(const UpdateStatus(UpdateStage.downloading, progress: 0.4));
+    await settle(tester);
+    report(const UpdateStatus(UpdateStage.done, progress: 1));
+    await settle(tester);
+    await tester.pump(const Duration(seconds: 6));
+    expect(
+      find.text("Update completed. New version will launch next time."),
+      findsNothing,
+    );
+
+    report(const UpdateStatus(UpdateStage.downloading, progress: 0.1));
+    await settle(tester);
+    expect(
+      find.text("New update found, updating..."),
+      findsOneWidget,
+      reason: "the last one being dismissed does not silence this one",
+    );
+  });
+
   testWidgets("closing it keeps it away for the rest of the update", (
     tester,
   ) async {

@@ -22,12 +22,17 @@ off**, so an older settings file gets the on defaults: Automatically update
 (`autoUpdate`) is the check, and Update indicators (`updateIndicators`) is its
 progress notice, not an advanced setting, dead while Automatically update is
 off. The check runs in `main` at startup, unawaited: a tag is a network round
-trip and a release a download, and nothing waits. It reports `UpdateStatus`
-stages through `onStatus` to the notice in
+trip and a release a download, and nothing waits. **Check Now** runs the same
+check whatever the setting says, through `AppUpdateHost.checkNow`, and answers
+what came of it (`UpdateOutcome`) so the page can say an up-to-date build, one
+the updater cannot replace, or a failure — the last logged, as every one is.
+It reports `UpdateStatus` stages through `onStatus` to the notice in
 `packages/entoli_app/lib/ui/update_indicator.dart`, which shows the download's
-progress and then its completion until the user swipes it away or closes it.
-A dismissal keeps it away for the rest of that update; the next one starts
-clean, as does turning the setting back on.
+progress — with `updateProgressLabel`'s `6MB/180MB (3%)` beside the bar — and
+then its completion, which stays five seconds and takes itself away. Until
+then the user swipes it away or closes it; either way it stays away for the
+rest of that update, and the next one starts clean, as does turning the
+setting back on.
 
 Nothing is put in place before the download arrives whole — bytes counted
 against the declared length, the one truncation being the one that arrives as

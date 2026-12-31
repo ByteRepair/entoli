@@ -28,17 +28,26 @@ class NoticeHandle {
   /// the caller did, or another notice replaced it.
   bool get isActive => !_gone;
 
-  /// Change what the notice says and how full its progress bar is; a null
-  /// [progress] leaves the bar indeterminate.
-  void update({required String message, required double? progress}) {
+  /// Change what the notice says, how full its progress bar is and what is
+  /// written beside the bar; a null [progress] leaves the bar indeterminate.
+  void update({
+    required String message,
+    required double? progress,
+    String? progressLabel,
+  }) {
     if (_gone) return;
     final current = _content.value;
-    if (current.message == message && current.progress == progress) return;
+    if (current.message == message &&
+        current.progress == progress &&
+        current.progressLabel == progressLabel) {
+      return;
+    }
     _content.value = _NoticeContent(
       message: message,
       error: current.error,
       action: current.action,
       progress: progress,
+      progressLabel: progressLabel,
       persistent: current.persistent,
     );
   }
@@ -91,13 +100,19 @@ NoticeHandle? showProgressNotice(
   BuildContext context, {
   required String message,
   double? progress,
+  String? progressLabel,
   VoidCallback? onGone,
 }) {
   final overlay = Overlay.maybeOf(context, rootOverlay: true);
   if (overlay == null || !overlay.mounted) return null;
   return _showIn(
     overlay,
-    _NoticeContent(message: message, progress: progress, persistent: true),
+    _NoticeContent(
+      message: message,
+      progress: progress,
+      progressLabel: progressLabel,
+      persistent: true,
+    ),
     onGone: onGone,
   );
 }
@@ -171,6 +186,7 @@ class _NoticeContent {
     this.error = false,
     this.action,
     this.progress,
+    this.progressLabel,
     this.persistent = false,
   });
 
@@ -178,6 +194,7 @@ class _NoticeContent {
   final bool error;
   final NoticeAction? action;
   final double? progress;
+  final String? progressLabel;
   final bool persistent;
 }
 
@@ -297,15 +314,20 @@ class _NoticeState extends State<_Notice> with SingleTickerProviderStateMixin {
 
   Widget _body(Color ink) => ValueListenableBuilder<_NoticeContent>(
     valueListenable: widget.content,
-    builder: (context, content, _) {
-      final row = Padding(
+    builder: (context, content, _) => content.persistent
+        ? _progressBody(context, content, ink)
+        : _messageRow(context, content, ink),
+  );
+
+  /// A notice with nothing to show but its words and, at most, one button
+  /// beside them: the pill shrinks to what it says.
+  Widget _messageRow(BuildContext context, _NoticeContent content, Color ink) =>
+      Padding(
         padding: EdgeInsets.fromLTRB(
           16,
           10,
-          content.error || content.action != null || content.persistent
-              ? 4
-              : 16,
-          content.persistent ? 0 : 10,
+          content.error || content.action != null ? 4 : 16,
+          10,
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -335,24 +357,51 @@ class _NoticeState extends State<_Notice> with SingleTickerProviderStateMixin {
                 onPressed: () =>
                     writeClipboard(ClipboardContent(plain: content.message)),
               ),
-            if (content.persistent)
-              IconButton(
-                tooltip: context.tr.common.close,
-                color: ink,
-                icon: const Icon(Icons.close, size: 18),
-                onPressed: _leave,
-              ),
           ],
         ),
       );
-      if (content.persistent) {
-        return Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+
+  /// The persistent notice: its close button in the card's top right corner
+  /// rather than against the end of the words, and the bar under them with
+  /// what it has come to on its right.
+  Widget _progressBody(
+    BuildContext context,
+    _NoticeContent content,
+    Color ink,
+  ) => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 0, 0),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            row,
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.only(top: 14),
+                child: Text(
+                  content.message,
+                  maxLines: 6,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: ink),
+                ),
+              ),
+            ),
+            IconButton(
+              tooltip: context.tr.common.close,
+              color: ink,
+              icon: const Icon(Icons.close, size: 18),
+              onPressed: _leave,
+            ),
+          ],
+        ),
+      ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+        child: Row(
+          children: [
+            Expanded(
               child: LinearProgressIndicator(
                 value: content.progress,
                 minHeight: 4,
@@ -360,10 +409,20 @@ class _NoticeState extends State<_Notice> with SingleTickerProviderStateMixin {
                 backgroundColor: ink.withValues(alpha: 0.25),
               ),
             ),
+            if (content.progressLabel case final label?) ...[
+              const SizedBox(width: 12),
+              Text(
+                label,
+                style: TextStyle(
+                  color: ink,
+                  fontSize: 12,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
           ],
-        );
-      }
-      return row;
-    },
+        ),
+      ),
+    ],
   );
 }

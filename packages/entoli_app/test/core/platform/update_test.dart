@@ -79,7 +79,52 @@ void main() {
         seen.first,
         const UpdateStatus(UpdateStage.downloading, progress: 0),
       );
-      expect(seen.last, const UpdateStatus(UpdateStage.done, progress: 1));
+      expect(
+        seen.last,
+        const UpdateStatus(UpdateStage.done, progress: 1, received: 3),
+        reason: "the bytes downloaded ride along for the label beside the bar",
+      );
+    });
+
+    test("a check asked for by hand answers what came of it", () async {
+      final image = File("${tmp.path}/entoli-x86_64.AppImage")
+        ..writeAsStringSync("old");
+      final network = release("v1.3.0", appImageAsset, "new".codeUnits);
+      expect(
+        await linuxUpdater(image.path, network).checkNow(version: "1.2.3"),
+        UpdateOutcome.updated,
+      );
+      expect(
+        await linuxUpdater(
+          image.path,
+          release("v1.3.0", appImageAsset, "new".codeUnits),
+        ).checkNow(version: "9.9.9"),
+        UpdateOutcome.upToDate,
+      );
+      expect(
+        await linuxUpdater(
+          image.path,
+          FakeNetwork(
+            {},
+            missingAs404: true,
+            headers: {
+              "location": "https://github.com/$updateRepo/releases/tag/v1.3.0",
+            },
+          ),
+        ).checkNow(version: "1.2.3"),
+        UpdateOutcome.failed,
+        reason: "the asset is missing from the fake network",
+      );
+      expect(
+        await DesktopUpdater(
+          flavour: UpdateFlavour.linux,
+          cacheDir: tmp.path,
+          appImage: image.path,
+          httpClient: release("v1.3.0", appImageAsset, "new".codeUnits),
+        ).checkNow(version: "1.2.3"),
+        UpdateOutcome.unavailable,
+        reason: "a debug build checks nothing",
+      );
     });
 
     test("reports a failed update", () async {

@@ -141,11 +141,14 @@ holds. One per overlay, the newest replacing the last rather than queueing
 behind it. An error's waits longer and copies its text, which a snack bar did by
 being selectable. A notice may carry one button (`NoticeAction`), such as a
 reset's Undo; it waits as long as an error's, and pressing it closes it.
-`showProgressNotice` is the persistent one: a bar under the message, a close
-button, no timer and no tap-to-dismiss, and a `NoticeHandle` for changing its
-message or progress while it stays up and telling whether it still is
-(`isActive`). Only an upward swipe or the close button ends it, and its
-`onGone` runs then alone: a notice replacing it, or the caller's own
+`showProgressNotice` is the persistent one: a bar under the message, its close
+button in the card's top right corner rather than beside the words, no timer
+and no tap-to-dismiss, and a `NoticeHandle` for changing its message, progress
+or the label beside the bar (`progressLabel`, the caller's to word) while it
+stays up and telling whether it still is (`isActive`). The card is as wide as
+a notice may be whatever the message says, so the close button is at the same
+corner in every one of them. Only an upward swipe or the close button ends it,
+and its `onGone` runs then alone: a notice replacing it, or the caller's own
 `dismiss`, is not the user dismissing it.
 
 ## The side panel frame

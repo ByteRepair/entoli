@@ -2,17 +2,22 @@ import "package:entoli_core/model/l10n/translation.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/app_theme.dart";
+import "package:entoli_core/model/app_update.dart";
+import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/omada_ordering.dart";
 import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/temp_chat_ttl.dart";
 import "package:entoli_core/transcript/reader.dart" show SettingReader;
 import "package:entoli_core/view/translation.dart";
+import "package:entoli_core/view/widgets/notice.dart";
 
 import "../../app/selection.dart";
 import "../../app/settings/advanced.dart";
 import "../../app/settings/scope.dart";
+import "../../app/update_indicator.dart";
 import "../../core/l10n/translation.dart";
 import "../../providers.dart";
+import "../widgets/add_button_row.dart";
 import "../widgets/destructive_button.dart";
 import "../widgets/enabled_rows.dart";
 import "../widgets/section_header.dart";
@@ -266,11 +271,49 @@ class _AdvancedSection extends StatelessWidget {
   );
 }
 
-class _UpdatesSection extends ConsumerWidget {
+class _UpdatesSection extends ConsumerStatefulWidget {
   const _UpdatesSection();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_UpdatesSection> createState() => _UpdatesSectionState();
+}
+
+class _UpdatesSectionState extends ConsumerState<_UpdatesSection> {
+  bool _checking = false;
+
+  /// The check the user asked for: the same one startup runs, whatever the
+  /// setting says, and said aloud where the indicator does not say it.
+  Future<void> _checkNow() async {
+    if (_checking) return;
+    setState(() => _checking = true);
+    try {
+      final outcome = await ref
+          .read(appUpdateHostProvider)
+          .checkNow(
+            version: ref.read(appVersionProvider),
+            onStatus: ref.read(updateStatusProvider.notifier).report,
+          );
+      if (!mounted) return;
+      // A newer release, and how it went, is the indicator's to say.
+      final words = switch (outcome) {
+        UpdateOutcome.updated => null,
+        UpdateOutcome.upToDate => context.tr.settings.upToDate,
+        UpdateOutcome.unavailable => context.tr.settings.cannotUpdateItself,
+        UpdateOutcome.failed => context.tr.settings.couldNotCheckForUpdates,
+      };
+      if (words != null) notify(context, words);
+    } catch (error) {
+      logFailure("update", "the check for updates threw", error);
+      if (mounted) {
+        say(context, context.tr.view.thatDidNotWorkError(error: error));
+      }
+    } finally {
+      if (mounted) setState(() => _checking = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final tr = context.tr;
     final automatic = scopeOf(ref, _app).resolve(SettingKeys.autoUpdate)!;
     return Column(
@@ -295,6 +338,18 @@ class _UpdatesSection extends ConsumerWidget {
             at: _app,
             title: tr.settings.updateIndicators,
             subtitle: tr.settings.showUpdateProgress,
+          ),
+        ),
+        AddButtonRow(
+          child: OutlinedButton.icon(
+            icon: _checking
+                ? const SizedBox.square(
+                    dimension: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.refresh),
+            label: Text(tr.settings.checkNow),
+            onPressed: _checking ? null : _checkNow,
           ),
         ),
       ],

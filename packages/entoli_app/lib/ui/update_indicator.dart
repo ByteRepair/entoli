@@ -1,3 +1,5 @@
+import "dart:async";
+
 import "package:entoli_core/model/app_update.dart";
 import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/notice.dart";
@@ -10,7 +12,8 @@ import "../providers.dart";
 
 /// Shows the automatic update in a persistent notice at the top of the app:
 /// its progress while it downloads and its completion once in place. Settings
-/// can turn it off; dismissing it keeps it away for the rest of this update.
+/// can turn it off; dismissing it keeps it away for the rest of this update,
+/// and a completed one takes itself away after a few seconds.
 class UpdateIndicator extends ConsumerStatefulWidget {
   const UpdateIndicator({super.key, required this.child});
 
@@ -21,9 +24,17 @@ class UpdateIndicator extends ConsumerStatefulWidget {
 }
 
 class _UpdateIndicatorState extends ConsumerState<UpdateIndicator> {
+  /// How long a completed update stays on screen.
+  static const _linger = Duration(seconds: 5);
+
   NoticeHandle? _notice;
+  Timer? _dismissAt;
   bool _dismissed = false;
   bool _syncScheduled = false;
+
+  /// The stage the last status was at, to tell a new download from the one
+  /// that is already under way.
+  UpdateStage? _stage;
 
   void _scheduleSync() {
     if (_syncScheduled || !mounted) return;
@@ -41,7 +52,16 @@ class _UpdateIndicatorState extends ConsumerState<UpdateIndicator> {
     if (!mounted) return;
     final status = ref.read(updateStatusProvider);
     final on = ref.read(appSettingsProvider).updateIndicators;
+    // A download that starts after one finished or failed is a new update,
+    // and what became of the last one does not carry over to it.
+    if (status?.stage == UpdateStage.downloading &&
+        _stage != UpdateStage.downloading) {
+      _dismissed = false;
+    }
+    _stage = status?.stage;
     if (!on || status == null || status.stage == UpdateStage.failed) {
+      _dismissAt?.cancel();
+      _dismissAt = null;
       _notice?.dismiss();
       _notice = null;
       // Between updates, or with the setting off, nothing is remembered as
@@ -56,21 +76,36 @@ class _UpdateIndicatorState extends ConsumerState<UpdateIndicator> {
         ? tr.settings.updateCompleted
         : tr.settings.newUpdateFoundUpdating;
     final progress = done ? 1.0 : status.progress;
+    final label = updateProgressLabel(status);
     final notice = _notice;
     if (notice != null && notice.isActive) {
-      notice.update(message: message, progress: progress);
-      return;
+      notice.update(message: message, progress: progress, progressLabel: label);
+    } else {
+      // Null where there is no overlay yet; the next sync tries again.
+      _notice = showProgressNotice(
+        context,
+        message: message,
+        progress: progress,
+        progressLabel: label,
+        onGone: () {
+          _dismissAt?.cancel();
+          _dismissAt = null;
+          _notice = null;
+          _dismissed = true;
+        },
+      );
     }
-    // Null where there is no overlay yet; the next sync tries again.
-    _notice = showProgressNotice(
-      context,
-      message: message,
-      progress: progress,
-      onGone: () {
-        _notice = null;
-        _dismissed = true;
-      },
-    );
+    // The update is over and nothing more will come: it says so for a few
+    // seconds, then goes the way a dismissed one does and does not return.
+    if (done && _notice != null) _dismissAt ??= Timer(_linger, _takeAway);
+  }
+
+  void _takeAway() {
+    _dismissAt = null;
+    if (!mounted) return;
+    _notice?.dismiss();
+    _notice = null;
+    _dismissed = true;
   }
 
   @override
@@ -81,6 +116,7 @@ class _UpdateIndicatorState extends ConsumerState<UpdateIndicator> {
 
   @override
   void dispose() {
+    _dismissAt?.cancel();
     _notice?.dismiss();
     super.dispose();
   }

@@ -110,21 +110,64 @@ Future<String> latestReleaseTag(
 enum UpdateStage { downloading, done, failed }
 
 /// What a check is doing. [progress] is the download's fraction where the
-/// release declared a length, null while it is unknown.
+/// release declared a length, null while it is unknown; [received] and
+/// [total] are the bytes that fraction counts, for the label beside the bar.
 class UpdateStatus {
-  const UpdateStatus(this.stage, {this.progress});
+  const UpdateStatus(
+    this.stage, {
+    this.progress,
+    this.received = 0,
+    this.total,
+  });
 
   final UpdateStage stage;
   final double? progress;
+  final int received;
+  final int? total;
 
   @override
   bool operator ==(Object other) =>
       other is UpdateStatus &&
       other.stage == stage &&
-      other.progress == progress;
+      other.progress == progress &&
+      other.received == received &&
+      other.total == total;
 
   @override
-  int get hashCode => Object.hash(stage, progress);
+  int get hashCode => Object.hash(stage, progress, received, total);
+}
+
+/// [bytes] in whole megabytes, the unit a release is cut in: `180MB`.
+String _megabytes(int bytes) => "${(bytes / (1 << 20)).round()}MB";
+
+/// The label beside the progress bar: what has arrived against the size the
+/// release declared, and how far along that is — `6MB/180MB (3%)`. Null where
+/// nothing is known to have arrived yet, and the received size alone where
+/// the release declared none.
+String? updateProgressLabel(UpdateStatus status) {
+  final total = status.total;
+  if (total == null || total <= 0) {
+    return status.received > 0 ? _megabytes(status.received) : null;
+  }
+  final percent = (status.received * 100 / total).floor().clamp(0, 100);
+  return "${_megabytes(status.received)}/${_megabytes(total)} ($percent%)";
+}
+
+/// What a check the user asked for by hand came to, so the page that asked
+/// can say what the indicator does not.
+enum UpdateOutcome {
+  /// A newer release is in place; the indicator says so.
+  updated,
+
+  /// The running build is the newest release there is.
+  upToDate,
+
+  /// Nothing was checked: a debug build, one the updater does not replace,
+  /// a wake session, or a version nobody knows.
+  unavailable,
+
+  /// The tag, the download or the swap failed; the reason is in the log.
+  failed,
 }
 
 /// The platform half of the automatic update — see "Putting the update in
@@ -144,6 +187,13 @@ abstract class AppUpdateHost {
     required bool enabled,
     void Function(UpdateStatus status)? onStatus,
   });
+
+  /// The check the user pressed Check Now for: the same one whatever the
+  /// setting says, answered with what came of it. Never throws, like [check].
+  Future<UpdateOutcome> checkNow({
+    required String? version,
+    void Function(UpdateStatus status)? onStatus,
+  });
 }
 
 /// The answer on the platforms that do not update themselves: Android and
@@ -161,4 +211,10 @@ class UnavailableAppUpdateHost implements AppUpdateHost {
     required bool enabled,
     void Function(UpdateStatus status)? onStatus,
   }) async {}
+
+  @override
+  Future<UpdateOutcome> checkNow({
+    required String? version,
+    void Function(UpdateStatus status)? onStatus,
+  }) async => UpdateOutcome.unavailable;
 }
