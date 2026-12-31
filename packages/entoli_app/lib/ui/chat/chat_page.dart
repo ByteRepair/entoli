@@ -951,7 +951,7 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
           : null,
       isSpeaking: reading == message.id,
       steerKey: steerKey,
-      cut: row.cut,
+      inserts: row.inserts,
       find: _findQueryFor(message),
       // One key, on the bubble holding the picked occurrence: the only one
       // anything looks up.

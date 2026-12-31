@@ -754,12 +754,18 @@ final class _RoomForTurns implements TurnRoom {
   void steerRead() => _room._steers.show();
 
   @override
-  void goalMoved(Turn turn, GoalEvent event) =>
-      _room._work.goalMoved(event, after: turn.replyId);
+  void goalMoved(Turn turn, GoalEvent event) => _room._work.goalMoved(
+    event,
+    after: turn.replyId,
+    afterParts: turn.parts.length,
+  );
 
   @override
-  void planMoved(Turn turn, PlanEvent event) =>
-      _room._work.planMoved(event, after: turn.replyId);
+  void planMoved(Turn turn, PlanEvent event) => _room._work.planMoved(
+    event,
+    after: turn.replyId,
+    afterParts: turn.parts.length,
+  );
 
   @override
   Future<void> ended(Turn turn, TurnEnd? reason) =>

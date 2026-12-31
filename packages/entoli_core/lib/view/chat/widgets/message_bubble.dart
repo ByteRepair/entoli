@@ -1,6 +1,7 @@
 import "dart:async";
 
 import "package:clock/clock.dart";
+import "package:flutter/foundation.dart" show listEquals;
 import "package:flutter/gestures.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
@@ -30,6 +31,7 @@ import "../../selection/rich_selection_area.dart";
 import "../../translation.dart";
 import "compaction_divider.dart";
 import "find_highlight.dart";
+import "mark_row.dart";
 import "markdown_link.dart" show openMarkdownLink;
 import "reaction_button.dart";
 import "retry_button.dart";
@@ -53,7 +55,7 @@ class MessageBubble extends ConsumerStatefulWidget {
     this.onReply,
     this.reactions = const [],
     this.steerKey,
-    this.cut,
+    this.inserts = const [],
     this.find,
     this.findKey,
   });
@@ -100,10 +102,10 @@ class MessageBubble extends ConsumerStatefulWidget {
   /// id: what the chapter rail finds it by.
   final GlobalKey Function(String id)? steerKey;
 
-  /// Where a compaction took over the reply while it was still being written:
-  /// the divider is drawn after the parts it covered, and what follows reads
-  /// below it.
-  final CompactionCut? cut;
+  /// What the reply draws between its parts: the divider of a compaction that
+  /// took it over, and the marks on the chat's tracked work that landed in it,
+  /// each after the parts it followed.
+  final List<MessageInsert> inserts;
 
   /// The open find query, when the bar is up: every occurrence is highlighted
   /// behind the words, and the one [FindQuery.bubble] and
@@ -137,7 +139,8 @@ class _MessageBubbleState extends ConsumerState<MessageBubble> {
   @override
   void didUpdateWidget(MessageBubble old) {
     super.didUpdateWidget(old);
-    if (!identical(old.message, widget.message) || old.cut != widget.cut) {
+    if (!identical(old.message, widget.message) ||
+        !listEquals(old.inserts, widget.inserts)) {
       _layout = _layoutOf();
     }
   }
@@ -202,7 +205,7 @@ class _MessageBubbleState extends ConsumerState<MessageBubble> {
     widget.message,
     chatId: widget.chatId,
     catalog: ref.read(activityCatalogProvider),
-    cut: widget.cut,
+    inserts: widget.inserts,
   );
 
   @override
@@ -484,6 +487,7 @@ class _MessageBubbleState extends ConsumerState<MessageBubble> {
           // Not part of what the message says, so a drag across the reply
           // leaves the caption off the clipboard.
           CompactionBlock(:final summary) => _label(CompactionDivider(summary)),
+          WorkBlock(:final row) => _label(MarkRow(row)),
           SteerBlock() => Align(
             key: widget.steerKey?.call(block.message.id),
             alignment: Alignment.centerRight,

@@ -14,9 +14,9 @@ import "message.dart"
         NoticeSaid,
         ProseSaid,
         Said,
-        SteerBlock,
-        cutOfMessage;
+        SteerBlock;
 import "reader.dart" show SettingReader;
+import "transcript.dart" show insertsOf;
 
 /// One place the query matched in what the conversation draws.
 ///
@@ -84,7 +84,7 @@ List<FindMatch> findInChat(
       message,
       chatId: chat.state.id,
       catalog: catalog,
-      cut: cutOfMessage(chat, message),
+      inserts: insertsOf(chat, message),
     ).blocks(reader, MessageMoment.still);
     for (final block in blocks) {
       // Only what is drawn as a bubble is searched: a reply's own, or a steer's.

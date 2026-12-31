@@ -4,6 +4,8 @@ import "package:entoli_core/model/reaction.dart";
 import "package:entoli_core/model/system_notification.dart";
 import "package:entoli_core/transcript/activities/records.dart";
 import "package:entoli_core/transcript/activity.dart";
+import "package:entoli_core/transcript/message.dart"
+    show CompactionInsert, MarkInsert;
 import "package:entoli_core/transcript/transcript.dart";
 
 import "../../fakes.dart";
@@ -138,13 +140,14 @@ void main() {
     final inside = Transcript.of("c", withCut(1)).rows;
     expect(inside.whereType<CompactionRow>(), isEmpty);
     final row = inside.whereType<MessageRow>().last;
-    expect(row.cut?.summary, "The work so far.");
-    expect(row.cut?.covered, 1);
+    final cut = row.inserts.single as CompactionInsert;
+    expect(cut.summary, "The work so far.");
+    expect(cut.after, 1);
 
     // A marker taken between turns covers no part of the reply: it is a row
     // under the whole of it.
     final whole = Transcript.of("c", withCut(null)).rows;
-    expect(whole.whereType<MessageRow>().last.cut, isNull);
+    expect(whole.whereType<MessageRow>().last.inserts, isEmpty);
     expect(whole.last, isA<CompactionRow>());
 
     // A cut the reply has not written past yet is held at its end, so the
@@ -152,8 +155,61 @@ void main() {
     for (final covered in [2, 3]) {
       final rows = Transcript.of("c", withCut(covered)).rows;
       expect(rows.whereType<CompactionRow>(), isEmpty);
-      expect(rows.whereType<MessageRow>().last.cut?.covered, 2);
+      final insert = rows.whereType<MessageRow>().last.inserts.single;
+      expect((insert as CompactionInsert).after, 2);
     }
+  });
+
+  test("a change to the chat's work that landed inside a reply is its own", () {
+    const mark = PlanMark(
+      afterMessageId: "r",
+      change: PlanChange.activated,
+      title: "Ship it",
+      afterParts: 1,
+    );
+    Chat withMark(int parts, {PlanMark? placed}) => Chat(
+      state: makeState("c"),
+      messages: [
+        Message(
+          id: "r",
+          role: MessageRole.assistant,
+          createdAt: DateTime(2026),
+          parts: [
+            const MessagePart.toolCall(
+              toolCall: ToolCall(id: "c1", name: "present_plan"),
+            ),
+            for (var i = 1; i < parts; i++) MessagePart.text(text: "said $i"),
+          ],
+        ),
+      ],
+      planMarks: [placed ?? mark],
+    );
+
+    // Mid-reply: the label is drawn after the call that accepted it, whether
+    // or not the reply has written past it yet.
+    for (final count in [1, 2, 3]) {
+      final rows = Transcript.of("c", withMark(count)).rows;
+      expect(rows.whereType<PlanRow>(), isEmpty);
+      final insert =
+          rows.whereType<MessageRow>().single.inserts.single as MarkInsert;
+      expect(insert.after, 1);
+      expect((insert.row as PlanRow).mark, mark);
+    }
+
+    // A mark with no place of its own stands after the whole message.
+    final whole = Transcript.of(
+      "c",
+      withMark(
+        2,
+        placed: const PlanMark(
+          afterMessageId: "r",
+          change: PlanChange.activated,
+          title: "Ship it",
+        ),
+      ),
+    ).rows;
+    expect(whole.whereType<MessageRow>().single.inserts, isEmpty);
+    expect(whole.last, isA<PlanRow>());
   });
 
   test("a notification is drawn without its tags", () {

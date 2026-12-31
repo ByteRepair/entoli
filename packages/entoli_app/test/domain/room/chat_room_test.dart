@@ -15,7 +15,10 @@ import "package:entoli_core/model/models.dart"
         JobEnd,
         MessageParts,
         MessageRole,
+        PlanChange,
         Retraction,
+        ToolCall,
+        ToolResult,
         VoiceExchange,
         jobEndedEvent;
 import "package:entoli_core/model/reaction.dart";
@@ -27,6 +30,8 @@ import "package:entoli_core/model/room/roster.dart";
 import "package:entoli_core/model/room/chat_room.dart";
 import "package:entoli_core/model/room/room_state.dart";
 import "package:entoli_core/model/sub_agents.dart";
+import "package:entoli_core/transcript/message.dart"
+    show CompactionInsert, MarkInsert;
 import "package:entoli_core/transcript/transcript.dart";
 
 import "../../fakes.dart";
@@ -202,13 +207,51 @@ void main() {
       final rows = Transcript.of(chat.state.id, chat).rows;
       expect(rows.whereType<CompactionRow>(), isEmpty);
       final row = rows.whereType<MessageRow>().last;
-      expect(row.cut?.summary, "The work so far.");
-      expect(row.cut?.covered, 1);
+      final cut = row.inserts.single as CompactionInsert;
+      expect(cut.summary, "The work so far.");
+      expect(cut.after, 1);
 
       // A reload reads the same marker off the log.
       final reopened = await app.repo.openChat(chat.state.id);
       expect(reopened.compactions.single.upToMessageId, reply.id);
       expect(reopened.compactions.single.coveredParts, 1);
+    },
+  );
+
+  test(
+    "a plan accepted mid-reply is recorded where in the reply it started",
+    () async {
+      app.backend.scriptedEvents = const [
+        ResponseStart("r1"),
+        TextDelta("Putting it to you."),
+        ToolCallEvent(ToolCall(id: "c1", name: "present_plan")),
+        PlanEvent(PlanChange.activated, title: "Ship it"),
+        ToolResultEvent(ToolResult(callId: "c1", returnCode: 0, output: "Go.")),
+        TextDelta("Working on it."),
+        DoneEvent(),
+      ];
+      final (room, host) = await openRoom();
+      await room.send("present it");
+      await waitFor(() => host.settled == 1, what: "the settle");
+
+      final chat = room.state.chat!;
+      final reply = chat.messages.last;
+      // The label follows the call Go accepted, before what was said after it.
+      final mark = chat.planMarks.single;
+      expect(mark.afterMessageId, reply.id);
+      expect(mark.afterParts, 2);
+      expect(reply.parts, hasLength(4));
+
+      final rows = Transcript.of(chat.state.id, chat).rows;
+      expect(rows.whereType<PlanRow>(), isEmpty);
+      final insert =
+          rows.whereType<MessageRow>().last.inserts.single as MarkInsert;
+      expect(insert.after, 2);
+      expect((insert.row as PlanRow).mark, mark);
+
+      // A reload reads the same place off the log.
+      final reopened = await app.repo.openChat(chat.state.id);
+      expect(reopened.planMarks.single.afterParts, 2);
     },
   );
 

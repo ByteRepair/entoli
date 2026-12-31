@@ -7,7 +7,8 @@ import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/room/room_state.dart"
     show CompactionFailed, CompactionRefused;
 import "package:entoli_core/transcript/activity.dart" show TranscriptHandOff;
-import "package:entoli_core/transcript/message.dart" show CompactionCut;
+import "package:entoli_core/transcript/message.dart"
+    show CompactionInsert, MessageInsert;
 import "package:entoli_core/transcript/transcript.dart";
 import "package:entoli_core/view/chat/activity/card.dart" show ActivityCard;
 import "package:entoli_core/view/chat/widgets/compaction_divider.dart"
@@ -32,17 +33,18 @@ class _RecordingHandOff implements TranscriptHandOff {
   dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError();
 }
 
-/// The reply [message] in a bubble, [cut] where a marker cut inside it.
+/// The reply [message] in a bubble, [inserts] where something is drawn inside
+/// it.
 Future<void> showBubble(
   WidgetTester tester,
   Message message, {
-  CompactionCut? cut,
+  List<MessageInsert> inserts = const [],
 }) => tester.pumpWidget(
   ProviderScope(
     overrides: transcriptOverrides,
     child: MaterialApp(
       home: Scaffold(
-        body: MessageBubble(chatId: "c1", message: message, cut: cut),
+        body: MessageBubble(chatId: "c1", message: message, inserts: inserts),
       ),
     ),
   ),
@@ -123,7 +125,7 @@ void main() {
     await showBubble(
       tester,
       message,
-      cut: const CompactionCut(summary: summary, covered: 1),
+      inserts: const [CompactionInsert(summary: summary, after: 1)],
     );
 
     expect(dy(tester, "First part."), lessThan(dividerAt(tester)));
@@ -146,7 +148,9 @@ void main() {
     Future<void> show(Message message) => showBubble(
       tester,
       message,
-      cut: const CompactionCut(summary: "The handover so far.", covered: 2),
+      inserts: const [
+        CompactionInsert(summary: "The handover so far.", after: 2),
+      ],
     );
 
     await show(reply(["First part.", "Second part."]));

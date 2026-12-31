@@ -33,11 +33,13 @@ final class GoalChanges
     String afterMessageId,
     String objective, {
     String? reason,
+    int? afterParts,
   }) => GoalRecord(
     afterMessageId: afterMessageId,
     change: change,
     objective: objective,
     reason: reason,
+    afterParts: afterParts,
   );
 
   @override
@@ -46,11 +48,15 @@ final class GoalChanges
     reason: null,
   ));
 
-  /// A turn's review moved the goal: recorded after the reply [after].
-  void moved(GoalEvent event, {required String after}) => unawaited(
-    write(event.change, (
-      detail: event.objective,
-      reason: event.reason,
-    ), after: after),
-  );
+  /// A turn's review moved the goal: recorded after the reply [after], after
+  /// [afterParts] of its parts where it landed mid-reply.
+  void moved(GoalEvent event, {required String after, int? afterParts}) =>
+      unawaited(
+        write(
+          event.change,
+          (detail: event.objective, reason: event.reason),
+          after: after,
+          afterParts: afterParts,
+        ),
+      );
 }
