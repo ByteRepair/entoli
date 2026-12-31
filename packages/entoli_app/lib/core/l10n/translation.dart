@@ -19,4 +19,5 @@ extension AppTranslated on Translations {
   AppTranslations$devices$en get devices => _app.devices;
   AppTranslations$library$en get library => _app.library;
   AppTranslations$mcp$en get mcp => _app.mcp;
+  AppTranslations$tutorial$en get tutorial => _app.tutorial;
 }

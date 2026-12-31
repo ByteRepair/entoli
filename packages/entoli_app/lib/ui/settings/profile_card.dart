@@ -1,10 +1,14 @@
 import "package:clock/clock.dart";
+import "package:entoli_core/view/edition.dart" show Corners;
 import "package:entoli_core/view/translation.dart";
+import "package:entoli_core/view/widgets/anchor.dart" show Anchor;
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
 import "../../app/profile_summary.dart";
 import "../../providers.dart";
+import "../anchor_ids.dart";
+import "settings_category.dart";
 
 class ProfileCard extends ConsumerWidget {
   const ProfileCard({super.key, required this.selected, required this.onTap});
@@ -41,32 +45,36 @@ class ProfileCard extends ConsumerWidget {
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-      child: Material(
-        color: selected
-            ? colours.secondaryContainer
-            : colours.surfaceContainerHigh,
-        borderRadius: BorderRadius.circular(16),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Row(
-              children: [
-                const ProfileFigure(size: 56),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      line(summary.name, theme.textTheme.titleMedium!),
-                      line(summary.age, small),
-                      line(summary.religion, small),
-                      line(summary.profession, small, lines: 2),
-                    ],
+      child: Anchor(
+        id: settingsCategoryAnchor(SettingsCategory.profile),
+        radius: Corners.composer,
+        child: Material(
+          color: selected
+              ? colours.secondaryContainer
+              : colours.surfaceContainerHigh,
+          borderRadius: BorderRadius.circular(Corners.composer),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Row(
+                children: [
+                  const ProfileFigure(size: 56),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        line(summary.name, theme.textTheme.titleMedium!),
+                        line(summary.age, small),
+                        line(summary.religion, small),
+                        line(summary.profession, small, lines: 2),
+                      ],
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

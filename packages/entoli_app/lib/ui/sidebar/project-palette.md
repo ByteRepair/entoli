@@ -36,3 +36,13 @@ would be a project that asks nothing. Create is the one pick run in the
 palette: it waits there, spinning, until the project is made — on a paired
 device, until that device lists it — and the palette closes after, or says it
 could not be made.
+
+The rows, the list they make, the New Project button and the new-project
+page's controls carry the tutorial's anchors (`ui/anchor_ids.dart`), so a step
+can point at any of them without the palette knowing the steps. So do the
+switcher itself, the workspace, memories and settings buttons beside it, and
+the project settings page — its body and its Delete Project button. The page
+lays its rows out whole rather than lazily, so the delete button below the fold
+is there to point at. The new-project page publishes whether the typed name is
+one a project can be made with (`NewProjectNamed`), for what sits under it and
+for the Create button alike.

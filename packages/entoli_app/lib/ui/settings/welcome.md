@@ -107,3 +107,14 @@ Entoli" chat in the default project and leaves settings for it
 composed like any `/skill` message so the skill's instructions ride every later
 turn without a system record, and the skill's greeting as a finished assistant
 turn under it.
+
+**The tutorial follows the tour.** `openFirstRun` calls `openTutorialIfNeeded`
+(`packages/entoli_app/lib/ui/tutorial.dart`) after the tour (or the model page
+where a migration reopened it) and on any launch where `tutorialFinished` in
+`settings.json` is false, so leaving it unfinished asks again on the next
+launch. Finished or skipped, the flag is written true; finishing also opens the
+welcome party chat the tour made, so the hand-off ends where it began. Replaying
+the tour from Settings runs the tutorial regardless of the flag when Done is
+pressed, so the tutorial follows a replay too.
+Its steps are `tutorialStepsProvider`'s, and the widgets they point at carry
+the `Anchor` ids of `packages/entoli_app/lib/ui/anchor_ids.dart`.

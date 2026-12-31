@@ -5,10 +5,13 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_riverpod/misc.dart" show ProviderListenable;
 import "package:entoli_core/model/availability.dart";
 import "package:entoli_core/model/builtin_project.dart";
+import "package:entoli_core/model/l10n/translation.dart" show Phrase;
 import "package:entoli_core/model/project.dart";
 import "package:entoli_core/view/chat/plan_page.dart";
 import "package:entoli_core/view/translation.dart";
+import "package:entoli_core/view/ui_hold.dart" show UiHold;
 
+import "../core/l10n/translation.dart";
 import "app_command.dart";
 import "../app/chat_session.dart";
 import "../app/devices/chat.dart";
@@ -101,7 +104,12 @@ class Commands {
   /// What the menus are greyed and labelled by.
   final AppFacts facts;
 
-  Availability availability(AppItem item) => availabilityOf(item, facts);
+  static final _held = Unavailable(
+    Phrase((tr) => tr.shell.somethingIsOpenOverTheApp),
+  );
+
+  Availability availability(AppItem item) =>
+      UiHold.held ? _held : availabilityOf(item, facts);
 
   /// [item]'s title, saying which way a toggle goes.
   String label(AppItem item) => titleOf(item, facts).said(context.tr);

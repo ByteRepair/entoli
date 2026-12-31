@@ -106,6 +106,7 @@ class AppSettings {
     int? responseLength,
     bool? licenceAccepted,
     bool? providerSet,
+    bool? tutorialFinished,
     bool? autoUpdate,
     bool? updateIndicators,
     String? agentBrowser,
@@ -196,6 +197,7 @@ class AppSettings {
       ..set(SettingKeys.responseLength, responseLength)
       ..set(SettingKeys.licenceAccepted, licenceAccepted)
       ..set(SettingKeys.providerSet, providerSet)
+      ..set(SettingKeys.tutorialFinished, tutorialFinished)
       ..set(SettingKeys.autoUpdate, autoUpdate)
       ..set(SettingKeys.updateIndicators, updateIndicators)
       ..set(SettingKeys.agentBrowser, agentBrowser)
@@ -505,6 +507,10 @@ class AppSettings {
 
   bool get providerSet => doc.of(SettingKeys.providerSet);
   set providerSet(bool value) => doc.set(SettingKeys.providerSet, value);
+
+  bool get tutorialFinished => doc.of(SettingKeys.tutorialFinished);
+  set tutorialFinished(bool value) =>
+      doc.set(SettingKeys.tutorialFinished, value);
 
   bool get autoUpdate => doc.of(SettingKeys.autoUpdate);
   set autoUpdate(bool value) => doc.set(SettingKeys.autoUpdate, value);

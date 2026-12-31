@@ -18,6 +18,9 @@ dependencies:
   # The chat as data and on screen, which the share viewer runs too.
   entoli_core:
     path: ../entoli_core
+  # The guided tutorial's floating guide windows.
+  entoli_tutorial:
+    path: ../entoli_tutorial
   # Voice mode's engines, the microphone and the speaker.
   entoli_voice:
     path: ../entoli_voice

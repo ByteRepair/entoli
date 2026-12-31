@@ -13,9 +13,11 @@ import "package:entoli_app/ui/voice/voice_dock.dart" show VoiceDock;
 import "package:entoli_app/app/sidebar/sidebar_project.dart" show pinnedHeading;
 import "package:entoli_app/ui/sidebar/sidebar.dart";
 import "package:entoli_app/ui/selection.dart";
+import "package:entoli_app/providers.dart" show appSettingsProvider;
 import "package:entoli_core/model/l10n/translation.dart" show Phrase;
 import "package:entoli_core/view/chat/widgets/conversation_view.dart";
 import "package:entoli_core/view/theme.dart";
+import "package:entoli_tutorial/entoli_tutorial.dart" show TutorialGuide;
 import "package:entoli_app/core/l10n/translation.dart";
 
 import "../fakes.dart";
@@ -29,11 +31,17 @@ void main() {
 
   // The tour opens over the shell on a first run; every test here is about the
   // shell, so they all arrive past it.
-  Future<void> pumpAt(WidgetTester tester, Size size) async {
+  Future<void> pumpAt(
+    WidgetTester tester,
+    Size size, {
+    bool tutorialFinished = true,
+  }) async {
     useWindow(tester, size);
     await io(
       tester,
-      () => app.seedSettings(AppSettings(licenceAccepted: true)),
+      () => app.seedSettings(
+        AppSettings(licenceAccepted: true, tutorialFinished: tutorialFinished),
+      ),
     );
     await app.pump(tester, const AppShell());
     await tester.pump();
@@ -87,7 +95,9 @@ void main() {
     // Settings first: the chat's create reads the settings, which builds the
     // notifier against whatever is on disk at that moment.
     await io(tester, () async {
-      await app.seedSettings(AppSettings(licenceAccepted: true));
+      await app.seedSettings(
+        AppSettings(licenceAccepted: true, tutorialFinished: true),
+      );
       await app.seedChat(title: "old chat");
     });
     await pumpAt(tester, const Size(500, 900));
@@ -236,6 +246,32 @@ void main() {
 
       await chord(tester, LogicalKeyboardKey.keyS, alt: true);
       expect(find.byType(Sidebar), findsOneWidget);
+    });
+
+    testWidgets("the tutorial owns the keyboard while it runs", (tester) async {
+      await pumpAt(tester, const Size(1200, 800), tutorialFinished: false);
+      expect(find.byType(TutorialGuide), findsOneWidget);
+
+      await io(tester, () => app.openSomeChat());
+      app.container
+          .read(selectedProjectProvider.notifier)
+          .select(localProject(AnonymousProject().dir));
+      await settleIo(tester);
+
+      await chord(tester, LogicalKeyboardKey.keyN);
+
+      expect(app.container.read(selectedChatIdProvider), isNotNull);
+      expect(
+        app.container.read(selectedProjectProvider),
+        localProject(AnonymousProject().dir),
+      );
+
+      await tester.tap(find.byIcon(Icons.close));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, "Skip"));
+      await settleIo(tester);
+      expect(find.byType(TutorialGuide), findsNothing);
+      expect(app.container.read(appSettingsProvider).tutorialFinished, isTrue);
     });
   });
 

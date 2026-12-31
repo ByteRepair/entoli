@@ -12,6 +12,7 @@ import "../../app/sidebar/sidebar_data.dart";
 import "../../app/sidebar/sidebar_project.dart";
 import "../../core/l10n/translation.dart";
 import "../../providers.dart";
+import "../anchor_ids.dart";
 import "../app_command.dart";
 import "../chat_actions.dart";
 import "../marketplace/marketplace_page.dart";
@@ -22,6 +23,7 @@ import "../widgets/nothing.dart";
 import "../widgets/search_field.dart";
 import "package:entoli_core/view/widgets/context_menu_region.dart";
 import "package:entoli_core/view/edition.dart" show Corners;
+import "package:entoli_core/view/widgets/anchor.dart" show Anchor;
 import "package:entoli_core/view/widgets/paper.dart";
 import "package:entoli_core/view/widgets/paper_slip.dart";
 import "chat_indicator.dart";
@@ -72,15 +74,20 @@ class _SidebarState extends ConsumerState<Sidebar> {
     List<Project> everywhere,
   ) => [
     if (project.hasWorkspace)
-      IconButton(
-        icon: const Icon(Icons.folder_outlined),
-        tooltip: context.tr.shell.projectWorkspace(
-          project: projectName(context.tr, project.name),
+      Anchor(
+        id: projectWorkspaceAnchor,
+        radius: Corners.control,
+        child: IconButton(
+          icon: const Icon(Icons.folder_outlined),
+          tooltip: context.tr.shell.projectWorkspace(
+            project: projectName(context.tr, project.name),
+          ),
+          onPressed: () => openProjectWorkspace(context, ref, project.at),
         ),
-        onPressed: () => openProjectWorkspace(context, ref, project.at),
       ),
     if (ref.watch(project.hasMemories))
       _ProjectPageButton(
+        anchor: projectMemoriesAnchor,
         icon: Icons.psychology_outlined,
         tooltip: context.tr.shell.memories,
         places: everywhere,
@@ -88,6 +95,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
       ),
     if (project.hasSettings)
       _ProjectPageButton(
+        anchor: projectSettingsButtonAnchor,
         icon: Icons.settings,
         tooltip: context.tr.shell.projectSettings,
         places: everywhere,
@@ -159,12 +167,15 @@ class _SidebarState extends ConsumerState<Sidebar> {
 /// where there is one, else a menu of the devices to open it on.
 class _ProjectPageButton extends ConsumerWidget {
   const _ProjectPageButton({
+    required this.anchor,
     required this.icon,
     required this.tooltip,
     required this.places,
     required this.open,
   });
 
+  /// The id the button's anchor carries.
+  final String anchor;
   final IconData icon;
   final String tooltip;
   final List<Project> places;
@@ -172,27 +183,30 @@ class _ProjectPageButton extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final Widget button;
     if (places.length == 1) {
-      return IconButton(
+      button = IconButton(
         icon: Icon(icon),
         tooltip: tooltip,
         onPressed: () => open(context, places.single.at),
       );
-    }
-    return PopupMenuButton<ProjectRef>(
-      icon: Icon(icon),
-      tooltip: tooltip,
-      onSelected: (at) => open(context, at),
-      itemBuilder: (context) => [
-        for (final place in places)
-          PopupMenuItem(
-            value: place.at,
-            child: Text(
-              ref.read(place.device.name) ?? context.tr.devices.thisDevice,
+    } else {
+      button = PopupMenuButton<ProjectRef>(
+        icon: Icon(icon),
+        tooltip: tooltip,
+        onSelected: (at) => open(context, at),
+        itemBuilder: (context) => [
+          for (final place in places)
+            PopupMenuItem(
+              value: place.at,
+              child: Text(
+                ref.read(place.device.name) ?? context.tr.devices.thisDevice,
+              ),
             ),
-          ),
-      ],
-    );
+        ],
+      );
+    }
+    return Anchor(id: anchor, radius: Corners.control, child: button);
   }
 }
 
@@ -511,35 +525,39 @@ class _ProjectMenu extends ConsumerWidget {
     final group = ref.watch(shownProjectProvider);
     return Tooltip(
       message: context.tr.shell.switchProject,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(12),
-        onTap: () => showProjectPalette(context, ref),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-          child: Row(
-            children: [
-              Icon(
-                group.deviceName == null
-                    ? projectGlyph(group.name)
-                    : remoteGlyph,
-                size: 22,
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  group.label(context.tr),
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.titleMedium
-                      ?.copyWith(fontWeight: FontWeight.bold)
-                      .merge(projectLabelStyle(group.omada)),
+      child: Anchor(
+        id: projectSwitcherAnchor,
+        radius: Corners.control,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(Corners.control),
+          onTap: () => showProjectPalette(context, ref),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+            child: Row(
+              children: [
+                Icon(
+                  group.deviceName == null
+                      ? projectGlyph(group.name)
+                      : remoteGlyph,
+                  size: 22,
                 ),
-              ),
-              Icon(
-                Icons.unfold_more,
-                size: 20,
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ],
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    group.label(context.tr),
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleMedium
+                        ?.copyWith(fontWeight: FontWeight.bold)
+                        .merge(projectLabelStyle(group.omada)),
+                  ),
+                ),
+                Icon(
+                  Icons.unfold_more,
+                  size: 20,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ],
+            ),
           ),
         ),
       ),

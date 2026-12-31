@@ -1,4 +1,6 @@
 import "package:entoli_core/model/l10n/translation.dart";
+import "package:entoli_core/view/edition.dart" show Corners;
+import "package:entoli_core/view/widgets/anchor.dart" show Anchor;
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
@@ -16,6 +18,7 @@ import "package:entoli_core/model/tristate.dart";
 import "package:entoli_core/view/translation.dart";
 import "../../core/l10n/translation.dart";
 import "../../providers.dart";
+import "../anchor_ids.dart" show chatWorkspaceAnchor;
 import "../settings/llm_settings.dart" show ApproveModeChoice;
 import "../settings/scoped.dart";
 import "../settings/terminal_settings.dart" show SandboxSettings;
@@ -198,13 +201,17 @@ class _ChatSettingsPageState extends ConsumerState<ChatSettingsPage> {
                     said: tr.chat.copiedChatId,
                   ),
                   if (!frozen)
-                    OpenerRow(
-                      icon: Icons.folder_outlined,
-                      title: tr.chat.chatWorkspace,
-                      onTap: () => openChatWorkspace(
-                        context,
-                        chatId: chatId,
-                        project: draft.project,
+                    Anchor(
+                      id: chatWorkspaceAnchor,
+                      radius: Corners.row,
+                      child: OpenerRow(
+                        icon: Icons.folder_outlined,
+                        title: tr.chat.chatWorkspace,
+                        onTap: () => openChatWorkspace(
+                          context,
+                          chatId: chatId,
+                          project: draft.project,
+                        ),
                       ),
                     ),
                   OpenerRow(

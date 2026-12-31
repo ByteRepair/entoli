@@ -261,6 +261,7 @@ abstract final class SettingKeys {
     responseLength,
     licenceAccepted,
     providerSet,
+    tutorialFinished,
     autoUpdate,
     updateIndicators,
     showAdvanced,
@@ -1030,6 +1031,14 @@ abstract final class SettingKeys {
     "providerSet",
     reach: SettingReach.thisDevice,
     fallback: true,
+  );
+
+  /// Whether the guided tutorial was finished or skipped. A launch where this
+  /// is off shows it, so leaving in the middle asks again.
+  static const tutorialFinished = BoolSetting(
+    "tutorialFinished",
+    reach: SettingReach.thisDevice,
+    fallback: false,
   );
 
   /// Whether the app checks the latest release at startup and puts the newer

@@ -25,10 +25,49 @@ chat's state changes with each message that lands. `Commands.read` is
 the same taken at a key or a click, which `run` acts on.
 `availability` is the one answer to whether a command can run now, and why
 not — the keys, the menus and Shortcuts all ask it, the menus reading only
-whether. A command is not `anywhere` unless it opens one of the
-app's own pages, and the rest only run with the chat pane in front: they act
-on what it shows, and a page pushed over it is hiding that. Settings over
-Settings replaces it rather than stacking a second.
+whether. While something holds the app (`UiHold.held`, the core's, which the
+tutorial takes while it is up) every command is unavailable, and `runKey`
+swallows only the app's own shortcuts, so plain typing still reaches a field the
+surface lets the user into; the menu bar listens to the hold so it greys
+alongside. The tutorial's steps, the copy and the app events they wait on are
+`ui/tutorial.dart`'s, and the anchor ids they point at are
+`ui/anchor_ids.dart`'s, named for the widget they mark, so a widget carrying
+one needs nothing of the steps. Each step is one interaction, lighting and
+letting through only what that interaction needs; steps are grouped into ten
+chapters (`TutorialStep.chapter`), which is the count the guide shows. Each composer menu entry
+carries two: its own and the whole menu's, whose box is the one covering them
+all. The steps that point into the `+` menu keep it up: the composer menu step
+opens it, the agents step reopens it where the guide is walked back to from the
+agents menu (the pick cleared away first), and the skills step empties the
+composer the pick left a trigger in and opens it again. The chat step closes it
+again where the guide is walked back to it. The Settings steps come after the
+composer's: the step that opens it empties the composer, closing the menu the
+pick left, and pushes the route, the ones after point at a category in its list
+(the profile card for Profile) and are blocked, and a step on the chat closes
+Settings again when the guide is walked back to it. The guide scrolls a row
+below the fold into view, which is why the categories list lays every row out.
+The project steps end it: the sidebar's project switcher is lit and live, the
+palette it opens is pointed at (its whole list of project rows, then the Anon
+row, then My Team) and blocked, the New Project button is live and opens the
+new-project page, whose two fields are live until the name is one a project can
+be made with (the step only suggests one), and the step after that lights the
+Omada switch and the Create button but keeps only the button live
+(`TutorialStep.live`). Making the project writes a `Plan` chat into it — a
+prompt and Athena's reply, no turn run — and opens it, and the steps left point
+at that chat: its title bar is live and opens the chat settings, whose chat
+workspace row is blocked, then the sidebar's project workspace and memories
+buttons, then the project settings button, live and opening the panel whose
+body is blocked, then Delete Project live with the confirmation dialog's own
+button (`dialogConfirmAnchor`, the core's) along with it, and finally the new
+chat the deletion leaves, blocked but for Finish, which ends the tour, opens
+the Entoli welcome party chat (the newest chat with no project and the welcome
+chat's title), and records the tutorial as finished. Skipping records it too.
+The tour runs once, when it has not been finished; replaying it from Settings
+runs it regardless (`openTutorialIfNeeded(…, force: true)`), so it records
+itself again. Finishing clears no draft. A command is not `anywhere` unless
+it opens one of the app's own pages, and the rest only run with the chat pane
+in front: they act on what it shows, and a page pushed over it is hiding that.
+Settings over Settings replaces it rather than stacking a second.
 
 The commands that act on one chat — pin, rename, move, delete — are
 `chatCommands`, run on a given chat by `runOnChat` (`chat_actions.dart`): the

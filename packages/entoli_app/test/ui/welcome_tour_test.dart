@@ -41,6 +41,7 @@ import "package:entoli_app/ui/settings/settings_category.dart";
 import "package:entoli_app/ui/settings/settings_page.dart";
 import "package:entoli_app/ui/settings/welcome_page.dart";
 import "package:entoli_app/ui/widgets/checkbox_card.dart";
+import "package:entoli_tutorial/entoli_tutorial.dart" show TutorialGuide;
 import "package:entoli_app/ui/settings/provider_page.dart"
     show KeyedProviderPage;
 import "package:entoli_app/ui/settings/providers_editor.dart"
@@ -554,7 +555,48 @@ void main() {
         );
         expect(chat.messages.first.plainText, "/entoli-welcome-party");
         expect(chat.messages.last.plainText, contains("What's your name?"));
+        await settleUntil(
+          tester,
+          () => find.byType(TutorialGuide).evaluate().isNotEmpty,
+          what: "the tutorial",
+        );
       });
+
+      testWidgets(
+        "finishing the tour opens the tutorial over the welcome chat",
+        (tester) async {
+          await app.pump(tester, const _Shell());
+          await next(tester, 2);
+          await accept(tester);
+          await tester.tap(button("Done"));
+          await settleUntil(
+            tester,
+            () => find.byType(WelcomeTour).evaluate().isEmpty,
+            what: "the tour leaving",
+          );
+          await settleUntil(
+            tester,
+            () => find.byType(TutorialGuide).evaluate().isNotEmpty,
+            what: "the tutorial",
+          );
+
+          expect(settings().licenceAccepted, isTrue);
+          expect(settings().tutorialFinished, isFalse);
+          final id = app.container.read(selectedChatIdProvider);
+          final chat = await io(tester, () => app.repo.openChat(id!));
+          expect(chat.state.title, "Welcome to Entoli");
+
+          await tester.tap(find.byIcon(Icons.close));
+          await tester.pumpAndSettle();
+          await tester.tap(find.widgetWithText(FilledButton, "Skip"));
+          await settleUntil(
+            tester,
+            () => find.byType(TutorialGuide).evaluate().isEmpty,
+            what: "the tutorial leaving",
+          );
+          expect(settings().tutorialFinished, isTrue);
+        },
+      );
     });
   });
 
@@ -569,7 +611,9 @@ void main() {
       app = TestApp.create();
       await io(
         tester,
-        () => app.seedSettings(AppSettings(licenceAccepted: true)),
+        () => app.seedSettings(
+          AppSettings(licenceAccepted: true, tutorialFinished: true),
+        ),
       );
       await app.pump(tester, const _Shell());
       expect(find.byType(WelcomePage), findsNothing);
@@ -583,7 +627,11 @@ void main() {
       await io(
         tester,
         () => app.seedSettings(
-          AppSettings(licenceAccepted: true, providerSet: false),
+          AppSettings(
+            licenceAccepted: true,
+            providerSet: false,
+            tutorialFinished: true,
+          ),
         ),
       );
       await app.pump(tester, const _Shell());
@@ -621,7 +669,11 @@ void main() {
       await io(
         tester,
         () => app.seedSettings(
-          AppSettings(licenceAccepted: true, rootfsId: "alpine"),
+          AppSettings(
+            licenceAccepted: true,
+            rootfsId: "alpine",
+            tutorialFinished: true,
+          ),
         ),
       );
       await app.pump(tester, const _Shell(), settle: false);
@@ -833,7 +885,9 @@ void main() {
         );
         await io(
           tester,
-          () => app.seedSettings(AppSettings(licenceAccepted: true)),
+          () => app.seedSettings(
+            AppSettings(licenceAccepted: true, tutorialFinished: true),
+          ),
         );
         await app.pump(tester, const _Shell(), settle: false);
         await pumpUntil(tester, find.textContaining("the model catalog"));
@@ -855,7 +909,9 @@ void main() {
       );
       await io(
         tester,
-        () => app.seedSettings(AppSettings(licenceAccepted: true)),
+        () => app.seedSettings(
+          AppSettings(licenceAccepted: true, tutorialFinished: true),
+        ),
       );
       final plan = app.container.read(setupPlanProvider);
       expect(plan.steps.single, isA<ModelCatalogSetup>());

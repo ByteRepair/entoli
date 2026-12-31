@@ -1,0 +1,22 @@
+name: entoli_tutorial
+description: >
+  A guided tutorial shown as floating guide windows anchored to widgets on the
+  page, with the rest of the window dimmed and blocked.
+publish_to: none
+version: 0.1.0
+
+environment:
+  sdk: ^3.12.2
+
+resolution: workspace
+
+dependencies:
+  flutter:
+    sdk: flutter
+  entoli_core:
+    path: ../entoli_core
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0

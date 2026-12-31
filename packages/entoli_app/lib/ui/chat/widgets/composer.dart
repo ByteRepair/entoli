@@ -13,9 +13,16 @@ import "package:entoli_core/view/widgets/paper.dart";
 import "package:entoli_core/view/chat/widgets/code_style.dart";
 import "package:entoli_core/model/mime.dart" show pastedAttachment;
 import "package:entoli_core/view/translation.dart";
+import "package:entoli_core/view/widgets/anchor.dart" show Anchor;
 
 import "../../../core/l10n/translation.dart";
 import "../../../providers.dart";
+import "../../anchor_ids.dart"
+    show
+        composerFieldAnchor,
+        composerItemAnchor,
+        composerMenuAnchor,
+        composerSendAnchor;
 import "../../widgets/completion_field.dart";
 import "../../../app/composer.dart";
 import "composer_controller.dart";
@@ -128,6 +135,8 @@ class Composer extends ConsumerStatefulWidget {
 class ComposerState extends ConsumerState<Composer> {
   final GlobalKey<CompletionFieldState> _field = GlobalKey();
 
+  final GlobalKey<PopupMenuButtonState<ComposerAction>> _menu = GlobalKey();
+
   final FocusNode _focus = FocusNode();
 
   /// This build follows the model's shape, leaving Send's flips to the buttons'
@@ -212,6 +221,15 @@ class ComposerState extends ConsumerState<Composer> {
 
   void _submit({bool queue = false}) => _model.submit(queue: queue);
 
+  /// Opens the `+` menu, as tapping the button does.
+  void openMenu() => _menu.currentState?.showButtonMenu();
+
+  /// Empties what is composed, attachments included.
+  void clearDraft() {
+    _model.field.clear();
+    _model.unattachAll();
+  }
+
   /// How many lines the field grows to before it scrolls: two more per embed,
   /// each taller than a line, up to four of them.
   int get _maxLines => 6 + 2 * _model.embeds.clamp(0, 4);
@@ -247,26 +265,42 @@ class ComposerState extends ConsumerState<Composer> {
     _Plus entry,
   ) => PopupMenuItem(
     value: action,
-    child: Row(
-      mainAxisAlignment: entry.hint == null
-          ? MainAxisAlignment.start
-          : MainAxisAlignment.spaceBetween,
-      children: [
-        if (entry.icon case final icon?) ...[
-          Icon(icon, size: 18),
-          const SizedBox(width: 12),
-        ],
-        Text(entry.label.said(context.tr)),
-        if (entry.hint case final hint?) ...[
-          const SizedBox(width: 24),
-          Text(
-            hint,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
+    // The item's own padding sits inside the anchors, so one entry's box is
+    // its whole row and every entry's together are the whole menu.
+    padding: EdgeInsets.zero,
+    child: Anchor(
+      id: composerMenuAnchor,
+      radius: Corners.control,
+      child: Anchor(
+        id: composerItemAnchor(action),
+        child: SizedBox(
+          height: kMinInteractiveDimension,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Row(
+              mainAxisAlignment: entry.hint == null
+                  ? MainAxisAlignment.start
+                  : MainAxisAlignment.spaceBetween,
+              children: [
+                if (entry.icon case final icon?) ...[
+                  Icon(icon, size: 18),
+                  const SizedBox(width: 12),
+                ],
+                Text(entry.label.said(context.tr)),
+                if (entry.hint case final hint?) ...[
+                  const SizedBox(width: 24),
+                  Text(
+                    hint,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ],
             ),
           ),
-        ],
-      ],
+        ),
+      ),
     ),
   );
 
@@ -362,13 +396,23 @@ class ComposerState extends ConsumerState<Composer> {
                         // Each entry carries its action as its value, so it
                         // runs once the menu has closed rather than under it.
                         child: PopupMenuButton<ComposerAction>(
+                          key: _menu,
                           icon: const Icon(Icons.add),
                           tooltip: context.tr.chat.attachOrInsert,
+                          // Flush with its entries, whose boxes are anchored.
+                          menuPadding: EdgeInsets.zero,
                           onSelected: _run,
                           itemBuilder: _plusMenu,
                         ),
                       ),
-                      Expanded(child: field),
+                      Expanded(
+                        child: Anchor(
+                          id: composerFieldAnchor,
+                          // Sits 6 inside the composer's own 16, so concentric.
+                          radius: Corners.row,
+                          child: field,
+                        ),
+                      ),
                       if (_model.dictation case final dictation?)
                         Tucked(
                           shown: _model.offersDictation,
@@ -411,34 +455,38 @@ class ComposerState extends ConsumerState<Composer> {
                       // Empty field while the agent speaks is Stop; anything
                       // typed is Send, which the turn reads at its next step.
                       // The rule is the controller's.
-                      ListenableBuilder(
-                        listenable: _sendState,
-                        builder: (context, _) =>
-                            widget.binding.agentSpeaking &&
-                                !_model.canSend.value
-                            ? IconButton.filled(
-                                onPressed: () => _run(ComposerAction.stop),
-                                icon: const Icon(Icons.stop),
-                                tooltip: context.tr.common.stop,
-                              )
-                            : IconButton.filled(
-                                onPressed: _model.canSend.value
-                                    ? () => _run(ComposerAction.send)
-                                    : null,
-                                icon: Icon(
-                                  shell
-                                      ? Icons.play_arrow
-                                      : wired
-                                      ? Icons.auto_awesome
-                                      : Icons.send,
+                      Anchor(
+                        id: composerSendAnchor,
+                        radius: double.infinity,
+                        child: ListenableBuilder(
+                          listenable: _sendState,
+                          builder: (context, _) =>
+                              widget.binding.agentSpeaking &&
+                                  !_model.canSend.value
+                              ? IconButton.filled(
+                                  onPressed: () => _run(ComposerAction.stop),
+                                  icon: const Icon(Icons.stop),
+                                  tooltip: context.tr.common.stop,
+                                )
+                              : IconButton.filled(
+                                  onPressed: _model.canSend.value
+                                      ? () => _run(ComposerAction.send)
+                                      : null,
+                                  icon: Icon(
+                                    shell
+                                        ? Icons.play_arrow
+                                        : wired
+                                        ? Icons.auto_awesome
+                                        : Icons.send,
+                                  ),
+                                  tooltip: _model.mode
+                                      .sendLabel(
+                                        queues: _model.queues.value,
+                                        callback: _model.callback,
+                                      )
+                                      .said(context.tr),
                                 ),
-                                tooltip: _model.mode
-                                    .sendLabel(
-                                      queues: _model.queues.value,
-                                      callback: _model.callback,
-                                    )
-                                    .said(context.tr),
-                              ),
+                        ),
                       ),
                     ],
                   ),

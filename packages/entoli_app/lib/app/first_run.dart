@@ -516,26 +516,59 @@ class FirstRunSetup extends Notifier<SetupState> {
 /// `/entoli-welcome-party` skill is its first message, so its instructions
 /// reach every turn the way any skill message's do, its greeting under it.
 Future<void> finishWelcomeTour(ProviderContainer app) async {
-  final repo = app.read(chatRepositoryProvider);
   try {
     final tr = app.read(translationProvider);
-    final chat = await repo.createChat(title: tr.devices.welcomeToEntoli);
-    final greeting = Message(
-      id: const Uuid().v4(),
-      role: MessageRole.assistant,
-      createdAt: DateTime.now(),
-      parts: [MessagePart.text(text: _greeting.said(tr))],
+    final id = await seedAnsweredChat(
+      app,
+      title: tr.devices.welcomeToEntoli,
+      prompt: "/entoli-welcome-party",
+      reply: _greeting.said(tr),
     );
-    await repo.append(chat.state.id, [
-      ...recordsOf([repo.composeUserPrompt("/entoli-welcome-party"), greeting]),
-      ChatRecord.turnEnd(messageId: greeting.id, reason: TurnEnd.done),
-    ]);
     app.read(selectedProjectProvider.notifier).select(localProject(null));
-    app.read(selectedChatIdProvider.notifier).select(chat.state.id);
+    app.read(selectedChatIdProvider.notifier).select(id);
   } catch (e) {
     logFailure("welcome", "could not start the welcome chat", e);
   }
   await app.read(appSettingsProvider.notifier).finishTour();
+}
+
+/// Opens the newest welcome chat of the default project, where there is one:
+/// the welcome tour made it, and replaying the tour makes another.
+Future<void> openWelcomeChat(ProviderContainer app) async {
+  final repo = app.read(chatRepositoryProvider);
+  final title = app.read(translationProvider).devices.welcomeToEntoli;
+  ChatState? found;
+  for (final chat in await repo.listChats()) {
+    if (chat.project != null || chat.title != title) continue;
+    if (found == null || chat.updatedAt.isAfter(found.updatedAt)) found = chat;
+  }
+  if (found == null) return;
+  app.read(selectedProjectProvider.notifier).select(localProject(null));
+  app.read(selectedChatIdProvider.notifier).select(found.id);
+}
+
+/// A new chat holding [reply] to [prompt] as a finished turn, with no turn run
+/// for either. Returns its id.
+Future<String> seedAnsweredChat(
+  ProviderContainer app, {
+  String? title,
+  String? project,
+  required String prompt,
+  required String reply,
+}) async {
+  final repo = app.read(chatRepositoryProvider);
+  final chat = await repo.createChat(title: title, project: project);
+  final answer = Message(
+    id: const Uuid().v4(),
+    role: MessageRole.assistant,
+    createdAt: DateTime.now(),
+    parts: [MessagePart.text(text: reply)],
+  );
+  await repo.append(chat.state.id, [
+    ...recordsOf([repo.composeUserPrompt(prompt, project: project), answer]),
+    ChatRecord.turnEnd(messageId: answer.id, reason: TurnEnd.done),
+  ]);
+  return chat.state.id;
 }
 
 final _greeting = Phrase((tr) => tr.devices.helloWelcomeToEntoliIm);

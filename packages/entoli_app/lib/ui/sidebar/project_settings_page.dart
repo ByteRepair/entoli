@@ -7,11 +7,13 @@ import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/project.dart";
 import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/tristate.dart";
+import "package:entoli_core/view/edition.dart" show Corners;
 import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/busy.dart";
 import "package:entoli_core/view/widgets/dialogs.dart";
 import "package:entoli_core/view/widgets/page_bar.dart";
 import "package:entoli_core/view/workspace/workspace_page.dart";
+import "package:entoli_core/view/widgets/anchor.dart" show Anchor;
 
 import "../../app/devices/device.dart" show Access;
 import "../../app/devices/project.dart";
@@ -19,6 +21,8 @@ import "../../app/project_edits.dart";
 import "../../app/settings/scope.dart";
 import "../../core/l10n/translation.dart";
 import "../../providers.dart";
+import "../anchor_ids.dart"
+    show deleteProjectAnchor, dialogConfirmAnchor, projectSettingsPanelAnchor;
 import "../chat/widgets/view_only_bar.dart" show DeviceNotice;
 import "../memory/memory_page.dart";
 import "../profile/profile_page.dart";
@@ -63,7 +67,7 @@ class ProjectSettingsPage extends ConsumerWidget {
         title: tr.shell.projectSettingsTitle,
         subtitle: projectName(tr, project),
       ),
-      body: body,
+      body: Anchor(id: projectSettingsPanelAnchor, child: body),
     );
     final on = ref.watch(projectProvider(at));
     if (ref.watch(on.gone)) {
@@ -238,34 +242,44 @@ class ProjectSettingsPage extends ConsumerWidget {
       ),
       if (builtIn == null && !sharedOnly) ...[
         const Divider(),
-        DestructiveButton(
-          icon: Icons.delete,
-          label: tr.shell.deleteProject,
-          confirmTitle: tr.shell.deleteProjectQuestion,
-          confirmMessage: deleteProjectMessage(project, count, tr),
-          confirmOf: () async => (
-            message: deleteProjectMessage(project, await on.countChats(), tr),
-            confirmLabel: tr.common.delete,
+        Anchor(
+          id: deleteProjectAnchor,
+          radius: Corners.control,
+          child: DestructiveButton(
+            icon: Icons.delete,
+            label: tr.shell.deleteProject,
+            confirmTitle: tr.shell.deleteProjectQuestion,
+            confirmMessage: deleteProjectMessage(project, count, tr),
+            confirmOf: () async => (
+              message: deleteProjectMessage(project, await on.countChats(), tr),
+              confirmLabel: tr.common.delete,
+            ),
+            confirmAnchor: dialogConfirmAnchor,
+            onConfirmed: () => _delete(context, on),
           ),
-          onConfirmed: () => _delete(context, on),
         ),
       ],
     ];
     return page(
-      ListView(
+      // Laid out whole rather than lazily, so a row below the fold can be
+      // scrolled to.
+      SingleChildScrollView(
         padding: const EdgeInsets.only(bottom: 24),
-        children: [
-          if (ref.watch(on.device.name) case final name?)
-            DeviceNotice(
-              lives: tr.chat.thisProjectLivesOnDevice(device: name),
-              deviceName: name,
-              access: access,
-            ),
-          // What the device last said, readable and not written until it is
-          // back; row by row, so the list still scrolls.
-          for (final row in rows)
-            access == Access.readOnly ? AbsorbPointer(child: row) : row,
-        ],
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (ref.watch(on.device.name) case final name?)
+              DeviceNotice(
+                lives: tr.chat.thisProjectLivesOnDevice(device: name),
+                deviceName: name,
+                access: access,
+              ),
+            // What the device last said, readable and not written until it is
+            // back; row by row, so the list still scrolls.
+            for (final row in rows)
+              access == Access.readOnly ? AbsorbPointer(child: row) : row,
+          ],
+        ),
       ),
     );
   }

@@ -12,6 +12,8 @@ import "../../app/devices/project.dart";
 import "package:entoli_core/view/widgets/agent_picture.dart";
 import "package:entoli_core/view/widgets/text_input.dart";
 import "package:entoli_core/view/widgets/unfold.dart";
+import "package:entoli_core/view/widgets/anchor.dart" show Anchor;
+import "../anchor_ids.dart" show completionMenuAnchor;
 
 class _MoveIntent extends Intent {
   const _MoveIntent(this.delta);
@@ -298,16 +300,24 @@ class CompletionFieldState extends ConsumerState<CompletionField> {
   Widget _menu(CompletionKind kind, List<CompletionOption> matches) {
     final theme = Theme.of(context);
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      constraints: const BoxConstraints(maxHeight: _rowHeight * _visibleRows),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: theme.colorScheme.outlineVariant),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Anchor(
+        id: completionMenuAnchor(kind),
+        radius: 8,
+        child: Container(
+          constraints: const BoxConstraints(
+            maxHeight: _rowHeight * _visibleRows,
+          ),
+          decoration: BoxDecoration(
+            color: theme.colorScheme.surfaceContainerHighest,
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: theme.colorScheme.outlineVariant),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: _list(kind, matches),
+        ),
       ),
-      clipBehavior: Clip.antiAlias,
-      child: _list(kind, matches),
     );
   }
 

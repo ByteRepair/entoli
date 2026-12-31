@@ -1,4 +1,5 @@
 import "package:entoli_core/view/translation.dart";
+import "package:entoli_core/view/ui_hold.dart" show UiHold;
 import "package:flutter/services.dart";
 import "package:flutter/widgets.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
@@ -29,15 +30,21 @@ class _AppMenuSyncState extends ConsumerState<AppMenuSync> {
     super.initState();
     _answering = this;
     _menus.onPicked = _picked;
+    UiHold.heldListenable.addListener(_holdChanged);
   }
 
   @override
   void dispose() {
+    UiHold.heldListenable.removeListener(_holdChanged);
     if (identical(_answering, this)) {
       _answering = null;
       _menus.onPicked = null;
     }
     super.dispose();
+  }
+
+  void _holdChanged() {
+    if (mounted) setState(() {});
   }
 
   void _picked(AppItem item) {
@@ -60,12 +67,15 @@ class _AppMenuSyncState extends ConsumerState<AppMenuSync> {
   }
 }
 
-/// Runs the item [event]'s keys make; true where it ran, so the key goes no
-/// further.
+/// Runs the item [event]'s keys make; true where the key goes no further —
+/// it ran, or something holding the app swallowed it.
 bool runKey(KeyEvent event, WidgetRef ref, Commands Function() commands) {
   if (event is! KeyDownEvent) return false;
   final item = appItemOf(event);
   if (item == null) return false;
+  // What holds the app can hand the keyboard to a widget under it, so only
+  // the app's own shortcuts are swallowed while it does.
+  if (UiHold.held) return true;
   if (ref.read(appMenusProvider).available && inAppMenus(item)) return false;
   return commands().run(item).isAvailable;
 }

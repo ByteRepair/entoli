@@ -12,15 +12,18 @@ import "package:entoli_core/model/settings/origin.dart";
 import "../../core/l10n/translation.dart";
 import "../../providers.dart";
 import "../../app/voice/voice_models.dart" show speechReadyProvider;
+import "package:entoli_core/view/edition.dart" show Corners;
 import "package:entoli_core/view/fonts.dart";
 import "package:entoli_core/view/theme.dart";
 import "../selection.dart";
+import "../anchor_ids.dart" show chatAnchor, chatTitleAnchor, composerAnchor;
 import "../voice/read_aloud.dart";
 import "../widgets/app_mark.dart";
 import "../widgets/chip_row.dart";
 import "../widgets/completion_field.dart";
 import "package:entoli_core/view/widgets/side_panel_frame.dart";
 import "package:entoli_core/view/widgets/scrolling.dart";
+import "package:entoli_core/view/widgets/anchor.dart" show Anchor;
 import "chat_settings_page.dart";
 import "../../app/chat_session.dart";
 import "../../app/devices/project.dart";
@@ -146,9 +149,10 @@ class _NewChatState extends ConsumerState<_NewChat> {
         children: [
           const _CommandHint(),
           switch (slot) {
-            ComposerReady(:final binding) => Composer(
-              model: _model,
-              binding: binding,
+            ComposerReady(:final binding) => Anchor(
+              id: composerAnchor,
+              radius: Corners.composer,
+              child: Composer(model: _model, binding: binding),
             ),
             _ => const ViewOnlyBar(),
           },
@@ -653,14 +657,18 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
         leading: SidePanelButton.leadingOf(context),
         titleSpacing: 0,
         toolbarHeight: barHeight,
-        title: InkWell(
-          onTap: () => openChatSettings(context, widget.chatId),
-          // Fills the bar between leading and actions so the whole strip
-          // opens the chat's settings, not just the text.
-          child: SizedBox(
-            height: barHeight,
-            width: double.infinity,
-            child: Align(alignment: Alignment.centerLeft, child: title),
+        title: Anchor(
+          id: chatTitleAnchor,
+          radius: Corners.control,
+          child: InkWell(
+            onTap: () => openChatSettings(context, widget.chatId),
+            // Fills the bar between leading and actions so the whole strip
+            // opens the chat's settings, not just the text.
+            child: SizedBox(
+              height: barHeight,
+              width: double.infinity,
+              child: Align(alignment: Alignment.centerLeft, child: title),
+            ),
           ),
         ),
         actions: [
@@ -683,20 +691,23 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
           ),
         ],
       ),
-      body: ConversationView(
-        key: _conversation,
-        chatId: widget.chatId,
-        banner: banner,
-        bottom: bottom,
-        railDrawer: _railDrawer,
-        whenEmpty: whenEmpty,
-        message: (row, steerKey) => _message(
-          row,
-          view,
-          editing,
-          steerKey,
-          speechReady: speechReady,
-          reading: reading,
+      body: Anchor(
+        id: chatAnchor,
+        child: ConversationView(
+          key: _conversation,
+          chatId: widget.chatId,
+          banner: banner,
+          bottom: bottom,
+          railDrawer: _railDrawer,
+          whenEmpty: whenEmpty,
+          message: (row, steerKey) => _message(
+            row,
+            view,
+            editing,
+            steerKey,
+            speechReady: speechReady,
+            reading: reading,
+          ),
         ),
       ),
     );
@@ -919,7 +930,13 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
     Widget docked(Widget child) => DockRise(dock: dock, child: child);
     return switch (slot) {
       ComposerReady(:final binding) => over(
-        docked(Composer(key: _composer, model: _model, binding: binding)),
+        docked(
+          Anchor(
+            id: composerAnchor,
+            radius: Corners.composer,
+            child: Composer(key: _composer, model: _model, binding: binding),
+          ),
+        ),
       ),
       ComposerAnswering() => over(
         Column(

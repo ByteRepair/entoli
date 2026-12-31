@@ -964,6 +964,10 @@ class AppSettingsNotifier extends _DocumentNotifier<AppSettings> {
   /// What the model page's Done writes.
   Future<void> setProviderSet() => _update((s) => s.providerSet = true);
 
+  /// What finishing or skipping the tutorial writes.
+  Future<void> setTutorialFinished(bool finished) =>
+      _update((s) => s.tutorialFinished = finished);
+
   Future<void> put<T extends Object>(Setting<T> setting, T? value) =>
       _update((s) => s.doc.set(setting, value));
 

@@ -10,6 +10,13 @@ and its `PageAction`s — every pushed page's bar, said as data and drawn as an
 of the app's shared widgets are `packages/entoli_app/lib/ui/widgets/` (see its
 `AGENTS.md`).
 
+`anchor.dart` is `Anchor`, a named region of the page floating UI can anchor
+to; it registers its element in `Anchors` under an id and says again when
+laid out somewhere new. `UiHold` (`view/ui_hold.dart`) counts surfaces over
+the whole app so the app's commands, menus and key handling stand down while
+`UiHold.held`. The tutorial package uses both and re-exports `Anchor`; its ids
+name the widget they mark.
+
 `ProviderLogoMark` (`provider_logo.dart`) draws a provider's mark on a washed
 tile: from `packages/entoli_core/assets/logos/`, or in the theme's ink for
 `ProviderLogo.generic` (the cloud) and `ProviderLogo.onDevice` (the chip).

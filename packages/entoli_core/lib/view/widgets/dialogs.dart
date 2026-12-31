@@ -2,11 +2,13 @@ import "dart:async";
 
 import "package:flutter/material.dart";
 
+import "../edition.dart" show Corners;
 import "../rich_clipboard.dart";
 import "../../model/project.dart";
 import "../translation.dart";
 import "notice.dart";
 import "text_input.dart";
+import "anchor.dart";
 export "notice.dart" show notify, say, sayLater;
 
 /// Put [text] on the clipboard and say so. Copying is silent otherwise — the
@@ -198,39 +200,52 @@ Future<void> tell(
 );
 
 /// Ask before doing something irreversible. A null [confirmLabel] leaves only
-/// a way out, for when there is nothing to confirm.
+/// a way out, for when there is nothing to confirm. [confirmAnchor] marks the
+/// confirm button under that id, where the caller wants it pointed at.
 Future<bool> confirm(
   BuildContext context, {
   required String title,
   required String message,
   String? confirmLabel,
   String? cancelLabel,
+  String? confirmAnchor,
   bool destructive = false,
   bool dismissible = true,
 }) async {
   final answer = await showDialog<bool>(
     context: context,
     barrierDismissible: dismissible,
-    builder: (context) => AlertDialog(
-      title: Text(title),
-      content: Text(message),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context, false),
-          child: Text(cancelLabel ?? context.tr.common.cancel),
-        ),
-        if (confirmLabel != null)
+    builder: (context) {
+      final button = confirmLabel == null
+          ? null
+          : TextButton(
+              onPressed: () => Navigator.pop(context, true),
+              style: destructive
+                  ? TextButton.styleFrom(
+                      foregroundColor: Theme.of(context).colorScheme.error,
+                    )
+                  : null,
+              child: Text(confirmLabel),
+            );
+      return AlertDialog(
+        title: Text(title),
+        content: Text(message),
+        actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            style: destructive
-                ? TextButton.styleFrom(
-                    foregroundColor: Theme.of(context).colorScheme.error,
-                  )
-                : null,
-            child: Text(confirmLabel),
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(cancelLabel ?? context.tr.common.cancel),
           ),
-      ],
-    ),
+          if (button != null)
+            confirmAnchor == null
+                ? button
+                : Anchor(
+                    id: confirmAnchor,
+                    radius: Corners.control,
+                    child: button,
+                  ),
+        ],
+      );
+    },
   );
   return answer ?? false;
 }

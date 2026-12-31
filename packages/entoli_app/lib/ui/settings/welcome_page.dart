@@ -22,6 +22,7 @@ import "../../core/l10n/translation.dart";
 import "../../providers.dart";
 import "../app_licence.dart";
 import "../initial_setup_gate.dart";
+import "../tutorial.dart" show openTutorialIfNeeded;
 import "../widgets/app_mark.dart";
 import "../widgets/checkbox_card.dart";
 import "../widgets/section_header.dart";
@@ -31,23 +32,28 @@ import "slide.dart";
 
 /// What a launch shows over the app: the setup where a step of its plan is not
 /// done, then, until it is finished, the tour, or past it the model page alone
-/// where a migration asked for it again.
+/// where a migration asked for it again, and then the tutorial while it has not
+/// been finished.
 Future<void> openFirstRun(BuildContext context, WidgetRef ref) async {
   final navigator = Navigator.of(context);
-  final settings = ref.read(appSettingsProvider);
   if (setupNeeded(ref)) {
     await navigator.push(
       MaterialPageRoute<void>(builder: (_) => const SetupPage()),
     );
   }
-  if (settings.licenceAccepted && settings.providerSet) return;
-  await navigator.push(
-    MaterialPageRoute<void>(
-      builder: (_) => settings.licenceAccepted
-          ? const ConnectModelPage()
-          : const WelcomePage(),
-    ),
-  );
+  if (!context.mounted) return;
+  final settings = ref.read(appSettingsProvider);
+  if (!settings.licenceAccepted || !settings.providerSet) {
+    await navigator.push(
+      MaterialPageRoute<void>(
+        builder: (_) => settings.licenceAccepted
+            ? const ConnectModelPage()
+            : const WelcomePage(),
+      ),
+    );
+  }
+  if (!context.mounted) return;
+  await openTutorialIfNeeded(context);
 }
 
 /// The welcome tour. On a first launch it is the way into the app and cannot be
@@ -128,9 +134,15 @@ class _WelcomeTourState extends ConsumerState<WelcomeTour> {
   Future<void> _done() {
     final navigator = Navigator.of(context);
     final app = ProviderScope.containerOf(context, listen: false);
+    final replay = widget.replay;
+    final overlayContext = replay ? navigator.overlay?.context : null;
     return whileBusy(context, _finishing, () async {
       await finishWelcomeTour(app);
       navigator.popUntil((route) => route.isFirst);
+      if (overlayContext != null && overlayContext.mounted) {
+        // Replaying the tour replays the tutorial after it too.
+        await openTutorialIfNeeded(overlayContext, force: replay);
+      }
     });
   }
 
