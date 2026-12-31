@@ -726,6 +726,8 @@ models.theSmallestNeedsSmallestThis,"The smallest needs {smallest}; this device 
 models.addModel,"Add model"
 models.sizeToDownloadAgainIf,"{size} to download again if you want it back."
 models.multilingual,"Multilingual"
+models.showLanguages,"Show languages"
+models.hideLanguages,"Hide languages"
 models.maxLLMsRunning,"Max LLMs running"
 models.oneAtATime,"One at a time"
 models.twoASmallModelNaming,"Two — a small model naming chats beside a large one answering them"

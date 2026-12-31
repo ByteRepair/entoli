@@ -74,7 +74,15 @@ import "package:entoli_core/model/turn_keep_alive.dart";
 import "package:entoli_core/model/live_voice.dart";
 import "package:entoli_core/model/voice.dart";
 import "package:entoli_core/model/voice_model.dart"
-    show VoiceEngine, VoiceLanguage, VoiceModel, sherpaEngines;
+    show
+        TinyAsrModel,
+        TinyAsrPack,
+        VoiceEngine,
+        VoiceLanguage,
+        VoiceModel,
+        sherpaEngines,
+        tinyAsrPackById,
+        tinyAsrPacks;
 import "package:entoli_core/model/voice_model_store.dart";
 import "package:entoli_core/model/workspace.dart" show Workspace;
 export "package:entoli_core/transcript/handoff.dart";
@@ -296,13 +304,26 @@ final onDeviceModelsProvider = Provider<OnDeviceProvider>(
     () => ref.read(appSettingsProvider),
     texts: () => ref.read(installedLocalModelsProvider),
     // A pack this build cannot run is installed only to be deleted: no
-    // default or picker may name it.
+    // default or picker may name it. TinyASR is one model built over whichever
+    // of its packs are installed; the packs themselves are never served.
     voices: () {
       final runs = ref.read(voiceModelRunsProvider);
       final store = ref.read(voiceModelStoreProvider);
-      return [
+      final installed = [
         for (final id in ref.read(installedVoiceModelsProvider))
           if (store.modelOf(id) case final m? when runs(m)) m,
+      ];
+      final done = installed.whereType<TinyAsrPack>();
+      final packs = [
+        for (final pack in tinyAsrPacks)
+          if (done.any((m) => m.id == pack.id)) pack,
+        for (final pack in done)
+          if (tinyAsrPackById(pack.id) == null) pack,
+      ];
+      return [
+        for (final m in installed)
+          if (m is! TinyAsrPack) m,
+        if (packs.isNotEmpty) TinyAsrModel(packs),
       ];
     },
   ),

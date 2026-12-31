@@ -3,6 +3,8 @@ import "../../core/l10n/translation.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/installable.dart";
 import "package:entoli_core/model/local_model.dart";
+import "package:entoli_core/model/voice_model.dart";
+import "package:entoli_core/model/voice_model_store.dart";
 
 import "../../providers.dart";
 import "downloads.dart";
@@ -59,10 +61,24 @@ class ModelDownloads extends Downloads<Installable> {
   /// wrong.
   @override
   Future<void> unpick(Installable model) async {
-    await ref.read(appSettingsProvider.notifier).forgetModel((
+    final settings = ref.read(appSettingsProvider.notifier);
+    await settings.forgetModel((
       providerId: localProviderId,
       modelId: model.id,
     ));
+    // TinyASR's pick is the model, not a pack: it goes with the last pack.
+    if (model is InstallableVoiceModel && model.model is TinyAsrPack) {
+      final store = ref.read(voiceModelStoreProvider);
+      final others = ref
+          .read(installedVoiceModelsProvider)
+          .any((id) => id != model.id && store.modelOf(id) is TinyAsrPack);
+      if (!others) {
+        await settings.forgetModel((
+          providerId: localProviderId,
+          modelId: tinyAsrModelId,
+        ));
+      }
+    }
     final engine = ref.read(localEngineProvider);
     if (engine.running.value.any((each) => each.modelId == model.id)) {
       await engine.stopAll();

@@ -706,6 +706,8 @@ models.theSmallestNeedsSmallestThis,"Το μικρότερο χρειάζετα�
 models.addModel,"Προσθήκη μοντέλου"
 models.sizeToDownloadAgainIf,"{size} για να το κατεβάσετε ξανά αν το θελήσετε πίσω."
 models.multilingual,"Πολύγλωσσο"
+models.showLanguages,"Εμφάνιση γλωσσών"
+models.hideLanguages,"Απόκρυψη γλωσσών"
 models.oneAtATime,"Ένα κάθε φορά"
 models.twoASmallModelNaming,"Δύο — ένα μικρό μοντέλο που ονομάζει τις συνομιλίες δίπλα σε ένα μεγάλο που τις απαντά"
 models.context,"Συμφραζόμενα"

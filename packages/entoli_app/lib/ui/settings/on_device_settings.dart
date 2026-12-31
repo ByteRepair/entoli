@@ -1,3 +1,5 @@
+import "dart:io" show Platform;
+
 import "package:collection/collection.dart";
 import "package:entoli_core/model/l10n/translation.dart";
 import "package:flutter/material.dart";
@@ -425,8 +427,9 @@ class _VoiceModels extends ConsumerWidget {
     final store = ref.read(voiceModelStoreProvider);
     final ids = {for (final m in offered) m.id};
     // Installed ones the catalog dropped are drawn so their space can be freed.
+    // TinyASR's packs are not dropped models: they live inside its group.
     final dropped = store.downloadedSync().where(
-      (m) => isKind(m) && !ids.contains(m.id),
+      (m) => isKind(m) && m is! TinyAsrPack && !ids.contains(m.id),
     );
     Widget tile(VoiceModel model, {Phrase? note}) => ModelDownloadTile(
       model: InstallableVoiceModel(model, store, note: note),
@@ -442,10 +445,159 @@ class _VoiceModels extends ConsumerWidget {
           description: description.said(context.tr),
         ),
         for (final m in offered)
-          if (runs(m) || installed.contains(m.id)) tile(m),
+          if (m is TinyAsrModel)
+            _TinyAsrGroup(
+              model: m,
+              installed: installed,
+              runs: runs,
+              store: store,
+            )
+          else if (runs(m) || installed.contains(m.id))
+            tile(m),
         for (final m in dropped)
           tile(m, note: Phrase((tr) => tr.catalog.noLongerOffered)),
       ],
+    );
+  }
+}
+
+/// TinyASR's packs as one row: what every pack shares on the heading, and a
+/// language pack per child row once expanded.
+class _TinyAsrGroup extends ConsumerStatefulWidget {
+  const _TinyAsrGroup({
+    required this.model,
+    required this.installed,
+    required this.runs,
+    required this.store,
+  });
+
+  final TinyAsrModel model;
+  final Set<String> installed;
+  final bool Function(VoiceModel) runs;
+  final VoiceModelStore store;
+
+  @override
+  ConsumerState<_TinyAsrGroup> createState() => _TinyAsrGroupState();
+}
+
+class _TinyAsrGroupState extends ConsumerState<_TinyAsrGroup> {
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final tr = context.tr;
+    final installed = widget.installed;
+    // A pack this build cannot run is drawn only to be deleted; with neither
+    // an engine nor an installed pack the whole group is hidden.
+    final shown = [
+      for (final pack in tinyAsrPacks)
+        if (widget.runs(pack) || installed.contains(pack.id)) pack,
+    ];
+    if (shown.isEmpty) return const SizedBox.shrink();
+    final packs = _ordered(context, shown, installed);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        CatalogTile(
+          title: Text(widget.model.name),
+          tags: modelTags((
+            parameters: null,
+            languages: widget.model.languages,
+            bytes: null,
+            quantisation: null,
+            context: null,
+            voices: null,
+            licence: widget.model.licence,
+          ), tr),
+          note: widget.model.note?.said(tr),
+          trailing: IconButton(
+            icon: Icon(_expanded ? Icons.expand_less : Icons.expand_more),
+            tooltip: _expanded
+                ? tr.models.hideLanguages
+                : tr.models.showLanguages,
+            onPressed: () => setState(() => _expanded = !_expanded),
+          ),
+        ),
+        if (_expanded)
+          for (final pack in packs)
+            Padding(
+              padding: const EdgeInsets.only(left: 16),
+              child: _TinyAsrPackTile(
+                pack: pack,
+                store: widget.store,
+                installed: installed.contains(pack.id),
+              ),
+            ),
+      ],
+    );
+  }
+
+  /// The device's language pack first, then installed ones, then by the
+  /// language name shown.
+  List<TinyAsrPack> _ordered(
+    BuildContext context,
+    List<TinyAsrPack> shown,
+    Set<String> installed,
+  ) {
+    final locale = Platform.localeName;
+    final device = shown
+        .where((p) => TinyAsrPack.languageFor(locale, p.codes) != null)
+        .firstOrNull;
+    final tr = context.tr;
+    String label(TinyAsrPack pack) => pack.languages.said(tr).toLowerCase();
+    final rest =
+        [
+          for (final pack in shown)
+            if (pack != device) pack,
+        ]..sort((a, b) {
+          final ai = installed.contains(a.id) ? 0 : 1;
+          final bi = installed.contains(b.id) ? 0 : 1;
+          return ai != bi ? ai.compareTo(bi) : label(a).compareTo(label(b));
+        });
+    return [?device, ...rest];
+  }
+}
+
+/// One TinyASR language pack: the languages it hears first, its code and size
+/// under them, and its own download or delete button.
+class _TinyAsrPackTile extends ConsumerWidget {
+  const _TinyAsrPackTile({
+    required this.pack,
+    required this.store,
+    required this.installed,
+  });
+
+  final TinyAsrPack pack;
+  final VoiceModelStore store;
+  final bool installed;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final model = InstallableVoiceModel(pack, store);
+    final progress = ref.watch(
+      modelDownloadsProvider.select((s) => s.active[model.id]),
+    );
+    final failure = ref.watch(
+      modelDownloadsProvider.select((s) => s.failures[model.id]),
+    );
+    final downloads = ref.read(modelDownloadsProvider.notifier);
+    final name = pack.languages.said(context.tr);
+    return CatalogTile(
+      title: Text(name),
+      summary: "${pack.pack} · ${formatSize(model.bytes)}",
+      failure: failure,
+      progress: progress,
+      trailing: CatalogAction(
+        downloading: progress != null,
+        installed: installed,
+        onCancel: () => downloads.cancel(model.id),
+        onDelete: () => guarded(context, () => downloads.delete(model)),
+        onDownload: () => downloads.install(model),
+        deleteTitle: context.tr.settings.deleteName(name: name),
+        deleteMessage: context.tr.models.sizeToDownloadAgainIf(
+          size: formatSize(model.bytes),
+        ),
+      ),
     );
   }
 }

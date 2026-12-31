@@ -87,7 +87,10 @@ void main() {
       const NoLocalEngine(),
       () => AppSettings(),
       texts: () => const {},
-      voices: () => [defaultTinyAsr, speechModels.first],
+      voices: () => [
+        TinyAsrModel([tinyAsrPacks.first]),
+        speechModels.first,
+      ],
     );
     List<String> offered(ModelRole role) => [
       for (final e in catalogEntries(
@@ -102,7 +105,7 @@ void main() {
     // An endpoint's own listing is taken for chat, never for speech.
     expect(offered(ModelRole.transcription), [
       "test/stt",
-      "on-device/${defaultTinyAsr.id}",
+      "on-device/$tinyAsrModelId",
     ]);
     expect(offered(ModelRole.speech), [
       "on-device/${speechModels.first.id}",

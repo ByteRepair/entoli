@@ -7,17 +7,24 @@ macOS's). A model Entoli can run is one someone wired an engine for, so a new
 entry is a line there and, for a new family, a case in `sherpa_workers.dart`.
 
 **Recognition is TinyASR first, Whisper small beside it.** TinyASR
-(`packages/entoli_tinyasr/`) is Telegram's streaming Zipformer: 37 INT4 packs,
-30 to 40 MB each, from one language to six. A pack hears **one language per
-session**: `voiceLanguage` where set (`languageIn` in `tinyasr_voice.dart`),
-else what tinylid hears in the first seconds (a multilingual pack also fetches
-`tinylid.bin`, 4 MB), else the device's language, else the pack's first. Whisper small is the one fallback: any of 99 languages, unasked, at
-five times the size. Whisper tiny and base, Moonshine and SenseVoice are no
-longer offered; one installed runs from its record (see "Where the models
-live" in `AGENTS.md`), so a pick of one keeps working, and settings list it to
-be deleted. No migration moves a pick off them: one to a pack not downloaded
-would leave voice mode deaf. `legacyVoiceModels` only describes such a download
-from before records, once.
+(`packages/entoli_tinyasr/`) is Telegram's streaming Zipformer: 38 INT4
+language packs, 30 to 40 MB each, from one language to six. The catalog offers
+**one TinyASR model**, built over whichever packs are installed:
+`TinyAsrPack` is a download and a record, never a served model, and On-device
+settings draws the packs as one expandable group under the model's own row.
+The voice language field lists the languages the installed packs cover. A pack
+hears **one language per session**: `voiceLanguage` where set (`languageIn` in
+`tinyasr_voice.dart`), else what tinylid hears — over the union of every
+installed pack's languages, loading the pack that covers the winner — else the
+device's language, else a pack's first. Every pack fetches `tinylid.bin`, 4 MB,
+beside its `.tzf`; installing several still keeps a copy each. Whisper small is
+the one fallback: any of 99 languages, unasked, at five times the size. Whisper
+tiny and base, Moonshine and SenseVoice are no longer offered; one installed
+runs from its record (see "Where the models live" in `AGENTS.md`), so a pick of
+one keeps working, and settings list it to be deleted. No migration moves a
+pick off them: one to a pack not downloaded would leave voice mode deaf.
+`legacyVoiceModels` only describes such a download from before records, once;
+`tinyasr-model` is the entry that turns a saved pack pick into the one model.
 
 Packs and their files are pinned to one HuggingFace revision, the library to a
 ByteRepair/tinyasr release (`tool/tinyasr/AGENTS.md`): a pack's format is
