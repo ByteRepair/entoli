@@ -47,7 +47,9 @@ namespace: `settings/settings.json` for its app settings and
 `projectSettings/<project>.json` for a project's, so an absent device answers
 its last-known settings across a restart. A chat's settings are not filed: that
 replica is held in memory while this device runs, a mirrored chat's files being
-its home device's own.
+its home device's own. A replica is written only through `AppData.update`, as
+every document is, an offer merged in that document's turn; unpairing's
+`AppData.forget` waits for writes in flight before it deletes the folder.
 
 Backups skip `sync/` entirely (`writeBackup` passes `skipDir` to `archiveOf`):
 a backup must not carry private keys, and a restore wipes the data directory
@@ -58,7 +60,9 @@ in `identity.json`, which holds only public facts. See "Backing it all up" in
 out of a backup.
 
 **`AppConfig.ensureDirs` is what creates the directory**, beside `projects/`
-and the prompt directories, and neither writer here makes it. That is not a
+and the prompt directories, and neither the identity nor the registry makes it
+(the replicas and the pair ledger, `settings_ledger.dart`, make their own
+folders under it). That is not a
 detail either could have kept to itself: the identity is written before the
 registry on a fresh install, so whichever writes first would have had to make
 it for the other, and both did — until one of them didn't and the app died in

@@ -108,7 +108,9 @@ environment per command, the registry for providers per model call): `AppData`
 keeps each one decoded once read, and `Documents` holds the text it was read
 from. A write is held against the document as it starts, so the next reader is
 answered from it while the rename lands. The cost is that an external edit
-after first read is not seen until restart.
+after first read is not seen until restart. A build from before the `{at, by}`
+stamps, downgraded to, drops them from `project.json` and `meta.json` on its
+next write, so a peer's value wins the first sync after.
 
 Writes go through a rename: `writeAsString` truncates then writes, so a read
 between finds an empty file — the title call renames a chat while a turn

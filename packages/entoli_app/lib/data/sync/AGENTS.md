@@ -96,7 +96,8 @@ answering a message and `_on…` the mirror taking one.
   (`paired_projects.dart`), **`ProjectMemories`** (`project_memories.dart`),
   **`ChatResources`** (`chat_resources.dart`: attachments, artifacts, the plan
   and a kept chat's files), `SharedWorkspaces`, `OfflineChats` and
-  `SettingsSync`, each the same way.
+  `SettingsSync` (`settings_sync.dart`; each pair's ledger is
+  `settings_ledger.dart`), each the same way.
 
 The host the features share, how a feature takes its own messages,
 `PeerConnections`' three decisions above the wire and `SyncHub` in the app are
@@ -147,6 +148,10 @@ See `pairing.md` — `PairingWindowPage`, `PairingJoinPage` and the pairing card
 ## Keeping the profile and providers in step
 
 See `settings.md` — `SettingsSync`, `mergeSettings` and how profile and providers are reconciled. Read it when changing settings sync.
+
+## The settings documents
+
+See `settings.md` — how a settings document crosses as `dataOffer` and `dataWrite`, and what the owner refuses. Read it when changing either.
 
 ## Secrets at rest
 

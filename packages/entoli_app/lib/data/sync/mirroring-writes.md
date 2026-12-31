@@ -19,8 +19,9 @@ or `chatDeleted` it caused, so a caller awaiting a save draws what the home
 device wrote rather than what was asked for — and the save button's spinner is
 the loading state. A chat's settings are its document, so `saveMeta` writes them
 as `dataWrite`s at the chat's home origin (`SettingsRepo.writeAll`) and the
-home device applies each to its own `meta.json`, reports it and offers the
-document back before answering. The id is what tells the answer from the state
+home device applies each to its own `meta.json` in the chat's document turn
+(`ChatRepository.inDocumentTurn`), so a move or delete cannot cross it, then
+reports it and offers the document back before answering. The id is what tells the answer from the state
 changes a running turn broadcasts, which carry no id. The home device answers
 a writer that does not follow the chat directly (`_answerWriter`), since those
 messages go to subscribers only. A home device gone ends the wait with nothing

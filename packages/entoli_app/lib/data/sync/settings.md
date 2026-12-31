@@ -15,7 +15,7 @@ time it was made, and the later of the two devices' choices is both's
 (`SyncPrecedence.later`, ties broken by winner so both settle the same way).
 Nothing but the question travels until one has been made.
 
-The pieces are four, each a class. `mergeSettings`
+The pieces are four. `mergeSettings`
 (`packages/entoli_core/lib/model/settings/settings_merge.dart`) is the pure
 merge: items are a map of fields each, of a `SyncedKind` — `SyncedProfile`
 (the profile, field by field), `SyncedProviders` (`provider:<id>`) and
@@ -41,12 +41,12 @@ a renamed one carries its grant across; one switched off syncs as off and is
 not granted. Switching MCP sync off and on while the two are connected grants
 the servers it syncs on that device, and the peer, which saw the kind left out
 and so has lost it from its base, is sent it as shared anew
-(`SyncedNodes.renewed`): that is how a device that synced before there was a
+(`SyncedNode.renewed`): that is how a device that synced before there was a
 grant to make gets them, with no server touched. The merge is
 symmetric, which the tests hold: either side
 reaches the same items. `NodeFields` (`node_fields.dart` beside
 `settings_sync.dart`) is the item-merged half: it reads and writes those
-settings through the codec bound to it (`SyncedNodes`), so `SettingsSync`
+settings through the `SyncedNode` bound for each, so `SettingsSync`
 (`packages/entoli_app/lib/data/sync/settings_sync.dart`, owned by the hub) is
 the exchange: on connecting and on every change each side sends a `dataOffer`
 of what it has, the other merges it with its own and answers with a `reply`
@@ -61,15 +61,16 @@ first sync, so what the pair agreed under the old one is dropped. That choice
 is about the app's own document only: a project's and a chat's settings are
 their home device's, and travel from the pairing on whichever way the pair
 chose to settle conflicts.
-`SettingsSyncDriver` (`packages/entoli_app/lib/app/settings_sync.dart`) is the
-app's side of the `SyncedNodes` port: it reads each setting the schema merges
-item by item (`SettingKeys.itemMerged`, which it must carry — a test holds
-that) — the profile (`_ProfileNode`, one item whose fields merge one by one),
-the providers (`_ProviderNode`, each with its key from `appSecretsProvider`)
-and the remote MCP servers (`_McpNode`, each with its headers and its grant) —
-and writes merged items back (the profile, the providers' setting and the
-secret store's keys, the MCP servers' list), telling the exchange of every
-change to either. A CLI provider's `command` and `env` are
+`SettingsSyncDriver` (`packages/entoli_app/lib/app/settings_sync.dart`) binds
+one `SyncedNode` per setting the schema merges item by item
+(`SettingKeys.itemMerged`, which it must carry — a test holds that) — the
+profile (`_ProfileNode`, one item whose fields merge one by one), the
+providers (`_ProviderNode`, each with its key from `appSecretsProvider`) and
+the remote MCP servers (`_McpNode`, each with its headers and its grant) —
+each writing merged items back (the profile, the providers' setting and the
+secret store's keys, the MCP servers' list). Nobody tells the exchange of a
+change: it watches this device's app document in `AppData` and offers on
+every change. A CLI provider's `command` and `env` are
 this machine's, so they are not synced and a merged provider keeps the local
 ones: `LlmProviderConfig.toPortableJson` and `fromPortable` say which fields
 those are.
@@ -97,26 +98,31 @@ a namespace that is not a settings document (`DataNamespace.named`) or an
 address `AppData.holds` refuses — a level that does not match, or an unknown
 name — is dropped unread. An item-merged setting arrives as its items: an app
 replica keeps those the owner shares in the shape its own document keeps them
-(`SyncedNodes.replicaFields`), so the paired device's page reads its providers;
+(`SyncedNode.replicaFields`), so the paired device's page reads its providers;
 MCP servers are that device's own and are not kept. A change written from
-elsewhere is a `dataWrite`, answered by the owner: it lands on the owner's own
-document with the writer's clock as the stamp and the writer as `by`, the owner
-reports the document (chat meta or project settings) and re-anchors its chats
-where the key was `tempChatTtl`, and it offers the document back to the writer
-and to whoever follows it before it replies `ok`; a key the owner will not have
-changed — its own `thisDevice` one, one it does not sync — comes back refused
-with the reason (`SettingsSync._applyWrite`). Nothing in a namespace's name
-picks any of the merge.
+elsewhere is a `dataWrite`, answered by the owner (`SettingsSync._applyWrite`):
+it lands through `AppData.update`, a chat's or a project's document in its
+turn (`ChatRepository.inDocumentTurn`) so a move or delete cannot cross it,
+stamped at the owner's clock with the writer as `by`. The owner reports the
+document, re-anchors its chats where the key was `tempChatTtl`, and offers the
+document back to the writer and its followers before it replies `ok`.
+`writeCheck` refuses, with the reason, a key this build does not know, one
+merged item by item (`llmProviders`, `profile`: written whole it would replace
+the owner's items), a `thisDevice` one, and one another device moved since
+the writer read it; an app-scope write is refused where the pair does not sync app settings.
+Every write gets a reply, a refusal where saving failed. Nothing in a
+namespace's name picks any of the merge.
 
-A merge landing here is the pair's, so it does not offer itself back; a change
-made while one lands goes out once it has. A settings page saving a paired
-device's document (`SettingsRepo.writeAll` at a remote origin) sends only the
-keys its draft changed: one that moved on the owner meanwhile keeps the owner's,
-and one the draft never held is not the draft's to clear.
+What a merge changes here is held back from offers until it has landed, then
+offered once, so no peer is sent a document half merged. A settings page
+saving a paired device's document (`SettingsRepo.writeAll` at a remote origin)
+sends only the keys its draft changed: one that moved on the owner meanwhile
+keeps the owner's, and one the draft never held is not the draft's to clear.
 
 `dataOffer` and `dataWrite` are protocol 18's: the `settingsOffer` arm and the
-settings fields of the project and chat arms are gone, so an older build
-closes the link on an arm it cannot parse. A new setting is one declaration
+settings fields of the project and chat arms are gone, and 18 is also the
+minimum, so an older build is refused at the handshake's version check
+(`protocol.md`), before any arm is sent. A new setting is one declaration
 in `keys.dart` and never bumps the version; only the envelope or an arm
 changing does (`mirroring.md`).
 
@@ -135,7 +141,7 @@ through. The exchange reaches peers by id, through the hub's
 send, and the hub tells it which are connected.
 
 What a pair agreed is kept per peer in `sync/settings/<peer-id>.json`
-(`FileSettingsLedger`), with the precedence; `SettingsSync` is its only
+(`FileSettingsLedger`, `settings_ledger.dart`), with the precedence; `SettingsSync` is its only
 writer, so it reads each once and keeps it, and the offer awaiting a reply
 lives in memory, meaning nothing past the connection. It holds a
 hash of each field, not the field, so the keys are not on disk outside the

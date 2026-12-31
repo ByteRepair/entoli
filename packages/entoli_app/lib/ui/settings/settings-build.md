@@ -37,7 +37,7 @@ Every settings page is a plain widget. The layers under them:
   project other than the default inherits from the default project's, the tier
   every other project builds on. A chat's scope is a draft over the page's
   copy of its `meta.json`, saved whole by Save. **Unset is offered where a
-  level above carries the key (`SettingsScope.above`: the default project's
+  level above carries the key (`SettingsRepo.above`: the default project's
   for a project-only key, the app's otherwise) or where the key has no fallback
   even at the app's** (`SettingsScope.offersUnset`); a control then shows the
   level's own value (`shown`) and stands where the level above does. How a

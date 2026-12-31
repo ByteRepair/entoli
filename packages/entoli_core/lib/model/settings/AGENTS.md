@@ -31,14 +31,22 @@ deleting a chat does.
 
 `AppData` holds each document once, keyed by its address, and reloads it when
 the text under it changes (a notifier's save through `AppConfig.documents`, a
-restore). A change and its write are one turn per document (`_persisting`, a
-`KeyedQueue`; `settle` waits for them all), and the text is held against the
-document as the write starts, with nothing awaited before it is the file's: a
-reader during a write is answered with the same document, never a second one
-loaded from the text the write has already cached, whose separate copy one of
-the two changes would then be lost from. A write that fails puts the document
-and the held text back, so a page told the save failed reads what was there
-before.
+restore). Every change, a merge's and a paired device's write included, goes
+through `AppData.update(at, change:)`: the change and its write are one turn
+per document (`_persisting`, a `KeyedQueue`; `settle` waits for them all). The
+new text is held against the document before anything is awaited, so a reader
+during the write gets that same document; a second one loaded from the text
+would lose one of the two changes. A write that fails puts the document and the
+held text back, so a page told the save failed reads what was there before;
+`SettingsDocument.restore` keeps whether a document is a copy, so rolling back
+the store's own does not make it a draft. `forget` waits for writes in flight,
+so none puts a file back into the replica folder it deletes.
+
+`ChatRepository` adds a turn per chat and per project (`_documentTurns`, via
+`_atChat` and `_atProject`) that a settings write shares with that chat's or
+project's move and delete, so a write checked against a directory cannot land
+after the directory went. A paired device's write lands through
+`inDocumentTurn(at, write)`.
 
 `SettingsRepo` (`settings_repo.dart`) is the typed face: `appAt`, `projectAt`
 and `chatAt` give `AppSettings`, `ProjectSettings` or `ChatMeta` over a
@@ -50,10 +58,14 @@ replica last held.
 
 ## Origins and addresses
 
-A `SettingAddress` is `(origin, scope, project, chat)`. The chain a value
-resolves through never leaves its origin: the address's own document, the
-project's (the default project's for a key only projects and chats hold), the
-app's `settings` document at that origin, then the declaration's fallback. A
+A `SettingAddress` is `(origin, scope, project, chat)`; a project named
+`default` is null, the default project, since a peer may send that name for
+it. The chain a value resolves through never leaves its origin: the address's
+own document, the project's (the default project's for a key only projects
+and chats hold), the app's `settings` document at that origin, then the
+declaration's fallback. `SettingsRepo` answers it once (`resolve`, and `above`
+and `inherited` for the levels past the address's own); the app's scope
+classes ask it rather than keeping a chain of their own. A
 paired device's replica answers as that device's own document does, so a chat
 on another device reads that device's chat, project and app documents — never
 this one's. Only a setting's `away` policy crosses over, and only while the
@@ -82,8 +94,6 @@ Everything the store, the pages and the sync layer know about a key is on its
   (`SyncedProfile`, `SyncedProviders`, `SyncedMcpServers`), which the app
   carries through its `SettingsSyncDriver`. A new kind goes in
   `SyncedKind.all`.
-- `portable` — the wire codec where it differs from `codec`: `llmProviders`
-  without this machine's `id`, `command` and `env`.
 - `advancedAt` — the levels where Settings draws the row only under Advanced
   Settings.
 

@@ -16,11 +16,9 @@ The repository knows nothing about who listens, and nobody listening is the
 ordinary case for every test that predates sync. `ChatMirroring.heard` fans
 each one out to the peers subscribed to that chat. Deletions reach every peer
 rather than only subscribers: one holding a mirror of something gone has to be
-told even if it never opened the records. The log this serves is the chat's
-own, not a store document, and the hub routes its arms here
-(`SyncHub._featureFor`). A chat's settings are the `chatMeta` document, so a
-`MetaChanged` offers that document to the chat's subscribers
-(`SyncHost.shareChatMeta`) rather than sending a patch of its own.
+told even if it never opened the records. A chat's settings are the
+`chatMeta` document, so a `MetaChanged` offers that document to the chat's
+subscribers (`SyncHost.shareChatMeta`) rather than sending a patch of its own.
 
 `PairedChats.change` is the one door into a mirror: it looks the chat up, refuses a
 peer talking about one it is not the home device for, and notifies. An arm

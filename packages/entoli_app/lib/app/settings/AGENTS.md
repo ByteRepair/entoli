@@ -14,14 +14,16 @@ the device whose settings they are — `AppAddress`, `ProjectAddress` and
 the app and project levels, from the draft document at the chat's — gated by
 `SettingsRepo.answerAt`, so the declaration's `away` policy answers when the
 origin's device is not connected;
-`inherited` is the level above's answer (a project other than the default
-inherits the default project's for a key only projects and chats hold);
+`above` and `inherited` are the level above and its answer, asked of
+`SettingsRepo` so a page and a turn inherit by one chain (a project other than
+the default inherits the default project's for a key only projects and chats
+hold);
 `shown`, `offersUnset` and `offersReset` are what the controls stand on, and
 `writable(setting)` says whether this device may change the key at all: a
 paired device's `thisDevice` slot is drawn and refused. `write`/`writeAll`
 write at the origin, so an `everyDevice` key set on a paired device's page is
-a `dataWrite` sent to its owner, and a refusal comes back as a `StateError`
-whose message the page shows. A `ChatScope` is a draft over the page's copy of
+a `dataWrite` sent to its owner, and a refusal comes back as a
+`RemoteWriteFailed`, naming the device by name and id, which the page shows. A `ChatScope` is a draft over the page's copy of
 the chat's settings document, written as the page changes it and saved whole by
 Save; a chat not made yet has no `chat` id, and its Save hands the meta back to
 the chat being made.
