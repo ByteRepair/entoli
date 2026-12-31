@@ -38,6 +38,7 @@ import "package:entoli_app/providers.dart"
 
 import "../fakes.dart";
 import "../harness.dart";
+import "../tracked_disk.dart";
 
 void main() {
   late Directory tmp;
@@ -1549,6 +1550,32 @@ void main() {
       expect(meta.writableDirs, isEmpty);
       expect(meta.permissions, isEmpty);
     });
+
+    test(
+      "an always answer the disk will not keep still reaches the turn",
+      () async {
+        config = AppConfig.forDirectory(TrackedDisk(), tmp.path);
+        final repo = repoWith(AppSettings());
+        final chat = await savedChat(repo);
+        TrackedDisk.refuseWriteTo = "meta.json";
+        addTearDown(() => TrackedDisk.refuseWriteTo = null);
+        await repo.respondApproval(
+          chat.state.id,
+          "approval-4",
+          ApprovalResponse.alwaysAllowChat,
+          approval: ToolApproval(
+            id: "approval-4",
+            toolName: "bash",
+            argumentsText: "git status",
+          ),
+        );
+        expect(TrackedDisk.refuseWriteTo, isNull, reason: "the save was tried");
+        expect(
+          backend.approvals.single.response,
+          ApprovalResponse.alwaysAllowChat,
+        );
+      },
+    );
 
     test("a plain allow writes nothing anywhere", () async {
       final repo = repoWith(AppSettings());

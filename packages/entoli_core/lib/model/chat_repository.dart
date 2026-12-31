@@ -1550,57 +1550,63 @@ class ChatRepository {
   }) async {
     if (r == ApprovalResponse.alwaysAllowChat ||
         r == ApprovalResponse.alwaysAllowProject) {
-      final deniedDirs = approval?.deniedDirs ?? const [];
-      // A directory grant's "always" is the path: it becomes the tier's
-      // writable directory; never over the app's own data.
-      final dirs = [
-        for (final d in deniedDirs)
-          if (!pathsOverlap(_config.fs, d, _config.dataDir)) d,
-      ];
-      if (dirs.length < deniedDirs.length) {
-        logFailure("perms", "refused a persisted grant over the app's data");
-      }
-      final rule = deniedDirs.isEmpty ? ruleFromApproval(approval) : null;
-      if (rule != null || dirs.isNotEmpty) {
-        if (r == ApprovalResponse.alwaysAllowChat) {
-          // Read fresh: the running turn may have written the TTL since.
-          final meta = await loadMeta(chatId);
-          final grant = _grant(meta.permissions, meta.writableDirs, rule, dirs);
-          if (grant != null) {
-            await saveMeta(
-              chatId,
-              meta
-                ..permissions = grant.rules
-                ..writableDirs = grant.dirs,
-            );
-          }
-        } else {
-          final project = await projectOf(chatId);
-          final settings = projectSettings(project);
-          final grant = _grant(
-            settings.permissions,
-            settings.writableDirs,
-            rule,
-            dirs,
-          );
-          if (grant != null) {
-            // The project can go mid-turn; the answer must still reach the
-            // turn waiting on it.
-            try {
-              await saveProjectSettings(
-                project,
-                settings
-                  ..permissions = grant.rules
-                  ..writableDirs = grant.dirs,
-              );
-            } on RemoteWriteFailed catch (error) {
-              logFailure("perms", "keeping an always-allow for $chatId", error);
-            }
-          }
-        }
+      // The chat or project can go mid-turn, or the disk refuse: the answer
+      // must still reach the turn waiting on it.
+      try {
+        await _keepGrant(chatId, r, approval);
+      } catch (error) {
+        logFailure("perms", "keeping an always-allow for $chatId", error);
       }
     }
     await _backend.respondApproval(chatId, approvalId, r);
+  }
+
+  /// [approval]'s rule or directories written to the tier [r] names.
+  Future<void> _keepGrant(
+    String chatId,
+    ApprovalResponse r,
+    ToolApproval? approval,
+  ) async {
+    final deniedDirs = approval?.deniedDirs ?? const [];
+    // A directory grant's "always" is the path: it becomes the tier's
+    // writable directory; never over the app's own data.
+    final dirs = [
+      for (final d in deniedDirs)
+        if (!pathsOverlap(_config.fs, d, _config.dataDir)) d,
+    ];
+    if (dirs.length < deniedDirs.length) {
+      logFailure("perms", "refused a persisted grant over the app's data");
+    }
+    final rule = deniedDirs.isEmpty ? ruleFromApproval(approval) : null;
+    if (rule == null && dirs.isEmpty) return;
+    if (r == ApprovalResponse.alwaysAllowChat) {
+      // Read fresh: the running turn may have written the TTL since.
+      final meta = await loadMeta(chatId);
+      final grant = _grant(meta.permissions, meta.writableDirs, rule, dirs);
+      if (grant == null) return;
+      await saveMeta(
+        chatId,
+        meta
+          ..permissions = grant.rules
+          ..writableDirs = grant.dirs,
+      );
+    } else {
+      final project = await projectOf(chatId);
+      final settings = projectSettings(project);
+      final grant = _grant(
+        settings.permissions,
+        settings.writableDirs,
+        rule,
+        dirs,
+      );
+      if (grant == null) return;
+      await saveProjectSettings(
+        project,
+        settings
+          ..permissions = grant.rules
+          ..writableDirs = grant.dirs,
+      );
+    }
   }
 
   /// [rules] and [dirs] with [rule] and [newDirs] added, or null where they are
