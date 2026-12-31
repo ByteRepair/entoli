@@ -98,12 +98,9 @@ def load_run_results(benchmark_dir: Path) -> dict:
     """
     # Support both layouts: eval dirs directly under benchmark_dir, or under runs/
     runs_dir = benchmark_dir / "runs"
-    if runs_dir.is_dir() and _eval_dirs(runs_dir):
-        search_dir = runs_dir
-    else:
-        search_dir = benchmark_dir
-
-    eval_dirs = _eval_dirs(search_dir)
+    eval_dirs = _eval_dirs(runs_dir) if runs_dir.is_dir() else []
+    if not eval_dirs:
+        eval_dirs = _eval_dirs(benchmark_dir)
     if not eval_dirs:
         print(f"No eval directories found in {benchmark_dir} or {runs_dir}")
         return {}
@@ -222,19 +219,21 @@ def load_run_results(benchmark_dir: Path) -> dict:
 
 PRIMARY_CONFIGS = ("with_skill", "new_skill")
 BASELINE_CONFIGS = ("without_skill", "old_skill")
+CONFIG_ORDER = PRIMARY_CONFIGS + BASELINE_CONFIGS
 
 
 def ordered_configs(configs: list[str]) -> list[str]:
     """Configurations in review order: the skill under test, then its baseline."""
 
-    def rank(config: str) -> tuple[int, int]:
-        if config in PRIMARY_CONFIGS:
-            return (0, PRIMARY_CONFIGS.index(config))
-        if config in BASELINE_CONFIGS:
-            return (1, BASELINE_CONFIGS.index(config))
-        return (2, 0)
+    def rank(config: str) -> int:
+        return CONFIG_ORDER.index(config) if config in CONFIG_ORDER else len(CONFIG_ORDER)
 
     return sorted(configs, key=rank)
+
+
+def config_label(config: str) -> str:
+    """A configuration name as it reads in a heading: with_skill -> With Skill."""
+    return config.replace("_", " ").title()
 
 
 def aggregate_results(results: dict) -> dict:
@@ -329,7 +328,7 @@ def generate_benchmark(benchmark_dir: Path, skill_name: str = "", skill_path: st
         "metadata": {
             "skill_name": skill_name or "<skill-name>",
             "skill_path": skill_path or "<path/to/skill>",
-            "executor_model": "<model-name>",
+            "executor_model": "<model-id>",
             "analyzer_model": "<model-name>",
             "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "evals_run": eval_ids,
@@ -352,7 +351,7 @@ def generate_markdown(benchmark: dict) -> str:
     delta = run_summary.get("delta", {})
     has_baseline = len(configs) >= 2
     shown = configs[:2]
-    labels = [c.replace("_", " ").title() for c in shown]
+    labels = [config_label(c) for c in shown]
 
     header = "| Metric | " + " | ".join(labels)
     divider = "|--------|" + "|".join("------------" for _ in shown)
@@ -372,8 +371,8 @@ def generate_markdown(benchmark: dict) -> str:
     def row(name: str, cells: list[str], delta_key: str, suffix: str = "") -> str:
         line = f"| {name} | " + " | ".join(cells)
         if has_baseline:
-            value = delta.get(delta_key, "—")
-            line += f" | {value}{suffix if value != '—' else ''}"
+            value = delta.get(delta_key)
+            line += f" | {value}{suffix}" if value else " | —"
         return line + " |"
 
     lines = [
@@ -458,8 +457,7 @@ def main():
     print(f"\nSummary:")
     for config in configs:
         pr = run_summary[config]["pass_rate"]["mean"]
-        label = config.replace("_", " ").title()
-        print(f"  {label}: {pr*100:.1f}% pass rate")
+        print(f"  {config_label(config)}: {pr*100:.1f}% pass rate")
     print(f"  Delta:         {delta.get('pass_rate', '—')}")
 
 

@@ -434,8 +434,7 @@
       color: var(--bg, #f5f1e8);
     }
 
-    .btn.nav-btn:disabled,
-    .btn.done-btn:disabled {
+    .btn.nav-btn:disabled {
       opacity: 0.35;
       cursor: not-allowed;
     }
@@ -649,8 +648,7 @@
     .view-tab:focus-visible,
     .dl-btn:focus-visible,
     .download-link:focus-visible,
-    .feedback-textarea:focus-visible,
-    .grades-toggle:focus-visible {
+    .feedback-textarea:focus-visible {
       outline: 2px solid var(--accent, #8b1a1a);
       outline-offset: 2px;
     }
@@ -675,7 +673,7 @@
     <div>
       <p class="eyebrow">Eval Review</p>
       <h1><span id="skill-name"></span></h1>
-      <p class="instructions" id="instructions">Review each output and leave feedback below. Navigate with arrow keys or buttons.</p>
+      <p class="instructions" id="instructions">Review each output and leave feedback below. Navigate with arrow keys or buttons. When done, click Submit All Reviews and copy the feedback into the chat.</p>
     </div>
     <div class="progress" id="progress"></div>
   </header>
@@ -797,6 +795,13 @@
       + (EMBEDDED_DATA.skill_name || "skill")
       + ":" + (EMBEDDED_DATA.iteration || "");
 
+    // 0 primary, 1 baseline, 2 anything else.
+    function configRank(config) {
+      if (config === "with_skill" || config === "new_skill") return 0;
+      if (config === "without_skill" || config === "old_skill") return 1;
+      return 2;
+    }
+
     function loadLocalFeedback() {
       try {
         const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
@@ -818,9 +823,7 @@
     }
 
     // ---- Init ----
-    async function init() {
-      document.getElementById("instructions").textContent =
-        "Review each output and leave feedback below. Navigate with arrow keys or buttons. When done, click Submit All Reviews and copy the feedback into the chat.";
+    function init() {
       loadLocalFeedback();
 
       document.getElementById("skill-name").textContent = EMBEDDED_DATA.skill_name;
@@ -867,7 +870,7 @@
       const badge = document.getElementById("config-badge");
       const config = run.config || "";
       if (config) {
-        const isBaseline = config === "without_skill" || config === "old_skill";
+        const isBaseline = configRank(config) === 1;
         badge.textContent = config.replace(/_/g, " ");
         badge.className = "config-badge " + (isBaseline ? "config-baseline" : "config-primary");
         badge.style.display = "inline-block";
@@ -1217,9 +1220,6 @@
 
       // Discover config names dynamically (everything except "delta"),
       // primary configuration first, then its baseline
-      const configRank = (c) =>
-        (c === "with_skill" || c === "new_skill") ? 0
-          : (c === "without_skill" || c === "old_skill") ? 1 : 2;
       const configs = Object.keys(summary).filter(k => k !== "delta")
         .sort((x, y) => configRank(x) - configRank(y));
       const configA = configs[0] || "config_a";

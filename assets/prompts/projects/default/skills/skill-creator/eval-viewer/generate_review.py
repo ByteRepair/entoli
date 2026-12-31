@@ -108,6 +108,21 @@ def _find_runs_recursive(root: Path, current: Path, runs: list[dict]) -> None:
             _find_runs_recursive(root, child, runs)
 
 
+# A file shared by every run under an eval (eval_metadata.json, an eval-level
+# grading.json) is parsed once per process, not once per run.
+_JSON_CACHE: dict[Path, dict | None] = {}
+
+
+def _read_json_object(path: Path) -> dict | None:
+    if path not in _JSON_CACHE:
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            _JSON_CACHE[path] = data if isinstance(data, dict) else None
+        except (json.JSONDecodeError, OSError, UnicodeDecodeError):
+            _JSON_CACHE[path] = None
+    return _JSON_CACHE[path]
+
+
 def _nearest_json(start: Path, root: Path, name: str) -> dict | None:
     """The nearest parseable JSON file called [name], from [start] up to [root].
 
@@ -118,12 +133,9 @@ def _nearest_json(start: Path, root: Path, name: str) -> dict | None:
     while True:
         candidate = current / name
         if candidate.is_file():
-            try:
-                data = json.loads(candidate.read_text(encoding="utf-8"))
-                if isinstance(data, dict):
-                    return data
-            except (json.JSONDecodeError, OSError, UnicodeDecodeError):
-                pass
+            data = _read_json_object(candidate)
+            if data is not None:
+                return data
         if current == root or current.parent == current:
             return None
         current = current.parent
@@ -293,7 +305,7 @@ def generate_html(
     skill_name: str,
     previous: dict[str, dict] | None = None,
     benchmark: dict | None = None,
-    workspace_name: str = "",
+    iteration_name: str = "",
 ) -> str:
     """Generate the complete standalone HTML page with embedded data."""
     template_path = Path(__file__).parent / "viewer.html"
@@ -311,7 +323,7 @@ def generate_html(
 
     embedded = {
         "skill_name": skill_name,
-        "iteration": workspace_name,
+        "iteration": iteration_name,
         "runs": runs,
         "previous_feedback": previous_feedback,
         "previous_outputs": previous_outputs,
