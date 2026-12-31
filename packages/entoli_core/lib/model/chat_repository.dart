@@ -897,7 +897,9 @@ class ChatRepository {
     final put = await _atProject(project, () async {
       return (refused: await _repo.putAll(values, at));
     });
-    return put == null ? _notHere(project) : put.refused;
+    if (put == null) return _notHere(project);
+    if (put.refused == null) _changes.add(ProjectSettingsChanged(project));
+    return put.refused;
   }
 
   static String _notHere(String? project) =>

@@ -1043,6 +1043,15 @@ void main() {
       await feed.repo.deleteChat(feed.chatId);
       await pumpEventQueue();
       expect(feed.seen.whereType<Deleted>().single.chatId, feed.chatId);
+
+      // A setting a row writes is a project change as a page's save is.
+      feed = await watchIt();
+      await feed.repo.putProjectSettings(null, {SettingKeys.citations: false});
+      await pumpEventQueue();
+      expect(
+        feed.seen.whereType<ProjectSettingsChanged>().single.project,
+        isNull,
+      );
     });
   });
 

@@ -454,6 +454,9 @@ sealed class SyncMessage with _$SyncMessage {
   /// true on the answer, which holds the merged fields. [precedence], on the
   /// app's `settings` only, is this device's choice of who wins a conflict
   /// (the two devices' later choice is both's), null where none has been made.
+  /// [id] names an app `settings` offer, and a reply carries the id of the
+  /// offer it answers: a reply to an offer a reconnect superseded is not
+  /// merged against the one sent since.
   const factory SyncMessage.dataOffer({
     required String namespace,
     String? project,
@@ -462,6 +465,7 @@ sealed class SyncMessage with _$SyncMessage {
     Map<String, Map<String, dynamic>> fields,
     Map<String, dynamic>? precedence,
     @Default(false) bool reply,
+    String? id,
   }) = SyncDataOffer;
 
   /// A peer's write to the receiver's document: [fields] are the keys

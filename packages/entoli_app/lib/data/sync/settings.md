@@ -54,9 +54,9 @@ holding the result, and both store that as agreed. A reply is
 merged against what this device last sent rather than the agreed base, so an
 edit made while the offer was out is still this device's and goes out again.
 Every offer is answered, if only with the precedence, so one is never left
-waiting; one is out per pair at a time, since a second would move what the
-first's reply is merged against, and edits made meanwhile go with the offer the
-reply prompts. A new choice of precedence is which settings to keep, as at a
+waiting; one is out per pair at a time, and edits made meanwhile go with the
+offer the reply prompts. A reply names its offer's `id`: one to an offer a
+reconnect superseded is dropped. A new choice of precedence is which settings to keep, as at a
 first sync, so what the pair agreed under the old one is dropped. That choice
 is about the app's own document only: a project's and a chat's settings are
 their home device's, and travel from the pairing on whichever way the pair

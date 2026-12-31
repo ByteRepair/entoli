@@ -1,4 +1,3 @@
-import "package:collection/collection.dart";
 import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/settings/setting.dart";
 import "package:entoli_core/model/settings/settings_merge.dart";
@@ -94,56 +93,55 @@ class NodeFields {
     if (bound == null) {
       return (agreed: const <String, Map<String, Object?>>{}, base: null);
     }
-    final localByKey = {
-      for (final setting in _settings) setting.key: bound[setting]!.read(),
-    };
-    final localItems = {for (final items in localByKey.values) ...items};
     final remoteItems = {
       for (final setting in _settings)
         ..._itemFields(fields[setting.key]?["v"]),
     };
-    // Whether the two share this kind at all: an offer from a side that does
-    // not sync it says nothing of it.
-    final shared = {
-      for (final setting in _settings)
-        setting.key: setting.merge!.sharedBy(
-          localByKey[setting.key]!,
-          _itemsOf(remoteItems, setting),
-        ),
-    };
-    final renewed = <Setting>[];
-    if (base case final agreed?) {
+    // A write awaits, and an edit made here meanwhile would be undone by the
+    // writes after it: the merge starts over from what is held then. Merging
+    // what it already wrote again settles on the same items.
+    attempt:
+    while (true) {
+      final localByKey = _read(bound);
+      // Whether the two share this kind at all: an offer from a side that
+      // does not sync it says nothing of it.
+      final shared = {
+        for (final setting in _settings)
+          setting.key: setting.merge!.sharedBy(
+            localByKey[setting.key]!,
+            _itemsOf(remoteItems, setting),
+          ),
+      };
+      final (:items, :replaced) = mergeSettings(
+        local: {for (final items in localByKey.values) ...items},
+        remote: remoteItems,
+        base: base,
+        localWins: localWins,
+      );
+      // What the nodes hold, with this merge's own writes in it.
+      final held = {...localByKey};
       for (final setting in _settings) {
-        if (!setting.merge!.agreedIn(agreed) && shared[setting.key]!) {
-          renewed.add(setting);
+        if (!shared[setting.key]!) continue;
+        if (!sameFields(_read(bound), held)) continue attempt;
+        final node = bound[setting]!;
+        await node.write(_itemsOf(items, setting), replaced: replaced);
+        held[setting.key] = node.read();
+      }
+      if (base case final agreed?) {
+        for (final setting in _settings) {
+          if (!setting.merge!.agreedIn(agreed) && shared[setting.key]!) {
+            await bound[setting]!.renewed();
+          }
         }
       }
+      final agreed = agreedIsTheirs ? remoteItems : items;
+      return (agreed: agreed, base: MergeBase.of(agreed));
     }
-    final (:items, :replaced) = mergeSettings(
-      local: localItems,
-      remote: remoteItems,
-      base: base,
-      localWins: localWins,
-    );
-    for (final setting in _settings) {
-      if (!shared[setting.key]!) continue;
-      final node = bound[setting]!;
-      // The writes before this one awaited: an edit made here meanwhile is
-      // newer than the merge, and goes out in the offer it makes.
-      if (!const DeepCollectionEquality().equals(
-        node.read(),
-        localByKey[setting.key],
-      )) {
-        continue;
-      }
-      await node.write(_itemsOf(items, setting), replaced: replaced);
-    }
-    for (final setting in renewed) {
-      await bound[setting]!.renewed();
-    }
-    final agreed = agreedIsTheirs ? remoteItems : items;
-    return (agreed: agreed, base: MergeBase.of(agreed));
   }
+
+  static Map<String, SyncedItems> _read(Map<Setting, SyncedNode> bound) => {
+    for (final setting in _settings) setting.key: bound[setting]!.read(),
+  };
 
   static SyncedItems _itemsOf(SyncedItems items, Setting setting) => {
     for (final MapEntry(:key, :value) in items.entries)

@@ -2,6 +2,7 @@ import "dart:async";
 
 import "package:clock/clock.dart";
 import "package:flutter/foundation.dart";
+import "package:uuid/uuid.dart";
 
 import "package:entoli_core/model/app_data.dart";
 import "package:entoli_core/model/keyed_queue.dart";
@@ -73,6 +74,10 @@ class SettingsSync {
   set data(AppData? value) {
     _unwatch?.call();
     _data = value;
+    // An offer still out was made from the store before: its reply is
+    // dropped, and would hold back every offer after it.
+    _sent.clear();
+    _missed.clear();
     _unwatch = value?.watch(
       SettingAddress.app(SettingsOrigin.here),
       onChange: changed,
@@ -100,10 +105,10 @@ class SettingsSync {
   /// writer.
   final _states = <String, SettingsPairState>{};
 
-  /// The base of the node items this device's unanswered offer to each peer
-  /// held, which the reply is merged against; one offer is out per pair at a
-  /// time.
-  final _sent = <String, MergeBase>{};
+  /// This device's unanswered offer to each peer: its id, which the reply
+  /// names, and the base of the node items it held, which the reply is merged
+  /// against. One offer is out per pair at a time.
+  final _sent = <String, ({String id, MergeBase base})>{};
 
   /// Peers whose offer was still out when something here changed: told once
   /// the reply to it is in, since a change while it is out is not sent.
@@ -195,13 +200,15 @@ class SettingsSync {
         if (_live.contains(peerId)) await _offer(peerId);
       });
 
-  Future<void> forget(String peerId) => _serial(peerId, () async {
+  Future<void> forget(String peerId) {
     _forgotten.add(peerId);
-    await ledger.forget(peerId);
-    _states.remove(peerId);
-    precedences.value = {...precedences.value}..remove(peerId);
-    gone(peerId);
-  });
+    return _serial(peerId, () async {
+      await ledger.forget(peerId);
+      _states.remove(peerId);
+      precedences.value = {...precedences.value}..remove(peerId);
+      gone(peerId);
+    });
+  }
 
   void changed() {
     // Nothing to offer before the store is here; binding it calls here.
@@ -274,11 +281,13 @@ class SettingsSync {
     if (data == null) return;
     final nodeItems = nodeFields.all();
     final own = _ownDoc(data);
-    _sent[peerId] = MergeBase.of(nodeItems);
+    final id = const Uuid().v4();
+    _sent[peerId] = (id: id, base: MergeBase.of(nodeItems));
     await _tell(
       peerId,
       state,
       reply: false,
+      id: id,
       fields: {
         ..._published(own, own),
         ...nodeFields.fieldsOf(own, items: nodeItems),
@@ -290,6 +299,7 @@ class SettingsSync {
     String peerId,
     SettingsPairState state, {
     required bool reply,
+    String? id,
     WireFields fields = const {},
   }) => send(
     peerId,
@@ -298,6 +308,7 @@ class SettingsSync {
       fields: fields,
       precedence: state.precedence?.toJson(),
       reply: reply,
+      id: id,
     ),
   );
 
@@ -348,8 +359,8 @@ class SettingsSync {
           return;
         }
         final data = _data;
-        // Without the store there is nothing to merge into: what the peer
-        // sent is answered from [changed] once the store is bound here.
+        // Without the store there is nothing to merge into: binding it offers
+        // this device's document, which the peer answers.
         if (data == null) return;
         // Made before they knew the pair syncs: this device's offer goes
         // instead, which they answer.
@@ -359,13 +370,13 @@ class SettingsSync {
         }
         if (!offer.reply) {
           await _landing(() => _answer(data, peerId, state, offer));
-        } else if (offered != null) {
-          // Taken only by a reply merged: one made before the pair synced
-          // leaves the offer out for the reply that answers it.
+        } else if (offered != null && offered.id == offer.id) {
           _sent.remove(peerId);
-          await _landing(() => _replied(data, peerId, state, offer, offered));
+          await _landing(
+            () => _replied(data, peerId, state, offer, offered.base),
+          );
         }
-        // Otherwise it answers an offer a disconnect or a new choice dropped:
+        // Otherwise it answers an offer a reconnect or a new choice dropped:
         // merged against the base agreed since, it would read as the peer's
         // edit and undo this device's newer one. The greet or choice that
         // followed has offered again.
@@ -456,13 +467,14 @@ class SettingsSync {
       base: state.base,
     );
     // An offer of this device's still out is answered against this.
-    if (_sent.containsKey(peerId)) {
-      _sent[peerId] = MergeBase.of(nodeFields.all());
+    if (_sent[peerId] case (:final id, base: _)) {
+      _sent[peerId] = (id: id, base: MergeBase.of(nodeFields.all()));
     }
     await _tell(
       peerId,
       state,
       reply: true,
+      id: offer.id,
       fields: {
         ..._plainFields(replica),
         ...nodeFields.fieldsOf(replica, items: agreed),

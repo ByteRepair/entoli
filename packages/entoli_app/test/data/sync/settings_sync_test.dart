@@ -379,6 +379,34 @@ void main() {
     expect(a.nodes.items["provider:x"]?["key"], "new");
   });
 
+  test("a merge an edit interrupts keeps the peer's change too", () async {
+    a.nodes.items = {
+      ...a.nodes.items,
+      SyncedProfile.item: const Profile(name: "Ann").toJson(),
+    };
+    await joined();
+    b.nodes.onWrite = (setting) {
+      if (setting != SettingKeys.llmProviders) return;
+      b.nodes.onWrite = null;
+      final profile = b.nodes.items[SyncedProfile.item]!;
+      b.nodes.items = {
+        ...b.nodes.items,
+        SyncedProfile.item: {...profile, "profession": "PhD student"},
+      };
+      b.sync.changed();
+    };
+    a.nodes.items = {
+      ...a.nodes.items,
+      SyncedProfile.item: const Profile(name: "Ann Lee").toJson(),
+      "provider:x": {"name": "X", "baseUrl": "https://x.example", "key": "new"},
+    };
+    a.sync.changed();
+    await settle();
+    const both = Profile(name: "Ann Lee", profession: "PhD student");
+    expect(b.nodes.items[SyncedProfile.item], both.toJson());
+    expect(a.nodes.items[SyncedProfile.item], both.toJson());
+  });
+
   test(
     "a reply to an offer a disconnect dropped does not undo a newer edit",
     () async {
@@ -402,6 +430,56 @@ void main() {
 
       await a.sync.received("B", stale);
       expect(a.nodes.items[SyncedProfile.item], {"name": "Ann"});
+    },
+  );
+
+  test("a reply to an earlier offer is not taken for the one out", () async {
+    a.nodes.items = {
+      ...a.nodes.items,
+      SyncedProfile.item: const Profile(name: "Old name").toJson(),
+    };
+    await joined();
+    final stale = pair
+        .offersOf("B")
+        .lastWhere(
+          (o) => o.reply && o.fields.containsKey(SettingKeys.profile.key),
+        );
+    a.nodes.items = {
+      ...a.nodes.items,
+      SyncedProfile.item: const Profile(name: "Ann").toJson(),
+    };
+    a.sync.changed();
+    // Queued behind the new offer, ahead of the reply that answers it.
+    await a.sync.received("B", stale);
+    await settle();
+    expect(a.nodes.items[SyncedProfile.item], {"name": "Ann"});
+    expect(b.nodes.items[SyncedProfile.item], {"name": "Ann"});
+  });
+
+  test(
+    "an offer out while the store is unbound holds back none after",
+    () async {
+      await joined();
+      // The reply arrives with no store here to merge it into.
+      b.nodes.onWrite = (_) {
+        b.nodes.onWrite = null;
+        a.sync.data = null;
+      };
+      a.nodes.items = {
+        ...a.nodes.items,
+        SyncedProfile.item: const Profile(name: "Ann").toJson(),
+      };
+      a.sync.changed();
+      await settle();
+      a.sync.data = a.data;
+      await settle();
+      a.nodes.items = {
+        ...a.nodes.items,
+        SyncedProfile.item: const Profile(name: "Ann Lee").toJson(),
+      };
+      a.sync.changed();
+      await settle();
+      expect(b.nodes.items[SyncedProfile.item], {"name": "Ann Lee"});
     },
   );
 

@@ -160,7 +160,8 @@ final class ProjectScope extends SettingsScope {
   @override
   final AppScope parent;
 
-  /// Where this device's own project is written, in the project's turn.
+  /// Where this device's own project is written, in the project's turn; null
+  /// for a paired device's.
   final ChatRepository? chats;
 
   @override
@@ -169,7 +170,7 @@ final class ProjectScope extends SettingsScope {
   @override
   Future<void> writeAll(Map<Setting, Object?> values) async {
     final chats = this.chats;
-    if (chats == null || !origin.isHere) return super.writeAll(values);
+    if (chats == null) return super.writeAll(values);
     if (await chats.putProjectSettings(project, values) case final reason?) {
       throw RemoteWriteFailed(reason);
     }
