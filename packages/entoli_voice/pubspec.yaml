@@ -36,6 +36,8 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
+  # What `audioplayers` calls, stood in for by the tests that read a reply out.
+  audioplayers_platform_interface: ^7.2.0
 
 flutter:
   assets:
