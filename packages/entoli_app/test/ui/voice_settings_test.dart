@@ -480,6 +480,29 @@ void main() {
     expect(app.voiceModels.deleted, [pack.id]);
   });
 
+  testWidgets("deleting the last TinyASR pack deletes the shared tinylid too", (
+    tester,
+  ) async {
+    final pack = tinyAsrPacks.first;
+    app = TestApp.create(voiceModels: {tinyAsrModelId, pack.id});
+    await pumpOnDevice(tester);
+    await expandTinyAsr(tester);
+    final row = find.ancestor(
+      of: find.textContaining(pack.pack),
+      matching: find.byType(CatalogTile),
+    );
+    await tester.tap(
+      find.descendant(of: row, matching: find.byTooltip("Delete")),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextButton, "Delete"));
+    await pumpUntil(
+      tester,
+      find.descendant(of: row, matching: find.byTooltip("Download")),
+    );
+    expect(app.voiceModels.deleted, [pack.id, tinyAsrModelId]);
+  });
+
   testWidgets("a dropped model is listed only while it is downloaded", (
     tester,
   ) async {
@@ -711,7 +734,9 @@ void main() {
     testWidgets("TinyASR offers the installed packs' languages and Detect", (
       tester,
     ) async {
-      app = TestApp.create(voiceModels: {tinyAsrPacks.first.id});
+      app = TestApp.create(
+        voiceModels: {tinyAsrModelId, tinyAsrPacks.first.id},
+      );
       await pick(tester, recognition: tinyAsrModelId);
       await pumpVoice(tester);
 
@@ -732,7 +757,9 @@ void main() {
     testWidgets("languages from every installed pack are offered", (
       tester,
     ) async {
-      app = TestApp.create(voiceModels: {tinyAsrPacks.first.id, "tinyasr-el"});
+      app = TestApp.create(
+        voiceModels: {tinyAsrModelId, tinyAsrPacks.first.id, "tinyasr-el"},
+      );
       await pick(tester, recognition: tinyAsrModelId);
       await pumpVoice(tester);
 
@@ -740,6 +767,36 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text("Ελληνικά"), findsWidgets);
       expect(find.text(TinyAsrPack.endonym("uk")), findsWidgets);
+    });
+
+    testWidgets("a pack with no shared tinylid is asked in the device's", (
+      tester,
+    ) async {
+      // A pack installed before tinylid was the model's own file: nothing to
+      // detect with, so the unset entry is the device's language.
+      app = TestApp.create(voiceModels: {tinyAsrPacks.first.id});
+      await pick(tester, recognition: tinyAsrModelId);
+      await pumpVoice(tester);
+
+      expect(find.text("Detect"), findsNothing);
+      expect(find.text("Device language"), findsOneWidget);
+    });
+
+    testWidgets("a script variant the pack declares is pickable", (
+      tester,
+    ) async {
+      app = TestApp.create(voiceModels: {tinyAsrModelId, "tinyasr-uz"});
+      await pick(tester, recognition: tinyAsrModelId);
+      await pumpVoice(tester);
+
+      await tester.tap(find.widgetWithText(LabelledField, "Language"));
+      await tester.pumpAndSettle();
+      final cyrillic = TinyAsrPack.endonym("uz-Cyrl");
+      expect(find.text(cyrillic), findsWidgets);
+      await tester.tap(find.text(cyrillic).last);
+      await settleIo(tester);
+
+      expect(app.container.read(appSettingsProvider).voiceLanguage, "uz-Cyrl");
     });
 
     testWidgets("a device that names no languages is offered no field", (

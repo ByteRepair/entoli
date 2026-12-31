@@ -6,9 +6,9 @@
 runs on, and the catalog it is downloaded from; beside Terminal rather than
 under LLMs, since it is a machine question rather than a question about models,
 and a model loaded there appears under LLMs like any other. TinyASR is one row
-in that catalog: its shared facts are on the heading and its 38 language packs
-are child rows behind the expand button, language names first and pack codes
-under them.
+in that catalog: its shared facts are on the heading (one model, one shared
+tinylid) and its 38 language packs are child rows behind the expand button,
+the languages each `.tzf` declares first and the pack codes under them.
 
 ## Voice
 

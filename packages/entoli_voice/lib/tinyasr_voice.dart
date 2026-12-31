@@ -10,8 +10,8 @@ import "package:entoli_tinyasr/entoli_tinyasr.dart";
 /// in, a turn out each time the end-of-turn head says the sentence ended.
 /// The VAD is TinyASR's own, run on the bundled Silero. Its arguments are the
 /// library's path, the installed packs as `[code, tzf]` pairs, that Silero,
-/// the voice language (null where unset), the device's locale, and tinylid's
-/// path (null where no installed pack carries it).
+/// the voice language (null where unset), the device's locale, and the model's
+/// shared tinylid (null where it is not installed).
 const tinyAsrWorker = WorkerKind("tinyasr-listen", _tinyAsrWorker);
 
 void _tinyAsrWorker((SendPort, List<Object?>) init) async {
@@ -116,15 +116,15 @@ class _Recognition {
   final String? _lidPath;
 
   /// The packs as catalog entries, for [tinyAsrPackFor] and the languages
-  /// their names cover. A pack the catalog no longer lists is described by
-  /// name alone.
+  /// their `.tzf` declares, which is what tinylid is asked over. A pack the
+  /// catalog no longer lists is described by its name alone.
   late final List<TinyAsrPack> _models = [
     for (final pack in _packs)
       tinyAsrPackById("tinyasr-${pack.code}") ??
-          TinyAsrPack(pack.code, bytes: 0, withLid: false),
+          TinyAsrPack(pack.code, bytes: 0),
   ];
 
-  /// Every language the installed packs name between them, once each.
+  /// Every language the installed packs declare between them, once each.
   late final List<String> _languages = tinyAsrCodesOf(_models);
 
   /// The device's language pack, where nothing else names one.
@@ -151,7 +151,7 @@ class _Recognition {
         "TinyASR has no pack for $asked; hearing in $_locale",
       );
     }
-    if (asked == null && _lidPath != null && _languages.length > 1) {
+    if (asked == null && _lidPath != null && tinyAsrManyLanguages(_languages)) {
       try {
         _lid = _lib.lid(_lidPath, _vad, threads: 2);
         return;

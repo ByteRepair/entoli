@@ -81,6 +81,7 @@ import "package:entoli_core/model/voice_model.dart"
         VoiceLanguage,
         VoiceModel,
         sherpaEngines,
+        tinyAsrModelId,
         tinyAsrPacksInOrder;
 import "package:entoli_core/model/voice_model_store.dart";
 import "package:entoli_core/model/workspace.dart" show Workspace;
@@ -308,12 +309,14 @@ final onDeviceModelsProvider = Provider<OnDeviceProvider>((ref) {
   ];
   // A pack this build cannot run is installed only to be deleted: no default
   // or picker may name it. TinyASR is one model built over whichever of its
-  // packs are installed; the packs themselves are never served.
+  // packs are installed; the packs themselves are never served, nor is the
+  // model's own tinylid record, which only says the shared file is there.
   final packs = tinyAsrPacksInOrder(voices.whereType<TinyAsrPack>());
   final served = [
     for (final m in voices)
-      if (m is! TinyAsrPack) m,
-    if (packs.isNotEmpty) TinyAsrModel(packs),
+      if (m is! TinyAsrPack && m is! TinyAsrModel) m,
+    if (packs.isNotEmpty)
+      TinyAsrModel(packs, hasLid: installed.contains(tinyAsrModelId)),
   ];
   return OnDeviceProvider(
     ref.watch(localEngineProvider),

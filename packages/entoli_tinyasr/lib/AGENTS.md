@@ -26,7 +26,9 @@ opens and drives it. `entoli_voice`'s `tinyasr_voice.dart` runs it in a worker.
   the paragraph model, which is not loaded.
 - **tinylid picks the language** where none is set (`include/tinylid.h`, in
   the same library), over the union of the languages every installed pack
-  covers; the worker then loads the pack that has the winner. A session is one
+  declares in its `.tzf` (script variants and dialects included); the worker
+  then loads the pack that declares the winner and opens the session in that
+  code. A session is one
   language from its first word, so `TinyAsrDetection` holds the audio until
   tinylid is sure (0.6) or 8 s of speech have passed, then the session is
   opened and fed all of it. Asking is over the whole held audio, once a second
