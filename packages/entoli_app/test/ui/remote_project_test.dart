@@ -10,8 +10,6 @@ import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/project.dart" show ProjectRef, localProject;
 import "package:entoli_core/model/prompt_library.dart";
 import "package:entoli_core/model/settings/keys.dart";
-import "package:entoli_core/model/settings/address.dart";
-import "package:entoli_core/model/settings/origin.dart";
 import "package:entoli_core/model/shell.dart" show UnavailableShell;
 import "package:entoli_shell/host_project_folders.dart";
 import "package:entoli_app/app/sidebar/sidebar_project.dart" show pinnedHeading;
@@ -22,7 +20,7 @@ import "package:entoli_app/ui/sidebar/project_settings_page.dart";
 import "package:entoli_app/ui/widgets/resettable_field.dart";
 import "package:entoli_app/ui/sidebar/sidebar.dart";
 import "package:entoli_app/providers.dart"
-    show appDataProvider, remoteChatsProvider, syncPeersProvider;
+    show remoteChatsProvider, syncPeersProvider;
 import "package:entoli_app/ui/selection.dart";
 
 import "../data/builtin/builtin_fakes.dart" show FakeShell, ok;
@@ -87,18 +85,10 @@ void main() {
     // The device's project settings document, as its replica holds them here.
     await io(
       tester,
-      () => app.container
-          .read(appDataProvider)
-          .update(
-            SettingAddress.project(
-              SettingsOrigin.device("device-1"),
-              project: "work",
-            ),
-            change: (doc) => doc.setAll({
-              SettingKeys.description: "Asked on the desktop",
-              SettingKeys.omada: true,
-            }),
-          ),
+      () => app.seedDeviceSettings("device-1", project: "work", {
+        SettingKeys.description: "Asked on the desktop",
+        SettingKeys.omada: true,
+      }),
     );
     await app.pump(
       tester,

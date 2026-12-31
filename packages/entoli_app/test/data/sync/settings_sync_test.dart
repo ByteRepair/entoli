@@ -246,6 +246,13 @@ Map<String, Object?> _field(Object? value, [DateTime? read]) => {
   if (read != null) ...{"at": read.millisecondsSinceEpoch, "by": "A"},
 };
 
+/// Provider `x` as a node item, holding [key].
+Map<String, Object?> _providerX([String key = "kx"]) => {
+  "name": "X",
+  "baseUrl": "https://x.example",
+  "key": key,
+};
+
 void main() {
   late _Pair pair;
   late _Device a, b;
@@ -254,9 +261,7 @@ void main() {
     pair = _Pair();
     a = pair.a;
     b = pair.b;
-    a.nodes.items = {
-      "provider:x": {"name": "X", "baseUrl": "https://x.example", "key": "kx"},
-    };
+    a.nodes.items = {"provider:x": _providerX()};
     b.nodes.items = {
       "provider:y": {"name": "Y", "baseUrl": "https://y.example", "key": "ky"},
     };
@@ -341,17 +346,10 @@ void main() {
     await settle();
     expect(a.read(SettingKeys.tone), Tone.formal);
 
-    b.nodes.items = {
-      ...b.nodes.items,
-      "provider:x": {"name": "X", "baseUrl": "https://x.example", "key": "new"},
-    };
+    b.nodes.items = {...b.nodes.items, "provider:x": _providerX("new")};
     b.sync.changed();
     await settle();
-    expect(a.nodes.items["provider:x"], {
-      "name": "X",
-      "baseUrl": "https://x.example",
-      "key": "new",
-    });
+    expect(a.nodes.items["provider:x"], _providerX("new"));
     expect(sameSyncedItems(a.nodes.items, b.nodes.items), isTrue);
   });
 
@@ -368,10 +366,7 @@ void main() {
       b.nodes.items = {...b.nodes.items, SyncedProfile.item: edited.toJson()};
       b.sync.changed();
     };
-    a.nodes.items = {
-      ...a.nodes.items,
-      "provider:x": {"name": "X", "baseUrl": "https://x.example", "key": "new"},
-    };
+    a.nodes.items = {...a.nodes.items, "provider:x": _providerX("new")};
     a.sync.changed();
     await settle();
     expect(b.nodes.items[SyncedProfile.item], edited.toJson());
@@ -398,7 +393,7 @@ void main() {
     a.nodes.items = {
       ...a.nodes.items,
       SyncedProfile.item: const Profile(name: "Ann Lee").toJson(),
-      "provider:x": {"name": "X", "baseUrl": "https://x.example", "key": "new"},
+      "provider:x": _providerX("new"),
     };
     a.sync.changed();
     await settle();
@@ -920,13 +915,7 @@ void main() {
               send: (_, message) async {},
             )
             ..data = data
-            ..nodeFields.nodes = _Nodes({
-              "provider:x": {
-                "name": "X",
-                "baseUrl": "https://x.example",
-                "key": "kx",
-              },
-            }).bound;
+            ..nodeFields.nodes = _Nodes({"provider:x": _providerX()}).bound;
       await sync.greet("B");
       await sync.choose("B", "A");
       // The codec goes away before the reply lands, as when the container that
@@ -939,15 +928,7 @@ void main() {
         SyncDataOffer(
           namespace: DataNamespace.settings.name,
           fields: {
-            SettingKeys.llmProviders.key: {
-              "v": {
-                "provider:x": {
-                  "name": "X",
-                  "baseUrl": "https://x.example",
-                  "key": "kx",
-                },
-              },
-            },
+            SettingKeys.llmProviders.key: _field({"provider:x": _providerX()}),
           },
           reply: true,
           precedence: sync.precedences.value["B"]?.toJson(),
@@ -965,11 +946,10 @@ void main() {
         namespace: DataNamespace.projectSettings.name,
         project: "work",
         fields: {
-          SettingKeys.description.key: {
-            "v": "planted",
-            "at": DateTime.utc(2026, 1, 9).millisecondsSinceEpoch,
-            "by": "A",
-          },
+          SettingKeys.description.key: _field(
+            "planted",
+            DateTime.utc(2026, 1, 9),
+          ),
         },
         reply: true,
       ),
@@ -998,11 +978,7 @@ void main() {
   test("an offer naming an address the store cannot hold is ignored", () async {
     await joined();
     final field = {
-      SettingKeys.description.key: {
-        "v": "planted",
-        "at": DateTime.utc(2026, 1, 9).millisecondsSinceEpoch,
-        "by": "A",
-      },
+      SettingKeys.description.key: _field("planted", DateTime.utc(2026, 1, 9)),
     };
     for (final offer in [
       // A chat named at the project's level.
@@ -1222,18 +1198,11 @@ void main() {
           ).toJson(),
         );
       final sent = <SyncMessage>[];
-      const providers = {
-        "provider:x": {
-          "name": "X",
-          "baseUrl": "https://x.example",
-          "key": "kx",
-        },
-      };
       final sync = _settingsSync(
         selfId: "A",
         ledger: ledger,
         send: (_, message) async => sent.add(message),
-      )..nodeFields.nodes = _Nodes(providers).bound;
+      )..nodeFields.nodes = _Nodes({"provider:x": _providerX()}).bound;
       // Nothing is offered before the store is here: no empty offer goes out,
       // which would leave the reply merged against node items never sent.
       await sync.greet("B");
@@ -1244,7 +1213,9 @@ void main() {
       await sync.settle();
       final offer = sent.single as SyncDataOffer;
       expect(offer.namespace, DataNamespace.settings.name);
-      expect(offer.fields[SettingKeys.llmProviders.key]?["v"], providers);
+      expect(offer.fields[SettingKeys.llmProviders.key]?["v"], {
+        "provider:x": _providerX(),
+      });
     },
   );
 }

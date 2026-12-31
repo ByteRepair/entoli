@@ -1258,52 +1258,43 @@ void main() {
       expect(seen.whereType<Deleted>(), hasLength(1));
     }
 
-    test("a save queued behind a delete does not land", () async {
-      final (id, seen) = await chatWithMeta();
+    /// [held] started and held at its look for the chat's project, [then]
+    /// started behind it, and both let finish.
+    Future<void> race(
+      Future<void> Function() held,
+      Future<void> Function() then,
+    ) async {
       final release = store.holdNext();
-      final deleting = repo.deleteChat(id);
+      final first = held();
       await pumpEventQueue();
-
-      final saving = repo.saveMeta(id, ChatMeta(model: "other"));
+      final second = then();
       await pumpEventQueue();
       release();
-      await deleting;
-      await saving;
+      await first;
+      await second;
       await pumpEventQueue();
+    }
 
+    Future<void> saveOther(String id) =>
+        repo.saveMeta(id, ChatMeta(model: "other"));
+
+    test("a save queued behind a delete does not land", () async {
+      final (id, seen) = await chatWithMeta();
+      await race(() => repo.deleteChat(id), () => saveOther(id));
       expectDeleted(id, seen);
     });
 
     test("a save that answers while the delete runs does not land", () async {
       final (id, seen) = await chatWithMeta();
-      final releaseSave = store.holdNext();
-      final saving = repo.saveMeta(id, ChatMeta(model: "other"));
-      await pumpEventQueue();
-
-      // Under way: marked going, and waiting on the save's turn.
-      final deleting = repo.deleteChat(id);
-      await pumpEventQueue();
-      releaseSave();
-      await saving;
-      await deleting;
-      await pumpEventQueue();
-
+      // The delete under way: marked going, and waiting on the save's turn.
+      await race(() => saveOther(id), () => repo.deleteChat(id));
       expectDeleted(id, seen);
     });
 
     test("a save racing its project's delete does not make the project "
         "again", () async {
       final (id, _) = await chatWithMeta();
-      final releaseSave = store.holdNext();
-      final saving = repo.saveMeta(id, ChatMeta(model: "other"));
-      await pumpEventQueue();
-
-      final deleting = repo.deleteProject("work");
-      await pumpEventQueue();
-      releaseSave();
-      await saving;
-      await deleting;
-      await pumpEventQueue();
+      await race(() => saveOther(id), () => repo.deleteProject("work"));
 
       expect(
         Directory(config.projectDir(project: "work")).existsSync(),
@@ -1333,15 +1324,7 @@ void main() {
 
     test("a save racing a move lands with the chat where it went", () async {
       final (id, _) = await chatWithMeta();
-      final releaseSave = store.holdNext();
-      final saving = repo.saveMeta(id, ChatMeta(model: "other"));
-      await pumpEventQueue();
-
-      final moving = repo.moveChat(id, null);
-      await pumpEventQueue();
-      releaseSave();
-      await saving;
-      await moving;
+      await race(() => saveOther(id), () => repo.moveChat(id, null));
 
       expect(
         Directory(config.chatDir(id, project: "work")).existsSync(),
@@ -1779,13 +1762,10 @@ void main() {
           change: (doc) =>
               doc.putRaw("contextWindows", {"*": 200000, "researcher": 32000}),
         );
-        await data.update(
-          SettingAddress.app(home),
-          change: (doc) => doc.setAll({
-            SettingKeys.totalContext: 400000,
-            SettingKeys.autoCompactPercent: 50,
-          }),
-        );
+        await app.seedDeviceSettings("device-1", {
+          SettingKeys.totalContext: 400000,
+          SettingKeys.autoCompactPercent: 50,
+        });
         app.repo.remote = FakeRunsOn("device-1");
         // This device's own Total Context and threshold are not the chat's.
         await app.container
@@ -1863,21 +1843,14 @@ void main() {
 class _HeldProjectStore extends FileChatStore {
   _HeldProjectStore(super.config);
 
-  final _holds = <Completer<void>>[];
+  final _looks = NextHold();
 
   /// Holds the next look for a project until the returned function is called.
-  void Function() holdNext() {
-    final held = Completer<void>();
-    _holds.add(held);
-    addTearDown(() {
-      if (!held.isCompleted) held.complete();
-    });
-    return held.complete;
-  }
+  void Function() holdNext() => _looks.arm();
 
   @override
   Future<String?> projectOf(String chatId) async {
-    if (_holds.isNotEmpty) await _holds.removeAt(0).future;
+    if (_looks.take() case final held?) await held;
     return super.projectOf(chatId);
   }
 }

@@ -113,15 +113,10 @@ void main() {
           },
       },
     );
+    const written = Stamp(at: 100, by: "device-a");
     final doc = SettingsDocument(tracking: true)
-      ..putRaw("mcpServersOff", [
-        "r1",
-      ], stamp: const Stamp(at: 100, by: "device-a"))
-      ..putRaw(
-        "totalContext",
-        1000000,
-        stamp: const Stamp(at: 100, by: "device-a"),
-      );
+      ..putRaw("mcpServersOff", ["r1"], stamp: written)
+      ..putRaw("totalContext", 1000000, stamp: written);
     // The gate closed or reopened after the value was written: its stamp is
     // what orders the key against the other device's copy.
     expect(
@@ -129,10 +124,7 @@ void main() {
       const Stamp(at: 200, by: "device-b"),
     );
     // The value is the later change and keeps its own stamp.
-    expect(
-      SettingKeys.mcpServersOff.publishedStamp(doc, app(50)),
-      const Stamp(at: 100, by: "device-a"),
-    );
+    expect(SettingKeys.mcpServersOff.publishedStamp(doc, app(50)), written);
     // On the same instant the gate's wins, so a reopened gate is no tie to
     // lose.
     expect(
@@ -140,10 +132,7 @@ void main() {
       const Stamp(at: 100, by: "device-b"),
     );
     // No gate, no gate stamp.
-    expect(
-      SettingKeys.totalContext.publishedStamp(doc, app(200)),
-      const Stamp(at: 100, by: "device-a"),
-    );
+    expect(SettingKeys.totalContext.publishedStamp(doc, app(200)), written);
     expect(offeredFields(doc, app: app(200, on: true))["mcpServersOff"], {
       "v": ["r1"],
       "at": 200,
@@ -155,25 +144,22 @@ void main() {
     "the owner declares a gated key withdrawn, and the replica keeps the clear",
     () {
       final key = SettingKeys.mcpServersOff.key;
+      const written = Stamp(at: 100, by: "device-a");
       final owner = SettingsDocument(tracking: true)
-        ..putRaw(key, ["r1"], stamp: const Stamp(at: 100, by: "device-a"))
-        ..putRaw(SettingKeys.mcpServers.key, [
-          "r1",
-        ], stamp: const Stamp(at: 100, by: "device-a"));
+        ..putRaw(key, ["r1"], stamp: written)
+        ..putRaw(SettingKeys.mcpServers.key, ["r1"], stamp: written);
       final replica = SettingsDocument(tracking: true)
-        ..putRaw(key, ["r1"], stamp: const Stamp(at: 100, by: "device-a"));
+        ..putRaw(key, ["r1"], stamp: written);
+      bool merge(WireFields offered) => mergeIntoReplica(
+        replica,
+        offered,
+        scope: SettingScope.project,
+        localWins: false,
+      );
       // An offer that leaves the key out says nothing of it: the owner declares
       // a clear, rather than the replica inferring one from an absence with no
       // stamp to keep, which an older offer could then undo.
-      expect(
-        mergeIntoReplica(
-          replica,
-          const {},
-          scope: SettingScope.project,
-          localWins: false,
-        ),
-        isFalse,
-      );
+      expect(merge(const {}), isFalse);
       expect(replica.read(SettingKeys.mcpServersOff), ["r1"]);
 
       final app = SettingsDocument(
@@ -190,32 +176,19 @@ void main() {
       expect(withdrawn, {
         key: {"v": null, "at": 150, "by": "device-a"},
       });
-      expect(
-        mergeIntoReplica(
-          replica,
-          withdrawn,
-          scope: SettingScope.project,
-          localWins: false,
-        ),
-        isTrue,
-      );
+      expect(merge(withdrawn), isTrue);
       expect(replica.has(key), isFalse);
       // The clear is kept as a tombstone at the gate's stamp, so an older offer
       // cannot bring the key back.
       expect(replica.stampOf(key), const Stamp(at: 150, by: "device-a"));
       expect(
-        mergeIntoReplica(
-          replica,
-          {
-            key: {
-              "v": ["r1"],
-              "at": 120,
-              "by": "device-a",
-            },
+        merge({
+          key: {
+            "v": ["r1"],
+            "at": 120,
+            "by": "device-a",
           },
-          scope: SettingScope.project,
-          localWins: false,
-        ),
+        }),
         isFalse,
       );
       expect(replica.has(key), isFalse);

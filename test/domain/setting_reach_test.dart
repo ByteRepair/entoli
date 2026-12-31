@@ -44,7 +44,9 @@ void main() {
     ).readAsStringSync();
     final declared = {
       for (final match in RegExp(
-        r'^  static const \w+ = (?:Defaulted)?Setting<[^\n]*\n\s+"([^"]+)"',
+        r'^  static const \w+ = '
+        r'(?:(?:Defaulted)?Setting<[^\n]*\n\s+|(?:String|Bool)Setting\(\s*)'
+        r'"([^"]+)"',
         multiLine: true,
       ).allMatches(source))
         match.group(1)!,

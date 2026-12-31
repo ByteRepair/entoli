@@ -226,24 +226,38 @@ void main() {
     expect(repo.appAt(_home).totalContext, 1000000);
   });
 
+  /// The paired device's chat `c1`, which its owner writes.
+  const owned = SettingAddress.chat(_home, "c1", project: "p");
+
+  /// The owner's chat holding [fields] in one write, each stamped [time] by
+  /// [by].
+  Future<void> ownerHolds(
+    Map<String, Object?> fields, {
+    int time = 10,
+    String by = "home",
+  }) => data.update(
+    owned,
+    change: (doc) {
+      final stamp = Stamp(at: time, by: by);
+      fields.forEach((key, value) => doc.putRaw(key, value, stamp: stamp));
+    },
+  );
+
+  /// The owner's chat `c1` as a settings page reads it.
+  ChatMeta draftOf() => repo.chatAt(_home, project: "p", chat: "c1").copy();
+
   test("a remote save sends only the keys its draft changed", () async {
     data.connect("home");
-    const at = SettingAddress.chat(_home, "c1", project: "p");
-    await data.update(
-      at,
-      change: (doc) => doc
-        ..putRaw("model", "m1", stamp: const Stamp(at: 10, by: "home"))
-        ..putRaw("keepOffline", true, stamp: const Stamp(at: 10, by: "home")),
-    );
+    await ownerHolds({"model": "m1", "keepOffline": true});
 
-    final draft = repo.chatAt(_home, project: "p", chat: "c1").copy();
+    final draft = draftOf();
     draft.headless = true;
     draft.doc.set(SettingKeys.keepOffline, null);
 
-    expect(await repo.writeAll(draft.doc, at), isNull);
+    expect(await repo.writeAll(draft.doc, owned), isNull);
     expect(writer.calls, hasLength(1));
     final (sentAt, fields) = writer.calls.single;
-    expect(sentAt, at);
+    expect(sentAt, owned);
     // The group goes as one write, each key with the stamp the draft read it
     // at: `model` was not touched and stays out.
     expect(fields, {
@@ -255,25 +269,16 @@ void main() {
   test("a key the owner moved since the draft was read stands, and is refused "
       "only where the draft changed it", () async {
     data.connect("home");
-    const at = SettingAddress.chat(_home, "c1", project: "p");
-    await data.update(
-      at,
-      change: (doc) =>
-          doc.putRaw("model", "m1", stamp: const Stamp(at: 10, by: "home")),
-    );
+    await ownerHolds({"model": "m1"});
 
-    final untouched = repo.chatAt(_home, project: "p", chat: "c1").copy();
-    final edited = repo.chatAt(_home, project: "p", chat: "c1").copy();
+    final untouched = draftOf();
+    final edited = draftOf();
     // The owner moved `model` on since the drafts were read.
-    await data.update(
-      at,
-      change: (doc) =>
-          doc.putRaw("model", "m2", stamp: const Stamp(at: 20, by: "home")),
-    );
+    await ownerHolds({"model": "m2"}, time: 20);
 
     // A draft that never touched `model` leaves the owner's newer value.
     untouched.headless = true;
-    expect(await repo.writeAll(untouched.doc, at), isNull);
+    expect(await repo.writeAll(untouched.doc, owned), isNull);
     expect(writer.calls.single.$2, {
       "headless": {"v": true},
     });
@@ -281,18 +286,14 @@ void main() {
     // One that changed it is told its page is stale.
     edited.model = "m3";
     expect(
-      await repo.writeAll(edited.doc, at),
+      await repo.writeAll(edited.doc, owned),
       "model changed on home since this page was read",
     );
     expect(writer.calls, hasLength(1));
 
     // This device's own last write is no change to refuse over.
-    await data.update(
-      at,
-      change: (doc) =>
-          doc.putRaw("model", "m4", stamp: const Stamp(at: 30, by: "here")),
-    );
-    expect(await repo.writeAll(edited.doc, at), isNull);
+    await ownerHolds({"model": "m4"}, time: 30, by: "here");
+    expect(await repo.writeAll(edited.doc, owned), isNull);
     expect(writer.calls.last.$2, {
       "model": {"v": "m3", "at": 10, "by": "home"},
     });
@@ -300,22 +301,14 @@ void main() {
 
   test("a value this build cannot read on the owner is not cleared", () async {
     data.connect("home");
-    const at = SettingAddress.chat(_home, "c1", project: "p");
     // A later build's value for a key this one reads as a bool.
-    await data.update(
-      at,
-      change: (doc) => doc.putRaw(
-        "keepOffline",
-        "later",
-        stamp: const Stamp(at: 10, by: "home"),
-      ),
-    );
+    await ownerHolds({"keepOffline": "later"});
 
-    final draft = repo.chatAt(_home, project: "p", chat: "c1").copy();
+    final draft = draftOf();
     draft.doc.set(SettingKeys.keepOffline, null);
     draft.headless = true;
 
-    expect(await repo.writeAll(draft.doc, at), isNull);
+    expect(await repo.writeAll(draft.doc, owned), isNull);
     expect(writer.calls.single.$2, {
       "headless": {"v": true},
     });
@@ -323,30 +316,15 @@ void main() {
 
   test("a key the owner moved to a later build's value is refused", () async {
     data.connect("home");
-    const at = SettingAddress.chat(_home, "c1", project: "p");
-    await data.update(
-      at,
-      change: (doc) => doc.putRaw(
-        "keepOffline",
-        "later",
-        stamp: const Stamp(at: 10, by: "home"),
-      ),
-    );
+    await ownerHolds({"keepOffline": "later"});
 
-    final draft = repo.chatAt(_home, project: "p", chat: "c1").copy();
-    await data.update(
-      at,
-      change: (doc) => doc.putRaw(
-        "keepOffline",
-        "later2",
-        stamp: const Stamp(at: 20, by: "home"),
-      ),
-    );
+    final draft = draftOf();
+    await ownerHolds({"keepOffline": "later2"}, time: 20);
     draft.doc.set(SettingKeys.keepOffline, null);
     draft.headless = true;
 
     expect(
-      await repo.writeAll(draft.doc, at),
+      await repo.writeAll(draft.doc, owned),
       "keepOffline changed on home since this page was read",
     );
     expect(writer.calls, isEmpty);
@@ -354,17 +332,12 @@ void main() {
 
   test("a document that read nothing from the owner goes as held", () async {
     data.connect("home");
-    const at = SettingAddress.chat(_home, "c1", project: "p");
-    await data.update(
-      at,
-      change: (doc) =>
-          doc.putRaw("model", "m1", stamp: const Stamp(at: 10, by: "home")),
-    );
+    await ownerHolds({"model": "m1"});
 
     // Built here, not copied from the owner's: it read nothing to conflict
     // with, and only the key it set moves.
     final built = ChatMeta(model: "m2");
-    expect(await repo.writeAll(built.doc, at), isNull);
+    expect(await repo.writeAll(built.doc, owned), isNull);
     expect(writer.calls.single.$2, {
       "model": {"v": "m2", "at": 10, "by": "home"},
     });
@@ -603,12 +576,11 @@ void main() {
     "an untimed key the draft never held is not the draft's to clear",
     () async {
       data.connect("home");
-      const at = SettingAddress.chat(_home, "c1", project: "p");
-      final draft = repo.chatAt(_home, project: "p", chat: "c1").copy();
+      final draft = draftOf();
       // The owner's copy gains it untimed, after the draft was read.
-      await data.update(at, change: (doc) => doc.putRaw("headless", true));
+      await data.update(owned, change: (doc) => doc.putRaw("headless", true));
       draft.model = "m1";
-      expect(await repo.writeAll(draft.doc, at), isNull);
+      expect(await repo.writeAll(draft.doc, owned), isNull);
       expect(writer.calls.single.$2, {
         "model": {"v": "m1"},
       });

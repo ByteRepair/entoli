@@ -262,10 +262,6 @@ class SettingsSync {
   SettingsDocument _ownDoc(AppData data) =>
       data.document(SettingAddress.app(SettingsOrigin.here));
 
-  /// [doc]'s fields as an offer carries them, less the keys the node codecs
-  /// encode themselves.
-  WireFields _plainFields(SettingsDocument doc) => offeredFields(doc, app: doc);
-
   /// What [doc]'s owner shares of it, with the gated keys it stopped sharing
   /// as withdrawals: only the owner declares one.
   WireFields _published(SettingsDocument doc, SettingsDocument app) => {
@@ -452,13 +448,31 @@ class SettingsSync {
     // tie where this device won the precedence.
     final ownerWins = state.precedence!.winner == peerId;
     final fields = offer.fields;
-    final replica = await _settleReplica(
-      data,
-      SettingsOrigin.device(peerId),
-      fields,
-      localWins: localWins,
-      ownerWins: ownerWins,
+    await _mergeOwn(data, fields, localWins: localWins);
+    final at = SettingAddress.app(SettingsOrigin.device(peerId));
+    await data.update(
+      at,
+      change: (replica) {
+        mergeIntoReplica(
+          replica,
+          fields,
+          scope: SettingScope.app,
+          localWins: false,
+        );
+        final own = _ownDoc(data);
+        // This device's newer every-device values go back for the owner to
+        // take from the reply.
+        mergeEveryDevice(
+          replica,
+          offeredFields(own, app: own),
+          scope: SettingScope.app,
+          app: own,
+          localWins: ownerWins,
+        );
+        nodeFields.mergeReplica(replica, fields);
+      },
     );
+    final replica = data.document(at);
     final agreed = await _mergeNodes(
       peerId,
       state,
@@ -476,7 +490,7 @@ class SettingsSync {
       reply: true,
       id: offer.id,
       fields: {
-        ..._plainFields(replica),
+        ...offeredFields(replica, app: replica),
         ...nodeFields.fieldsOf(replica, items: agreed),
       },
     );
@@ -499,42 +513,6 @@ class SettingsSync {
     state.base = settled.base ?? state.base;
     await ledger.write(peerId, state);
     return settled.agreed;
-  }
-
-  /// The offering device's replica merged with [fields], and this device's
-  /// every-device values both written here and sent back in the reply.
-  Future<SettingsDocument> _settleReplica(
-    AppData data,
-    SettingsOrigin origin,
-    WireFields fields, {
-    required bool localWins,
-    required bool ownerWins,
-  }) async {
-    await _mergeOwn(data, fields, localWins: localWins);
-    final at = SettingAddress.app(origin);
-    await data.update(
-      at,
-      change: (replica) {
-        mergeIntoReplica(
-          replica,
-          fields,
-          scope: SettingScope.app,
-          localWins: false,
-        );
-        final own = _ownDoc(data);
-        // This device's newer every-device values go back for the owner to
-        // take from the reply.
-        mergeEveryDevice(
-          replica,
-          _plainFields(own),
-          scope: SettingScope.app,
-          app: own,
-          localWins: ownerWins,
-        );
-        nodeFields.mergeReplica(replica, fields);
-      },
-    );
-    return data.document(at);
   }
 
   Future<void> _mergeOwn(
@@ -580,7 +558,7 @@ class SettingsSync {
     // The node kinds are settled item by item above and reach the peer
     // through the reply, so only a document value changed since the offer
     // went out — or a change made while it was out — is worth sending again.
-    final mineNow = _plainFields(own);
+    final mineNow = offeredFields(own, app: own);
     if (missed ||
         !sameFields(mineNow, {
           for (final MapEntry(:key, :value) in offer.fields.entries)

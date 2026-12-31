@@ -2,9 +2,6 @@ import "package:flutter/material.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/settings/keys.dart";
-import "package:entoli_core/model/settings/address.dart";
-import "package:entoli_core/model/settings/origin.dart";
-import "package:entoli_core/model/settings/setting.dart";
 import "package:entoli_core/model/room/room_state.dart" show ChatViewState;
 import "package:entoli_core/view/edition.dart" show Edition;
 import "package:entoli_app/data/sync/sync_hub.dart" show RemoteChatEntry;
@@ -125,14 +122,6 @@ void main() {
       mirrors: {chatId: ChatViewState(chat: chat)},
     );
 
-    /// What the home device holds in the copy this one keeps of its settings.
-    Future<void> homeHolds(Map<Setting, Object?> values) => app.container
-        .read(appDataProvider)
-        .update(
-          SettingAddress.app(SettingsOrigin.device("device-1")),
-          change: (doc) => doc.setAll(values),
-        );
-
     /// The repository, told whose chat this is: what the hub answers in the
     /// app. Its reads still go to the store the test seeded.
     void runsOnHome() => app.repo.remote = FakeRunsOn("device-1");
@@ -145,7 +134,7 @@ void main() {
       runsOnHome();
       await io(
         tester,
-        () => homeHolds({
+        () => app.seedDeviceSettings("device-1", {
           SettingKeys.totalContext: 1000000,
           SettingKeys.autoCompact: false,
         }),
@@ -168,7 +157,7 @@ void main() {
         app = mirrored();
         runsOnHome();
         await io(tester, () async {
-          await homeHolds({
+          await app.seedDeviceSettings("device-1", {
             SettingKeys.totalContext: 1000000,
             SettingKeys.autoCompactPercent: 50,
           });

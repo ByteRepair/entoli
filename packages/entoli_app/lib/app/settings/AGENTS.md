@@ -6,27 +6,23 @@ The store under both is in `packages/entoli_core/lib/model/settings/AGENTS.md`.
 
 ## Scopes over the store
 
-`scope.dart` is the app's side of a settings level. A `ScopeAddress` carries
-the device whose settings they are — `AppAddress`, `ProjectAddress` and
-`ChatAddress`, each with an `origin` — and `scopeAt` builds an
-`AppScope`, `ProjectScope` or `ChatScope` over `SettingsRepo` at that origin.
-`own` and `resolve` read the level's own document — through `SettingsRepo` at
-the app and project levels, from the draft document at the chat's — gated by
-`SettingsRepo.answerAt`, so the declaration's `away` policy answers when the
-origin's device is not connected;
-`above` and `inherited` are the level above and its answer, asked of
-`SettingsRepo` so a page and a turn inherit by one chain (a project other than
-the default inherits the default project's for a key only projects and chats
-hold);
-`shown`, `offersUnset` and `offersReset` are what the controls stand on, and
-`writable(setting)` says whether this device may change the key at all: a
-paired device's `thisDevice` slot is drawn and refused. `write`/`writeAll`
-write at the origin, so an `everyDevice` key set on a paired device's page is
-a `dataWrite` sent to its owner, and a refusal comes back as a
-`RemoteWriteFailed`, naming the device by name and id, which the page shows. A `ChatScope` is a draft over the page's copy of
-the chat's settings document, written as the page changes it and saved whole by
-Save; a chat not made yet has no `chat` id, and its Save hands the meta back to
-the chat being made.
+`scope.dart` is the app's side of a settings level. A `ScopeAddress`
+(`AppAddress`, `ProjectAddress`, `ChatAddress`) carries the `origin` whose
+settings they are, and `scopeAt` builds an `AppScope`, `ProjectScope` or
+`ChatScope` over `SettingsRepo` at that origin. `own` and `resolve` read the
+level's own document, through the repo at the app and project levels and from
+the draft at the chat's, gated by `SettingsRepo.answerAt` so the `away` policy
+answers for an absent device; `shown` is what a control draws. A page and a
+turn inherit by one chain, asked of the repo (`above`, `inherited`: a project
+other than the default inherits the
+default project's for a key only projects and chats hold, the sandbox and the
+rules). `write`/`writeAll` write at the origin, so an `everyDevice` key set on
+a paired device's page is a `dataWrite` to its owner, a refusal coming back as
+a `RemoteWriteFailed` naming the device, which the page shows; that device's
+`thisDevice` keys are drawn and refused (`writable`). A `ChatScope` is a draft
+over the page's copy of the chat's settings document, written as the page
+changes it and saved whole by Save; a chat not made yet has no `chat` id, and
+its Save hands the meta back to the chat being made.
 
 `originAt(reader, at)` swaps an address that names this device for the device
 the page being built is about (`pairedSettingsOriginProvider`, which

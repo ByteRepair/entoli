@@ -186,15 +186,23 @@ class ChatRepository {
   /// Counted, since a chat's own delete and its project's can overlap.
   final _deleting = <String, int>{};
 
-  void _deletingAdd(Iterable<String> ids) {
+  /// Runs [delete] with [ids] counted as going from before its first await, so
+  /// a save queued from then on sees them going rather than writes them back.
+  Future<void> _whileDeleting(
+    Iterable<String> ids,
+    Future<void> Function() delete,
+  ) async {
     for (final id in ids) {
       _deleting.update(id, (n) => n + 1, ifAbsent: () => 1);
     }
-  }
-
-  void _deletingRemove(Iterable<String> ids) {
-    for (final id in ids) {
-      if (_deleting.update(id, (n) => n - 1) == 0) _deleting.remove(id);
+    try {
+      await delete();
+    } finally {
+      // A write queued while the directory went runs out its turn first.
+      await _data.settle();
+      for (final id in ids) {
+        if (_deleting.update(id, (n) => n - 1) == 0) _deleting.remove(id);
+      }
     }
   }
 
@@ -308,8 +316,7 @@ class ChatRepository {
       for (final chat in await listChats())
         if (chat.project == name) chat.id,
     ];
-    _deletingAdd(deleted);
-    try {
+    await _whileDeleting(deleted, () async {
       for (final id in deleted) {
         await _backend.disposeChat(id);
         // A chat's settings write already in its turn lands first.
@@ -325,10 +332,7 @@ class ChatRepository {
         await _store.deleteProject(name);
       });
       _changes.add(ProjectsChanged(deleted: deleted));
-    } finally {
-      await _data.settle();
-      _deletingRemove(deleted);
-    }
+    });
   }
 
   /// File a chat under another project, ending a turn still running first: it
@@ -1459,31 +1463,22 @@ class ChatRepository {
   }
 
   /// What this device holds of [id]: the chat, or the copy of a paired device's.
-  Future<void> deleteHere(String id) async {
-    // Before the first await, so a save queued from here on sees the chat
-    // going rather than writes it back.
-    _deletingAdd([id]);
-    try {
-      cards.forget(id);
-      await _backend.disposeChat(id);
-      // In the chat's turn: a settings write already in it lands first.
-      await _documentTurns.run((chat: id), () async {
-        final project = await _store.projectOf(id);
-        await _data.remove(
-          SettingAddress.chat(SettingsOrigin.here, id, project: project),
-        );
-        await _foldersOf(
-          project,
-        ).reap(under: _config.workspaceDir(id, project: project));
-        await _store.delete(id);
-      });
-      _changes.add(Deleted(id));
-    } finally {
-      // A write queued while the directory went runs out its turn first.
-      await _data.settle();
-      _deletingRemove([id]);
-    }
-  }
+  Future<void> deleteHere(String id) => _whileDeleting([id], () async {
+    cards.forget(id);
+    await _backend.disposeChat(id);
+    // In the chat's turn: a settings write already in it lands first.
+    await _documentTurns.run((chat: id), () async {
+      final project = await _store.projectOf(id);
+      await _data.remove(
+        SettingAddress.chat(SettingsOrigin.here, id, project: project),
+      );
+      await _foldersOf(
+        project,
+      ).reap(under: _config.workspaceDir(id, project: project));
+      await _store.delete(id);
+    });
+    _changes.add(Deleted(id));
+  });
 
   Future<void> deleteAllChats() async {
     final chats = await listChats();

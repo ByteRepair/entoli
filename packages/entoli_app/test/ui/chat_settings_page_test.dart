@@ -9,7 +9,6 @@ import "package:entoli_core/model/confinement.dart";
 import "package:entoli_core/model/conversation_ref.dart";
 import "package:entoli_core/model/permission.dart";
 import "package:entoli_core/model/project_settings.dart";
-import "package:entoli_core/model/settings/address.dart";
 import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/settings/origin.dart";
 import "package:entoli_core/model/tristate.dart";
@@ -434,13 +433,9 @@ void main() {
     );
     await io(
       tester,
-      () => app.container
-          .read(appDataProvider)
-          .update(
-            SettingAddress.app(SettingsOrigin.device("d1")),
-            change: (doc) =>
-                doc.setAll({SettingKeys.reasoningEffort: ReasoningEffort.high}),
-          ),
+      () => app.seedDeviceSettings("d1", {
+        SettingKeys.reasoningEffort: ReasoningEffort.high,
+      }),
     );
     ChatMeta? kept;
     await host(

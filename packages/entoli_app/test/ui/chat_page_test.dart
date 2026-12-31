@@ -23,8 +23,6 @@ import "package:entoli_core/model/plan.dart";
 import "package:entoli_core/model/project.dart";
 import "package:entoli_core/model/prompt_library.dart";
 import "package:entoli_core/model/settings/keys.dart";
-import "package:entoli_core/model/settings/address.dart";
-import "package:entoli_core/model/settings/origin.dart";
 import "package:entoli_app/providers.dart";
 import "package:entoli_core/view/chat/widgets/omada_separator.dart";
 import "package:entoli_core/view/widgets/agent_picture.dart"
@@ -321,14 +319,9 @@ void main() {
       // The settings before a chat there are the phone's: it thinks high.
       await io(
         tester,
-        () => app.container
-            .read(appDataProvider)
-            .update(
-              SettingAddress.app(SettingsOrigin.device("phone")),
-              change: (doc) => doc.setAll({
-                SettingKeys.reasoningEffort: ReasoningEffort.high,
-              }),
-            ),
+        () => app.seedDeviceSettings("phone", {
+          SettingKeys.reasoningEffort: ReasoningEffort.high,
+        }),
       );
       await tester.tap(find.byTooltip("Chat settings"));
       await settleIo(tester);

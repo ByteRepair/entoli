@@ -6,7 +6,8 @@ import "package:clock/clock.dart";
 import "package:flutter/foundation.dart";
 import "package:flutter/services.dart" show rootBundle;
 import "package:flutter_riverpod/flutter_riverpod.dart";
-import "package:flutter_riverpod/misc.dart" show ProviderListenable;
+import "package:flutter_riverpod/misc.dart"
+    show ProviderFamily, ProviderListenable;
 import "package:http/http.dart" as http;
 import "package:uuid/uuid.dart";
 import "package:entoli_core/model/app_data.dart";
@@ -603,15 +604,19 @@ AppSettings _presetsOver(AppSettings loaded) {
     ];
 }
 
+/// Calls [changed] whenever the model catalog changes, until [ref] is disposed.
+void _onCatalogChanged(Ref ref, void Function() changed) {
+  ModelCatalog.notifier.addListener(changed);
+  ref.onDispose(() => ModelCatalog.notifier.removeListener(changed));
+}
+
 class AppSettingsNotifier extends _DocumentNotifier<AppSettings> {
   @override
   SettingAddress get address => SettingAddress.app(SettingsOrigin.here);
 
   @override
   AppSettings build() {
-    void catalogChanged() => unawaited(_keepModelsListed());
-    ModelCatalog.notifier.addListener(catalogChanged);
-    ref.onDispose(() => ModelCatalog.notifier.removeListener(catalogChanged));
+    _onCatalogChanged(ref, () => unawaited(_keepModelsListed()));
     return super.build();
   }
 
@@ -971,9 +976,7 @@ final modelRoles = ModelRoles([
 /// What can run models here, which every model setting asks.
 final deviceModelsProvider = Provider<DeviceModels>((ref) {
   // Which hosted model can do what is the catalog's word, which lands late.
-  void catalogChanged() => ref.invalidateSelf();
-  ModelCatalog.notifier.addListener(catalogChanged);
-  ref.onDispose(() => ModelCatalog.notifier.removeListener(catalogChanged));
+  _onCatalogChanged(ref, ref.invalidateSelf);
   return DeviceModels(
     serving: ref.watch(modelProvidersProvider),
     cutsUtterances: ref.watch(voiceProvider).hasModelCatalog,
@@ -1016,9 +1019,7 @@ final deviceModelsAtProvider = Provider.autoDispose
       if (origin.isHere) return ref.watch(deviceModelsProvider);
       // The replica holds the providers the device last offered, which is
       // what its model settings name; the catalog says what serves what.
-      void catalogChanged() => ref.invalidateSelf();
-      ModelCatalog.notifier.addListener(catalogChanged);
-      ref.onDispose(() => ModelCatalog.notifier.removeListener(catalogChanged));
+      _onCatalogChanged(ref, ref.invalidateSelf);
       final settings = ref.watch(appSettingsAtProvider(origin));
       return DeviceModels(
         serving: [
@@ -1045,23 +1046,23 @@ final resolvedSettingsAtProvider = Provider.autoDispose
 
 /// What the setting at [_ModelRoleAt.keys] shows as picked at its device, see
 /// [DeviceModels.here].
-final pickedModelProvider = Provider.autoDispose
-    .family<ModelChoice, _ModelRoleAt>((ref, at) {
-      final slot = modelRoles.slotOf(at.keys);
-      return ref
-          .watch(deviceModelsAtProvider(at.origin))
-          .here(slot, slot.of(ref.watch(appSettingsAtProvider(at.origin))));
-    });
+final pickedModelProvider = _choiceAtProvider(
+  (settings, slot, device) => device.here(slot, slot.of(settings)),
+);
 
 /// What Automatic comes to for the setting at [_ModelRoleAt.keys], there.
-final automaticModelProvider = Provider.autoDispose
-    .family<ModelChoice, _ModelRoleAt>(
-      (ref, at) => modelRoles.automatic(
-        ref.watch(appSettingsAtProvider(at.origin)),
-        modelRoles.slotOf(at.keys),
-        ref.watch(deviceModelsAtProvider(at.origin)),
-      ),
-    );
+final automaticModelProvider = _choiceAtProvider(modelRoles.automatic);
+
+/// What [choose] makes of the setting at [_ModelRoleAt.keys] and its device.
+ProviderFamily<ModelChoice, _ModelRoleAt> _choiceAtProvider(
+  ModelChoice Function(AppSettings, ModelSlot, DeviceModels) choose,
+) => Provider.autoDispose.family(
+  (ref, at) => choose(
+    ref.watch(appSettingsAtProvider(at.origin)),
+    modelRoles.slotOf(at.keys),
+    ref.watch(deviceModelsAtProvider(at.origin)),
+  ),
+);
 
 final appSettingsProvider = NotifierProvider<AppSettingsNotifier, AppSettings>(
   AppSettingsNotifier.new,
@@ -1740,9 +1741,7 @@ final projectListProvider = FutureProvider(
 /// Whether a models.dev catalog is on hand, fetched this session or cached on
 /// disk.
 final modelCatalogFetchedProvider = Provider<bool>((ref) {
-  void changed() => ref.invalidateSelf();
-  ModelCatalog.notifier.addListener(changed);
-  ref.onDispose(() => ModelCatalog.notifier.removeListener(changed));
+  _onCatalogChanged(ref, ref.invalidateSelf);
   return ref.watch(modelCatalogRefresherProvider).hasCatalog;
 });
 
@@ -1773,12 +1772,9 @@ final modelCatalogRefresherProvider = Provider<ModelCatalogRefresher>((ref) {
 /// downloaded or deleted.
 final availableModelsProvider = FutureProvider<List<ModelOption>>((ref) {
   final listedFrom = ModelCatalog.current;
-  void catalogChanged() {
+  _onCatalogChanged(ref, () {
     if (!ModelCatalog.current.sameModelsDev(listedFrom)) ref.invalidateSelf();
-  }
-
-  ModelCatalog.notifier.addListener(catalogChanged);
-  ref.onDispose(() => ModelCatalog.notifier.removeListener(catalogChanged));
+  });
   ref.watch(installedLocalModelsProvider);
   return ref.watch(agentBackendProvider).models();
 });
@@ -1801,12 +1797,8 @@ final contextWindowProvider = FutureProvider.autoDispose
             ref.invalidateSelf();
           }
         });
-        void catalogChanged() => ref.invalidateSelf();
-        ModelCatalog.notifier.addListener(catalogChanged);
-        ref.onDispose(() {
-          sub.cancel();
-          ModelCatalog.notifier.removeListener(catalogChanged);
-        });
+        ref.onDispose(sub.cancel);
+        _onCatalogChanged(ref, ref.invalidateSelf);
       } else {
         final project = ref.watch(
           remoteChatsProvider.select(
@@ -2038,12 +2030,12 @@ class RemoteProjectSettingsNotifier extends ProjectSettingsNotifier {
   /// [at] at the place its settings are read and written just now: the rows
   /// of its page address the same document as this notifier.
   @override
-  SettingAddress get address =>
-      _address ??
-      SettingAddress.project(
-        SettingsOrigin.device(at.device!),
-        project: at.project,
-      );
+  SettingAddress get address => _address ?? _onDevice;
+
+  SettingAddress get _onDevice => SettingAddress.project(
+    SettingsOrigin.device(at.device!),
+    project: at.project,
+  );
 
   /// The base's build, so an echo landing while a write is out is read
   /// once the write is answered rather than under it.
@@ -2075,10 +2067,7 @@ class RemoteProjectSettingsNotifier extends ProjectSettingsNotifier {
         project: OfflineProject(device, at.project ?? defaultProjectDir).name,
       );
     }
-    return SettingAddress.project(
-      SettingsOrigin.device(device),
-      project: at.project,
-    );
+    return _onDevice;
   }
 
   // The home device re-anchors its own chats.

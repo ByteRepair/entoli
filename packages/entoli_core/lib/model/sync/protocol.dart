@@ -10,6 +10,9 @@ import "workspace_call.dart";
 part "protocol.freezed.dart";
 part "protocol.g.dart";
 
+const _noFields = <String, Map<String, Object?>>{};
+const _noDynamicFields = <String, Map<String, dynamic>>{};
+
 /// Everything two Entolis say to each other once the channel is up. One
 /// sealed union so the dispatcher cannot forget an arm: add a message and
 /// every switch over [SyncMessage] stops compiling until it is handled.
@@ -341,11 +344,9 @@ sealed class SyncMessage with _$SyncMessage {
     @Default(<SyncFileChange>[]) List<SyncFileChange> changes,
     String? title,
     bool? pinned,
-    @Default(<String, Map<String, Object?>>{})
-    Map<String, Map<String, Object?>> meta,
+    @Default(_noFields) Map<String, Map<String, Object?>> meta,
     String? project,
-    @Default(<String, Map<String, Object?>>{})
-    Map<String, Map<String, Object?>> settings,
+    @Default(_noFields) Map<String, Map<String, Object?>> settings,
   }) = SyncCopyRequest;
 
   /// The chat as its home device now has it: its head, its settings and its
@@ -363,10 +364,8 @@ sealed class SyncMessage with _$SyncMessage {
     @Default(true) bool ok,
     @Default(false) bool resend,
     ChatState? state,
-    @Default(<String, Map<String, Object?>>{})
-    Map<String, Map<String, Object?>> meta,
-    @Default(<String, Map<String, Object?>>{})
-    Map<String, Map<String, Object?>> settings,
+    @Default(_noFields) Map<String, Map<String, Object?>> meta,
+    @Default(_noFields) Map<String, Map<String, Object?>> settings,
     String? instructions,
     @Default(<ChatRecord>[]) List<ChatRecord> records,
     @Default(<String, String>{}) Map<String, String> files,
@@ -461,8 +460,7 @@ sealed class SyncMessage with _$SyncMessage {
     required String namespace,
     String? project,
     String? chat,
-    @Default(<String, Map<String, dynamic>>{})
-    Map<String, Map<String, dynamic>> fields,
+    @Default(_noDynamicFields) Map<String, Map<String, dynamic>> fields,
     Map<String, dynamic>? precedence,
     @Default(false) bool reply,
     String? id,
@@ -478,8 +476,7 @@ sealed class SyncMessage with _$SyncMessage {
     required String namespace,
     String? project,
     String? chat,
-    @Default(<String, Map<String, dynamic>>{})
-    Map<String, Map<String, dynamic>> fields,
+    @Default(_noDynamicFields) Map<String, Map<String, dynamic>> fields,
   }) = SyncDataWrite;
 
   factory SyncMessage.fromJson(Map<String, dynamic> json) =>

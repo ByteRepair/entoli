@@ -2850,43 +2850,25 @@ class _Device {
 
 /// A store whose next look at a chat, or listing of them, can be held up.
 class _HoldableStore extends FakeChatStore with HeldStateReads {
-  Completer<void>? _heldList;
+  final _list = NextHold();
+  final _records = NextHold();
 
   /// Holds the next listing after reading it, so it answers with the chats
   /// there were before.
-  void Function() holdNextList() {
-    final held = _heldList = Completer();
-    void release() {
-      if (!held.isCompleted) held.complete();
-    }
-
-    addTearDown(release);
-    return release;
-  }
-
-  Completer<void>? _heldRecords;
+  void Function() holdNextList() => _list.arm();
 
   /// Told the moment a held read of a log begins, so a test can act while it
   /// waits.
   void Function()? onRecordsHeld;
 
   /// Holds the next read of a chat's log until what this returns is called.
-  void Function() holdNextRecords() {
-    final held = _heldRecords = Completer();
-    void release() {
-      if (!held.isCompleted) held.complete();
-    }
-
-    addTearDown(release);
-    return release;
-  }
+  void Function() holdNextRecords() => _records.arm();
 
   @override
   Future<List<ChatRecord>> readRecords(String chatId) async {
-    final held = _heldRecords;
-    _heldRecords = null;
+    final held = _records.take();
     if (held != null) onRecordsHeld?.call();
-    await held?.future;
+    await held;
     return super.readRecords(chatId);
   }
 
@@ -2896,12 +2878,11 @@ class _HoldableStore extends FakeChatStore with HeldStateReads {
 
   @override
   Future<List<ChatState>> list() async {
-    final held = _heldList;
-    _heldList = null;
+    final held = _list.take();
     mostReadAtOnce = max(mostReadAtOnce, ++reading);
     try {
       final chats = await super.list();
-      await held?.future;
+      await held;
       return chats;
     } finally {
       reading--;

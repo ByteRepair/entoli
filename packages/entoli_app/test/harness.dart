@@ -532,6 +532,24 @@ class TestApp {
     container.invalidate(projectSettingsProvider(project));
   }
 
+  /// [values] in paired device [deviceId]'s app settings, or [project]'s where
+  /// given, as the replica this device keeps of them holds them.
+  Future<void> seedDeviceSettings(
+    String deviceId,
+    Map<Setting, Object?> values, {
+    String? project,
+  }) {
+    final origin = SettingsOrigin.device(deviceId);
+    return container
+        .read(appDataProvider)
+        .update(
+          project == null
+              ? SettingAddress.app(origin)
+              : SettingAddress.project(origin, project: project),
+          change: (doc) => doc.setAll(values),
+        );
+  }
+
   /// Each paired device's projects listed apart from this device's rather than
   /// folded in by name.
   Future<void> listDevicesApart() =>
@@ -1242,10 +1260,24 @@ SyncedItems _filled(SyncedItems items) => {
 
 /// A store whose next look at a chat can be held up.
 mixin HeldStateReads on ChatStore {
-  Completer<void>? _held;
+  final _reads = NextHold();
 
   /// Holds the next one until what this returns is called, or the test ends.
-  void Function() holdNext() {
+  void Function() holdNext() => _reads.arm();
+
+  @override
+  Future<ChatState?> loadState(String id) async {
+    await _reads.take();
+    return super.loadState(id);
+  }
+}
+
+/// A hold on the next call of something a fake store does.
+class NextHold {
+  Completer<void>? _held;
+
+  /// Holds the next call until what this returns is called, or the test ends.
+  void Function() arm() {
     final held = _held = Completer();
     void release() {
       if (!held.isCompleted) held.complete();
@@ -1255,12 +1287,12 @@ mixin HeldStateReads on ChatStore {
     return release;
   }
 
-  @override
-  Future<ChatState?> loadState(String id) async {
+  /// What the call now being made waits on, null where it is not held; the
+  /// hold is spent either way.
+  Future<void>? take() {
     final held = _held;
     _held = null;
-    await held?.future;
-    return super.loadState(id);
+    return held?.future;
   }
 }
 

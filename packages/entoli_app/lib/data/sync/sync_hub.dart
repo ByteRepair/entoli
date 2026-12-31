@@ -414,11 +414,18 @@ class SyncHub implements ArtifactBytes, RemoteWriter {
       case SettingScope.project:
         if (ttl) await repo?.reanchorProjectTtl(at.project);
         repo?.reportProjectSettings(at.project);
-        await _shareDocument(
-          peerId,
-          at,
-          (peer) => peer.projectSubscriptions.contains(at.project),
-        );
+        // Queued for each other subscriber rather than waited on: a peer's
+        // offer must not hold this turn, which two peers writing at once
+        // would each wait on the other's.
+        for (final peer in [..._peers.live]) {
+          if (peer.deviceId != peerId &&
+              peer.projectSubscriptions.contains(at.project)) {
+            unawaited(settingsSync.offer(peer.deviceId, at));
+          }
+        }
+        // The writer before the reply answering its write, so what it reads
+        // next is the settings it just changed.
+        await settingsSync.shareNow(peerId, at);
       case SettingScope.chat:
         final chatId = at.chat;
         if (chatId == null) return;
@@ -427,25 +434,6 @@ class SyncHub implements ArtifactBytes, RemoteWriter {
         if (ttl) await repo?.reanchorTtl(chatId);
         await settingsSync.shareNow(peerId, at);
     }
-  }
-
-  /// Tells [writer] and every live peer [subscribed] to the document [at]
-  /// names what it now holds: [writer] before the reply that answers its
-  /// write, so what it reads next is the settings it just changed.
-  Future<void> _shareDocument(
-    String writer,
-    SettingAddress at,
-    bool Function(LivePeer peer) subscribed,
-  ) {
-    // Queued for each other peer rather than waited on: a peer's offer must
-    // not hold this turn, which two peers writing at once would each wait on
-    // the other's.
-    for (final peer in [..._peers.live]) {
-      if (peer.deviceId != writer && subscribed(peer)) {
-        unawaited(settingsSync.offer(peer.deviceId, at));
-      }
-    }
-    return settingsSync.shareNow(writer, at);
   }
 
   /// A live connection ended; its mirrors stay as stale snapshots, which a

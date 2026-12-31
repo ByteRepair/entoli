@@ -20,13 +20,16 @@ import "skill_validate.dart";
 List<String> promptTiers({
   required String? project,
   required SettingsRepo? settings,
-}) => _tiersFor(
-  project,
-  omada: omadaFor(
-    project,
-    projectOmada: settings?.project(project).omada ?? false,
-  ),
-);
+}) => [
+  defaultProjectDir,
+  if (omadaFor(
+        project,
+        projectOmada: settings?.project(project).omada ?? false,
+      ) &&
+      omadaBaseProject != project)
+    omadaBaseProject,
+  if (project != null && project != defaultProjectDir) project,
+];
 
 /// Where [project]'s prompts are read from on disk, every tier's. Nothing but
 /// the app writes them, so this is what launch locks read-only and what a
@@ -50,28 +53,9 @@ List<({String path, bool executable})> promptDirsOf(
   ],
 ];
 
-List<String> _tiersFor(String? project, {required bool omada}) => [
-  defaultProjectDir,
-  if (omada && omadaBaseProject != project) omadaBaseProject,
-  if (project != null && project != defaultProjectDir) project,
-];
-
-/// The presets, embedded in code at build time by `tool/gen_bundled_skills.dart`.
-/// The library reads from the const list, not the asset bundle; the disk copy
-/// under `skills-bundled/` is a self-healed cache for bash access, written by
-/// `installBundledSkills` at startup, which the library never reads.
-///
-/// Each entry is tagged with the project it belongs to: default's entries are
-/// the base set every project inherits, and another project's override a
-/// same-named default one for that project alone. See "Skills and agents" in
-/// `packages/entoli_core/lib/model/AGENTS.md`.
-class BundledPrompts implements PromptSource {
-  // Not const: the tiers resolve off the config at first use.
-  BundledPrompts({this.config, this.project, this.settings});
-
-  /// Whose filesystem the bundled skills' base directories are written to.
-  /// Null loads no skills: a test exercising the agent half alone.
-  final AppConfig? config;
+/// A source layered over the default set, tier by tier.
+abstract class _TieredPrompts implements PromptSource {
+  _TieredPrompts({this.project, this.settings});
 
   /// The project whose overrides are layered on top of the default set. Null is
   /// the default project, the way it is everywhere else a project is named.
@@ -85,6 +69,24 @@ class BundledPrompts implements PromptSource {
     project: project,
     settings: settings,
   );
+}
+
+/// The presets, embedded in code at build time by `tool/gen_bundled_skills.dart`.
+/// The library reads from the const list, not the asset bundle; the disk copy
+/// under `skills-bundled/` is a self-healed cache for bash access, written by
+/// `installBundledSkills` at startup, which the library never reads.
+///
+/// Each entry is tagged with the project it belongs to: default's entries are
+/// the base set every project inherits, and another project's override a
+/// same-named default one for that project alone. See "Skills and agents" in
+/// `packages/entoli_core/lib/model/AGENTS.md`.
+class BundledPrompts extends _TieredPrompts {
+  // Not const: the tiers resolve off the config at first use.
+  BundledPrompts({this.config, super.project, super.settings});
+
+  /// Whose filesystem the bundled skills' base directories are written to.
+  /// Null loads no skills: a test exercising the agent half alone.
+  final AppConfig? config;
 
   @override
   Future<List<PromptDocument>> load(CompletionKind kind) async {
@@ -163,25 +165,11 @@ class BundledPrompts implements PromptSource {
 
 /// Whatever the user has put in a project's `skills/` and `agents/`
 /// directories, layered over the default set.
-class DirectoryPrompts implements PromptSource {
+class DirectoryPrompts extends _TieredPrompts {
   // Not const, for the same reason [BundledPrompts] is not.
-  DirectoryPrompts(this.config, {this.project, this.settings});
+  DirectoryPrompts(this.config, {super.project, super.settings});
 
   final AppConfig config;
-
-  /// The project whose overrides are layered on top of the default set. Null is
-  /// the default project, the way it is everywhere else a project is named.
-  final String? project;
-
-  /// Where the project's Omada setting is read from; null reads it as off.
-  final SettingsRepo? settings;
-
-  /// The tiers this source serves, resolved once — see
-  /// [BundledPrompts._tiers].
-  late final List<String> _tiers = promptTiers(
-    project: project,
-    settings: settings,
-  );
 
   @override
   Future<List<PromptDocument>> load(CompletionKind kind) async {

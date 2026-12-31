@@ -7,7 +7,6 @@ import "package:entoli_core/transcript/reader.dart";
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/chat_meta.dart";
 import "package:entoli_core/model/settings/keys.dart";
-import "package:entoli_core/model/settings/address.dart";
 import "package:entoli_core/model/settings/origin.dart";
 import "package:entoli_core/model/temp_chat_ttl.dart";
 import "package:entoli_app/providers.dart";
@@ -90,13 +89,9 @@ void main() {
 
   test("a new chat's draft is a copy of what it was handed, on the device it "
       "will be made on", () async {
-    await app.container
-        .read(appDataProvider)
-        .update(
-          SettingAddress.app(SettingsOrigin.device("d1")),
-          change: (doc) =>
-              doc.setAll({SettingKeys.reasoningEffort: ReasoningEffort.high}),
-        );
+    await app.seedDeviceSettings("d1", {
+      SettingKeys.reasoningEffort: ReasoningEffort.high,
+    });
     final initial = ChatMeta();
     final draft = ChatSettingsDraft.newChat(
       initial,

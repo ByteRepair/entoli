@@ -11,6 +11,8 @@ enum SettingScope { app, project, chat }
 /// Whether a setting is one value across the user's devices, or one value per
 /// device.
 enum SettingReach {
+  /// One value shared by every device, which a paired device may write: what
+  /// a [Setting] is unless it says otherwise.
   everyDevice,
 
   /// Each device's own value: what may be done on that machine, a path on it,
@@ -191,7 +193,7 @@ class Setting<T extends Object> {
     this.key,
     this.codec, {
     this.scopes = const {SettingScope.app},
-    required this.reach,
+    this.reach = SettingReach.everyDevice,
     this.sync = true,
     this.away = SettingAway.cached,
     this.publishWhile,
@@ -269,7 +271,7 @@ class DefaultedSetting<T extends Object> extends Setting<T> {
     super.codec, {
     required this.fallback,
     super.scopes,
-    required super.reach,
+    super.reach,
     super.sync,
     super.away,
     super.publishWhile,
@@ -281,6 +283,34 @@ class DefaultedSetting<T extends Object> extends Setting<T> {
     : super.local();
 
   final T fallback;
+}
+
+/// A [Setting] of a string read through [StringCodec], an empty one unset.
+class StringSetting extends Setting<String> {
+  const StringSetting(
+    String key, {
+    super.scopes,
+    super.reach,
+    super.sync,
+    super.away,
+    super.publishWhile,
+    super.merge,
+    super.advancedAt,
+  }) : super(key, const StringCodec());
+}
+
+class BoolSetting extends DefaultedSetting<bool> {
+  const BoolSetting(
+    String key, {
+    required super.fallback,
+    super.scopes,
+    super.reach,
+    super.sync,
+    super.away,
+    super.publishWhile,
+    super.merge,
+    super.advancedAt,
+  }) : super(key, const BoolCodec());
 }
 
 /// When a key last changed, and on which device: what two devices compare to

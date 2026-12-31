@@ -187,19 +187,22 @@ class ChatMirroring implements SyncFeature {
     }
   }
 
-  void _onStateDiff(LivePeer peer, SyncStateDiff diff) => _chats.change(
-    peer.deviceId,
-    diff.chatId,
-    (m) => _chats.setState(m, diff.state),
-  );
+  void _setState(
+    LivePeer peer,
+    String chatId,
+    ChatState Function(MirrorChat mirror) next,
+  ) => _chats.change(peer.deviceId, chatId, (m) => _chats.setState(m, next(m)));
+
+  void _onStateDiff(LivePeer peer, SyncStateDiff diff) =>
+      _setState(peer, diff.chatId, (_) => diff.state);
 
   void _onCardStatesPatch(LivePeer peer, SyncCardStatesPatch patch) => _chats
       .change(peer.deviceId, patch.chatId, (m) => m.cardStates = patch.states);
 
-  void _onMoved(LivePeer peer, SyncChatMoved moved) => _chats.change(
-    peer.deviceId,
+  void _onMoved(LivePeer peer, SyncChatMoved moved) => _setState(
+    peer,
     moved.chatId,
-    (m) => _chats.setState(m, m.state.copyWith(project: moved.project)),
+    (m) => m.state.copyWith(project: moved.project),
   );
 
   void _onDeleted(LivePeer peer, SyncChatDeleted deleted) =>
@@ -208,11 +211,7 @@ class ChatMirroring implements SyncFeature {
   /// A kept chat's index carries its head, which a mirror takes too.
   void _onCopyIndex(LivePeer peer, SyncCopyIndex index) {
     if (index case SyncCopyIndex(:final state?)) {
-      _chats.change(
-        peer.deviceId,
-        state.id,
-        (mirror) => _chats.setState(mirror, state),
-      );
+      _setState(peer, state.id, (_) => state);
     }
   }
 
