@@ -1,3 +1,5 @@
+import "dart:convert";
+
 import "package:entoli_core/model/voice_model.dart";
 import "package:flutter_test/flutter_test.dart";
 
@@ -108,6 +110,24 @@ void main() {
       expect(model.lid != null, model.multilingual, reason: model.id);
       expect(model.codes, isNotEmpty, reason: model.id);
     }
+  });
+
+  test("a model read back from its record is the one that was recorded", () {
+    for (final model in sherpaModels) {
+      final back = VoiceModel.fromJson(
+        jsonDecode(jsonEncode(model.toJson())) as Map<String, Object?>,
+      );
+      expect(back.runtimeType, model.runtimeType, reason: model.id);
+      expect(back.toJson(), model.toJson(), reason: model.id);
+      expect(_needs(back), _needs(model), reason: model.id);
+    }
+  });
+
+  test("a system sentinel has nothing to record", () {
+    expect(
+      () => VoiceModel.fromJson(nativeRecognition.toJson()),
+      throwsFormatException,
+    );
   });
 
   test("the retired models are installable no more but still looked up", () {
