@@ -813,19 +813,27 @@ class AppSettingsNotifier extends _DocumentNotifier<AppSettings> {
     }
     final existing = state.llmProviders;
     final isNew = existing.every((p) => p.id != provider.id);
-    await _update((s) {
-      // An edited one keeps its place, which Automatic goes by.
-      s.llmProviders = List.unmodifiable([
-        for (final p in existing) p.id == provider.id ? provider : p,
-        if (isNew) provider,
-      ]);
-      if (adopt) {
-        assignRole(s, defaultRole, (providerId: provider.id, modelId: null));
-      }
-    });
-    // A key is kept outside the document, so changing only it moves nothing
-    // the store's watch would offer.
-    if (setKey != null) ref.read(settingsSyncProvider)?.changed();
+    // A key is kept outside the document: where the document did not move,
+    // the store's watch offers nothing and the sync is told here instead.
+    var written = false;
+    final unwatch = ref
+        .read(appDataProvider)
+        .watch(address, onChange: () => written = true);
+    try {
+      await _update((s) {
+        // An edited one keeps its place, which Automatic goes by.
+        s.llmProviders = List.unmodifiable([
+          for (final p in existing) p.id == provider.id ? provider : p,
+          if (isNew) provider,
+        ]);
+        if (adopt) {
+          assignRole(s, defaultRole, (providerId: provider.id, modelId: null));
+        }
+      });
+    } finally {
+      unwatch();
+    }
+    if (setKey != null && !written) ref.read(settingsSyncProvider)?.changed();
     ref.invalidate(availableModelsProvider);
   }
 
