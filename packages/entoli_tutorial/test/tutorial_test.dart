@@ -69,6 +69,7 @@ TutorialStep _textStep(
   String? awaits,
   bool advance = false,
   void Function(BuildContext)? onShown,
+  String? chapter,
 }) => TutorialStep(
   id: id,
   title: title,
@@ -79,6 +80,7 @@ TutorialStep _textStep(
   awaits: awaits,
   advance: advance,
   onShown: onShown,
+  chapter: chapter,
   content: (_) => Text("$title body"),
 );
 
@@ -441,6 +443,22 @@ void main() {
     expect(find.byType(TutorialGuide), findsNothing);
     expect(host.outcome, TutorialOutcome.finished);
     expect(UiHold.held, isFalse);
+  });
+
+  testWidgets("steps of one chapter count as one step", (tester) async {
+    await start(tester, [
+      _textStep("one", "First"),
+      _textStep("two", "Second", chapter: "pair"),
+      _textStep("three", "Third", chapter: "pair"),
+      _textStep("four", "Fourth"),
+    ]);
+    expect(find.text("Step 1 of 3"), findsOneWidget);
+
+    for (final shown in ["Step 2 of 3", "Step 2 of 3", "Step 3 of 3"]) {
+      await tester.tap(forward());
+      await tester.pumpAndSettle();
+      expect(find.text(shown), findsOneWidget);
+    }
   });
 
   testWidgets("skipping asks first, and Cancel keeps the tutorial", (

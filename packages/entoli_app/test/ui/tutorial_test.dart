@@ -96,17 +96,21 @@ void main() {
       expect(find.byType(TutorialGuide), findsOneWidget);
       expect(find.text("Welcome to Entoli"), findsWidgets);
       expect(find.textContaining("The great connector."), findsOneWidget);
-      expect(find.textContaining("tutorial of 31 steps"), findsOneWidget);
+      expect(find.textContaining("tutorial of 10 steps"), findsOneWidget);
+      expect(find.text("Step 1 of 10"), findsOneWidget);
 
       await io(tester, () => app.openSomeChat());
       await settleIo(tester);
 
       await next(tester);
       expect(find.text("Talking to the Model"), findsOneWidget);
+      expect(find.text("Step 2 of 10"), findsOneWidget);
       expect(nextEnabled(tester), isFalse);
 
       await sendMessage(tester, "Hello, I'm testing this");
       expect(find.text("The Chat"), findsOneWidget);
+      // Same chapter: the count moves per chapter, not per step.
+      expect(find.text("Step 2 of 10"), findsOneWidget);
       expect(
         find.textContaining("The response is shown in the chat."),
         findsOneWidget,
@@ -624,6 +628,7 @@ void main() {
       find.textContaining("Thank you for taking the time"),
       findsOneWidget,
     );
+    expect(find.text("Step 10 of 10"), findsOneWidget);
     expect(
       enabled(tester, find.widgetWithText(FilledButton, "Finish")),
       isTrue,

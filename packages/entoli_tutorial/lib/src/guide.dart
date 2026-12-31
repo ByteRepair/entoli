@@ -97,6 +97,19 @@ class _TutorialGuideState extends State<TutorialGuide>
 
   TutorialStep get _step => widget.steps[_index];
 
+  /// Each step's 1-based chapter; the last is the chapter count.
+  late List<int> _chapters = _chaptersOf(widget.steps);
+
+  static List<int> _chaptersOf(List<TutorialStep> steps) {
+    final chapters = <int>[];
+    for (final (i, step) in steps.indexed) {
+      final same =
+          i > 0 && step.chapter != null && step.chapter == steps[i - 1].chapter;
+      chapters.add(chapters.isEmpty ? 1 : chapters.last + (same ? 0 : 1));
+    }
+    return chapters;
+  }
+
   /// Whether Next waits on a signal that has not fired or an anchor that is
   /// not on screen.
   bool get _awaiting =>
@@ -118,6 +131,7 @@ class _TutorialGuideState extends State<TutorialGuide>
   @override
   void didUpdateWidget(covariant TutorialGuide oldWidget) {
     super.didUpdateWidget(oldWidget);
+    _chapters = _chaptersOf(widget.steps);
     if (widget.steps.isNotEmpty && _index >= widget.steps.length) {
       _index = widget.steps.length - 1;
     }
@@ -388,6 +402,10 @@ class _TutorialGuideState extends State<TutorialGuide>
               delegate: _GuideLayout(anchor: _anchor),
               child: _GuideWindow(
                 title: step.title,
+                progress: widget.copy.progress(
+                  _chapters[_index],
+                  _chapters.last,
+                ),
                 content: _contentOf(step),
                 copy: widget.copy,
                 canGoBack: _index > 0,
@@ -554,6 +572,7 @@ class _RenderGuideScrim extends RenderBox {
 class _GuideWindow extends StatelessWidget {
   const _GuideWindow({
     required this.title,
+    required this.progress,
     required this.content,
     required this.copy,
     required this.canGoBack,
@@ -565,6 +584,7 @@ class _GuideWindow extends StatelessWidget {
   });
 
   final String title;
+  final String progress;
   final Widget content;
   final TutorialCopy copy;
   final bool canGoBack;
@@ -593,7 +613,18 @@ class _GuideWindow extends StatelessWidget {
               Row(
                 children: [
                   Expanded(
-                    child: Text(title, style: theme.textTheme.titleMedium),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          progress,
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                        Text(title, style: theme.textTheme.titleMedium),
+                      ],
+                    ),
                   ),
                   IconButton(
                     icon: const Icon(Icons.close),

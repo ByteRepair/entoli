@@ -31,6 +31,7 @@ class TutorialStep {
     this.awaits,
     this.advance = false,
     this.onShown,
+    this.chapter,
   });
 
   /// A step whose content is markdown, drawn the way a reply is.
@@ -45,6 +46,7 @@ class TutorialStep {
     String? awaits,
     bool advance = false,
     void Function(BuildContext context)? onShown,
+    String? chapter,
   }) => TutorialStep(
     id: id,
     title: title,
@@ -55,6 +57,7 @@ class TutorialStep {
     awaits: awaits,
     advance: advance,
     onShown: onShown,
+    chapter: chapter,
     content: (context) => TutorialMarkdown(markdown),
   );
 
@@ -103,4 +106,9 @@ class TutorialStep {
   /// page in the state the step describes. That context sits in the root
   /// overlay, so it reaches the navigator and the provider scope.
   final void Function(BuildContext context)? onShown;
+
+  /// Consecutive steps with the same chapter count as one step in the progress
+  /// the guide shows, so a step can be one interaction while the tutorial reads
+  /// as a few steps. Null makes the step a chapter of its own.
+  final String? chapter;
 }

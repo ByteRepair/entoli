@@ -14,7 +14,11 @@ class TutorialCopy {
         "Welcome Tour",
     this.cancel = "Cancel",
     this.skipConfirm = "Skip",
+    this.progress = _progress,
   });
+
+  static String _progress(int chapter, int chapters) =>
+      "Step $chapter of $chapters";
 
   final String previous;
   final String next;
@@ -27,4 +31,7 @@ class TutorialCopy {
   final String skipReplay;
   final String cancel;
   final String skipConfirm;
+
+  /// Where the tutorial is, from the 1-based chapter and the chapter count.
+  final String Function(int chapter, int chapters) progress;
 }

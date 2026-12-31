@@ -13,6 +13,9 @@ build.
 (`TutorialStep.content`, with `TutorialStep.markdown` and `TutorialMarkdown`
 using the core's `MarkdownText`), Previous and Next — Finish on the last step,
 from `TutorialCopy.finish` — and the top-right close that asks before skipping.
+Above the title it shows where the run is (`TutorialCopy.progress`), counting
+consecutive steps with one `TutorialStep.chapter` as one, so a step can be a
+single interaction while the tutorial reads as a few steps.
 The question is the guide's own, over its own barrier: a dialog on a route
 would sit under the guide. It holds the focus while it is up, so typing goes to
 the question and not to a field the step behind it left live.

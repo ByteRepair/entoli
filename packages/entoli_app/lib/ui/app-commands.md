@@ -32,7 +32,9 @@ surface lets the user into; the menu bar listens to the hold so it greys
 alongside. The tutorial's steps, the copy and the app events they wait on are
 `ui/tutorial.dart`'s, and the anchor ids they point at are
 `ui/anchor_ids.dart`'s, named for the widget they mark, so a widget carrying
-one needs nothing of the steps. Each composer menu entry
+one needs nothing of the steps. Each step is one interaction, lighting and
+letting through only what that interaction needs; steps are grouped into ten
+chapters (`TutorialStep.chapter`), which is the count the guide shows. Each composer menu entry
 carries two: its own and the whole menu's, whose box is the one covering them
 all. The steps that point into the `+` menu keep it up: the composer menu step
 opens it, the agents step reopens it where the guide is walked back to from the

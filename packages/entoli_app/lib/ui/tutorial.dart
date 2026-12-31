@@ -63,6 +63,7 @@ final tutorialStepsProvider = Provider.autoDispose<List<TutorialStep>>((ref) {
     ),
     TutorialStep.markdown(
       id: "talking",
+      chapter: "talking",
       title: tr.tutorial.talkingTitle,
       anchors: const [composerFieldAnchor, composerSendAnchor],
       mode: TutorialStepMode.interactive,
@@ -73,6 +74,7 @@ final tutorialStepsProvider = Provider.autoDispose<List<TutorialStep>>((ref) {
     ),
     TutorialStep.markdown(
       id: "chat",
+      chapter: "talking",
       title: tr.tutorial.chatTitle,
       anchors: const [chatAnchor],
       mode: TutorialStepMode.highlighted,
@@ -81,6 +83,7 @@ final tutorialStepsProvider = Provider.autoDispose<List<TutorialStep>>((ref) {
     ),
     TutorialStep.markdown(
       id: "composer-menu",
+      chapter: "composer",
       title: tr.tutorial.composerMenuTitle,
       anchors: const [composerMenuAnchor],
       mode: TutorialStepMode.highlighted,
@@ -89,6 +92,7 @@ final tutorialStepsProvider = Provider.autoDispose<List<TutorialStep>>((ref) {
     ),
     TutorialStep.markdown(
       id: "attachments",
+      chapter: "composer",
       title: tr.tutorial.attachmentsTitle,
       anchors: [
         for (final action in const [
@@ -104,6 +108,7 @@ final tutorialStepsProvider = Provider.autoDispose<List<TutorialStep>>((ref) {
     ),
     TutorialStep.markdown(
       id: "goal",
+      chapter: "composer",
       title: tr.tutorial.goalTitle,
       anchors: [composerItemAnchor(ComposerAction.newGoal)],
       mode: TutorialStepMode.highlighted,
@@ -112,6 +117,7 @@ final tutorialStepsProvider = Provider.autoDispose<List<TutorialStep>>((ref) {
     ),
     TutorialStep.markdown(
       id: "agents",
+      chapter: "agents-skills",
       title: tr.tutorial.agentsTitle,
       anchors: [composerItemAnchor(ComposerAction.insertAgent)],
       mode: TutorialStepMode.interactive,
@@ -124,6 +130,7 @@ final tutorialStepsProvider = Provider.autoDispose<List<TutorialStep>>((ref) {
     ),
     TutorialStep.markdown(
       id: "agents-menu",
+      chapter: "agents-skills",
       title: tr.tutorial.agentsMenuTitle,
       anchors: [completionMenuAnchor(CompletionKind.agent)],
       mode: TutorialStepMode.highlighted,
@@ -132,6 +139,7 @@ final tutorialStepsProvider = Provider.autoDispose<List<TutorialStep>>((ref) {
     ),
     TutorialStep.markdown(
       id: "skills",
+      chapter: "agents-skills",
       title: tr.tutorial.skillsTitle,
       anchors: [composerItemAnchor(ComposerAction.insertSkill)],
       mode: TutorialStepMode.interactive,
@@ -144,6 +152,7 @@ final tutorialStepsProvider = Provider.autoDispose<List<TutorialStep>>((ref) {
     ),
     TutorialStep.markdown(
       id: "skills-menu",
+      chapter: "agents-skills",
       title: tr.tutorial.skillsMenuTitle,
       anchors: [completionMenuAnchor(CompletionKind.skill)],
       mode: TutorialStepMode.highlighted,
@@ -152,12 +161,14 @@ final tutorialStepsProvider = Provider.autoDispose<List<TutorialStep>>((ref) {
     ),
     TutorialStep.markdown(
       id: "settings",
+      chapter: "settings",
       title: tr.tutorial.settingsTitle,
       onShown: _settingsStepShown,
       markdown: tr.tutorial.settingsBody,
     ),
     TutorialStep.markdown(
       id: "profile",
+      chapter: "settings",
       title: tr.tutorial.profileTitle,
       anchors: [settingsCategoryAnchor(SettingsCategory.profile)],
       mode: TutorialStepMode.highlighted,
@@ -166,6 +177,7 @@ final tutorialStepsProvider = Provider.autoDispose<List<TutorialStep>>((ref) {
     ),
     TutorialStep.markdown(
       id: "agents-skills",
+      chapter: "settings",
       title: tr.tutorial.agentsSkillsTitle,
       anchors: [
         settingsCategoryAnchor(SettingsCategory.agents),
@@ -177,6 +189,7 @@ final tutorialStepsProvider = Provider.autoDispose<List<TutorialStep>>((ref) {
     ),
     TutorialStep.markdown(
       id: "sync-menu",
+      chapter: "settings",
       title: tr.tutorial.syncMenuTitle,
       anchors: [settingsCategoryAnchor(SettingsCategory.sync)],
       mode: TutorialStepMode.highlighted,
@@ -185,6 +198,7 @@ final tutorialStepsProvider = Provider.autoDispose<List<TutorialStep>>((ref) {
     ),
     TutorialStep.markdown(
       id: "integrations",
+      chapter: "settings",
       title: tr.tutorial.integrationsTitle,
       anchors: [
         settingsCategoryAnchor(SettingsCategory.integrations),
@@ -196,6 +210,7 @@ final tutorialStepsProvider = Provider.autoDispose<List<TutorialStep>>((ref) {
     ),
     TutorialStep.markdown(
       id: "image-voice",
+      chapter: "settings",
       title: tr.tutorial.imageVoiceTitle,
       anchors: [
         settingsCategoryAnchor(SettingsCategory.images),
@@ -207,6 +222,7 @@ final tutorialStepsProvider = Provider.autoDispose<List<TutorialStep>>((ref) {
     ),
     TutorialStep.markdown(
       id: "project-switcher",
+      chapter: "projects",
       title: tr.tutorial.projectSwitcherTitle,
       anchors: const [projectSwitcherAnchor],
       mode: TutorialStepMode.interactive,
@@ -217,6 +233,7 @@ final tutorialStepsProvider = Provider.autoDispose<List<TutorialStep>>((ref) {
     ),
     TutorialStep.markdown(
       id: "projects",
+      chapter: "projects",
       title: tr.tutorial.projectsTitle,
       anchors: const [projectsAreaAnchor],
       mode: TutorialStepMode.highlighted,
@@ -224,6 +241,7 @@ final tutorialStepsProvider = Provider.autoDispose<List<TutorialStep>>((ref) {
     ),
     TutorialStep.markdown(
       id: "anon",
+      chapter: "projects",
       title: tr.tutorial.anonTitle,
       anchors: [projectRowAnchor(AnonymousProject().dir)],
       mode: TutorialStepMode.highlighted,
@@ -231,6 +249,7 @@ final tutorialStepsProvider = Provider.autoDispose<List<TutorialStep>>((ref) {
     ),
     TutorialStep.markdown(
       id: "my-team",
+      chapter: "projects",
       title: tr.tutorial.myTeamTitle,
       anchors: [projectRowAnchor(omadaBaseProject)],
       mode: TutorialStepMode.highlighted,
@@ -238,6 +257,7 @@ final tutorialStepsProvider = Provider.autoDispose<List<TutorialStep>>((ref) {
     ),
     TutorialStep.markdown(
       id: "new-project",
+      chapter: "new-project",
       title: tr.tutorial.newProjectTitle,
       anchors: const [newProjectAnchor],
       mode: TutorialStepMode.interactive,
@@ -248,6 +268,7 @@ final tutorialStepsProvider = Provider.autoDispose<List<TutorialStep>>((ref) {
     ),
     TutorialStep.markdown(
       id: "project-details",
+      chapter: "new-project",
       title: tr.tutorial.projectDetailsTitle,
       anchors: const [newProjectNameAnchor, newProjectDescriptionAnchor],
       mode: TutorialStepMode.interactive,
@@ -256,6 +277,7 @@ final tutorialStepsProvider = Provider.autoDispose<List<TutorialStep>>((ref) {
     ),
     TutorialStep.markdown(
       id: "omada-toggle",
+      chapter: "new-project",
       title: tr.tutorial.omadaToggleTitle,
       anchors: const [newProjectOmadaAnchor, newProjectCreateAnchor],
       mode: TutorialStepMode.highlighted,
@@ -266,6 +288,7 @@ final tutorialStepsProvider = Provider.autoDispose<List<TutorialStep>>((ref) {
     ),
     TutorialStep.markdown(
       id: "chat-title",
+      chapter: "plan-chat",
       title: tr.tutorial.chatSettingsTitle,
       anchors: const [chatTitleAnchor],
       mode: TutorialStepMode.interactive,
@@ -276,6 +299,7 @@ final tutorialStepsProvider = Provider.autoDispose<List<TutorialStep>>((ref) {
     ),
     TutorialStep.markdown(
       id: "chat-settings",
+      chapter: "plan-chat",
       title: tr.tutorial.chatSettingsTitle,
       anchors: const [chatWorkspaceAnchor],
       mode: TutorialStepMode.highlighted,
@@ -284,6 +308,7 @@ final tutorialStepsProvider = Provider.autoDispose<List<TutorialStep>>((ref) {
     ),
     TutorialStep.markdown(
       id: "project-workspace",
+      chapter: "plan-chat",
       title: tr.tutorial.projectWorkspaceTitle,
       anchors: const [projectWorkspaceAnchor],
       mode: TutorialStepMode.highlighted,
@@ -292,6 +317,7 @@ final tutorialStepsProvider = Provider.autoDispose<List<TutorialStep>>((ref) {
     ),
     TutorialStep.markdown(
       id: "project-memories",
+      chapter: "plan-chat",
       title: tr.tutorial.memoriesTitle,
       anchors: const [projectMemoriesAnchor],
       mode: TutorialStepMode.highlighted,
@@ -299,6 +325,7 @@ final tutorialStepsProvider = Provider.autoDispose<List<TutorialStep>>((ref) {
     ),
     TutorialStep.markdown(
       id: "project-settings-button",
+      chapter: "project-settings",
       title: tr.tutorial.projectSettingsTitle,
       anchors: const [projectSettingsButtonAnchor],
       mode: TutorialStepMode.interactive,
@@ -309,6 +336,7 @@ final tutorialStepsProvider = Provider.autoDispose<List<TutorialStep>>((ref) {
     ),
     TutorialStep.markdown(
       id: "project-settings-panel",
+      chapter: "project-settings",
       title: tr.tutorial.projectSettingsTitle,
       anchors: const [projectSettingsPanelAnchor],
       mode: TutorialStepMode.highlighted,
@@ -317,6 +345,7 @@ final tutorialStepsProvider = Provider.autoDispose<List<TutorialStep>>((ref) {
     ),
     TutorialStep.markdown(
       id: "delete-project",
+      chapter: "project-settings",
       title: tr.tutorial.deleteProjectTitle,
       anchors: const [deleteProjectAnchor, dialogConfirmAnchor],
       mode: TutorialStepMode.interactive,
@@ -342,6 +371,8 @@ TutorialCopy tutorialCopyOf(Translations tr) => TutorialCopy(
   skipReplay: tr.tutorial.skipReplay,
   cancel: tr.common.cancel,
   skipConfirm: tr.devices.skip,
+  progress: (chapter, chapters) =>
+      tr.tutorial.progress(chapter: chapter, chapters: chapters),
 );
 
 /// Runs the tutorial when it has not been finished, and records that it was
