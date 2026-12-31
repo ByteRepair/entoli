@@ -43,7 +43,7 @@ release. Read it when changing `live_call.dart` or `live_audio.dart`.
 See `voice-models.md` — the catalog and its sentinels, how each model is
 fetched and unpacked, why Kokoro is the only multilingual speech model, Silero
 as a bundled asset, and the lexicons a voice needs to pronounce a word. Read it
-when changing `voice_model.dart`, `sherpa_voice.dart` or
+when changing `voice_model.dart`, `sherpa_workers.dart` or
 `file_voice_model_store.dart`.
 
 ## A provider's models
@@ -99,7 +99,7 @@ half-written directory when its listener goes.
 
 ## Hearing and speaking
 
-`SherpaVoice.start` loads the two models and takes the microphone's grant; what
+`OnDeviceVoice.start` loads the two models and takes the microphone's grant; what
 comes back is a `VoiceSession` with the microphone still shut, and where **two
 worker isolates** live. sherpa's
 calls block, so on the UI isolate a Whisper encode is a frozen screen. They are
@@ -108,10 +108,10 @@ and a single worker would have the microphone's frames queued behind it — whic
 is exactly when the user is most likely to talk over the reply, and exactly the
 moment the detector would be deaf.
 
-**Which worker listens is the model's engine.** `SherpaVoice.listener`, which
-`AndroidVoice` and `MacosVoice` call too, spawns TinyASR's worker
-(`tinyasr_voice.dart`) for a `TinyAsrModel` and sherpa's for the rest; both
-speak one protocol, so `WorkerListener` drives either. TinyASR's ends a turn
+**Which worker listens is the model's engine.** `OnDeviceVoice.listener`, which
+`AndroidVoice` and `MacosVoice` call too, switches on `model.engine`:
+TinyASR's worker (`tinyasr_voice.dart`) for `tinyasr`, sherpa's
+(`sherpa_workers.dart`) for `sherpaEngines`; both speak one protocol, so `WorkerListener` drives either. TinyASR's ends a turn
 where its end-of-turn head says the sentence ended, rather than at Silero's
 pause, and starts a fresh session after each flush. A build without the library
 refuses with `tinyAsrNotInThisBuild` and settings hide the packs
