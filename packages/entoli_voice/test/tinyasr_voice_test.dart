@@ -76,15 +76,11 @@ void main() {
     );
     final copied = File(p.join(blocker.path, "voice", "silero_vad_v5.onnx"));
 
-    await voice.engines();
-    await Future<void>.delayed(const Duration(milliseconds: 200));
+    await voice.warmUp();
     expect(copied.existsSync(), isFalse);
 
     blocker.deleteSync();
-    await voice.engines();
-    for (var i = 0; i < 50 && !copied.existsSync(); i++) {
-      await Future<void>.delayed(const Duration(milliseconds: 20));
-    }
+    await voice.warmUp();
     expect(copied.existsSync(), isTrue);
   });
 }
