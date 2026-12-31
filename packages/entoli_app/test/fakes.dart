@@ -284,12 +284,19 @@ class FakeAppMenus implements AppMenus {
 }
 
 /// The automatic update's platform half, as a test sees it: whether the
-/// settings page draws its row.
+/// settings page draws its row, and what a Check Now answers.
 class FakeAppUpdateHost implements AppUpdateHost {
-  FakeAppUpdateHost({this.available = false});
+  FakeAppUpdateHost({
+    this.available = false,
+    this.outcome = UpdateOutcome.upToDate,
+  });
 
   @override
   final bool available;
+
+  /// What [checkNow] answers, and how many times it was asked.
+  UpdateOutcome outcome;
+  int checks = 0;
 
   @override
   Future<void> check({
@@ -297,6 +304,15 @@ class FakeAppUpdateHost implements AppUpdateHost {
     required bool enabled,
     void Function(UpdateStatus status)? onStatus,
   }) async {}
+
+  @override
+  Future<UpdateOutcome> checkNow({
+    required String? version,
+    void Function(UpdateStatus status)? onStatus,
+  }) async {
+    checks++;
+    return outcome;
+  }
 }
 
 /// The platform's hold on the process, which a test has none of.

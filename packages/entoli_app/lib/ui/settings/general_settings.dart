@@ -2,17 +2,22 @@ import "package:entoli_core/model/l10n/translation.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/app_theme.dart";
+import "package:entoli_core/model/app_update.dart";
 import "package:entoli_core/model/omada_ordering.dart";
 import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/temp_chat_ttl.dart";
 import "package:entoli_core/transcript/reader.dart" show SettingReader;
 import "package:entoli_core/view/translation.dart";
+import "package:entoli_core/view/widgets/busy.dart";
+import "package:entoli_core/view/widgets/notice.dart";
 
 import "../../app/selection.dart";
 import "../../app/settings/advanced.dart";
 import "../../app/settings/scope.dart";
+import "../../app/update_indicator.dart";
 import "../../core/l10n/translation.dart";
 import "../../providers.dart";
+import "../widgets/add_button_row.dart";
 import "../widgets/destructive_button.dart";
 import "../widgets/enabled_rows.dart";
 import "../widgets/section_header.dart";
@@ -266,11 +271,47 @@ class _AdvancedSection extends StatelessWidget {
   );
 }
 
-class _UpdatesSection extends ConsumerWidget {
+class _UpdatesSection extends ConsumerStatefulWidget {
   const _UpdatesSection();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_UpdatesSection> createState() => _UpdatesSectionState();
+}
+
+class _UpdatesSectionState extends ConsumerState<_UpdatesSection> {
+  final _busy = ValueNotifier(false);
+
+  @override
+  void dispose() {
+    _busy.dispose();
+    super.dispose();
+  }
+
+  /// The check the user asked for: the same one startup runs, whatever the
+  /// setting says, and said aloud where the indicator does not say it.
+  Future<void> _checkNow() => whileBusy(context, _busy, () async {
+    final outcome = await ref
+        .read(appUpdateHostProvider)
+        .checkNow(
+          version: ref.read(appVersionProvider),
+          onStatus: ref.read(updateStatusProvider.notifier).report,
+        );
+    if (!mounted) return;
+    // How an update went is the indicator's to say while it is on; with it
+    // off the page says it instead, or the download would be silent.
+    final shown = ref.read(appSettingsProvider).updateIndicators;
+    final words = switch (outcome) {
+      UpdateOutcome.updated =>
+        shown ? null : context.tr.settings.updateCompleted,
+      UpdateOutcome.upToDate => context.tr.settings.upToDate,
+      UpdateOutcome.unavailable => context.tr.settings.cannotUpdateItself,
+      UpdateOutcome.failed => context.tr.settings.couldNotCheckForUpdates,
+    };
+    if (words != null) notify(context, words);
+  });
+
+  @override
+  Widget build(BuildContext context) {
     final tr = context.tr;
     final automatic = scopeOf(ref, _app).resolve(SettingKeys.autoUpdate)!;
     return Column(
@@ -295,6 +336,21 @@ class _UpdatesSection extends ConsumerWidget {
             at: _app,
             title: tr.settings.updateIndicators,
             subtitle: tr.settings.showUpdateProgress,
+          ),
+        ),
+        AddButtonRow(
+          child: ValueListenableBuilder(
+            valueListenable: _busy,
+            builder: (context, busy, _) => OutlinedButton.icon(
+              icon: busy
+                  ? const SizedBox.square(
+                      dimension: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.refresh),
+              label: Text(tr.settings.checkNow),
+              onPressed: busy ? null : _checkNow,
+            ),
           ),
         ),
       ],

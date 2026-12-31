@@ -10,7 +10,8 @@ import "../providers.dart";
 
 /// Shows the automatic update in a persistent notice at the top of the app:
 /// its progress while it downloads and its completion once in place. Settings
-/// can turn it off; dismissing it keeps it away for the rest of this update.
+/// can turn it off; dismissing it keeps it away for the rest of this update,
+/// and a completed one takes itself away after a few seconds.
 class UpdateIndicator extends ConsumerStatefulWidget {
   const UpdateIndicator({super.key, required this.child});
 
@@ -21,9 +22,16 @@ class UpdateIndicator extends ConsumerStatefulWidget {
 }
 
 class _UpdateIndicatorState extends ConsumerState<UpdateIndicator> {
+  /// How long a completed update stays on screen.
+  static const _linger = Duration(seconds: 5);
+
   NoticeHandle? _notice;
   bool _dismissed = false;
   bool _syncScheduled = false;
+
+  /// The stage the last status was at, to tell a new download from the one
+  /// that is already under way.
+  UpdateStage? _stage;
 
   void _scheduleSync() {
     if (_syncScheduled || !mounted) return;
@@ -41,6 +49,13 @@ class _UpdateIndicatorState extends ConsumerState<UpdateIndicator> {
     if (!mounted) return;
     final status = ref.read(updateStatusProvider);
     final on = ref.read(appSettingsProvider).updateIndicators;
+    // A download that starts after one finished or failed is a new update,
+    // and what became of the last one does not carry over to it.
+    if (status?.stage == UpdateStage.downloading &&
+        _stage != UpdateStage.downloading) {
+      _dismissed = false;
+    }
+    _stage = status?.stage;
     if (!on || status == null || status.stage == UpdateStage.failed) {
       _notice?.dismiss();
       _notice = null;
@@ -56,9 +71,18 @@ class _UpdateIndicatorState extends ConsumerState<UpdateIndicator> {
         ? tr.settings.updateCompleted
         : tr.settings.newUpdateFoundUpdating;
     final progress = done ? 1.0 : status.progress;
+    final label = updateProgressLabel(status);
+    // A download under way has no time to live of its own; a finished one
+    // says so for a few seconds and then goes the way a dismissed one does.
+    final linger = done ? _linger : null;
     final notice = _notice;
     if (notice != null && notice.isActive) {
-      notice.update(message: message, progress: progress);
+      notice.update(
+        message: message,
+        progress: progress,
+        progressLabel: label,
+        linger: linger,
+      );
       return;
     }
     // Null where there is no overlay yet; the next sync tries again.
@@ -66,6 +90,8 @@ class _UpdateIndicatorState extends ConsumerState<UpdateIndicator> {
       context,
       message: message,
       progress: progress,
+      progressLabel: label,
+      linger: linger,
       onGone: () {
         _notice = null;
         _dismissed = true;

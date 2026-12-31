@@ -110,21 +110,75 @@ Future<String> latestReleaseTag(
 enum UpdateStage { downloading, done, failed }
 
 /// What a check is doing. [progress] is the download's fraction where the
-/// release declared a length, null while it is unknown.
+/// release declared a length, null while it is unknown; [received] and
+/// [total] are the bytes that fraction counts, for the label beside the bar.
 class UpdateStatus {
-  const UpdateStatus(this.stage, {this.progress});
+  const UpdateStatus(
+    this.stage, {
+    this.progress,
+    this.received = 0,
+    this.total,
+  });
 
   final UpdateStage stage;
   final double? progress;
+  final int received;
+  final int? total;
 
   @override
   bool operator ==(Object other) =>
       other is UpdateStatus &&
       other.stage == stage &&
-      other.progress == progress;
+      other.progress == progress &&
+      other.received == received &&
+      other.total == total;
 
   @override
-  int get hashCode => Object.hash(stage, progress);
+  int get hashCode => Object.hash(stage, progress, received, total);
+}
+
+/// How many whole megabytes [bytes] is, the unit a release is cut in. Cut
+/// down rather than rounded up, so what it says has arrived has: a label
+/// beside a bar at 99% never reads `180MB/180MB`. Apart from `formatSize`,
+/// which words a size for the explorer and keeps the unit's space: a label
+/// beside a bar is compact, and it is the download that steps in these
+/// megabytes, not the formatter.
+int updateMegabytes(int bytes) => bytes >> 20;
+
+/// How many whole percent [received] is of [total]; the same step the
+/// download reports in.
+int updatePercent(int received, int total) =>
+    (received * 100 ~/ total).clamp(0, 100);
+
+/// The label beside the progress bar: what has arrived against the size the
+/// release declared, and how far along that is — `6MB/180MB (3%)`. Null where
+/// nothing is known to have arrived yet, and the received size alone where
+/// the release declared none.
+String? updateProgressLabel(UpdateStatus status) {
+  final total = status.total;
+  final arrived = "${updateMegabytes(status.received)}MB";
+  if (total == null || total <= 0) {
+    return status.received > 0 ? arrived : null;
+  }
+  return "$arrived/${updateMegabytes(total)}MB "
+      "(${updatePercent(status.received, total)}%)";
+}
+
+/// What a check the user asked for by hand came to, so the page that asked
+/// can say what the indicator does not.
+enum UpdateOutcome {
+  /// A newer release is in place; the indicator says so.
+  updated,
+
+  /// The running build is the newest release there is.
+  upToDate,
+
+  /// Nothing was checked: a debug build, one the updater does not replace,
+  /// a wake session, or a version nobody knows.
+  unavailable,
+
+  /// The tag, the download or the swap failed; the reason is in the log.
+  failed,
 }
 
 /// The platform half of the automatic update — see "Putting the update in
@@ -144,6 +198,13 @@ abstract class AppUpdateHost {
     required bool enabled,
     void Function(UpdateStatus status)? onStatus,
   });
+
+  /// The check the user pressed Check Now for: the same one whatever the
+  /// setting says, answered with what came of it. Never throws, like [check].
+  Future<UpdateOutcome> checkNow({
+    required String? version,
+    void Function(UpdateStatus status)? onStatus,
+  });
 }
 
 /// The answer on the platforms that do not update themselves: Android and
@@ -161,4 +222,10 @@ class UnavailableAppUpdateHost implements AppUpdateHost {
     required bool enabled,
     void Function(UpdateStatus status)? onStatus,
   }) async {}
+
+  @override
+  Future<UpdateOutcome> checkNow({
+    required String? version,
+    void Function(UpdateStatus status)? onStatus,
+  }) async => UpdateOutcome.unavailable;
 }
