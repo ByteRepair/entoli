@@ -69,7 +69,7 @@ Based on the user interview, fill in these components:
   enforces: a skill whose frontmatter does not conform is refused at package
   and import time with the reasons.
 - **description**: When to trigger, what it does. Required, up to 1024
-  characters. This is the primary triggering mechanism - include both what the skill does AND specific contexts for when to use it. All "when to use" info goes here, not in the body. Note: models have a tendency to "undertrigger" skills -- to not use them when they'd be useful. To combat this, please make the skill descriptions a little bit "pushy". So for instance, instead of "How to build a simple fast dashboard to display internal Anthropic data.", you might write "How to build a simple fast dashboard to display internal Anthropic data. Make sure to use this skill whenever the user mentions dashboards, data visualization, internal metrics, or wants to display any kind of company data, even if they don't explicitly ask for a 'dashboard.'" Make the first sentence say by itself what the skill is for: an installed skill is listed to the model by that sentence alone, and the rest is read when it searches.
+  characters. This is the primary triggering mechanism - include both what the skill does AND specific contexts for when to use it. All "when to use" info goes here, not in the body. Note: models have a tendency to "undertrigger" skills -- to not use them when they'd be useful. To combat this, please make the skill descriptions a little bit "pushy". So for instance, instead of "How to build a simple fast dashboard to display internal company data.", you might write "How to build a simple fast dashboard to display internal company data. Make sure to use this skill whenever the user mentions dashboards, data visualization, internal metrics, or wants to display any kind of company data, even if they don't explicitly ask for a 'dashboard.'" Make the first sentence say by itself what the skill is for: an installed skill is listed to the model by that sentence alone, and the rest is read when it searches.
 - **compatibility**: Required tools, dependencies (optional, rarely needed;
   up to 500 characters)
 - **metadata**: A string-to-string map for client-specific settings — Entoli's
@@ -339,8 +339,6 @@ This is optional, requires subagents, and most users won't need it. The human re
 
 The description field in SKILL.md frontmatter is the primary mechanism that determines whether the model invokes a skill. After creating or improving a skill, offer to optimize the description for better triggering accuracy.
 
-**This section's Step 3 shells out to the `claude` CLI, which is not available here.** Do Steps 1 and 2 — the trigger eval queries and the user's review of them — then improve the description yourself from what the eval set says, and skip the automated loop.
-
 ### Step 1: Generate trigger eval queries
 
 Create 20 eval queries — a mix of should-trigger and should-not-trigger. Save as JSON:
@@ -379,26 +377,16 @@ Present the eval set to the user for review using the HTML template:
 
 This step matters — bad eval queries lead to bad descriptions.
 
-### Step 3: Run the optimization loop
+### Step 3: Test candidate descriptions
 
-Tell the user: "This will take some time — I'll run the optimization loop in the background and check on it periodically."
+Save the reviewed eval set as JSON in the workspace (e.g. `trigger-eval.json`) and split it into 60% train and 40% held-out test, keeping the same split across candidates.
 
-Save the eval set to the workspace, then run in the background:
+Test a candidate description with independent sub-agents:
 
-```bash
-python -m scripts.run_loop \
-  --eval-set <path-to-trigger-eval.json> \
-  --skill-path <path-to-skill> \
-  --model <model-id-powering-this-session> \
-  --max-iterations 5 \
-  --verbose
-```
-
-Use the model ID from your system prompt (the one powering the current session) so the triggering test matches what the user actually experiences.
-
-While it runs, periodically tail the output to give the user updates on which iteration it's on and what the scores look like.
-
-This handles the full optimization loop automatically. It splits the eval set into 60% train and 40% held-out test, evaluates the current description (running each query 3 times to get a reliable trigger rate), then calls the model to propose improvements based on what failed. It re-evaluates each new description on both train and test, iterating up to 5 times. When it's done, it opens an HTML report in the browser showing the results per iteration and returns JSON with `best_description` — selected by test score rather than train score to avoid overfitting.
+1. Spawn three sub-agents with the `task` tool. Give each the skill's name and candidate description and the eval queries without their `should_trigger` labels, and ask it to answer, for every query, whether it would load the skill, with a one-line reason.
+2. The majority answer per query is its trigger. A query passes when that matches its label; the train and test scores are the share of queries that pass.
+3. Improve the description from the train failures, then test the new candidate the same way. Try up to 5 candidates; keep the one with the best test score, not the best train score, to avoid overfitting.
+4. Show the user the candidates' scores and the description you propose.
 
 ### How skill triggering works
 
@@ -408,7 +396,7 @@ This means your eval queries should be substantive enough that the model would a
 
 ### Step 4: Apply the result
 
-Take `best_description` from the JSON output and update the skill's SKILL.md frontmatter. Show the user before/after and report the scores.
+Update the skill's SKILL.md frontmatter with the best description. Show the user the before and after and the scores.
 
 ---
 
@@ -435,7 +423,6 @@ This skill ships inside Entoli, a chat app over a coding agent. The environment 
 - You have sub-agents — the `task` tool — so the main workflow (spawn test cases in parallel, run baselines, grade) all works. Point each sub-agent at the draft skill by path; the sub-agent can also load it by name with the `skill` tool once it is in the library, but a draft on disk is not installed yet, so say the path.
 - There is no browser for you. Wherever this file says to open or serve an HTML file, write it into the workspace with `--static` and publish it with the `artifact` tool instead. The same goes for the eval review in Description Optimization Step 2.
 - Feedback the viewer collects comes back as JSON to copy into the chat — there is no server and no download. Ask the user to paste it into the chat, then save it as `feedback.json` in the workspace.
-- The `claude` CLI is not available, so Description Optimization's automated loop (Step 3) does not run; that section says what to do instead.
 - Python is whatever the machine has: on a desktop it is the system `python3`, on Android it is inside the Linux the commands run under, and on a device with no Linux installed there is none at all. Where there is none, the parts of this skill that are scripts rather than instructions are out of reach — say so and work without them.
 - Packaging is the `create_skill` tool rather than a script: it takes the skill's directory, posts a card, and the user installs from there. There is no `.skill` file to hand over and no Settings page to point at. See the Package section.
 - Every command runs with two variables naming the workspaces, in every project: `ENTOLI_CHAT_WORKSPACE`, this conversation's own, and `ENTOLI_PROJECT_WORKSPACE`, the one shared by every conversation in the project. They hold the path as the command sees it, so they are right inside the Linux on Android too. A skill whose scripts keep state or write files should take their location from these rather than from `~` (the user's own home on a desktop) or the script's own directory (an installed skill's directory is read-only). Pick by who should see the result: the chat workspace for one conversation, the project workspace for state that should carry across conversations. Write the SKILL.md so the script reads the variable itself, rather than having the model copy a path into its command. The variables are for commands only: where the SKILL.md has the model use a file tool (`read`, `write`, `edit`, `artifact`), it names the place `chat:<path>` or `project:<path>`, which those tools resolve and `bash` does not.
