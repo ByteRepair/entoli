@@ -8,6 +8,7 @@ import "package:flutter/foundation.dart";
 import "package:flutter/services.dart" show rootBundle;
 import "package:path/path.dart" as p;
 import "package:record/record.dart";
+import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/loudness.dart";
 import "package:entoli_core/model/model_process.dart";
 import "package:entoli_core/model/voice.dart";
@@ -54,11 +55,22 @@ class OnDeviceVoice extends Voice {
   static const _vadAsset =
       "packages/entoli_voice/assets/models/silero_vad.onnx";
 
+  /// Asked at startup, so the Silero copy starts here too: the first listen
+  /// would otherwise wait on it.
   @override
-  Future<Set<VoiceEngine>> engines() async => {
-    ...sherpaEngines,
-    if (await _locateTinyAsr() != null) VoiceEngine.tinyasr,
-  };
+  Future<Set<VoiceEngine>> engines() async {
+    unawaited(
+      _vadPath().then<void>(
+        (_) {},
+        onError: (Object e) =>
+            logFailure("voice", "could not copy the Silero model", e),
+      ),
+    );
+    return {
+      ...sherpaEngines,
+      if (await _locateTinyAsr() != null) VoiceEngine.tinyasr,
+    };
+  }
 
   @override
   Future<VoiceSession> start({
