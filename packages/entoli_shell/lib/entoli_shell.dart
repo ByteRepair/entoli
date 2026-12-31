@@ -16,6 +16,7 @@ import "local_shell.dart";
 import "shell_driver.dart";
 import "tree_ops.dart";
 
+export "bundled_library.dart";
 export "bundled_tools.dart" show BundledTools;
 export "cli_guest.dart";
 export "executable_on_path.dart" show ExecutableOnPath;

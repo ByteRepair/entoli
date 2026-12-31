@@ -387,7 +387,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "\"$PROJECT_DIR\"/../tool/macos/embed-model-host.sh\n";
+			shellScript = "set -e\n\"$PROJECT_DIR\"/../tool/macos/embed-tinyasr.sh\n\"$PROJECT_DIR\"/../tool/macos/embed-model-host.sh\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 

@@ -85,7 +85,7 @@ Tracks version progression in Improve mode. Located at workspace root.
 
 ## grading.json
 
-Output from the grader agent. Located at `<run-dir>/grading.json`.
+Output from the grader agent, one per run. A run directory is a configuration directory (`iteration-N/<eval-name>/with_skill/grading.json`) or a `run-N` under it (`.../with_skill/run-1/grading.json`).
 
 ```json
 {
@@ -198,12 +198,10 @@ Output from the executor agent. Located at `<run-dir>/outputs/metrics.json`.
 
 Wall clock timing for a run. Located at `<run-dir>/timing.json`.
 
-**How to capture:** When a subagent task completes, the task notification includes `total_tokens` and `duration_ms`. Save these immediately — they are not persisted anywhere else and cannot be recovered after the fact.
+**How to capture:** A subagent task result carries no token counts here. Record the start and end times as you spawn and collect the run in `timing.json`, leaving out the fields you cannot know — they are not persisted anywhere else.
 
 ```json
 {
-  "total_tokens": 84852,
-  "duration_ms": 23332,
   "total_duration_seconds": 23.3,
   "executor_start": "2026-01-15T10:30:00Z",
   "executor_end": "2026-01-15T10:32:45Z",
@@ -214,18 +212,20 @@ Wall clock timing for a run. Located at `<run-dir>/timing.json`.
 }
 ```
 
+A token count, when the runtime reports one, goes in `total_tokens`. When none is reported for a run, the benchmark's `tokens` figure falls back to the run's `execution_metrics.output_chars` — count that as output length, not tokens.
+
 ---
 
 ## benchmark.json
 
-Output from Benchmark mode. Located at `benchmarks/<timestamp>/benchmark.json`.
+Output from Benchmark mode. Located at `iteration-N/benchmark.json` in the skill workspace.
 
 ```json
 {
   "metadata": {
     "skill_name": "pdf",
     "skill_path": "/path/to/pdf",
-    "executor_model": "claude-sonnet-4-20250514",
+    "executor_model": "<model-id>",
     "analyzer_model": "most-capable-model",
     "timestamp": "2026-01-15T10:30:00Z",
     "evals_run": [1, 2, 3],
@@ -294,12 +294,12 @@ Output from Benchmark mode. Located at `benchmarks/<timestamp>/benchmark.json`.
 - `runs[]`: Individual run results
   - `eval_id`: Numeric eval identifier
   - `eval_name`: Human-readable eval name (used as section header in the viewer)
-  - `configuration`: Must be `"with_skill"` or `"without_skill"` (the viewer uses this exact string for grouping and color coding)
+  - `configuration`: One of `"with_skill"`, `"new_skill"`, `"without_skill"`, `"old_skill"` (the viewer uses this exact string for grouping and color coding)
   - `run_number`: Integer run number (1, 2, 3...)
   - `result`: Nested object with `pass_rate`, `passed`, `total`, `time_seconds`, `tokens`, `errors`
 - `run_summary`: Statistical aggregates per configuration
-  - `with_skill` / `without_skill`: Each contains `pass_rate`, `time_seconds`, `tokens` objects with `mean` and `stddev` fields
-  - `delta`: Difference strings like `"+0.50"`, `"+13.0"`, `"+1700"`
+  - `<configuration>`: Each contains `pass_rate`, `time_seconds`, `tokens` objects with `mean` and `stddev` fields
+  - `delta`: Difference strings like `"+0.50"`, `"+13.0"`, `"+1700"` — the primary configuration minus the baseline (positive means the skill scored higher)
 - `notes`: Freeform observations from the analyzer
 
 **Important:** The viewer reads these field names exactly. Using `config` instead of `configuration`, or putting `pass_rate` at the top level of a run instead of nested under `result`, will cause the viewer to show empty/zero values. Always reference this schema when generating benchmark.json manually.

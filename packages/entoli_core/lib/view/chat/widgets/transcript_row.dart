@@ -22,7 +22,11 @@ class TranscriptRowView extends StatelessWidget {
   @override
   Widget build(BuildContext context) => switch (row) {
     final ModeRow row => ConversationSeparator(text: row.text(context.tr)),
-    final WorkRow row => MarkRow(row),
+    // The reply's gutter, which the bubble adds for a label drawn inside one.
+    final WorkRow row => Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+      child: MarkRow(row),
+    ),
     final CompactionRow row => CompactionDivider(row.summary),
     CompactionFailedRow(:final reason, :final onRetry) => ConversationSeparator(
       text: CompactionFailedRow.text.said(context.tr),

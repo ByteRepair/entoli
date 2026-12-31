@@ -42,4 +42,5 @@ The packages' notes are in `notes-index-core.md` and `notes-index-app.md`.
 - `tool/android/AGENTS.md` — Bundled tools, The NPU
 - `tool/media/AGENTS.md` — Where the binaries come from, The shim, Building
   and testing, Licences
+- `tool/tinyasr/AGENTS.md` — Building TinyASR
 - `docs/AGENTS.md` — how the user-facing docs in `docs/` are written

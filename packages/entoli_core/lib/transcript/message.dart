@@ -6,6 +6,7 @@ import "../model/system_notification.dart";
 import "../model/wired_skill.dart";
 import "reader.dart" show SettingReader;
 import "activity.dart";
+import "work_row.dart" show WorkRow;
 
 /// What a stretch of a message sits on: nothing — a reply, which is the page
 /// rather than something said to one side of it — or the fill of a prompt,
@@ -91,6 +92,15 @@ final class CompactionBlock extends MessageBlock {
   const CompactionBlock(this.summary);
 
   final String summary;
+}
+
+/// A change to the chat's tracked work drawn where it happened inside a reply
+/// still being written: the row's label in the reply's gutter, after the parts
+/// it followed.
+final class WorkBlock extends MessageBlock {
+  const WorkBlock(this.row);
+
+  final WorkRow row;
 }
 
 /// What the user said while the turn ran, where the turn read it — or what
@@ -274,29 +284,53 @@ class MessageMoment {
   BotMood get mood => waiting ? BotMood.thinking : BotMood.idle;
 }
 
-/// A compaction that landed inside a message: the reply's first [covered]
-/// parts are what [summary] stands in for, and what follows was said after the
-/// cut. A marker that covers the whole of its message — one taken between
-/// turns — is a `CompactionRow` under it instead.
-class CompactionCut {
-  const CompactionCut({required this.summary, required this.covered});
+/// What a reply draws between its parts at a place that is not one of them: a
+/// compaction's divider where the summary took over, or a change to the chat's
+/// tracked work where it happened. [after] is how many of the reply's parts
+/// come before it, clamped to what the reply has said so far: a place the
+/// reply has not yet written past is held at the end, so it keeps its place as
+/// the reply grows under it.
+sealed class MessageInsert {
+  const MessageInsert({required this.after});
+
+  final int after;
+}
+
+/// A compaction that took over the reply's first [after] parts: what was said
+/// above the divider is in [summary], and what follows was said after the cut.
+/// A marker that covers the whole of its message — one taken between turns —
+/// is a `CompactionRow` under it instead.
+final class CompactionInsert extends MessageInsert {
+  const CompactionInsert({required this.summary, required super.after});
 
   final String summary;
 
-  /// How many of the message's parts the summary covers: the whole of what it
-  /// has said so far while the reply is still being written past a cut.
-  final int covered;
-
-  // By value: a bubble lays the message out again when the cut moves, and not
-  // when it has not.
+  // By value: a bubble lays the message out again when an insert moves, and
+  // not when it has not.
   @override
   bool operator ==(Object other) =>
-      other is CompactionCut &&
+      other is CompactionInsert &&
       other.summary == summary &&
-      other.covered == covered;
+      other.after == after;
 
   @override
-  int get hashCode => Object.hash(summary, covered);
+  int get hashCode => Object.hash(summary, after);
+}
+
+/// A change to the chat's tracked work that landed in the reply while it was
+/// being written: [row] stands after the parts it followed.
+final class MarkInsert extends MessageInsert {
+  const MarkInsert(this.row, {required super.after});
+
+  final WorkRow row;
+
+  // By value, as for [CompactionInsert].
+  @override
+  bool operator ==(Object other) =>
+      other is MarkInsert && other.row == row && other.after == after;
+
+  @override
+  int get hashCode => Object.hash(row, after);
 }
 
 /// Where [marker] cut a message of [parts] parts: null where it took none of
@@ -304,22 +338,24 @@ class CompactionCut {
 /// the reply has not yet written past — the turn compacted and the next part
 /// is still to come — is held at the end of what it has said so far, so the
 /// divider keeps its place as the reply grows under it.
-CompactionCut? compactionCutOf(ConversationCompaction marker, int parts) {
+CompactionInsert? compactionInsertOf(ConversationCompaction marker, int parts) {
   final covered = marker.coveredParts;
   if (covered == null || covered <= 0) return null;
-  return CompactionCut(
+  return CompactionInsert(
     summary: marker.summary,
-    covered: covered < parts ? covered : parts,
+    after: covered < parts ? covered : parts,
   );
 }
 
-/// Where [chat]'s compaction cut [message], read off its markers the way
-/// `Transcript` reads them.
-CompactionCut? cutOfMessage(Chat chat, Message message) {
-  final marker = chat.compactions
-      .where((c) => c.upToMessageId == message.id)
-      .lastOrNull;
-  return marker == null ? null : compactionCutOf(marker, message.parts.length);
+/// Where a mark that landed after [afterParts] of a message's parts stands in
+/// a reply that has said [parts] of them: null where it is said after the
+/// whole message — a mark made between turns, or one an older log wrote with
+/// no place of its own. Zero is a place: the top of the reply. Held at the end
+/// of what the reply has said so far until it writes past it, as a cut is.
+int? placedAfter(int? afterParts, int parts) {
+  if (afterParts == null) return null;
+  final after = afterParts < 0 ? 0 : afterParts;
+  return after < parts ? after : parts;
 }
 
 /// A message split the way it reads: everything the model did as activities of
@@ -331,16 +367,17 @@ class MessageLayout {
     this.message, {
     required this.chatId,
     required this.catalog,
-    this.cut,
+    this.inserts = const [],
   });
 
   final Message message;
   final String chatId;
   final ActivityCatalog catalog;
 
-  /// Where a compaction took over the reply: the divider is drawn after the
-  /// parts it covered, and whatever the reply says next reads below it.
-  final CompactionCut? cut;
+  /// What the reply draws between its parts: the divider of a compaction that
+  /// took it over, and the marks on the chat's tracked work that landed in it,
+  /// each after the parts it followed.
+  final List<MessageInsert> inserts;
 
   bool get _isUser => message.role == MessageRole.user;
 
@@ -420,17 +457,21 @@ class _Assembler {
       for (final part in parts.whereType<ToolCallPart>()) part.toolCall.id,
     };
 
-    final cut = layout.cut;
-    // What the summary covered ends here: the divider takes the boundary's
-    // place, and the rest of the reply reads below it.
-    void placeCut(CompactionCut cut) {
+    // An insert that lands here breaks the run and closes what was said: what
+    // the reply says next reads below it.
+    void place(MessageInsert insert) {
       _flushRun();
       _closeBubble();
-      _out.add(CompactionBlock(cut.summary));
+      _out.add(switch (insert) {
+        CompactionInsert(:final summary) => CompactionBlock(summary),
+        MarkInsert(:final row) => WorkBlock(row),
+      });
     }
 
     for (var i = 0; i < parts.length; i++) {
-      if (cut != null && i == cut.covered) placeCut(cut);
+      for (final insert in layout.inserts) {
+        if (insert.after == i) place(insert);
+      }
       final part = parts[i];
       switch (part) {
         case ToolResultPart(:final result) when calls.contains(result.callId):
@@ -508,9 +549,11 @@ class _Assembler {
           _gatherContext(message, i);
       }
     }
-    // A cut the reply has not yet written past: the divider stands after the
-    // last part, so what the turn says next reads below it.
-    if (cut != null && cut.covered >= parts.length) placeCut(cut);
+    // An insert the reply has not yet written past: it stands after the last
+    // part, so what the turn says next reads below it.
+    for (final insert in layout.inserts) {
+      if (insert.after >= parts.length) place(insert);
+    }
     _gatherContext(_message, parts.length);
     _flushRun();
     _closeBubble(

@@ -55,8 +55,9 @@ knowing only the one below:
   what was said, what trails it — the spinner with its line, a running
   command's output, Retry), an `ActivityBlock`, an `ActivityRunBlock` of two or
   more unimportant activities behind one toggle, a reply's file, a `!` run, a
-  `SteerBlock` (a `BubbleBlock` with a heading over it), and a `CompactionBlock`
-  where a compaction cut the reply (`MessageLayout.cut`). The layout numbers
+  `SteerBlock` (a `BubbleBlock` with a heading over it), a `CompactionBlock`
+  where a compaction cut the reply and a `WorkBlock` where a mark on tracked
+  work landed in it (`MessageLayout.inserts`). The layout numbers
   the bubbles it put out, in draw order, in the block itself
   (`BubbleBlock.number`), which is how `MessageBubble` and `findInChat` agree
   on which bubble a match is in. The caret-or-spinner rule, what breaks a run,
@@ -64,10 +65,11 @@ knowing only the one below:
 - **The rows** (`transcript.dart`). `Transcript.of` walks the thread into
   `MessageRow`s and the lines between them — the mode flips, a compaction's
   divider (which opens the summary it stands for, and whose failed row carries
-  the retry), a mark on the chat's tracked work (`GoalRow`, `PlanRow`, a
-  `WorkRow` whose label and detail are the core's too) — each under a `key`
-  stable across a streamed delta. A compaction that cut the reply it names sets
-  `MessageRow.cut` instead of adding a row: the divider is then the reply's own,
+  the retry), a mark on the chat's tracked work (`GoalRow`, `PlanRow`: a
+  `WorkMarkRow`, whose label and detail are the core's too) — each under a `key`
+  stable across a streamed delta. A compaction that cut the reply it names, and
+  a mark that landed in one, go in `MessageRow.inserts` (`insertsOf`) instead
+  of being rows of their own: the divider or the label is then the reply's own,
   standing after whatever the reply has said so far until it writes past it.
   `MessageActions` is what can be done to a message and does it: the
   threads and the steps between them, delete and its question, edit,
@@ -104,7 +106,8 @@ a skill, the agent's browser, the page a message is edited on (`editMessage`)
 and the retry of a failed compaction (`retryCompaction`), so a bubble's Edit
 shows exactly where `MessageActions.canEdit` says. `MessageBubble` keeps its
 public shape and lays its message out through
-`MessageLayout`, re-laid only when it is handed another message or another cut.
+`MessageLayout`, re-laid only when it is handed another message or other
+inserts.
 
 ## Background jobs, in the reply
 

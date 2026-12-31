@@ -17,7 +17,16 @@ import "reader.dart" show SettingReader;
 import "turn_driver.dart";
 import "activity.dart";
 import "host.dart";
-import "message.dart" show CompactionCut, MessageMoment, compactionCutOf;
+import "message.dart"
+    show
+        MarkInsert,
+        MessageInsert,
+        MessageMoment,
+        compactionInsertOf,
+        placedAfter;
+import "work_row.dart";
+
+export "work_row.dart" show WorkRow;
 
 /// The conversation as rows, the core's account of what is on the page:
 /// the chat page draws these, and nothing it draws decides what a row is.
@@ -27,12 +36,13 @@ class Transcript {
   /// [chat] walked off its thread in order. A turn opener carrying a mode that
   /// differs from the running one leads with a [ModeRow]. A whole-message
   /// compaction boundary is said after the message it covers; one that cut a
-  /// reply still being written is that reply's own ([MessageRow.cut]), drawn
-  /// between the parts it took and those said after it, and no [CompactionRow]
-  /// is drawn. A change to the chat's tracked work is said after the message
-  /// its record names. A reply that ended with `end_turn` is not a row: it is
-  /// on the log, not the page. Nor is a reaction: it shows on the message it
-  /// answers.
+  /// reply still being written is that reply's own ([MessageRow.inserts]),
+  /// drawn between the parts it took and those said after it, and no
+  /// [CompactionRow] is drawn. So is a change to the chat's tracked work that
+  /// landed in a reply while it was being written; every other is said after
+  /// the message its record names. A reply that ended with `end_turn` is not a
+  /// row: it is on the log, not the page. Nor is a reaction: it shows on the
+  /// message it answers.
   factory Transcript.of(
     String chatId,
     Chat chat, {
@@ -57,8 +67,9 @@ class Transcript {
       }
       final marker = byBoundary[m.id];
       final drawn = drawnAsRow(m);
+      final parts = m.parts.length;
       final cut = drawn && marker != null
-          ? compactionCutOf(marker, m.parts.length)
+          ? compactionInsertOf(marker, parts)
           : null;
       if (drawn) {
         rows.add(
@@ -72,18 +83,24 @@ class Transcript {
                   p.requestId: answers[p.requestId],
             },
             cardStates: chat.cardStates,
-            cut: cut,
+            inserts: insertsOf(chat, m),
           ),
         );
       }
       if (marker != null && cut == null) {
         rows.add(CompactionRow(marker.summary, after: m.id));
       }
+      // A mark that landed in the reply is drawn there; the rest stand after
+      // the message, as does every mark of a message that is not a row.
       for (final (i, mark) in (goals[m.id] ?? const <GoalMark>[]).indexed) {
-        rows.add(GoalRow(mark, key: "goal:${m.id}:$i"));
+        if (!drawn || placedAfter(mark.afterParts, parts) == null) {
+          rows.add(GoalRow(mark, key: "goal:${m.id}:$i"));
+        }
       }
       for (final (i, mark) in (plans[m.id] ?? const <PlanMark>[]).indexed) {
-        rows.add(PlanRow(mark, key: "plan:${m.id}:$i"));
+        if (!drawn || placedAfter(mark.afterParts, parts) == null) {
+          rows.add(PlanRow(mark, key: "plan:${m.id}:$i"));
+        }
       }
     }
     if (compactFailure case final failure?) {
@@ -107,6 +124,30 @@ class Transcript {
   final List<TranscriptRow> rows;
 }
 
+/// What [chat] places inside [message] between its parts: the compaction that
+/// cut the reply while it was being written, then the changes to the chat's
+/// tracked work that landed in it — a goal's before the plan's, the order a
+/// hand-over is written in — each after the parts it followed. What
+/// `Transcript.of` gives the reply's own row, so a find numbers the bubbles
+/// the page draws.
+List<MessageInsert> insertsOf(Chat chat, Message message) {
+  final parts = message.parts.length;
+  final marker = chat.compactions
+      .where((c) => c.upToMessageId == message.id)
+      .lastOrNull;
+  return [
+    if (marker != null) ?compactionInsertOf(marker, parts),
+    for (final (i, mark)
+        in chat.goals.where((g) => g.afterMessageId == message.id).indexed)
+      if (placedAfter(mark.afterParts, parts) case final at?)
+        MarkInsert(GoalRow(mark, key: "goal:${message.id}:$i"), after: at),
+    for (final (i, mark)
+        in chat.planMarks.where((p) => p.afterMessageId == message.id).indexed)
+      if (placedAfter(mark.afterParts, parts) case final at?)
+        MarkInsert(PlanRow(mark, key: "plan:${message.id}:$i"), after: at),
+  ];
+}
+
 /// One row of the conversation. [key] is stable across a streamed delta,
 /// which is what the list keys its row by.
 sealed class TranscriptRow {
@@ -115,20 +156,12 @@ sealed class TranscriptRow {
   String get key;
 }
 
-/// A row saying a change to the chat's tracked work, drawn in the reply's
-/// gutter: its label, the glyph beside it, and the detail it opens.
-abstract interface class WorkRow implements TranscriptRow {
-  TranscriptGlyph get glyph;
-  bool get isError;
-  String label(Translations tr);
-  ActivityDetail detail(Translations tr);
-}
-
-/// A [WorkRow] for one kind of tracked work: the change's label as the
-/// detail's title, the glyph of how it got there, and the status after — or
-/// what the command found, where nothing moved. A kind supplies its own
-/// words, glyph and sections.
-abstract class WorkMarkRow<C extends WorkChange> implements WorkRow {
+/// A [WorkRow] as a row of the conversation, after the message the change
+/// names: the change's label as the detail's title, the glyph of how it got
+/// there, and the status after — or what the command found, where nothing
+/// moved. A kind supplies its own words, glyph and sections.
+abstract class WorkMarkRow<C extends WorkChange>
+    implements WorkRow, TranscriptRow {
   const WorkMarkRow({required this.key});
 
   @override
@@ -169,7 +202,7 @@ final class MessageRow extends TranscriptRow {
     this.reactions = const [],
     this.answers = const {},
     this.cardStates = CardStates.none,
-    this.cut,
+    this.inserts = const [],
   });
 
   final Message message;
@@ -187,10 +220,10 @@ final class MessageRow extends TranscriptRow {
 
   final CardStates cardStates;
 
-  /// Where a compaction took over this message while it was being written: the
-  /// divider is drawn after the parts the summary covered, so what was said
-  /// after the cut reads below it.
-  final CompactionCut? cut;
+  /// What the reply draws between its parts: a compaction that took it over
+  /// while it was being written, and the changes to the chat's tracked work
+  /// that landed in it, each after the parts it followed (`insertsOf`).
+  final List<MessageInsert> inserts;
 
   @override
   String get key => keyOf(message.id);
@@ -292,6 +325,15 @@ final class GoalRow extends WorkMarkRow<GoalChange> {
 
   final GoalMark mark;
 
+  // By value, as for [MarkInsert]: a bubble lays out again when the row it
+  // stands for changes, and not when an identical one is built for it.
+  @override
+  bool operator ==(Object other) =>
+      other is GoalRow && other.key == key && other.mark == mark;
+
+  @override
+  int get hashCode => Object.hash(key, mark);
+
   @override
   GoalChange get change => mark.change;
 
@@ -371,6 +413,14 @@ final class PlanRow extends WorkMarkRow<PlanChange> {
   const PlanRow(this.mark, {required super.key});
 
   final PlanMark mark;
+
+  // By value, as for [MarkInsert].
+  @override
+  bool operator ==(Object other) =>
+      other is PlanRow && other.key == key && other.mark == mark;
+
+  @override
+  int get hashCode => Object.hash(key, mark);
 
   @override
   PlanChange get change => mark.change;

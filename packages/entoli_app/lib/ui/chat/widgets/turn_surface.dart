@@ -12,6 +12,7 @@ import "../../../app/turn_surface.dart";
 import "approval_prompts.dart";
 import "browser_strip.dart";
 import "question_panel.dart";
+import "read_aloud_bar.dart";
 import "resume_bar.dart";
 import "running_strip.dart";
 import "todo_strip.dart";
@@ -49,6 +50,9 @@ class TurnSurface extends StatelessWidget {
             onContinue: notifier.resume,
             notice: notice,
           ),
+        // Under the offer to carry on: what the message speaks is its own
+        // strip, up whichever turn is running.
+        const ReadAloudBar(),
         ApprovalPrompts(
           approvals: surface.approvals.toList(),
           driver: notifier,

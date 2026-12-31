@@ -151,7 +151,7 @@ class SpeechFailed extends SpeechSignal {
 
 /// The speaking half: sentence-sized chunks queued and played. [signals]
 /// carries the two things the session needs to know: silence and failure.
-abstract class Speaker {
+abstract class Speaker implements SpeechPlayback {
   Stream<SpeechSignal> get signals;
 
   Future<void> speak(String text);
@@ -180,6 +180,47 @@ class SpeechFailures {
   bool dropped() => ++_run >= _budget;
 }
 
+/// How far through what a speaker has been handed the audio has got, counted
+/// in characters of speech: what has been heard, plus how much of the sentence
+/// being said. That is the whole of [SpeechPlayback.progress]; only where
+/// inside the sentence the engine has got to is its own estimate.
+class SpeechProgress {
+  final _progress = ValueNotifier<double>(0);
+
+  /// Characters handed over since the last [clear], and how many of those are
+  /// behind us.
+  var _handed = 0;
+  var _heard = 0;
+
+  ValueListenable<double> get progress => _progress;
+
+  void queued(int chars) => _handed += chars;
+
+  /// Handed over and then not said: dropped by the engine, or never taken.
+  void untaken(int chars) => _handed -= chars;
+
+  void heard(int chars) => _heard += chars;
+
+  /// [current] is the length of the sentence being said and [within] how many
+  /// characters of it have been: held to that sentence, and to the whole.
+  void report({required int current, required double within}) {
+    if (_handed <= 0) {
+      _progress.value = 0;
+      return;
+    }
+    final said = _heard + within.clamp(0.0, current.toDouble());
+    _progress.value = (said / _handed).clamp(0.0, 1.0);
+  }
+
+  void clear() {
+    _handed = 0;
+    _heard = 0;
+    _progress.value = 0;
+  }
+
+  void dispose() => _progress.dispose();
+}
+
 /// A [VoiceSession] composed of a [Listener] and a [Speaker], neither knowing
 /// about the other. It owns one rule: what a microphone that has been shut is
 /// still allowed to say.
@@ -194,6 +235,10 @@ class ComposedVoiceSession implements VoiceSession {
 
   final _events = StreamController<VoiceEvent>.broadcast();
   final _levelOf = ValueNotifier(0.0);
+
+  /// A session with nothing speaking behind it: there is never any progress to
+  /// report, and nothing that could hold or slow speech down.
+  final _quiet = ValueNotifier(0.0);
 
   /// What [setListening] was last told, and whether what was said before it was
   /// shut is still wanted.
@@ -262,11 +307,32 @@ class ComposedVoiceSession implements VoiceSession {
   Future<void> stopSpeaking() async => _speaker?.stop();
 
   @override
+  ValueListenable<double> get progress => _speaker?.progress ?? _quiet;
+
+  @override
+  Future<bool> setRate(double rate) async =>
+      await _speaker?.setRate(rate) ?? false;
+
+  @override
+  bool get canPause => _speaker?.canPause ?? false;
+
+  @override
+  Future<void> pause() async {
+    await _speaker?.pause();
+  }
+
+  @override
+  Future<void> resume() async {
+    await _speaker?.resume();
+  }
+
+  @override
   Future<void> dispose() async {
     await _listener?.dispose();
     await _speaker?.dispose();
     await _events.close();
     _levelOf.dispose();
+    _quiet.dispose();
   }
 }
 

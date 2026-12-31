@@ -4,60 +4,297 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Eval Set Review - __SKILL_NAME_PLACEHOLDER__</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600&family=Lora:wght@400;500&display=swap" rel="stylesheet">
   <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body { font-family: 'Lora', Georgia, serif; background: #faf9f5; padding: 2rem; color: #141413; }
-    h1 { font-family: 'Poppins', sans-serif; margin-bottom: 0.5rem; font-size: 1.5rem; }
-    .description { color: #b0aea5; margin-bottom: 1.5rem; font-style: italic; max-width: 900px; }
-    .controls { margin-bottom: 1rem; display: flex; gap: 0.5rem; }
-    .btn { font-family: 'Poppins', sans-serif; padding: 0.5rem 1rem; border: none; border-radius: 6px; cursor: pointer; font-size: 0.875rem; font-weight: 500; }
-    .btn-add { background: #6a9bcc; color: white; }
-    .btn-add:hover { background: #5889b8; }
-    .btn-export { background: #d97757; color: white; }
-    .btn-export:hover { background: #c4613f; }
-    table { width: 100%; max-width: 1100px; border-collapse: collapse; background: white; border-radius: 6px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
-    th { font-family: 'Poppins', sans-serif; background: #141413; color: #faf9f5; padding: 0.75rem 1rem; text-align: left; font-size: 0.875rem; }
-    td { padding: 0.75rem 1rem; border-bottom: 1px solid #e8e6dc; vertical-align: top; }
-    tr:nth-child(even) td { background: #faf9f5; }
-    tr:hover td { background: #f3f1ea; }
-    .section-header td { background: #e8e6dc; font-family: 'Poppins', sans-serif; font-weight: 500; font-size: 0.8rem; color: #141413; text-transform: uppercase; letter-spacing: 0.05em; }
-    .query-input { width: 100%; padding: 0.4rem; border: 1px solid #e8e6dc; border-radius: 4px; font-size: 0.875rem; font-family: 'Lora', Georgia, serif; resize: vertical; min-height: 60px; }
-    .query-input:focus { outline: none; border-color: #d97757; box-shadow: 0 0 0 2px rgba(217,119,87,0.15); }
-    .toggle { position: relative; display: inline-block; width: 44px; height: 24px; }
-    .toggle input { opacity: 0; width: 0; height: 0; }
-    .toggle .slider { position: absolute; inset: 0; background: #b0aea5; border-radius: 24px; cursor: pointer; transition: 0.2s; }
-    .toggle .slider::before { content: ""; position: absolute; width: 18px; height: 18px; left: 3px; bottom: 3px; background: white; border-radius: 50%; transition: 0.2s; }
-    .toggle input:checked + .slider { background: #d97757; }
+    /* Page frame — the base stylesheet sets body, main, headings, table, .btn. */
+
+    main {
+      padding-top: 3rem;
+      padding-bottom: 4rem;
+    }
+
+    .page-head { margin-bottom: 2rem; }
+
+    .eyebrow {
+      font-size: 0.7rem;
+      font-weight: 700;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--ink-faint, #8a8a8a);
+      margin-bottom: 0.5rem;
+    }
+
+    /* The base h1 is display scale; an editor page needs a tighter title. */
+    h1.page-title {
+      font-size: clamp(1.9rem, 4vw, 2.6rem);
+      margin-bottom: 1rem;
+      overflow-wrap: anywhere;
+    }
+
+    .description {
+      max-width: 68ch;
+      margin-bottom: 0;
+      padding-left: 1rem;
+      border-left: 3px solid var(--accent, #8b1a1a);
+      color: var(--ink-soft, #4a4a4a);
+      font-style: italic;
+      overflow-wrap: anywhere;
+    }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      align-items: center;
+      margin-bottom: 1.5rem;
+    }
+
+    /* Ghost button for the secondary action. */
+    .btn.btn-add {
+      background: transparent;
+      color: var(--ink, #1a1a1a);
+      border-color: var(--rule-soft, #c9c2b3);
+    }
+
+    .btn.btn-add:hover {
+      background: var(--ink, #1a1a1a);
+      border-color: var(--ink, #1a1a1a);
+      color: var(--bg, #f5f1e8);
+    }
+
+    .btn:focus-visible,
+    .btn-delete:focus-visible,
+    .query-input:focus-visible,
+    .export-panel textarea:focus-visible,
+    .toggle input:focus-visible + .slider {
+      outline: 2px solid var(--accent, #8b1a1a);
+      outline-offset: 2px;
+    }
+
+    .export-panel {
+      margin-bottom: 2rem;
+      padding: 1.25rem 1.5rem 1.5rem;
+      background: var(--bg-alt, #ede8db);
+      border: 1px solid var(--rule-soft, #c9c2b3);
+    }
+
+    .export-hint {
+      margin-bottom: 0.75rem;
+      color: var(--ink-soft, #4a4a4a);
+      font-size: 0.85rem;
+      font-style: italic;
+    }
+
+    .export-panel textarea {
+      display: block;
+      width: 100%;
+      min-height: 160px;
+      padding: 0.75rem;
+      font-family: var(--font-mono, "Courier New", monospace);
+      font-size: 0.8rem;
+      line-height: 1.5;
+      color: var(--ink, #1a1a1a);
+      background: var(--bg, #f5f1e8);
+      border: 1px solid var(--rule-soft, #c9c2b3);
+      resize: vertical;
+    }
+
+    .export-panel textarea:focus { border-color: var(--accent, #8b1a1a); }
+
+    .export-actions { margin-top: 0.9rem; }
+
+    .export-status {
+      margin-left: 0.75rem;
+      color: var(--ink-faint, #8a8a8a);
+      font-size: 0.8rem;
+      font-style: italic;
+    }
+
+    .table-scroll {
+      margin-top: 2rem;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    /* The base table is display:block so it can scroll; the editor needs real
+       columns, so restore table layout inside the scrolling wrapper. */
+    .eval-table {
+      display: table;
+      width: 100%;
+      min-width: 620px;
+      margin: 0;
+    }
+
+    .eval-table .col-query { width: 62%; }
+    .eval-table .col-trigger { width: 22%; }
+    .eval-table .col-actions { width: 16%; }
+
+    .eval-table td { vertical-align: top; }
+
+    .eval-table tbody tr:not(.section-header):hover td { background: var(--bg-alt, #ede8db); }
+
+    .section-header td {
+      background: var(--bg-alt, #ede8db);
+      padding-top: 0.55rem;
+      padding-bottom: 0.55rem;
+      font-size: 0.7rem;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--ink-soft, #4a4a4a);
+      border-top: 1px solid var(--rule, #1a1a1a);
+      border-bottom: 1px solid var(--rule-soft, #c9c2b3);
+    }
+
+    .query-input {
+      display: block;
+      width: 100%;
+      min-height: 4.5rem;
+      padding: 0.5rem 0.65rem;
+      font-family: var(--font-body, Georgia, serif);
+      font-size: 0.9rem;
+      line-height: 1.5;
+      color: var(--ink, #1a1a1a);
+      background: var(--bg, #f5f1e8);
+      border: 1px solid var(--rule-soft, #c9c2b3);
+      resize: vertical;
+    }
+
+    .query-input:focus { border-color: var(--accent, #8b1a1a); }
+
+    .trigger-cell {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+    }
+
+    .toggle {
+      position: relative;
+      flex: none;
+      display: inline-block;
+      width: 44px;
+      height: 24px;
+    }
+
+    .toggle input {
+      position: absolute;
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+
+    .toggle .slider {
+      position: absolute;
+      inset: 0;
+      background: var(--rule-soft, #c9c2b3);
+      border-radius: 24px;
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+
+    .toggle .slider::before {
+      content: "";
+      position: absolute;
+      left: 3px;
+      bottom: 3px;
+      width: 18px;
+      height: 18px;
+      background: var(--bg, #f5f1e8);
+      border-radius: 50%;
+      transition: transform 0.15s ease;
+    }
+
+    .toggle input:checked + .slider { background: #3f7a3a; }
+
     .toggle input:checked + .slider::before { transform: translateX(20px); }
-    .btn-delete { background: #c44; color: white; padding: 0.3rem 0.6rem; border: none; border-radius: 4px; cursor: pointer; font-size: 0.75rem; font-family: 'Poppins', sans-serif; }
-    .btn-delete:hover { background: #a33; }
-    .summary { margin-top: 1rem; color: #b0aea5; font-size: 0.875rem; }
+
+    .trigger-state {
+      font-size: 0.7rem;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--ink-faint, #8a8a8a);
+    }
+
+    .trigger-state.is-on { color: #3f7a3a; }
+
+    .btn-delete {
+      padding: 0.35rem 0.7rem;
+      font-family: var(--font-body, Georgia, serif);
+      font-size: 0.7rem;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--accent, #8b1a1a);
+      background: transparent;
+      border: 1px solid var(--rule-soft, #c9c2b3);
+      cursor: pointer;
+      transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .btn-delete:hover {
+      background: var(--accent, #8b1a1a);
+      border-color: var(--accent, #8b1a1a);
+      color: var(--bg, #f5f1e8);
+    }
+
+    .summary {
+      margin-top: 1.25rem;
+      color: var(--ink-faint, #8a8a8a);
+      font-size: 0.85rem;
+      font-style: italic;
+    }
+
+    @media (max-width: 640px) {
+      main {
+        padding-top: 2rem;
+        padding-bottom: 3rem;
+      }
+      .export-panel { padding: 1rem 1rem 1.25rem; }
+    }
   </style>
 </head>
 <body>
-  <h1>Eval Set Review: <span id="skill-name">__SKILL_NAME_PLACEHOLDER__</span></h1>
-  <p class="description">Current description: <span id="skill-desc">__SKILL_DESCRIPTION_PLACEHOLDER__</span></p>
+  <main>
+    <header class="page-head">
+      <p class="eyebrow">Eval Set Review</p>
+      <h1 class="page-title"><span id="skill-name">__SKILL_NAME_PLACEHOLDER__</span></h1>
+      <p class="description">Current description: <span id="skill-desc">__SKILL_DESCRIPTION_PLACEHOLDER__</span></p>
+    </header>
 
-  <div class="controls">
-    <button class="btn btn-add" onclick="addRow()">+ Add Query</button>
-    <button class="btn btn-export" onclick="exportEvalSet()">Export Eval Set</button>
-  </div>
+    <div class="controls">
+      <button class="btn btn-add" onclick="addRow()">+ Add Query</button>
+      <button class="btn" onclick="exportEvalSet()">Export Eval Set</button>
+    </div>
 
-  <table>
-    <thead>
-      <tr>
-        <th style="width:65%">Query</th>
-        <th style="width:18%">Should Trigger</th>
-        <th style="width:10%">Actions</th>
-      </tr>
-    </thead>
-    <tbody id="eval-body"></tbody>
-  </table>
+    <section class="export-panel" id="export-panel" style="display:none;">
+      <p class="export-hint">Copy this JSON into the chat to hand the eval set back.</p>
+      <textarea id="export-json" readonly aria-label="Exported eval set JSON"></textarea>
+      <div class="export-actions">
+        <button class="btn" onclick="copyEvalSet()">Copy Eval Set</button>
+        <span class="export-status" id="export-status" role="status"></span>
+      </div>
+    </section>
 
-  <p class="summary" id="summary"></p>
+    <div class="table-scroll">
+      <table class="eval-table">
+        <colgroup>
+          <col class="col-query">
+          <col class="col-trigger">
+          <col class="col-actions">
+        </colgroup>
+        <thead>
+          <tr>
+            <th>Query</th>
+            <th>Should Trigger</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody id="eval-body"></tbody>
+      </table>
+    </div>
+
+    <p class="summary" id="summary"></p>
+  </main>
 
   <script>
     const EVAL_DATA = __EVAL_DATA_PLACEHOLDER__;
@@ -87,13 +324,15 @@
         const idx = item.origIdx;
         const tr = document.createElement('tr');
         tr.innerHTML = `
-          <td><textarea class="query-input" onchange="updateQuery(${idx}, this.value)">${escapeHtml(item.query)}</textarea></td>
+          <td><textarea class="query-input" data-idx="${idx}" aria-label="Eval query" oninput="updateQuery(${idx}, this.value)">${escapeHtml(item.query)}</textarea></td>
           <td>
-            <label class="toggle">
-              <input type="checkbox" ${item.should_trigger ? 'checked' : ''} onchange="updateTrigger(${idx}, this.checked)">
-              <span class="slider"></span>
-            </label>
-            <span style="margin-left:8px;font-size:0.8rem;color:#b0aea5">${item.should_trigger ? 'Yes' : 'No'}</span>
+            <div class="trigger-cell">
+              <label class="toggle">
+                <input type="checkbox" aria-label="Should trigger" ${item.should_trigger ? 'checked' : ''} onchange="updateTrigger(${idx}, this.checked)">
+                <span class="slider"></span>
+              </label>
+              <span class="trigger-state${item.should_trigger ? ' is-on' : ''}">${item.should_trigger ? 'Yes' : 'No'}</span>
+            </div>
           </td>
           <td><button class="btn-delete" onclick="deleteRow(${idx})">Delete</button></td>
         `;
@@ -113,10 +352,11 @@
     function deleteRow(idx) { evalItems.splice(idx, 1); render(); }
 
     function addRow() {
+      const idx = evalItems.length;
       evalItems.push({ query: '', should_trigger: true });
       render();
-      const inputs = document.querySelectorAll('.query-input');
-      inputs[inputs.length - 1].focus();
+      const input = document.querySelector(`.query-input[data-idx="${idx}"]`);
+      if (input) input.focus();
     }
 
     function updateSummary() {
@@ -126,18 +366,37 @@
         `${evalItems.length} queries total: ${trigger} should trigger, ${noTrigger} should not trigger`;
     }
 
-    function exportEvalSet() {
+    function evalSetJson() {
       const valid = evalItems.filter(i => i.query.trim() !== '');
       const data = valid.map(i => ({ query: i.query.trim(), should_trigger: i.should_trigger }));
-      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = 'eval_set.json';
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
+      return JSON.stringify(data, null, 2);
+    }
+
+    function exportEvalSet() {
+      const panel = document.getElementById('export-panel');
+      const field = document.getElementById('export-json');
+      field.value = evalSetJson();
+      panel.style.display = 'block';
+      field.focus();
+      field.select();
+    }
+
+    async function copyEvalSet() {
+      const field = document.getElementById('export-json');
+      field.focus();
+      field.select();
+      let copied = false;
+      try {
+        await navigator.clipboard.writeText(field.value);
+        copied = true;
+      } catch {
+        try { copied = document.execCommand('copy'); } catch { copied = false; }
+      }
+      showExportStatus(copied ? 'Copied' : 'Selected — copy it from the field above');
+    }
+
+    function showExportStatus(message) {
+      document.getElementById('export-status').textContent = message;
     }
 
     render();

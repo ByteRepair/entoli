@@ -334,7 +334,9 @@ enum GoalChange implements WorkChange {
 
 /// One change to the chat's goal, said after the message [afterMessageId], with
 /// [reason] saying why it stands where it does now; see "Goals" in
-/// `packages/entoli_core/lib/model/goals.md`.
+/// `packages/entoli_core/lib/model/goals.md`. [afterParts] is how many of that
+/// message's parts the mark follows where it happened inside a reply that was
+/// still being written; null is after the whole message.
 @freezed
 abstract class GoalMark with _$GoalMark {
   const factory GoalMark({
@@ -342,6 +344,7 @@ abstract class GoalMark with _$GoalMark {
     required GoalChange change,
     required String objective,
     String? reason,
+    int? afterParts,
   }) = _GoalMark;
 
   factory GoalMark.fromJson(Map<String, dynamic> json) =>
@@ -373,8 +376,9 @@ enum PlanChange implements WorkChange {
 
 /// One change to the chat's plan, said after the message [afterMessageId], with
 /// [title] naming the plan the mark is about (a mark about another plan moves
-/// nothing) and [reason] saying why it stands where it does now. See "Plans"
-/// in `packages/entoli_core/lib/model/goals.md`.
+/// nothing) and [reason] saying why it stands where it does now; [afterParts]
+/// as for [GoalMark]. See "Plans" in
+/// `packages/entoli_core/lib/model/goals.md`.
 @freezed
 abstract class PlanMark with _$PlanMark {
   const factory PlanMark({
@@ -382,6 +386,7 @@ abstract class PlanMark with _$PlanMark {
     required PlanChange change,
     String? title,
     String? reason,
+    int? afterParts,
   }) = _PlanMark;
 
   factory PlanMark.fromJson(Map<String, dynamic> json) =>

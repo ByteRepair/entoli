@@ -1,30 +1,26 @@
 #!/usr/bin/env python3
-"""Generate and serve a review page for eval results.
+"""Generate a static review page for eval results.
 
 Reads the workspace directory, discovers runs (directories with outputs/),
-embeds all output data into a self-contained HTML page, and serves it via
-a tiny HTTP server. Feedback auto-saves to feedback.json in the workspace.
+and embeds all output data into a self-contained HTML page, published with
+the artifact tool. The page has no server; feedback is kept in the page's
+local storage and offered as text to copy back into the chat.
 
 Usage:
-    python generate_review.py <workspace-path> [--port PORT] [--skill-name NAME]
-    python generate_review.py <workspace-path> --previous-feedback /path/to/old/feedback.json
+    python3 generate_review.py <workspace-path> --static review.html
+    python3 generate_review.py <workspace-path> --static review.html --previous-workspace /path/to/old
 
 No dependencies beyond the Python stdlib are required.
 """
+
+from __future__ import annotations
 
 import argparse
 import base64
 import json
 import mimetypes
-import os
 import re
-import signal
-import subprocess
 import sys
-import time
-import webbrowser
-from functools import partial
-from http.server import HTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
 
 # Files to exclude from output listings
@@ -57,11 +53,41 @@ def get_mime_type(path: Path) -> str:
     return mime or "application/octet-stream"
 
 
+# The candidate configurations, in the order they should be reviewed: the
+# skill under test first, then its baseline.
+PRIMARY_CONFIGS = ("with_skill", "new_skill")
+BASELINE_CONFIGS = ("without_skill", "old_skill")
+
+
+def config_rank(config: str) -> int:
+    if config in PRIMARY_CONFIGS:
+        return 0
+    if config in BASELINE_CONFIGS:
+        return 1
+    return 2
+
+
+def _eval_id_key(eval_id: object) -> tuple[int, object]:
+    """Sortable key for an eval_id that may be a number, a string, or None."""
+    if eval_id is None:
+        return (2, 0)
+    try:
+        return (0, int(eval_id))
+    except (TypeError, ValueError):
+        return (1, str(eval_id))
+
+
 def find_runs(workspace: Path) -> list[dict]:
     """Recursively find directories that contain an outputs/ subdirectory."""
     runs: list[dict] = []
     _find_runs_recursive(workspace, workspace, runs)
-    runs.sort(key=lambda r: (r.get("eval_id", float("inf")), r["id"]))
+    runs.sort(
+        key=lambda r: (
+            _eval_id_key(r.get("eval_id")),
+            config_rank(r.get("config", "")),
+            r["id"],
+        )
+    )
     return runs
 
 
@@ -82,29 +108,74 @@ def _find_runs_recursive(root: Path, current: Path, runs: list[dict]) -> None:
             _find_runs_recursive(root, child, runs)
 
 
+# A file shared by every run under an eval (eval_metadata.json, an eval-level
+# grading.json) is parsed once per process, not once per run.
+_JSON_CACHE: dict[Path, dict | None] = {}
+
+
+def _read_json_object(path: Path) -> dict | None:
+    if path not in _JSON_CACHE:
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            _JSON_CACHE[path] = data if isinstance(data, dict) else None
+        except (json.JSONDecodeError, OSError, UnicodeDecodeError):
+            _JSON_CACHE[path] = None
+    return _JSON_CACHE[path]
+
+
+def _nearest_json(start: Path, root: Path, name: str) -> dict | None:
+    """The nearest parseable JSON file called [name], from [start] up to [root].
+
+    A corrupt file is skipped rather than ending the walk, so a half-written
+    copy one level down does not hide the valid one above it.
+    """
+    current = start
+    while True:
+        candidate = current / name
+        if candidate.is_file():
+            data = _read_json_object(candidate)
+            if data is not None:
+                return data
+        if current == root or current.parent == current:
+            return None
+        current = current.parent
+
+
+def config_of(run_dir: Path, root: Path) -> str:
+    """The configuration a run belongs to: the directory named for it.
+
+    A run is the directory holding outputs/, which is the configuration
+    directory (<eval>/<config>/outputs) or a run-N under it
+    (<eval>/<config>/run-N/outputs).
+    """
+    current = run_dir
+    while current != root and current.parent != current:
+        if current.name in PRIMARY_CONFIGS or current.name in BASELINE_CONFIGS:
+            return current.name
+        current = current.parent
+    if re.fullmatch(r"run-\d+", run_dir.name) and run_dir.parent != root:
+        return run_dir.parent.name
+    return run_dir.name
+
+
 def build_run(root: Path, run_dir: Path) -> dict | None:
     """Build a run dict with prompt, outputs, and grading data."""
     prompt = ""
     eval_id = None
 
-    # Try eval_metadata.json
-    for candidate in [run_dir / "eval_metadata.json", run_dir.parent / "eval_metadata.json"]:
-        if candidate.exists():
-            try:
-                metadata = json.loads(candidate.read_text())
-                prompt = metadata.get("prompt", "")
-                eval_id = metadata.get("eval_id")
-            except (json.JSONDecodeError, OSError):
-                pass
-            if prompt:
-                break
+    # Try eval_metadata.json — in the run directory or any ancestor up to the
+    # workspace, so iteration-N/<eval>/<config>/run-1 finds <eval>'s copy.
+    metadata = _nearest_json(run_dir, root, "eval_metadata.json")
+    if metadata is not None:
+        prompt = metadata.get("prompt", "")
+        eval_id = metadata.get("eval_id")
 
     # Fall back to transcript.md
     if not prompt:
         for candidate in [run_dir / "transcript.md", run_dir / "outputs" / "transcript.md"]:
             if candidate.exists():
                 try:
-                    text = candidate.read_text()
+                    text = candidate.read_text(encoding="utf-8", errors="replace")
                     match = re.search(r"## Eval Prompt\n\n([\s\S]*?)(?=\n##|$)", text)
                     if match:
                         prompt = match.group(1).strip()
@@ -127,20 +198,13 @@ def build_run(root: Path, run_dir: Path) -> dict | None:
                 output_files.append(embed_file(f))
 
     # Load grading if present
-    grading = None
-    for candidate in [run_dir / "grading.json", run_dir.parent / "grading.json"]:
-        if candidate.exists():
-            try:
-                grading = json.loads(candidate.read_text())
-            except (json.JSONDecodeError, OSError):
-                pass
-            if grading:
-                break
+    grading = _nearest_json(run_dir, root, "grading.json")
 
     return {
         "id": run_id,
         "prompt": prompt,
         "eval_id": eval_id,
+        "config": config_of(run_dir, root),
         "outputs": output_files,
         "grading": grading,
     }
@@ -153,7 +217,7 @@ def embed_file(path: Path) -> dict:
 
     if ext in TEXT_EXTENSIONS:
         try:
-            content = path.read_text(errors="replace")
+            content = path.read_text(encoding="utf-8", errors="replace")
         except OSError:
             content = "(Error reading file)"
         return {
@@ -184,17 +248,6 @@ def embed_file(path: Path) -> dict:
             "type": "pdf",
             "data_uri": f"data:{mime};base64,{b64}",
         }
-    elif ext == ".xlsx":
-        try:
-            raw = path.read_bytes()
-            b64 = base64.b64encode(raw).decode("ascii")
-        except OSError:
-            return {"name": path.name, "type": "error", "content": "(Error reading file)"}
-        return {
-            "name": path.name,
-            "type": "xlsx",
-            "data_b64": b64,
-        }
     else:
         # Binary / unknown — base64 download link
         try:
@@ -222,7 +275,7 @@ def load_previous_iteration(workspace: Path) -> dict[str, dict]:
     feedback_path = workspace / "feedback.json"
     if feedback_path.exists():
         try:
-            data = json.loads(feedback_path.read_text())
+            data = json.loads(feedback_path.read_text(encoding="utf-8"))
             feedback_map = {
                 r["run_id"]: r["feedback"]
                 for r in data.get("reviews", [])
@@ -252,10 +305,11 @@ def generate_html(
     skill_name: str,
     previous: dict[str, dict] | None = None,
     benchmark: dict | None = None,
+    iteration_name: str = "",
 ) -> str:
     """Generate the complete standalone HTML page with embedded data."""
     template_path = Path(__file__).parent / "viewer.html"
-    template = template_path.read_text()
+    template = template_path.read_text(encoding="utf-8")
 
     # Build previous_feedback and previous_outputs maps for the template
     previous_feedback: dict[str, str] = {}
@@ -269,6 +323,7 @@ def generate_html(
 
     embedded = {
         "skill_name": skill_name,
+        "iteration": iteration_name,
         "runs": runs,
         "previous_feedback": previous_feedback,
         "previous_outputs": previous_outputs,
@@ -276,118 +331,20 @@ def generate_html(
     if benchmark:
         embedded["benchmark"] = benchmark
 
-    data_json = json.dumps(embedded)
+    # A `<` in the data (an output file holding HTML) must not end the <script>
+    # element that carries it.
+    data_json = json.dumps(embedded).replace("<", "\\u003c")
 
     return template.replace("/*__EMBEDDED_DATA__*/", f"const EMBEDDED_DATA = {data_json};")
 
 
-# ---------------------------------------------------------------------------
-# HTTP server (stdlib only, zero dependencies)
-# ---------------------------------------------------------------------------
-
-def _kill_port(port: int) -> None:
-    """Kill any process listening on the given port."""
-    try:
-        result = subprocess.run(
-            ["lsof", "-ti", f":{port}"],
-            capture_output=True, text=True, timeout=5,
-        )
-        for pid_str in result.stdout.strip().split("\n"):
-            if pid_str.strip():
-                try:
-                    os.kill(int(pid_str.strip()), signal.SIGTERM)
-                except (ProcessLookupError, ValueError):
-                    pass
-        if result.stdout.strip():
-            time.sleep(0.5)
-    except subprocess.TimeoutExpired:
-        pass
-    except FileNotFoundError:
-        print("Note: lsof not found, cannot check if port is in use", file=sys.stderr)
-
-class ReviewHandler(BaseHTTPRequestHandler):
-    """Serves the review HTML and handles feedback saves.
-
-    Regenerates the HTML on each page load so that refreshing the browser
-    picks up new eval outputs without restarting the server.
-    """
-
-    def __init__(
-        self,
-        workspace: Path,
-        skill_name: str,
-        feedback_path: Path,
-        previous: dict[str, dict],
-        benchmark_path: Path | None,
-        *args,
-        **kwargs,
-    ):
-        self.workspace = workspace
-        self.skill_name = skill_name
-        self.feedback_path = feedback_path
-        self.previous = previous
-        self.benchmark_path = benchmark_path
-        super().__init__(*args, **kwargs)
-
-    def do_GET(self) -> None:
-        if self.path == "/" or self.path == "/index.html":
-            # Regenerate HTML on each request (re-scans workspace for new outputs)
-            runs = find_runs(self.workspace)
-            benchmark = None
-            if self.benchmark_path and self.benchmark_path.exists():
-                try:
-                    benchmark = json.loads(self.benchmark_path.read_text())
-                except (json.JSONDecodeError, OSError):
-                    pass
-            html = generate_html(runs, self.skill_name, self.previous, benchmark)
-            content = html.encode("utf-8")
-            self.send_response(200)
-            self.send_header("Content-Type", "text/html; charset=utf-8")
-            self.send_header("Content-Length", str(len(content)))
-            self.end_headers()
-            self.wfile.write(content)
-        elif self.path == "/api/feedback":
-            data = b"{}"
-            if self.feedback_path.exists():
-                data = self.feedback_path.read_bytes()
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(data)))
-            self.end_headers()
-            self.wfile.write(data)
-        else:
-            self.send_error(404)
-
-    def do_POST(self) -> None:
-        if self.path == "/api/feedback":
-            length = int(self.headers.get("Content-Length", 0))
-            body = self.rfile.read(length)
-            try:
-                data = json.loads(body)
-                if not isinstance(data, dict) or "reviews" not in data:
-                    raise ValueError("Expected JSON object with 'reviews' key")
-                self.feedback_path.write_text(json.dumps(data, indent=2) + "\n")
-                resp = b'{"ok":true}'
-                self.send_response(200)
-            except (json.JSONDecodeError, OSError, ValueError) as e:
-                resp = json.dumps({"error": str(e)}).encode()
-                self.send_response(500)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(resp)))
-            self.end_headers()
-            self.wfile.write(resp)
-        else:
-            self.send_error(404)
-
-    def log_message(self, format: str, *args: object) -> None:
-        # Suppress request logging to keep terminal clean
-        pass
-
-
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Generate and serve eval review")
+    parser = argparse.ArgumentParser(description="Generate a static eval review page")
     parser.add_argument("workspace", type=Path, help="Path to workspace directory")
-    parser.add_argument("--port", "-p", type=int, default=3117, help="Server port (default: 3117)")
+    parser.add_argument(
+        "--static", "-s", type=Path, required=True,
+        help="Path to write the HTML review page to",
+    )
     parser.add_argument("--skill-name", "-n", type=str, default=None, help="Skill name for header")
     parser.add_argument(
         "--previous-workspace", type=Path, default=None,
@@ -396,10 +353,6 @@ def main() -> None:
     parser.add_argument(
         "--benchmark", type=Path, default=None,
         help="Path to benchmark.json to show in the Benchmark tab",
-    )
-    parser.add_argument(
-        "--static", "-s", type=Path, default=None,
-        help="Write standalone HTML to this path instead of starting a server",
     )
     args = parser.parse_args()
 
@@ -414,57 +367,22 @@ def main() -> None:
         sys.exit(1)
 
     skill_name = args.skill_name or workspace.name.replace("-workspace", "")
-    feedback_path = workspace / "feedback.json"
 
     previous: dict[str, dict] = {}
     if args.previous_workspace:
         previous = load_previous_iteration(args.previous_workspace.resolve())
 
-    benchmark_path = args.benchmark.resolve() if args.benchmark else None
     benchmark = None
-    if benchmark_path and benchmark_path.exists():
+    if args.benchmark and args.benchmark.exists():
         try:
-            benchmark = json.loads(benchmark_path.read_text())
+            benchmark = json.loads(args.benchmark.read_text(encoding="utf-8"))
         except (json.JSONDecodeError, OSError):
             pass
 
-    if args.static:
-        html = generate_html(runs, skill_name, previous, benchmark)
-        args.static.parent.mkdir(parents=True, exist_ok=True)
-        args.static.write_text(html)
-        print(f"\n  Static viewer written to: {args.static}\n")
-        sys.exit(0)
-
-    # Kill any existing process on the target port
-    port = args.port
-    _kill_port(port)
-    handler = partial(ReviewHandler, workspace, skill_name, feedback_path, previous, benchmark_path)
-    try:
-        server = HTTPServer(("127.0.0.1", port), handler)
-    except OSError:
-        # Port still in use after kill attempt — find a free one
-        server = HTTPServer(("127.0.0.1", 0), handler)
-        port = server.server_address[1]
-
-    url = f"http://localhost:{port}"
-    print(f"\n  Eval Viewer")
-    print(f"  ─────────────────────────────────")
-    print(f"  URL:       {url}")
-    print(f"  Workspace: {workspace}")
-    print(f"  Feedback:  {feedback_path}")
-    if previous:
-        print(f"  Previous:  {args.previous_workspace} ({len(previous)} runs)")
-    if benchmark_path:
-        print(f"  Benchmark: {benchmark_path}")
-    print(f"\n  Press Ctrl+C to stop.\n")
-
-    webbrowser.open(url)
-
-    try:
-        server.serve_forever()
-    except KeyboardInterrupt:
-        print("\nStopped.")
-        server.server_close()
+    html = generate_html(runs, skill_name, previous, benchmark, workspace.name)
+    args.static.parent.mkdir(parents=True, exist_ok=True)
+    args.static.write_text(html, encoding="utf-8")
+    print(f"\n  Static viewer written to: {args.static}\n")
 
 
 if __name__ == "__main__":

@@ -97,7 +97,11 @@ class VoiceChannel: NSObject {
       result(nil)
     case "speak":
       let args = call.arguments as? [String: Any] ?? [:]
-      speak(args["text"] as? String ?? "", generation: args["generation"] as? Int ?? 0)
+      speak(
+        args["text"] as? String ?? "",
+        generation: args["generation"] as? Int ?? 0,
+        rate: args["rate"] as? Double ?? 1.0
+      )
       result(nil)
     case "stopSpeech":
       pendingUtterances.removeAll()
@@ -415,9 +419,15 @@ class VoiceChannel: NSObject {
 #endif
   }
 
-  private func speak(_ text: String, generation: Int) {
+  private func speak(_ text: String, generation: Int, rate: Double) {
     let utterance = AVSpeechUtterance(string: text)
     utterance.voice = voice
+    // The system's rate is a share of its own default rather than words a
+    // second, and has to be one utterance at a time.
+    utterance.rate = min(
+      max(AVSpeechUtteranceDefaultSpeechRate * Float(rate), AVSpeechUtteranceMinimumSpeechRate),
+      AVSpeechUtteranceMaximumSpeechRate
+    )
     pendingUtterances[ObjectIdentifier(utterance)] = generation
 #if os(iOS)
     // The reply can begin seconds after the microphone was shut, which

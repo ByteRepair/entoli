@@ -286,12 +286,19 @@ class FakeAppMenus implements AppMenus {
 }
 
 /// The automatic update's platform half, as a test sees it: whether the
-/// settings page draws its row.
+/// settings page draws its row, and what a Check Now answers.
 class FakeAppUpdateHost implements AppUpdateHost {
-  FakeAppUpdateHost({this.available = false});
+  FakeAppUpdateHost({
+    this.available = false,
+    this.outcome = UpdateOutcome.upToDate,
+  });
 
   @override
   final bool available;
+
+  /// What [checkNow] answers, and how many times it was asked.
+  UpdateOutcome outcome;
+  int checks = 0;
 
   @override
   Future<void> check({
@@ -299,6 +306,15 @@ class FakeAppUpdateHost implements AppUpdateHost {
     required bool enabled,
     void Function(UpdateStatus status)? onStatus,
   }) async {}
+
+  @override
+  Future<UpdateOutcome> checkNow({
+    required String? version,
+    void Function(UpdateStatus status)? onStatus,
+  }) async {
+    checks++;
+    return outcome;
+  }
 }
 
 /// The platform's hold on the process, which a test has none of.
@@ -1795,6 +1811,26 @@ class FakeVoiceSession implements VoiceSession {
   @override
   final ValueNotifier<double> level = ValueNotifier(0);
 
+  /// How far through what it was handed the audio is, 0 to 1, which is what the
+  /// read-aloud bar follows.
+  @override
+  final ValueNotifier<double> progress = ValueNotifier(0);
+
+  /// Whether [pause] holds what is playing. False is an engine with no pause,
+  /// which leaves the caller to say the rest again from a word.
+  @override
+  bool canPause = true;
+
+  /// What the engine answers [setRate] with: false is one whose rate reaches
+  /// only what comes next, leaving the caller to say the rest again.
+  var rateTakes = false;
+
+  /// What [setRate] was last asked for.
+  double? rate;
+
+  var pauses = 0;
+  var resumes = 0;
+
   @override
   Stream<VoiceEvent> get events => _events.stream;
 
@@ -1803,6 +1839,18 @@ class FakeVoiceSession implements VoiceSession {
 
   @override
   Future<void> stopSpeaking() async => hushed++;
+
+  @override
+  Future<bool> setRate(double value) async {
+    rate = value;
+    return rateTakes;
+  }
+
+  @override
+  Future<void> pause() async => pauses++;
+
+  @override
+  Future<void> resume() async => resumes++;
 
   @override
   Future<void> setListening(bool on, {bool finish = false}) async {
@@ -1818,6 +1866,7 @@ class FakeVoiceSession implements VoiceSession {
     disposed = true;
     await disposing?.future;
     await _events.close();
+    progress.dispose();
   }
 
   void hear(String text) => _events.add(VoiceHeard(text));
@@ -2119,6 +2168,12 @@ class FakeVoiceModelStore extends VoiceModelStore {
   // a provider cannot tell has changed.
   @override
   Future<Set<String>> installed() async => {..._installed};
+
+  /// Described as the real store describes a download that predates records.
+  @override
+  List<VoiceModel> downloadedSync() => [
+    for (final id in _installed) ?catalogOrLegacyVoiceModel(id),
+  ];
 
   @override
   Future<String?> directoryOf(VoiceModel model) async =>

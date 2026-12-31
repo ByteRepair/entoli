@@ -1,13 +1,18 @@
+import "package:collection/collection.dart";
+
 import "download.dart";
 import "installable.dart";
 import "l10n/translation.dart";
 import "voice_model.dart";
 
 class InstallableVoiceModel implements Installable {
-  const InstallableVoiceModel(this.model, this.store);
+  const InstallableVoiceModel(this.model, this.store, {this._note});
 
   final VoiceModel model;
   final VoiceModelStore store;
+
+  /// Over the model's own, which a record does not keep.
+  final Phrase? _note;
 
   @override
   String get id => model.id;
@@ -33,7 +38,7 @@ class InstallableVoiceModel implements Installable {
   );
 
   @override
-  Phrase? get note => model.note;
+  Phrase? get note => _note ?? model.note;
 
   @override
   bool get multilingual => model.multilingual;
@@ -57,6 +62,18 @@ abstract class VoiceModelStore {
   /// The ids that are installed and whole. A directory a download was killed
   /// halfway through is not one: [install] writes its marker last.
   Future<Set<String>> installed();
+
+  /// What is installed, as each download's record describes it; read
+  /// synchronously, by pickers, so answered from what [installed] last found.
+  List<VoiceModel> downloadedSync();
+
+  VoiceModel? downloadedOfSync(String id) =>
+      downloadedSync().firstWhereOrNull((m) => m.id == id);
+
+  /// What a setting's [id] names: a download's record, which outlives the
+  /// catalog dropping it, else the catalog's entry.
+  VoiceModel? modelOf(String? id) =>
+      id == null ? null : downloadedOfSync(id) ?? voiceModelById(id);
 
   Future<String?> directoryOf(VoiceModel model);
 

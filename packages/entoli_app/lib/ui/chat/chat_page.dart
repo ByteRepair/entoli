@@ -52,6 +52,7 @@ import "widgets/find_bar.dart";
 import "widgets/composer_embed.dart";
 import "widgets/paired_project_badges.dart";
 import "widgets/new_chat_device.dart";
+import "widgets/read_aloud_bar.dart";
 import "package:entoli_core/view/chat/widgets/find_highlight.dart"
     show FindQuery;
 import "package:entoli_core/view/chat/widgets/message_bubble.dart";
@@ -880,9 +881,19 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
   /// The find bar in the composer's slot, with the turn's surface over it
   /// where the composer would have had one.
   Widget _findSlot(ChatViewState view, TurnDriver? driver, Widget bar) {
-    if (driver == null || view.chat?.state.imported == true) return bar;
+    if (driver == null || view.chat?.state.imported == true) {
+      return _readAloud(bar);
+    }
     return _over(view, driver, bar);
   }
+
+  /// The read aloud bar in the slot under a turn's surface, where a chat has no
+  /// turn surface to carry it — imported, or read from a device that is not
+  /// running it — whose messages can still be read out.
+  Widget _readAloud(Widget below) => Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [const ReadAloudBar(), below],
+  );
 
   /// What a running turn puts on screen; a question takes the composer's
   /// place, waiting on an answer.
@@ -919,8 +930,11 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
           ],
         ),
       ),
-      ComposerImported() => docked(ImportedBar(chat: view.chat!.state)),
-      ComposerViewOnly() || ComposerStarting() => docked(const ViewOnlyBar()),
+      ComposerImported() => _readAloud(
+        docked(ImportedBar(chat: view.chat!.state)),
+      ),
+      ComposerViewOnly() ||
+      ComposerStarting() => _readAloud(docked(const ViewOnlyBar())),
     };
   }
 
@@ -954,7 +968,7 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
           : null,
       isSpeaking: reading == message.id,
       steerKey: steerKey,
-      cut: row.cut,
+      inserts: row.inserts,
       find: _findQueryFor(message),
       // One key, on the bubble holding the picked occurrence: the only one
       // anything looks up.

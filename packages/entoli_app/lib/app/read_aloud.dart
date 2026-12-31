@@ -8,6 +8,7 @@ import "package:entoli_core/transcript/translation.dart";
 
 import "../core/l10n/translation.dart";
 import "../providers.dart";
+import "read_aloud_playback.dart";
 import "voice/voice_models.dart";
 import "voice/voice_slots.dart";
 
@@ -21,13 +22,22 @@ import "voice/voice_slots.dart";
 /// conversation: the session is the speech model and nothing else, and it is
 /// let go the moment the message has been read — a speech model is tens of
 /// megabytes of a phone's memory to hold for a button nobody may press again.
+///
+/// What is being said, how far in it is and what the bar's buttons do are
+/// [playback]'s; this starts the session and lets it go.
 class ReadAloud extends Notifier<String?> {
+  /// The bar's model, owned here since there is one reading at a time.
+  late final ReadAloudPlayback playback = ReadAloudPlayback(stop: stop);
+
   VoiceSession? _session;
   StreamSubscription<VoiceEvent>? _events;
 
   @override
   String? build() {
-    ref.onDispose(() => unawaited(_close()));
+    ref.onDispose(() {
+      unawaited(_close());
+      playback.dispose();
+    });
     return null;
   }
 
@@ -37,6 +47,7 @@ class ReadAloud extends Notifier<String?> {
     final reading = state;
     await stop();
     if (reading == id) return null;
+    if (!ref.mounted) return null;
 
     final settings = ref.read(resolvedSettingsProvider);
     final speaking = speakingOf(
@@ -62,36 +73,39 @@ class ReadAloud extends Notifier<String?> {
           );
       // Tapped again while it loaded, or the app was left: the session is the
       // only thing that has to be undone; the state already is.
-      if (state != id) {
+      if (!ref.mounted || state != id) {
         await session.dispose();
         return null;
       }
       _session = session;
       // The session is what knows when the last sentence has actually been
-      // heard — nothing here can tell generating from playing.
+      // heard — nothing here can tell generating from playing — and when the
+      // engine itself has gone: either way the reading is over and the bar
+      // comes down with it.
       _events = session.events.listen((event) {
-        if (event is VoiceFellSilent) unawaited(stop());
+        if (event is VoiceFellSilent || event is VoiceFailed) {
+          unawaited(stop());
+        }
       });
-      // Sentence by sentence, so the first is being read while the rest is
-      // still being generated: the same split the reply gets in voice mode.
-      final sentences = SentenceSplitter();
-      final pieces = [
-        ...sentences.add(text),
-        sentences.flush(),
-      ].where((s) => s.trim().isNotEmpty);
-      for (final sentence in pieces) {
-        await session.speak(sentence);
-      }
+      // A message has a bar under it; the preview line in settings is read
+      // through the same session and has none.
+      await playback.start(
+        text: text,
+        session: session,
+        barred: sample == null,
+      );
     } catch (e) {
       await stop();
+      if (!ref.mounted) return null;
       return LiveFailure.wordsOf(e).said(ref.read(translationProvider));
     }
     return null;
   }
 
   Future<void> stop() async {
-    if (state == null) return;
+    if (!ref.mounted || state == null) return;
     state = null;
+    playback.clear();
     await _close();
   }
 
@@ -109,3 +123,8 @@ class ReadAloud extends Notifier<String?> {
 const previewSpeech = "Hi, how are you? What can I do for you?";
 
 final readAloudProvider = NotifierProvider<ReadAloud, String?>(ReadAloud.new);
+
+/// What the bar above the composer draws and its buttons do.
+final readAloudPlaybackProvider = Provider<ReadAloudPlayback>(
+  (ref) => ref.watch(readAloudProvider.notifier).playback,
+);

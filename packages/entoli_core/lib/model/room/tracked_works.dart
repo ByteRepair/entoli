@@ -21,14 +21,16 @@ final class TrackedWorks {
       log,
       say: say,
       note: note,
-      clearsOther: (after) => plan.clearRecord(workReplacedByGoal, after),
+      clearsOther: (after, afterParts) =>
+          plan.clearRecord(workReplacedByGoal, after, afterParts: afterParts),
     );
     plan = PlanChanges(
       view,
       log,
       say: say,
       note: note,
-      clearsOther: (after) => goal.clearRecord(workReplacedByPlan, after),
+      clearsOther: (after, afterParts) =>
+          goal.clearRecord(workReplacedByPlan, after, afterParts: afterParts),
     );
   }
 
@@ -38,12 +40,14 @@ final class TrackedWorks {
   /// The plan's marks, and `/plan`.
   late final PlanChanges plan;
 
-  /// A turn's review moved the goal: recorded after the reply [after].
-  void goalMoved(GoalEvent event, {required String after}) =>
-      goal.moved(event, after: after);
+  /// A turn's review moved the goal: recorded after the reply [after], after
+  /// [afterParts] of its parts where it landed mid-reply.
+  void goalMoved(GoalEvent event, {required String after, int? afterParts}) =>
+      goal.moved(event, after: after, afterParts: afterParts);
 
   /// A turn's plan tools moved the plan — Go activated it, or its last task
-  /// was ticked: recorded after the reply [after].
-  void planMoved(PlanEvent event, {required String after}) =>
-      plan.moved(event, after: after);
+  /// was ticked: recorded after the reply [after], after [afterParts] of its
+  /// parts where it landed mid-reply.
+  void planMoved(PlanEvent event, {required String after, int? afterParts}) =>
+      plan.moved(event, after: after, afterParts: afterParts);
 }

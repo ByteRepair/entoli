@@ -19,7 +19,7 @@ class RemoteSpeaker extends PlayingSpeaker {
   @override
   Future<void> speak(String text) async {
     if (!usable || text.trim().isEmpty) return;
-    final batch = queued();
+    final batch = queued(text);
     _asked = _asked.then((_) => _say(batch, text));
   }
 

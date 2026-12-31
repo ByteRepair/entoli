@@ -37,6 +37,17 @@ tool call, not the "let me look" narration between calls. Voice mode reads the
 narration, and has to: it speaks as the reply streams, and which text is last
 is not known until the turn ends.
 
+**A message being read has the bar above the composer**, under the offer to
+carry on: `ReadAloudBar` (`ui/chat/widgets/read_aloud_bar.dart`) draws what
+`ReadAloudPlayback` (`app/read_aloud_playback.dart`) holds — play and pause,
+the wave that is also the scrub bar, and the speed, which a pause replaces with
+Stop. No engine can jump inside speech already made, so a seek, a rate the
+engine's `setRate` answers false to, and a pause it has no `canPause` for are
+all the rest said again from a word of the message. `SpeechPlayback`
+(`packages/entoli_core/lib/model/voice.dart`) is the progress and rate every
+session exposes for it, counted over the batch the engine was last handed. The
+settings preview is read through the same playback and shows no bar.
+
 ## Dictating into the composer
 
 The microphone button left of the voice button writes what is said into the

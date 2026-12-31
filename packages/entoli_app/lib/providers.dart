@@ -84,6 +84,16 @@ import "package:entoli_core/model/tristate.dart";
 import "package:entoli_core/model/turn_keep_alive.dart";
 import "package:entoli_core/model/live_voice.dart";
 import "package:entoli_core/model/voice.dart";
+import "package:entoli_core/model/voice_model.dart"
+    show
+        TinyAsrModel,
+        TinyAsrPack,
+        VoiceEngine,
+        VoiceLanguage,
+        VoiceModel,
+        sherpaEngines,
+        tinyAsrModelId,
+        tinyAsrPacksInOrder;
 import "package:entoli_core/model/voice_model_store.dart";
 import "package:entoli_core/model/workspace.dart" show Workspace;
 export "package:entoli_core/transcript/handoff.dart";
@@ -167,6 +177,17 @@ final appRestartProvider = Provider<AppRestart>(
   (ref) => throw UnimplementedError(),
 );
 final voiceProvider = Provider<Voice>((ref) => throw UnimplementedError());
+
+/// [Voice.engines], asked once at startup: a file check, TinyASR's library
+/// loading only when a pack listens.
+final voiceEnginesProvider = Provider<Set<VoiceEngine>>((ref) => sherpaEngines);
+
+/// Whether this build can run a voice model: a system sentinel is the
+/// probe's to answer, a downloaded one needs its engine.
+final voiceModelRunsProvider = Provider<bool Function(VoiceModel)>((ref) {
+  final engines = ref.watch(voiceEnginesProvider);
+  return (m) => m.isNative || engines.contains(m.engine);
+});
 
 final liveDevicesProvider = Provider<LiveDevices>(
   (ref) => throw UnimplementedError(),
@@ -288,14 +309,33 @@ final launchFailuresProvider = Provider<List<Phrase>>((ref) => const []);
 
 /// This device's models, built once; it reads the settings and installed set
 /// when asked, so its client never goes stale.
-final onDeviceModelsProvider = Provider<OnDeviceProvider>(
-  (ref) => OnDeviceProvider(
+final onDeviceModelsProvider = Provider<OnDeviceProvider>((ref) {
+  // Rebuilt with what is installed, so `voices()` answers from one scan.
+  final installed = ref.watch(installedVoiceModelsProvider);
+  final runs = ref.watch(voiceModelRunsProvider);
+  final store = ref.watch(voiceModelStoreProvider);
+  final voices = [
+    for (final id in installed)
+      if (store.modelOf(id) case final m? when runs(m)) m,
+  ];
+  // A pack this build cannot run is installed only to be deleted: no default
+  // or picker may name it. TinyASR is one model built over whichever of its
+  // packs are installed; the packs themselves are never served, nor is the
+  // model's own tinylid record, which only says the shared file is there.
+  final packs = tinyAsrPacksInOrder(voices.whereType<TinyAsrPack>());
+  final served = [
+    for (final m in voices)
+      if (m is! TinyAsrPack && m is! TinyAsrModel) m,
+    if (packs.isNotEmpty)
+      TinyAsrModel(packs, hasLid: installed.contains(tinyAsrModelId)),
+  ];
+  return OnDeviceProvider(
     ref.watch(localEngineProvider),
     () => ref.read(appSettingsProvider),
     texts: () => ref.read(installedLocalModelsProvider),
-    voices: () => ref.read(installedVoiceModelsProvider),
-  ),
-);
+    voices: () => served,
+  );
+});
 
 /// What runs downloaded models here, or nothing where no build reached it;
 /// overridden in `main`, as readers are synchronous.

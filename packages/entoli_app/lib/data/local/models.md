@@ -94,7 +94,8 @@ from — a catalog entry, a link the user typed on the Add model page, or an ent
 an older catalog offered. A model the catalog drops is therefore nothing to
 migrate: it stays in the pickers and on the settings page, and runs, until it is
 deleted. A directory from a build before records has its record written from
-its own header the first time it is listed.
+its own header the first time it is listed. The records are the core's
+`ModelRecords` (`model/model_records.dart`), which the voice store shares.
 
 Three things have to be true before a catalog row can exist: the publisher of
 the file has to ship **Q4_0** — see "What the NPU actually is" in `native.md` — the GGUF's
