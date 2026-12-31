@@ -1,24 +1,22 @@
-import "dart:convert";
 import "dart:io";
 
+import "package:file/file.dart" show FileSystem;
+import "package:file/local.dart";
 import "package:path/path.dart" as p;
 import "package:http/http.dart" as http;
-import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/local_model.dart";
 import "package:entoli_core/model/local_model_store.dart";
 import "package:entoli_core/model/download.dart";
+import "package:entoli_core/model/model_records.dart";
 
 import "../download.dart";
 import "model_format.dart";
 
 /// A downloaded model in a directory of its own, outside the data directory —
-/// see [LocalModelStore] for why that matters.
-///
-/// Each directory holds the model's files, a record of what they are and where
-/// they came from, and the marker, written last. The record is what lists it:
-/// the catalog is only where some of them were fetched from. What the files
-/// mean is [format]'s.
-class FileLocalModelStore extends LocalModelStore {
+/// see [LocalModelStore] for why that matters, and [ModelRecords] for how a
+/// directory is listed. What the files mean is [format]'s.
+class FileLocalModelStore extends LocalModelStore
+    with ModelRecords<DownloadedModel> {
   FileLocalModelStore(this.root, {required this.format, this.client});
 
   /// Injected only by the tests, which have no socket to reach.
@@ -29,63 +27,38 @@ class FileLocalModelStore extends LocalModelStore {
 
   final ModelFormat format;
 
-  /// What is on disk, cached because the provider list is rebuilt for every
-  /// model a turn resolves; only [install] and [delete] change it.
-  List<DownloadedModel>? _downloaded;
+  @override
+  FileSystem get fileSystem => const LocalFileSystem();
 
-  /// Written last, and the whole of what "installed" means: a directory
-  /// without it is a download killed halfway through.
-  static const _marker = ".complete";
+  @override
+  Iterable<String> get recordRoots => [root];
 
-  static const _record = "model.json";
+  @override
+  String get logTag => "llm";
+
+  @override
+  String idOf(DownloadedModel model) => model.id;
+
+  @override
+  Map<String, Object?> encode(DownloadedModel model) => model.toJson();
+
+  @override
+  DownloadedModel? decode(Object? json, String directory) =>
+      DownloadedModel.fromJson(json, file: format.entry(directory));
+
+  /// From the files' own header.
+  @override
+  DownloadedModel describeUnrecorded(String id, String directory) =>
+      format.describe(id, directory);
 
   String directoryFor(String id) => p.join(root, id);
 
   @override
-  List<DownloadedModel> downloadedSync() => _downloaded ??= _scan();
-
-  @override
-  Future<Set<String>> installed() async {
-    _downloaded = null;
-    return {for (final model in downloadedSync()) model.id};
-  }
-
-  List<DownloadedModel> _scan() {
-    final dir = Directory(root);
-    if (!dir.existsSync()) return const [];
-    return [
-      for (final entry
-          in dir.listSync()..sort((a, b) => a.path.compareTo(b.path)))
-        if (entry is Directory &&
-            File(p.join(entry.path, _marker)).existsSync())
-          ?_read(p.basename(entry.path)),
-    ];
-  }
-
-  /// The record, or one written from the files themselves for a directory that
-  /// has none — what a build before records downloaded.
-  DownloadedModel? _read(String id) {
-    final directory = directoryFor(id);
-    final record = File(p.join(directory, _record));
-    try {
-      if (record.existsSync()) {
-        return DownloadedModel.fromJson(
-          jsonDecode(record.readAsStringSync()),
-          file: format.entry(directory),
-        );
-      }
-      final model = format.describe(id, directory);
-      record.writeAsStringSync(jsonEncode(model.toJson()));
-      return model;
-    } catch (e) {
-      logFailure("llm", "could not read the downloaded model $id", e);
-      return null;
-    }
-  }
+  Future<Set<String>> installed() async => rescan();
 
   @override
   Future<void> delete(String id) async {
-    _downloaded = downloadedSync().where((m) => m.id != id).toList();
+    forget(id);
     final dir = Directory(directoryFor(id));
     if (dir.existsSync()) await dir.delete(recursive: true);
   }
@@ -135,14 +108,7 @@ class FileLocalModelStore extends LocalModelStore {
           "${model.name} is not a model this app can run: ${e.message}.",
         );
       }
-      await File(
-        p.join(directory, _record),
-      ).writeAsString(jsonEncode(downloaded.toJson()));
-      await File(p.join(directory, _marker)).writeAsString("");
-      _downloaded = [
-        ...downloadedSync().where((m) => m.id != model.id),
-        downloaded,
-      ];
+      await recordInstalled(downloaded, directory);
     },
   ).stream;
 }
