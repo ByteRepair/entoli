@@ -88,16 +88,33 @@ void main() {
     );
   });
 
-  testWidgets("Check Now runs the check and says it is up to date", (
-    tester,
-  ) async {
-    final host = FakeAppUpdateHost(available: true);
+  /// The Update section with Check Now pressed, over a host answering
+  /// [outcome]; the host is the witness of the press.
+  Future<FakeAppUpdateHost> tapCheckNow(
+    WidgetTester tester, {
+    required UpdateOutcome outcome,
+    bool indicators = true,
+  }) async {
+    final host = FakeAppUpdateHost(available: true)..outcome = outcome;
     app = TestApp.create(updateHost: host);
+    await io(
+      tester,
+      () => app.seedSettings(
+        AppSettings(licenceAccepted: true, updateIndicators: indicators),
+      ),
+    );
     await pumpSettings(tester, app, SettingsCategory.general);
     await scrollTo(tester, find.text("Check Now"));
 
     await tester.tap(find.text("Check Now"));
     await settleIo(tester);
+    return host;
+  }
+
+  testWidgets("Check Now runs the check and says it is up to date", (
+    tester,
+  ) async {
+    final host = await tapCheckNow(tester, outcome: UpdateOutcome.upToDate);
 
     expect(host.checks, 1);
     expect(find.text("Entoli is up to date."), findsOneWidget);
@@ -106,14 +123,7 @@ void main() {
   testWidgets("Check Now says where this build cannot update itself", (
     tester,
   ) async {
-    final host = FakeAppUpdateHost(available: true)
-      ..outcome = UpdateOutcome.unavailable;
-    app = TestApp.create(updateHost: host);
-    await pumpSettings(tester, app, SettingsCategory.general);
-    await scrollTo(tester, find.text("Check Now"));
-
-    await tester.tap(find.text("Check Now"));
-    await settleIo(tester);
+    await tapCheckNow(tester, outcome: UpdateOutcome.unavailable);
 
     expect(find.text("This build cannot update itself."), findsOneWidget);
   });
@@ -121,18 +131,26 @@ void main() {
   testWidgets("an update Check Now finds is the indicator's to say", (
     tester,
   ) async {
-    final host = FakeAppUpdateHost(available: true)
-      ..outcome = UpdateOutcome.updated;
-    app = TestApp.create(updateHost: host);
-    await pumpSettings(tester, app, SettingsCategory.general);
-    await scrollTo(tester, find.text("Check Now"));
-
-    await tester.tap(find.text("Check Now"));
-    await settleIo(tester);
+    final host = await tapCheckNow(tester, outcome: UpdateOutcome.updated);
 
     expect(host.checks, 1);
     expect(find.text("Entoli is up to date."), findsNothing);
     expect(find.text("This build cannot update itself."), findsNothing);
+  });
+
+  testWidgets("with the indicators off, Check Now says the update is in", (
+    tester,
+  ) async {
+    await tapCheckNow(
+      tester,
+      outcome: UpdateOutcome.updated,
+      indicators: false,
+    );
+
+    expect(
+      find.text("Update completed. New version will launch next time."),
+      findsOneWidget,
+    );
   });
 
   testWidgets("update indicators is dead while automatically update is off", (

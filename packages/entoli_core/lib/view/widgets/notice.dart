@@ -3,6 +3,7 @@ import "dart:async";
 import "package:flutter/foundation.dart" show ValueListenable, ValueNotifier;
 import "package:flutter/material.dart";
 
+import "../edition.dart";
 import "../rich_clipboard.dart";
 import "../translation.dart";
 
@@ -30,16 +31,20 @@ class NoticeHandle {
 
   /// Change what the notice says, how full its progress bar is and what is
   /// written beside the bar; a null [progress] leaves the bar indeterminate.
+  /// [linger] is how long it stays on screen from now, or null for the
+  /// persistent notice that waits for the user.
   void update({
     required String message,
     required double? progress,
     String? progressLabel,
+    Duration? linger,
   }) {
     if (_gone) return;
     final current = _content.value;
     if (current.message == message &&
         current.progress == progress &&
-        current.progressLabel == progressLabel) {
+        current.progressLabel == progressLabel &&
+        current.linger == linger) {
       return;
     }
     _content.value = _NoticeContent(
@@ -48,6 +53,7 @@ class NoticeHandle {
       action: current.action,
       progress: progress,
       progressLabel: progressLabel,
+      linger: linger,
       persistent: current.persistent,
     );
   }
@@ -101,6 +107,7 @@ NoticeHandle? showProgressNotice(
   required String message,
   double? progress,
   String? progressLabel,
+  Duration? linger,
   VoidCallback? onGone,
 }) {
   final overlay = Overlay.maybeOf(context, rootOverlay: true);
@@ -111,6 +118,7 @@ NoticeHandle? showProgressNotice(
       message: message,
       progress: progress,
       progressLabel: progressLabel,
+      linger: linger,
       persistent: true,
     ),
     onGone: onGone,
@@ -187,6 +195,7 @@ class _NoticeContent {
     this.action,
     this.progress,
     this.progressLabel,
+    this.linger,
     this.persistent = false,
   });
 
@@ -195,6 +204,7 @@ class _NoticeContent {
   final NoticeAction? action;
   final double? progress;
   final String? progressLabel;
+  final Duration? linger;
   final bool persistent;
 }
 
@@ -225,6 +235,9 @@ class _NoticeState extends State<_Notice> with SingleTickerProviderStateMixin {
   // pending fails the test that showed the notice.
   Timer? _timer;
 
+  /// A pointer over it holds whatever timer it has.
+  bool _hovered = false;
+
   bool get _leaving => !_motion.isForwardOrCompleted;
 
   bool get _persistent => widget.content.value.persistent;
@@ -235,16 +248,25 @@ class _NoticeState extends State<_Notice> with SingleTickerProviderStateMixin {
       ? const Duration(seconds: 8)
       : const Duration(milliseconds: 3500);
 
+  /// How long what the notice holds stays on screen, or null for a notice
+  /// that waits for the user. A persistent one is that, unless the caller
+  /// gave what it says now a time to live.
+  Duration? get _stayFor => _persistent ? widget.content.value.linger : _stay;
+
   @override
   void initState() {
     super.initState();
+    // What it says changes while it is up, and a new message is a new stay.
+    widget.content.addListener(_wait);
     _wait();
   }
 
   void _wait() {
-    if (_leaving || _persistent) return;
     _timer?.cancel();
-    _timer = Timer(_stay, _leave);
+    _timer = null;
+    if (_leaving || _hovered) return;
+    final stay = _stayFor;
+    if (stay != null) _timer = Timer(stay, _leave);
   }
 
   Future<void> _leave() async {
@@ -256,6 +278,7 @@ class _NoticeState extends State<_Notice> with SingleTickerProviderStateMixin {
 
   @override
   void dispose() {
+    widget.content.removeListener(_wait);
     _timer?.cancel();
     _curve.dispose();
     _motion.dispose();
@@ -283,8 +306,15 @@ class _NoticeState extends State<_Notice> with SingleTickerProviderStateMixin {
                 direction: DismissDirection.up,
                 onDismissed: (_) => widget.onGone(),
                 child: MouseRegion(
-                  onEnter: (_) => _timer?.cancel(),
-                  onExit: (_) => _wait(),
+                  onEnter: (_) {
+                    _hovered = true;
+                    _timer?.cancel();
+                    _timer = null;
+                  },
+                  onExit: (_) {
+                    _hovered = false;
+                    _wait();
+                  },
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 520),
                     child: Semantics(
@@ -293,7 +323,7 @@ class _NoticeState extends State<_Notice> with SingleTickerProviderStateMixin {
                         color: fill,
                         elevation: 6,
                         borderRadius: const BorderRadius.all(
-                          Radius.circular(16),
+                          Radius.circular(Corners.card),
                         ),
                         clipBehavior: Clip.antiAlias,
                         child: InkWell(
@@ -319,6 +349,14 @@ class _NoticeState extends State<_Notice> with SingleTickerProviderStateMixin {
         : _messageRow(context, content, ink),
   );
 
+  /// What the notice says, wherever in it the words sit.
+  Widget _words(_NoticeContent content, Color ink) => Text(
+    content.message,
+    maxLines: 6,
+    overflow: TextOverflow.ellipsis,
+    style: TextStyle(color: ink),
+  );
+
   /// A notice with nothing to show but its words and, at most, one button
   /// beside them: the pill shrinks to what it says.
   Widget _messageRow(BuildContext context, _NoticeContent content, Color ink) =>
@@ -332,14 +370,7 @@ class _NoticeState extends State<_Notice> with SingleTickerProviderStateMixin {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Flexible(
-              child: Text(
-                content.message,
-                maxLines: 6,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(color: ink),
-              ),
-            ),
+            Flexible(child: _words(content, ink)),
             if (content.action case final action?)
               TextButton(
                 style: TextButton.styleFrom(foregroundColor: ink),
@@ -380,12 +411,7 @@ class _NoticeState extends State<_Notice> with SingleTickerProviderStateMixin {
             Expanded(
               child: Padding(
                 padding: const EdgeInsets.only(top: 14),
-                child: Text(
-                  content.message,
-                  maxLines: 6,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: ink),
-                ),
+                child: _words(content, ink),
               ),
             ),
             IconButton(

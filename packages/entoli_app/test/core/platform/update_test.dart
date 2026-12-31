@@ -1,3 +1,4 @@
+import "dart:async";
 import "dart:io";
 
 import "package:flutter_test/flutter_test.dart";
@@ -24,16 +25,19 @@ void main() {
     headers: {"location": "https://github.com/$updateRepo/releases/tag/$tag"},
   );
 
-  DesktopUpdater linuxUpdater(String image, FakeNetwork network) =>
-      DesktopUpdater(
-        flavour: UpdateFlavour.linux,
-        cacheDir: tmp.path,
-        appImage: image,
-        // A test run is a debug build to kDebugMode; the check is what is
-        // under test.
-        debug: false,
-        httpClient: network,
-      );
+  DesktopUpdater linuxUpdater(
+    String image,
+    FakeNetwork network, {
+    bool? debug = false,
+  }) => DesktopUpdater(
+    flavour: UpdateFlavour.linux,
+    cacheDir: tmp.path,
+    appImage: image,
+    // A test run is a debug build to kDebugMode; the check is what is
+    // under test, so by default it runs anyway.
+    debug: debug,
+    httpClient: network,
+  );
 
   group("the check", () {
     test(
@@ -116,15 +120,45 @@ void main() {
         reason: "the asset is missing from the fake network",
       );
       expect(
-        await DesktopUpdater(
-          flavour: UpdateFlavour.linux,
-          cacheDir: tmp.path,
-          appImage: image.path,
-          httpClient: release("v1.3.0", appImageAsset, "new".codeUnits),
+        await linuxUpdater(
+          image.path,
+          release("v1.3.0", appImageAsset, "new".codeUnits),
+          debug: null,
         ).checkNow(version: "1.2.3"),
         UpdateOutcome.unavailable,
         reason: "a debug build checks nothing",
       );
+    });
+
+    test("a check asked for while one runs joins it", () async {
+      final image = File("${tmp.path}/entoli-x86_64.AppImage")
+        ..writeAsStringSync("old");
+      final network = FakeNetwork(
+        {
+          "/$updateRepo/releases/latest": const [<int>[]],
+          "/$updateRepo/releases/download/v1.3.0/$appImageAsset": [
+            [1, 2],
+            [3],
+          ],
+        },
+        headers: {
+          "location": "https://github.com/$updateRepo/releases/tag/v1.3.0",
+        },
+      )..hold = Completer<void>();
+      final updater = linuxUpdater(image.path, network);
+
+      final first = updater.checkNow(version: "1.2.3");
+      final second = updater.checkNow(version: "1.2.3");
+      network.hold!.complete();
+
+      expect(await first, UpdateOutcome.updated);
+      expect(await second, UpdateOutcome.updated);
+      expect(
+        network.asked,
+        2,
+        reason: "one redirect and one download between the two of them",
+      );
+      expect(image.readAsBytesSync(), [1, 2, 3]);
     });
 
     test("reports a failed update", () async {

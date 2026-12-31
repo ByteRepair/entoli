@@ -137,8 +137,18 @@ class UpdateStatus {
   int get hashCode => Object.hash(stage, progress, received, total);
 }
 
-/// [bytes] in whole megabytes, the unit a release is cut in: `180MB`.
-String _megabytes(int bytes) => "${(bytes / (1 << 20)).round()}MB";
+/// How many whole megabytes [bytes] is, the unit a release is cut in. Cut
+/// down rather than rounded up, so what it says has arrived has: a label
+/// beside a bar at 99% never reads `180MB/180MB`. Apart from `formatSize`,
+/// which words a size for the explorer and keeps the unit's space: a label
+/// beside a bar is compact, and it is the download that steps in these
+/// megabytes, not the formatter.
+int updateMegabytes(int bytes) => bytes >> 20;
+
+/// How many whole percent [received] is of [total]; the same step the
+/// download reports in.
+int updatePercent(int received, int total) =>
+    (received * 100 ~/ total).clamp(0, 100);
 
 /// The label beside the progress bar: what has arrived against the size the
 /// release declared, and how far along that is — `6MB/180MB (3%)`. Null where
@@ -146,11 +156,12 @@ String _megabytes(int bytes) => "${(bytes / (1 << 20)).round()}MB";
 /// the release declared none.
 String? updateProgressLabel(UpdateStatus status) {
   final total = status.total;
+  final arrived = "${updateMegabytes(status.received)}MB";
   if (total == null || total <= 0) {
-    return status.received > 0 ? _megabytes(status.received) : null;
+    return status.received > 0 ? arrived : null;
   }
-  final percent = (status.received * 100 / total).floor().clamp(0, 100);
-  return "${_megabytes(status.received)}/${_megabytes(total)} ($percent%)";
+  return "$arrived/${updateMegabytes(total)}MB "
+      "(${updatePercent(status.received, total)}%)";
 }
 
 /// What a check the user asked for by hand came to, so the page that asked

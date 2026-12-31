@@ -149,7 +149,10 @@ stays up and telling whether it still is (`isActive`). The card is as wide as
 a notice may be whatever the message says, so the close button is at the same
 corner in every one of them. Only an upward swipe or the close button ends it,
 and its `onGone` runs then alone: a notice replacing it, or the caller's own
-`dismiss`, is not the user dismissing it.
+`dismiss`, is not the user dismissing it. A `linger` puts a time on it — how
+long what it says now stays, counted through the same timer every other notice
+uses, which a pointer over it holds; the update's finished state is the one
+caller, and a report of the next download takes its `linger` back.
 
 ## The side panel frame
 

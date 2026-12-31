@@ -142,6 +142,7 @@ void main() {
       expect(find.text(done), findsOneWidget, reason: "it lingers");
 
       await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
       expect(find.text(done), findsNothing, reason: "then it goes on its own");
     },
   );
@@ -155,6 +156,7 @@ void main() {
     report(const UpdateStatus(UpdateStage.done, progress: 1));
     await settle(tester);
     await tester.pump(const Duration(seconds: 6));
+    await tester.pumpAndSettle();
     expect(
       find.text("Update completed. New version will launch next time."),
       findsNothing,
@@ -166,6 +168,28 @@ void main() {
       find.text("New update found, updating..."),
       findsOneWidget,
       reason: "the last one being dismissed does not silence this one",
+    );
+  });
+
+  testWidgets("a download under way outlives the last update's clock", (
+    tester,
+  ) async {
+    await pumpShell(tester);
+    report(const UpdateStatus(UpdateStage.downloading, progress: 0.4));
+    await settle(tester);
+    report(const UpdateStatus(UpdateStage.done, progress: 1));
+    await settle(tester);
+
+    // The next check begins while the finished one still lingers.
+    await tester.pump(const Duration(seconds: 2));
+    report(const UpdateStatus(UpdateStage.downloading, progress: 0.1));
+    await settle(tester);
+
+    await tester.pump(const Duration(seconds: 5));
+    expect(
+      find.text("New update found, updating..."),
+      findsOneWidget,
+      reason: "a finish that already happened has no clock on this one",
     );
   });
 

@@ -97,14 +97,32 @@ class DesktopUpdater implements AppUpdateHost {
     void Function(UpdateStatus status)? onStatus,
   }) async {
     if (!enabled) return logDetail(_tag, () => "off");
-    await _run(version: version, onStatus: onStatus);
+    await _join(version: version, onStatus: onStatus);
   }
 
   @override
   Future<UpdateOutcome> checkNow({
     required String? version,
     void Function(UpdateStatus status)? onStatus,
-  }) => _run(version: version, onStatus: onStatus);
+  }) => _join(version: version, onStatus: onStatus);
+
+  /// The check running now, if one is. Every staging name below is this
+  /// process's, so a second check joins the one under way rather than
+  /// writing over it — Check Now pressed while the startup check is still
+  /// downloading joins that one, and answers what it came to.
+  Future<UpdateOutcome>? _inFlight;
+
+  Future<UpdateOutcome> _join({
+    required String? version,
+    void Function(UpdateStatus status)? onStatus,
+  }) {
+    final running = _inFlight;
+    if (running != null) return running;
+    return _inFlight = _run(
+      version: version,
+      onStatus: onStatus,
+    ).whenComplete(() => _inFlight = null);
+  }
 
   /// The check both entry points share: the startup one ignores what it
   /// answers and only the manual one says it.
@@ -162,10 +180,10 @@ class DesktopUpdater implements AppUpdateHost {
         onStatus,
         const UpdateStatus(UpdateStage.downloading, progress: 0),
       );
-      // The bar only moves in whole percents, and every report redraws the
-      // notice: no point sending one per network chunk.
-      var lastPercent = -1;
-      var reportedUnknownLength = false;
+      // The bar and its label only move in whole percents — and in whole
+      // megabytes where there is no length to take a percent of — and every
+      // report redraws the notice: no point sending one per chunk.
+      var lastStep = -1;
       await _download(
         client,
         tag,
@@ -173,22 +191,17 @@ class DesktopUpdater implements AppUpdateHost {
         onProgress: (got, expected) {
           received = got;
           total = expected;
-          final fraction = expected == null || expected <= 0
-              ? null
-              : (got / expected).clamp(0.0, 1.0);
-          if (fraction == null) {
-            if (reportedUnknownLength) return;
-            reportedUnknownLength = true;
-          } else {
-            final percent = (fraction * 100).floor();
-            if (percent == lastPercent) return;
-            lastPercent = percent;
-          }
+          final length = expected != null && expected > 0 ? expected : null;
+          final step = length != null
+              ? updatePercent(got, length)
+              : updateMegabytes(got);
+          if (step == lastStep) return;
+          lastStep = step;
           _report(
             onStatus,
             UpdateStatus(
               UpdateStage.downloading,
-              progress: fraction,
+              progress: length != null ? (got / length).clamp(0.0, 1.0) : null,
               received: got,
               total: expected,
             ),

@@ -1,5 +1,3 @@
-import "dart:async";
-
 import "package:entoli_core/model/app_update.dart";
 import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/notice.dart";
@@ -28,7 +26,6 @@ class _UpdateIndicatorState extends ConsumerState<UpdateIndicator> {
   static const _linger = Duration(seconds: 5);
 
   NoticeHandle? _notice;
-  Timer? _dismissAt;
   bool _dismissed = false;
   bool _syncScheduled = false;
 
@@ -60,8 +57,6 @@ class _UpdateIndicatorState extends ConsumerState<UpdateIndicator> {
     }
     _stage = status?.stage;
     if (!on || status == null || status.stage == UpdateStage.failed) {
-      _dismissAt?.cancel();
-      _dismissAt = null;
       _notice?.dismiss();
       _notice = null;
       // Between updates, or with the setting off, nothing is remembered as
@@ -77,35 +72,31 @@ class _UpdateIndicatorState extends ConsumerState<UpdateIndicator> {
         : tr.settings.newUpdateFoundUpdating;
     final progress = done ? 1.0 : status.progress;
     final label = updateProgressLabel(status);
+    // A download under way has no time to live of its own; a finished one
+    // says so for a few seconds and then goes the way a dismissed one does.
+    final linger = done ? _linger : null;
     final notice = _notice;
     if (notice != null && notice.isActive) {
-      notice.update(message: message, progress: progress, progressLabel: label);
-    } else {
-      // Null where there is no overlay yet; the next sync tries again.
-      _notice = showProgressNotice(
-        context,
+      notice.update(
         message: message,
         progress: progress,
         progressLabel: label,
-        onGone: () {
-          _dismissAt?.cancel();
-          _dismissAt = null;
-          _notice = null;
-          _dismissed = true;
-        },
+        linger: linger,
       );
+      return;
     }
-    // The update is over and nothing more will come: it says so for a few
-    // seconds, then goes the way a dismissed one does and does not return.
-    if (done && _notice != null) _dismissAt ??= Timer(_linger, _takeAway);
-  }
-
-  void _takeAway() {
-    _dismissAt = null;
-    if (!mounted) return;
-    _notice?.dismiss();
-    _notice = null;
-    _dismissed = true;
+    // Null where there is no overlay yet; the next sync tries again.
+    _notice = showProgressNotice(
+      context,
+      message: message,
+      progress: progress,
+      progressLabel: label,
+      linger: linger,
+      onGone: () {
+        _notice = null;
+        _dismissed = true;
+      },
+    );
   }
 
   @override
@@ -116,7 +107,6 @@ class _UpdateIndicatorState extends ConsumerState<UpdateIndicator> {
 
   @override
   void dispose() {
-    _dismissAt?.cancel();
     _notice?.dismiss();
     super.dispose();
   }
