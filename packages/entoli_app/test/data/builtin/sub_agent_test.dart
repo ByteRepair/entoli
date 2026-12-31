@@ -8,6 +8,7 @@ import "package:entoli_core/agent/llm/llm_client.dart";
 import "package:entoli_core/agent/llm/llm_registry.dart";
 import "package:entoli_core/model/agent_backend.dart";
 import "package:entoli_core/model/answer.dart";
+import "package:entoli_core/model/app_data.dart";
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/background_report.dart";
 import "package:entoli_core/model/chat_log.dart";
@@ -22,6 +23,7 @@ import "package:entoli_core/model/room/background.dart";
 import "package:entoli_core/model/room/chat_room.dart";
 import "package:entoli_core/model/room/room_state.dart";
 import "package:entoli_core/model/room/sub_agent_rooms.dart";
+import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/shell.dart";
 import "package:entoli_core/model/sub_agents.dart";
 import "package:entoli_core/model/sub_sessions.dart";
@@ -122,6 +124,7 @@ void main() {
     ApproveMode approveMode = ApproveMode.never,
     int maxInBackground = 8,
     int totalContext = AppSettings.defaultTotalContext,
+    int? maxDepth,
   }) async {
     config = tempConfig("agent_chat_subagents_");
     // Its own: work a test leaves running outlives it, and would take a reply
@@ -131,6 +134,12 @@ void main() {
     opened = [];
     chats = {};
     sessionStates = StreamController.broadcast(sync: true);
+    // Filed before the repo's settings are held over the file: a later write
+    // to it would replace them.
+    if (maxDepth != null) {
+      await seedHere(config, {SettingKeys.subAgentMaxDepth: maxDepth});
+    }
+    final data = AppData(config);
     store = _HeldStore(config);
     final library = PromptLibrary([
       for (final name in ["athena", "general"])
@@ -139,6 +148,7 @@ void main() {
     ]);
     backend = BuiltinBackend(
       config: config,
+      settingsRepo: settingsIn(config),
       shell: shell,
       webSearch: FakeWebSearch(),
       store: store,
@@ -185,13 +195,15 @@ void main() {
     repo = ChatRepository(
       store,
       backend,
-      () => AppSettings(
-        defaultProviderId: "fake",
-        defaultModelId: "fake-model",
-        approveMode: approveMode,
-        totalContext: totalContext,
+      withAppSettings(
+        data,
+        AppSettings(
+          defaultProviderId: "fake",
+          defaultModelId: "fake-model",
+          approveMode: approveMode,
+          totalContext: totalContext,
+        ),
       ),
-      config,
       libraryFor: (_) => library,
     );
     rooms = SubAgentRooms(
@@ -341,8 +353,7 @@ void main() {
         [sendMessageCall(parentAddress, "halfway")],
         [saidOnly("from below")],
         [saidOnly("from the middle")],
-      ]);
-      await (AppSettings.load(config)..subAgentMaxDepth = 2).save(config);
+      ], maxDepth: 2);
       final toTheMiddle = repo.inboxOf(chat.child("s1")).posted.first;
 
       final result = await delegation().start(

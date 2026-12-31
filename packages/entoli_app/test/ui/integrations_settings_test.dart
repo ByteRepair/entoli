@@ -42,8 +42,8 @@ class _Plain extends Integration {
 
 /// An account the user signs in to, whose password is "right".
 class _Account extends Integration with NeedsSettings {
-  static const address = Setting("address", StringCodec());
-  static const password = Setting("password", StringCodec());
+  static const address = Setting.local("address", StringCodec());
+  static const password = Setting.local("password", StringCodec());
 
   @override
   IntegrationKind get kind => emailKind;

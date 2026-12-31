@@ -7,6 +7,7 @@ import "package:entoli_app/data/sync/offline_home.dart";
 import "package:entoli_app/data/sync/offline_link.dart";
 import "package:entoli_app/data/sync/sync_hub.dart";
 import "package:clock/clock.dart";
+import "package:entoli_core/model/app_data.dart";
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/chat_log.dart";
 import "package:entoli_core/model/chat_meta.dart";
@@ -15,6 +16,8 @@ import "package:entoli_core/model/config.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/offline_project.dart";
 import "package:entoli_core/model/project_settings.dart";
+import "package:entoli_core/model/settings/address.dart";
+import "package:entoli_core/model/settings/origin.dart";
 import "package:entoli_core/model/sync/protocol.dart";
 import "package:entoli_core/store/chat_files.dart";
 import "package:entoli_core/store/file_chat_store.dart";
@@ -248,9 +251,19 @@ void main() {
   });
 
   test("a chat deleted from the copy is deleted at home", () async {
-    await keptAndApart();
+    await home.start();
+    await connect();
+    await until(() => away.keeps);
+    // Followed, so the chat's settings are held here too.
+    away.hub.followChat(_chat);
+    final replica = SettingAddress.chat(SettingsOrigin.device(home.id), _chat);
+    final data = away.hub.settingsSync.data!;
+    await until(() => !data.document(replica).isEmpty);
+    await disconnect();
     await away.repo.deleteChat(_chat);
     await until(() => away.hub.remotes.value.isEmpty);
+    // Its settings go with it, though home has not heard yet.
+    await until(() => data.document(replica).isEmpty);
     await connect(again: true);
     await until(() => !home.log.existsSync());
     await until(() => away.hub.remotes.value.isEmpty);
@@ -614,10 +627,10 @@ void main() {
     await keptInProject(ProjectSettings());
     await disconnect();
     final at = (device: home.id, project: "work");
-    final there = away.hub.remoteProject(at)!.settings;
+    final there = kept();
     expect(
       await away.hub.writeRemoteProject(at, there..turnMaxSteps = 60),
-      isTrue,
+      isNull,
     );
     await home.repo.saveProjectSettings(
       "work",
@@ -628,6 +641,23 @@ void main() {
     await until(() => kept().omada);
     expect(home.repo.projectSettings("work").omada, isTrue);
     expect(kept().turnMaxSteps, 60);
+  });
+
+  test("a draft read before another change does not undo it", () async {
+    await keptInProject(ProjectSettings());
+    await disconnect();
+    final at = (device: home.id, project: "work");
+    final draft = kept();
+    expect(
+      await away.hub.writeRemoteProject(at, kept().copy()..turnMaxSteps = 60),
+      isNull,
+    );
+    expect(
+      await away.hub.writeRemoteProject(at, draft.copy()..omada = true),
+      isNull,
+    );
+    expect(kept().turnMaxSteps, 60);
+    expect(kept().omada, isTrue);
   });
 
   test("two projects of a device keep their settings apart", () async {
@@ -680,7 +710,9 @@ void main() {
     // The file, since online the copy's are read from its mirror.
     await until(
       () =>
-          ChatMeta.parse(away.meta.readAsStringSync()).reasoningEffort ==
+          ChatMeta.fromJson(
+            jsonDecode(away.meta.readAsStringSync()) as Map<String, dynamic>,
+          ).reasoningEffort ==
           ReasoningEffort.high,
     );
     final meta = await home.repo.loadMeta(_chat);
@@ -788,13 +820,10 @@ class _Device {
 
   static Future<_Device> create(String dir) async {
     final config = await AppConfig.load(const LocalFileSystem(), dir);
-    final repo = ChatRepository(
-      FileChatStore(config),
-      FakeBackend(),
-      AppSettings.new,
-      config,
-    );
     final hub = await testSyncHub(devices: FakeDeviceRegistry());
+    final data = AppData(config, deviceId: hub.identity.id, remoteWriter: hub);
+    hub.settingsSync.data = data;
+    final repo = ChatRepository(FileChatStore(config), FakeBackend(), data);
     final turns = _Turns(repo);
     hub.remoteTurns = turns;
     final device = _Device._(config, hub, repo, turns);

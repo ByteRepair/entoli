@@ -1,0 +1,78 @@
+import "package:entoli_core/model/settings/origin.dart";
+import "package:entoli_core/view/translation.dart";
+import "package:entoli_core/view/widgets/page_bar.dart";
+import "package:flutter/material.dart";
+import "package:flutter_riverpod/flutter_riverpod.dart";
+
+import "../../core/l10n/translation.dart";
+import "../../providers.dart" show pairedSettingsOriginProvider;
+import "../widgets/opener_row.dart";
+import "../widgets/section_header.dart";
+import "settings_category.dart";
+import "settings_pages.dart";
+
+/// A paired device's app settings, drawn with the same pages as Settings at
+/// that device's origin: what is shared lands there, what it keeps to itself
+/// is greyed.
+class PairedDeviceSettingsPage extends StatelessWidget {
+  const PairedDeviceSettingsPage({
+    super.key,
+    required this.deviceId,
+    required this.name,
+  });
+
+  final String deviceId;
+  final String name;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: PageBar(title: context.tr.devices.settingsOn(name: name)),
+    body: _atDevice(
+      deviceId,
+      ListView(
+        padding: const EdgeInsets.only(bottom: 16),
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+            child: mutedParagraph(
+              context,
+              context.tr.devices.settingsSharedCanBeChanged(name: name),
+            ),
+          ),
+          // The app-level settings that are shared and can be changed from
+          // either device. The rest of Settings is this device's own (sync,
+          // on-device models, provider keys) or a file on it.
+          for (final category in const [
+            SettingsCategory.general,
+            SettingsCategory.llms,
+            SettingsCategory.images,
+            SettingsCategory.memory,
+          ])
+            OpenerRow(
+              icon: category.icon,
+              title: category.label.said(context.tr),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (context) => Scaffold(
+                    appBar: PageBar(title: category.label.said(context.tr)),
+                    body: _atDevice(deviceId, settingsPageOf(category)),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// [child] with every settings row it builds aimed at [deviceId]'s document:
+/// what the scoped widgets and the filters read as that device's.
+Widget _atDevice(String deviceId, Widget child) => ProviderScope(
+  overrides: [
+    pairedSettingsOriginProvider.overrideWithValue(
+      SettingsOrigin.device(deviceId),
+    ),
+  ],
+  child: child,
+);

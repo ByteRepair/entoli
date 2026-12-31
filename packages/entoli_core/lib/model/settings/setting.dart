@@ -2,18 +2,32 @@ import "package:clock/clock.dart";
 import "package:collection/collection.dart";
 
 import "../model_capability.dart" show ModelRef;
+import "settings_merge.dart";
 
 /// The levels a value can be set at, each overriding the one above it: the
 /// app's `settings.json`, a project's `project.json`, a chat's `meta.json`.
 enum SettingScope { app, project, chat }
 
-/// Whether what a project or a chat says means the same on the user's other
-/// devices.
+/// Whether a setting is one value across the user's devices, or one value per
+/// device.
 enum SettingReach {
+  /// One value shared by every device, which a paired device may write: what
+  /// a [Setting] is unless it says otherwise.
   everyDevice,
 
-  /// What may be done on this machine, or a path on it.
+  /// Each device's own value: what may be done on that machine, a path on it,
+  /// or the shape of its screen. Published and readable at that device,
+  /// writable only there.
   thisDevice,
+}
+
+/// What a query at a device that is away answers from.
+enum SettingAway {
+  /// The copy this device kept of the origin's value, else the fallback.
+  cached,
+
+  /// The setting's own fallback: what that machine would do unasked.
+  defaulted,
 }
 
 /// How a value is kept in a JSON document. [decode] answers null for
@@ -179,20 +193,66 @@ class Setting<T extends Object> {
     this.key,
     this.codec, {
     this.scopes = const {SettingScope.app},
-    this.reach,
+    this.reach = SettingReach.everyDevice,
+    this.sync = true,
+    this.away = SettingAway.cached,
+    this.publishWhile,
+    this.merge,
     this.advancedAt = const {},
   });
+
+  /// A value kept apart from the settings namespace, as an integration's is:
+  /// nothing syncs or merges it, so only the declaration's shape is filled.
+  const Setting.local(this.key, this.codec)
+    : scopes = const {SettingScope.app},
+      reach = SettingReach.thisDevice,
+      sync = false,
+      away = SettingAway.cached,
+      publishWhile = null,
+      merge = null,
+      advancedAt = const {};
 
   final String key;
   final SettingCodec<T> codec;
   final Set<SettingScope> scopes;
 
-  /// Null for the app's own, which are its device's.
-  final SettingReach? reach;
+  final SettingReach reach;
+
+  /// Whether the value leaves the device at all. Off for what only describes
+  /// the device it is on.
+  final bool sync;
+
+  final SettingAway away;
+
+  final DefaultedSetting<bool>? publishWhile;
+
+  /// How two devices' items of this value settle, where the app merges them
+  /// one at a time through its own codec (`SyncedNodes`); null merges the
+  /// value whole, the later change's.
+  final SyncedKind? merge;
 
   /// The levels where Settings draws this only while Advanced Settings is
   /// shown, or while the level holds a value of its own.
   final Set<SettingScope> advancedAt;
+
+  /// Whether this value leaves the device whose app document is [app].
+  bool publishedBy(SettingsDocument app) =>
+      sync && (publishWhile == null || app.of(publishWhile!));
+
+  /// The stamp this key's publication carries in [doc], with the gate read
+  /// from [app]: the later of the key's own stamp and its [publishWhile]
+  /// gate's. The gate's stamp is what orders a withdrawal against a reopened
+  /// gate, so a value offered after it reopens beats the tombstone written
+  /// when it closed.
+  Stamp? publishedStamp(SettingsDocument doc, SettingsDocument app) {
+    final own = doc.stampOf(key);
+    if (publishWhile == null) return own;
+    final gate = app.stampOf(publishWhile!.key);
+    if (gate == null) return own;
+    return own == null || gate.at >= own.at ? gate : own;
+  }
+
+  Object? wireValue(T? value) => value == null ? null : codec.encode(value);
 
   /// [SettingsDocument.set] with [value] typed by this setting, for a
   /// caller holding values of several types at once.
@@ -212,28 +272,107 @@ class DefaultedSetting<T extends Object> extends Setting<T> {
     required this.fallback,
     super.scopes,
     super.reach,
+    super.sync,
+    super.away,
+    super.publishWhile,
+    super.merge,
     super.advancedAt,
   });
 
+  const DefaultedSetting.local(super.key, super.codec, {required this.fallback})
+    : super.local();
+
   final T fallback;
+}
+
+/// A [Setting] of a string read through [StringCodec], an empty one unset.
+class StringSetting extends Setting<String> {
+  const StringSetting(
+    String key, {
+    super.scopes,
+    super.reach,
+    super.sync,
+    super.away,
+    super.publishWhile,
+    super.merge,
+    super.advancedAt,
+  }) : super(key, const StringCodec());
+}
+
+class BoolSetting extends DefaultedSetting<bool> {
+  const BoolSetting(
+    String key, {
+    required super.fallback,
+    super.scopes,
+    super.reach,
+    super.sync,
+    super.away,
+    super.publishWhile,
+    super.merge,
+    super.advancedAt,
+  }) : super(key, const BoolCodec());
+}
+
+/// When a key last changed, and on which device: what two devices compare to
+/// keep the later change.
+class Stamp {
+  const Stamp({required this.at, this.by});
+
+  /// Milliseconds since the epoch.
+  final int at;
+
+  final String? by;
+
+  Map<String, Object?> toJson() => {"at": at, "by": ?by};
+
+  /// From [toJson], or from a bare number as files wrote before [by].
+  static Stamp? fromJson(Object? json) => switch (json) {
+    final int at => Stamp(at: at),
+    final Map<dynamic, dynamic> map when map["at"] is int => Stamp(
+      at: map["at"] as int,
+      by: map["by"] is String ? map["by"] as String : null,
+    ),
+    _ => null,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is Stamp && other.at == at && other.by == by;
+
+  @override
+  int get hashCode => Object.hash(at, by);
+
+  @override
+  String toString() => by == null ? "Stamp($at)" : "Stamp($at, $by)";
 }
 
 /// One level's settings: a JSON document read through [Setting]s. The JSON
 /// is the source of truth, so a key this build does not know — a later
 /// build's — is kept through a save. What a key decodes to is cached, since
-/// some are read on every model call. Below the app's level it also keeps
-/// when each key last changed, so two devices keep the later change.
+/// some are read on every model call.
+///
+/// A [tracking] document also keeps when each key last changed, so two
+/// devices keep the later change. That is on below the app's level and at it
+/// where the settings namespace carries the stamps between devices;
+/// integrations keep their values in a [root] document without them.
 class SettingsDocument {
   /// [root] is the app's level, where nothing above inherits: a value equal
   /// to its setting's fallback is not written there, so a file that predates
   /// a default says nothing and gets it.
-  SettingsDocument({Map<String, Object?>? json, this.root = false})
-    : _json = {...?json},
-      _modified = {} {
-    if (root) return;
+  SettingsDocument({
+    Map<String, Object?>? json,
+    this.root = false,
+    bool? tracking,
+    this.by,
+  }) : _tracking = tracking ?? !root,
+       _json = {...?json},
+       _modified = {} {
+    if (!_tracking) return;
     if (_json.remove(_modifiedKey) case final Map<dynamic, dynamic> times) {
       for (final MapEntry(:key, :value) in times.entries) {
-        if (value is int) _modified["$key"] = value;
+        if (Stamp.fromJson(value) case final stamp?) {
+          _modified["$key"] = stamp;
+        }
       }
     }
   }
@@ -241,19 +380,71 @@ class SettingsDocument {
   static const _modifiedKey = "modified";
 
   final bool root;
+  final String? by;
+  final bool _tracking;
   final Map<String, Object?> _json;
 
-  /// When each key last changed, in milliseconds since the epoch.
-  final Map<String, int> _modified;
-  final _cache = <Setting, Object?>{};
+  /// When each key last changed, and on which device.
+  final Map<String, Stamp> _modified;
+  final _cache = <String, Object?>{};
+
+  /// The stamp each key held when this copy was taken: what a save of a draft
+  /// compares the owner's document against. Null on a document that is not a
+  /// copy, which was read from nowhere.
+  Map<String, Stamp?>? _read;
 
   T? read<T extends Object>(Setting<T> setting) {
-    if (_cache.containsKey(setting)) return _cache[setting] as T?;
-    return _cache[setting] = setting.codec.decode(_json[setting.key]);
+    if (_cache.containsKey(setting.key)) return _cache[setting.key] as T?;
+    return _cache[setting.key] = setting.codec.decode(_json[setting.key]);
   }
 
   T of<T extends Object>(DefaultedSetting<T> setting) =>
       read(setting) ?? setting.fallback;
+
+  /// Every key held, unknown ones included, without the stamps.
+  Map<String, Object?> get raw => Map.unmodifiable(_json);
+
+  /// The value [key] holds, as written, without copying the whole document.
+  Object? rawOf(String key) => _json[key];
+
+  /// Every key this document knows of, held or only stamped.
+  Iterable<String> get keys => {..._json.keys, ..._modified.keys};
+
+  /// Whether this document holds [key] at all, a set-to-nothing key being
+  /// absent and only stamped.
+  bool has(String key) => _json.containsKey(key);
+
+  Stamp? stampOf(String key) => _modified[key];
+
+  bool get isCopy => _read != null;
+
+  /// The stamp [key] was read at, before any change made to this copy ([isCopy]
+  /// holds). Null where it was read holding none, or not held at all
+  /// ([readHas] tells the two apart).
+  Stamp? readStampOf(String key) => _read![key];
+
+  /// Whether [key] was held when this copy was taken: a key the draft never
+  /// held is not the draft's to clear.
+  bool readHas(String key) =>
+      _read != null ? _read!.containsKey(key) : has(key);
+
+  /// Whether this copy changed [key] since it was read; on a document that is
+  /// not a copy, or keeps no stamps to tell by, every key counts as changed.
+  bool changedSinceRead(String key) =>
+      _read == null || !_tracking || _modified[key] != _read![key];
+
+  /// Sets [key] to [json] as it arrived from another device, with the [stamp]
+  /// it carries there: null [json] clears the key, null [stamp] leaves it
+  /// untimed. What [json] is is the caller's, so a key this build does not
+  /// know is kept as it came.
+  void putRaw(String key, Object? json, {Stamp? stamp}) {
+    _store(key, json);
+    if (stamp == null) {
+      _modified.remove(key);
+    } else {
+      _modified[key] = stamp;
+    }
+  }
 
   void set<T extends Object>(Setting<T> setting, T? value) {
     final unset =
@@ -261,52 +452,24 @@ class SettingsDocument {
         setting.codec.isEmpty(value) ||
         (root && setting is DefaultedSetting<T> && value == setting.fallback);
     final to = unset ? null : setting.codec.encode(value);
-    if (!root && !_deep.equals(to, _json[setting.key])) {
-      _modified[setting.key] = clock.now().millisecondsSinceEpoch;
+    if (_tracking && !_deep.equals(to, _json[setting.key])) {
+      // Later than the stamp it replaces even within one millisecond: a
+      // draft tells its changes by stamp, so an equal one would be dropped.
+      final was = _modified[setting.key]?.at ?? 0;
+      final now = clock.now().millisecondsSinceEpoch;
+      _modified[setting.key] = Stamp(at: now > was ? now : was + 1, by: by);
     }
-    _put(setting, to);
+    _store(setting.key, to);
   }
 
-  void _put(Setting setting, Object? json) {
+  void _store(String key, Object? json) {
     if (json == null) {
-      _json.remove(setting.key);
+      _json.remove(key);
     } else {
-      _json[setting.key] = json;
+      _json[key] = json;
     }
-    _cache.remove(setting);
+    _cache.remove(key);
   }
-
-  /// Takes [other]'s answer to each of [groups], settings that only mean
-  /// something together, where it was changed later than this one's; where
-  /// neither was, this one's stands unless [yielding]. Whether anything here
-  /// is other than it was.
-  bool takeNewer(
-    SettingsDocument other,
-    Iterable<List<Setting>> groups, {
-    bool yielding = false,
-  }) {
-    var changed = false;
-    for (final group in groups) {
-      final here = _lastChanged(group), there = other._lastChanged(group);
-      if (there < here || there == here && !yielding) continue;
-      for (final setting in group) {
-        final key = setting.key;
-        final json = other._json[key], time = other._modified[key];
-        if (_deep.equals(json, _json[key]) && time == _modified[key]) continue;
-        changed = true;
-        _put(setting, json);
-        time == null ? _modified.remove(key) : _modified[key] = time;
-      }
-    }
-    return changed;
-  }
-
-  SettingsDocument only(Iterable<List<Setting>> groups) =>
-      SettingsDocument()..takeNewer(this, groups, yielding: true);
-
-  /// Never is before every change.
-  int _lastChanged(List<Setting> group) =>
-      [for (final setting in group) _modified[setting.key] ?? 0].max;
 
   void setAll(Map<Setting, Object?> values) {
     for (final MapEntry(key: setting, :value) in values.entries) {
@@ -318,13 +481,60 @@ class SettingsDocument {
 
   Map<String, Object?> toJson() => {
     ..._json,
-    if (_modified.isNotEmpty) _modifiedKey: {..._modified},
+    if (_modified.isNotEmpty)
+      _modifiedKey: {
+        for (final MapEntry(:key, :value) in _modified.entries)
+          key: value.toJson(),
+      },
   };
 
   /// The same document, its decoded values kept: a change to the copy drops
-  /// only what it sets.
-  SettingsDocument copy() =>
-      SettingsDocument(json: toJson(), root: root).._cache.addAll(_cache);
+  /// only what it sets. A copy of a copy was read when the first was: a page
+  /// that edits in turns still compares against the owner's stamps.
+  SettingsDocument copy() => SettingsDocument._copy(this);
+
+  SettingsDocument._copy(SettingsDocument other)
+    : root = other.root,
+      by = other.by,
+      _tracking = other._tracking,
+      _json = Map.of(other._json),
+      _modified = Map.of(other._modified),
+      // A cleared key is stamped and not held, and still counts as read.
+      _read = other._read != null
+          ? Map.of(other._read!)
+          : {for (final key in other.keys) key: other._modified[key]} {
+    _cache.addAll(other._cache);
+  }
+
+  /// Whether this and [other] hold the same values and stamps.
+  bool sameAs(SettingsDocument other) =>
+      _deep.equals(_json, other._json) &&
+      _deep.equals(_modified, other._modified);
+
+  SettingsDocument without(Set<String> keys) {
+    final copy = this.copy();
+    for (final key in keys) {
+      copy._store(key, null);
+      copy._modified.remove(key);
+      copy._read?.remove(key);
+    }
+    return copy;
+  }
+
+  /// This document back to what [other] held, in place: every reader of this
+  /// one — a page, a view — sees the rollback. Whether it is a copy stays its
+  /// own: rolling back the store's document must not make it a draft.
+  void restore(SettingsDocument other) {
+    _json
+      ..clear()
+      ..addAll(other._json);
+    _modified
+      ..clear()
+      ..addAll(other._modified);
+    _cache
+      ..clear()
+      ..addAll(other._cache);
+  }
 }
 
 const _deep = DeepCollectionEquality();

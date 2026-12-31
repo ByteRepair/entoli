@@ -27,6 +27,7 @@ import "package:entoli_core/agent/llm/llm_client.dart";
 import "package:entoli_core/agent/llm/llm_registry.dart";
 import "package:entoli_core/store/prompts/prompt_sources.dart";
 import "package:entoli_core/agent/builtin_options.dart";
+import "package:entoli_core/model/settings/settings_repo.dart";
 import "package:entoli_core/model/shell.dart";
 
 import "../../data/builtin/llm/providers/presets.dart";
@@ -77,6 +78,7 @@ BuiltinBackend createBackend(
   AppConfig config,
   Map<String?, PromptLibrary> libraries,
   ChatStore store, {
+  required SettingsRepo settings,
   required Shell shell,
   required AppSecrets secrets,
   TriggerRegistryFactory? triggerRegistry,
@@ -90,9 +92,9 @@ BuiltinBackend createBackend(
   required List<LlmProvider> Function() endpoints,
   required bool cutsUtterances,
 }) {
-  AppSettings settings() => AppSettings.load(config);
   final backend = BuiltinBackend(
     config: config,
+    settingsRepo: settings,
     shell: shell,
     webSearch: DuckDuckGoSearch(),
     mediaTools: mediaTools,
@@ -109,15 +111,15 @@ BuiltinBackend createBackend(
       cutsUtterances: cutsUtterances,
       // Settings wins, but a key already exported is found without having to
       // be pasted in.
-      lookupEnv: (name) => settings().environment[name] ?? processEnv(name),
+      lookupEnv: (name) => settings.app.environment[name] ?? processEnv(name),
       // The stored keys are the middle of the order in the registry: pasted
       // config wins over them, they win over a named variable.
       lookupKey: secrets.providerKey,
     ),
-    // Read fresh per turn rather than captured: the slider is a setting, and
-    // an edit reaches the next turn the way the environment does.
+    // Read at launch, so only a sub-agent's turn keeps it: a chat's own turn
+    // takes the limit its settings resolve to at the chat's home.
     options: BuiltinOptions(
-      stepLimit: settings().turnMaxSteps ?? AppSettings.defaultTurnMaxSteps,
+      stepLimit: settings.app.turnMaxSteps ?? AppSettings.defaultTurnMaxSteps,
     ),
   );
   for (final entry in libraries.entries) {
@@ -138,7 +140,7 @@ LocalPrefill? createLocalPrefill(
   BuiltinBackend backend,
   LocalEngine engine,
   BackgroundWork background,
-  AppConfig config,
+  SettingsRepo settings,
 ) {
   if (!engine.controls.contains(LocalControl.prefill)) return null;
   final shell = backend.shell;
@@ -148,7 +150,7 @@ LocalPrefill? createLocalPrefill(
     // One settings read per warm, feeding both the serve options and the
     // prompt, so the two cannot be built from different snapshots.
     warmup: () {
-      final now = AppSettings.load(config);
+      final now = settings.app;
       // What a default top-level turn is offered: the device's facts, no
       // project's takes, nothing headless. A turn a built-in project narrows
       // misses the warmed prefix rather than the cache serving a list no turn
@@ -220,7 +222,11 @@ ChatStore createChatStore(AppConfig config, {ArtifactRevisions? revisions}) =>
 
 /// The presets and the user's own beside them. [project]'s overrides are
 /// layered on the default set; `null` is the default project.
-List<PromptSource> createPromptSources(AppConfig config, {String? project}) => [
-  BundledPrompts(config: config, project: project),
-  DirectoryPrompts(config, project: project),
+List<PromptSource> createPromptSources(
+  AppConfig config, {
+  String? project,
+  required SettingsRepo settings,
+}) => [
+  BundledPrompts(config: config, project: project, settings: settings),
+  DirectoryPrompts(config, project: project, settings: settings),
 ];

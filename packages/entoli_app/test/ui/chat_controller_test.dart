@@ -2990,7 +2990,7 @@ void main() {
       await waitIdle(id);
 
       // The tier the answer named, read from disk the way a restart would.
-      final settings = ProjectSettings.load(app.config, project: null);
+      final settings = app.storedProjectSettings(null);
       expect(
         settings.permissions.map((r) => r.pattern),
         contains("git status *"),
@@ -3031,8 +3031,7 @@ void main() {
             decision: PermissionDecision.deny,
           ),
         ];
-      await project.save(app.config, project: null);
-      app.container.invalidate(projectSettingsProvider(null));
+      await app.seedProjectSettings(project);
 
       final controller2 = app.container.read(hostedChatOf(id));
       await controller2.send("again");

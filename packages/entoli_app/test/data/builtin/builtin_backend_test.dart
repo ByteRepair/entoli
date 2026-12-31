@@ -21,6 +21,7 @@ import "package:entoli_core/agent/memory/store.dart";
 import "package:entoli_core/agent/tools/participants_tool.dart";
 import "package:entoli_core/store/file_chat_store.dart";
 import "package:entoli_core/model/agent_backend.dart";
+import "package:entoli_core/model/app_data.dart";
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/background_report.dart";
 import "package:entoli_core/model/chat_repository.dart";
@@ -36,6 +37,7 @@ import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/model_info.dart";
 import "package:entoli_core/model/permission.dart";
 import "package:entoli_core/model/prompt_library.dart";
+import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/shell.dart";
 import "package:entoli_core/agent/builtin_options.dart";
 import "package:entoli_core/agent/templates.dart" show entoliCreditTrailer;
@@ -82,6 +84,7 @@ void main() {
     shell = FakeShell(respond ?? okEmpty);
     final backend = BuiltinBackend(
       config: config,
+      settingsRepo: settingsIn(config),
       shell: shell,
       webSearch: FakeWebSearch(),
       store: FileChatStore(config),
@@ -1003,7 +1006,7 @@ void main() {
           final backend = backendOver([
             [finish],
           ]);
-          await (AppSettings.load(config)..totalContext = 32000).save(config);
+          await seedHere(config, {SettingKeys.totalContext: 32000});
           final project = File(config.projectInstructionsFile());
           project.writeAsStringSync("p" * 120000);
 
@@ -2987,17 +2990,20 @@ void main() {
     /// A chat's room over [backend], and the repository it serves: the room is
     /// what writes the log a reload reads back.
     Future<(ChatRoom, ChatRepository)> roomOver(BuiltinBackend backend) async {
+      final data = AppData(config);
       final store = FileChatStore(config);
       await store.saveState(makeState(chatId));
       final repo = ChatRepository(
         store,
         backend,
-        () => AppSettings(
-          defaultProviderId: "fake",
-          defaultModelId: "fake-model",
-          approveMode: ApproveMode.never,
+        withAppSettings(
+          data,
+          AppSettings(
+            defaultProviderId: "fake",
+            defaultModelId: "fake-model",
+            approveMode: ApproveMode.never,
+          ),
         ),
-        config,
         libraryFor: (_) => PromptLibrary([
           PromptDocument.parse(CompletionKind.agent, "athena", "You help."),
         ]),
@@ -3065,7 +3071,7 @@ void main() {
         "the next", () async {
       // A window the model's catalog does not know is the settings' guess,
       // small enough here that the two big messages cannot share an ask.
-      await (AppSettings.load(config)..totalContext = 8192).save(config);
+      await seedHere(config, {SettingKeys.totalContext: 8192});
       final backend = backendOver([
         [saidOnly("<summary>the first half</summary>")],
         [saidOnly("<summary>all of it</summary>")],
@@ -3114,7 +3120,7 @@ void main() {
 
     test("a step too big for an ask alone keeps its ends and says what was "
         "cut", () async {
-      await (AppSettings.load(config)..totalContext = 8192).save(config);
+      await seedHere(config, {SettingKeys.totalContext: 8192});
       final backend = backendOver([
         [saidOnly("<summary>greeted</summary>")],
         [saidOnly("<summary>done</summary>")],

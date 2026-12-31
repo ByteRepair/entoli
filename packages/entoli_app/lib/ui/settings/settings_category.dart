@@ -67,6 +67,23 @@ const settingsRoute = "/settings";
 /// The welcome tour replayed, by name for the same reason.
 const welcomeRoute = "/welcome";
 
+/// A paired device's settings, by name: the paired device's own page opens it
+/// and the settings pages it builds reach back to that page.
+const pairedDeviceSettingsRoute = "/paired-settings";
+
+/// What [pairedDeviceSettingsRoute] opens on: the device and the name its page
+/// calls it by.
+typedef PairedDeviceSettingsArgs = ({String deviceId, String name});
+
+Future<void> openPairedDeviceSettings(
+  BuildContext context, {
+  required String deviceId,
+  required String name,
+}) => Navigator.of(context).pushNamed(
+  pairedDeviceSettingsRoute,
+  arguments: (deviceId: deviceId, name: name),
+);
+
 /// What [settingsRoute] opens at: [category] alone where [focus], the way a
 /// setup row or a bar points at one thing to set.
 typedef SettingsArgs = ({SettingsCategory? category, bool focus});

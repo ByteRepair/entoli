@@ -1030,7 +1030,7 @@ void main() {
       await io(tester, () async {});
       expect(app.container.read(selectedProjectProvider).project, "notes");
       expect(
-        ProjectSettings.load(app.config, project: "notes").description,
+        app.storedProjectSettings("notes").description,
         "What are we writing?",
       );
     });
@@ -1051,10 +1051,7 @@ void main() {
 
       await io(tester, () async {});
       expect(app.container.read(selectedProjectProvider).project, "plain");
-      expect(
-        ProjectSettings.load(app.config, project: "plain").description,
-        isNull,
-      );
+      expect(app.storedProjectSettings("plain").description, isNull);
     });
 
     testWidgets(
@@ -1096,7 +1093,7 @@ void main() {
       await settleIo(tester, least: 20);
 
       await io(tester, () async {});
-      expect(ProjectSettings.load(app.config, project: "Team").omada, isTrue);
+      expect(app.storedProjectSettings("Team").omada, isTrue);
     });
 
     testWidgets("creating one with a project folder sets it", (tester) async {
@@ -1133,10 +1130,7 @@ void main() {
       await settleIo(tester, least: 20);
 
       await io(tester, () async {});
-      expect(
-        ProjectSettings.load(app.config, project: "work").projectFolder,
-        outside.path,
-      );
+      expect(app.storedProjectSettings("work").projectFolder, outside.path);
     });
 
     testWidgets("a project folder the app cannot grant is refused", (
@@ -1491,9 +1485,10 @@ void main() {
       await seedWork(tester);
       await io(
         tester,
-        () => ProjectSettings(
-          memory: Tristate.on,
-        ).save(app.config, project: "work"),
+        () => app.seedProjectSettings(
+          ProjectSettings(memory: Tristate.on),
+          project: "work",
+        ),
       );
       await pumpBeside(tester);
       await tester.tap(find.byTooltip("Memories"));
@@ -1508,9 +1503,10 @@ void main() {
       await seedWork(tester);
       await io(
         tester,
-        () => ProjectSettings(
-          memory: Tristate.off,
-        ).save(app.config, project: "work"),
+        () => app.seedProjectSettings(
+          ProjectSettings(memory: Tristate.off),
+          project: "work",
+        ),
       );
       await pumpBeside(tester);
 

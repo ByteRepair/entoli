@@ -268,10 +268,6 @@ class RemoteTurnDriver implements RemoteTurns {
   }
 
   @override
-  Future<void> saveMeta(String chatId, ChatMeta meta) =>
-      _repo.saveMeta(chatId, meta);
-
-  @override
   Future<void> retitle(String chatId, String title) async {
     await _repo.retitle(chatId, title);
     _openOf(chatId)?.applyTitle(title);
@@ -322,10 +318,6 @@ class RemoteTurnDriver implements RemoteTurns {
     final chat = await _repo.createChat(project: project, meta: meta);
     return chat.state.id;
   }
-
-  @override
-  ProjectSettings projectSettings(String? project) =>
-      _ref.read(_project(project).settings);
 
   @override
   AppSettings get appSettings => _ref.read(appSettingsProvider);

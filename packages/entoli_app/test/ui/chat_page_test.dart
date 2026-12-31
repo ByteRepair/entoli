@@ -20,9 +20,9 @@ import "package:entoli_core/model/reply_suggestions.dart";
 import "package:entoli_core/view/widgets/reply_chip.dart";
 import "package:entoli_core/model/permission.dart";
 import "package:entoli_core/model/plan.dart";
-import "package:entoli_core/model/project_settings.dart";
 import "package:entoli_core/model/project.dart";
 import "package:entoli_core/model/prompt_library.dart";
+import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_app/providers.dart";
 import "package:entoli_core/view/chat/widgets/omada_separator.dart";
 import "package:entoli_core/view/widgets/agent_picture.dart"
@@ -42,6 +42,7 @@ import "package:entoli_app/ui/chat/widgets/paired_project_badges.dart";
 import "package:entoli_app/ui/chat/widgets/devices_drawer.dart";
 import "package:entoli_app/ui/chat/widgets/sync_indicator.dart";
 import "package:entoli_app/ui/widgets/paired_device_row.dart";
+import "package:entoli_app/ui/widgets/thinking_slider.dart";
 import "package:entoli_app/ui/settings/sync_settings.dart";
 import "package:entoli_app/ui/selection.dart";
 import "package:entoli_core/view/theme.dart";
@@ -251,8 +252,8 @@ void main() {
       expect(find.byType(ActionChip), findsWidgets);
     });
 
-    // A paired device's project is a new chat there: the composer and that
-    // device's library, and none of what names this device's own models.
+    // A paired device's project is a new chat there: the composer, that
+    // device's library, and a settings page of that device's own.
     testWidgets("a paired device's project offers a chat there", (
       tester,
     ) async {
@@ -274,8 +275,6 @@ void main() {
         ],
         remoteProjects: {
           (device: "phone", project: null): RemoteProject(
-            ProjectSettings(),
-            AppSettings(),
             library: PromptLibrary([
               PromptDocument(
                 kind: CompletionKind.skill,
@@ -296,7 +295,7 @@ void main() {
       await app.pump(tester, const ChatPage());
 
       expect(find.byType(Composer), findsOneWidget);
-      expect(find.byTooltip("Chat settings"), findsNothing);
+      expect(find.byTooltip("Chat settings"), findsOneWidget);
       // This device's badges stay, none ticked, as the way back.
       expect(
         find.widgetWithText(ChoiceChip, anonProjectLabel.english),
@@ -316,6 +315,25 @@ void main() {
 
       expect(find.widgetWithText(ActionChip, "/deploy"), findsOneWidget);
       expect(app.container.read(selectedChatIdProvider), isNull);
+
+      // The settings before a chat there are the phone's: it thinks high.
+      await io(
+        tester,
+        () => app.seedDeviceSettings("phone", {
+          SettingKeys.reasoningEffort: ReasoningEffort.high,
+        }),
+      );
+      await tester.tap(find.byTooltip("Chat settings"));
+      await settleIo(tester);
+
+      expect(
+        tester
+            .widget<ThinkingSlider<ReasoningEffort>>(
+              find.byType(ThinkingSlider<ReasoningEffort>),
+            )
+            .value,
+        ReasoningEffort.high,
+      );
     });
 
     testWidgets("with that device away there is nothing to send to", (

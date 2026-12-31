@@ -16,7 +16,6 @@ import "package:entoli_core/model/import/import_tool.dart";
 import "package:entoli_core/model/import/import_types.dart";
 import "package:entoli_core/model/mcp_server_config.dart";
 import "package:entoli_core/model/models.dart";
-import "package:entoli_core/model/project_settings.dart";
 
 import "../harness.dart";
 
@@ -70,10 +69,7 @@ void main() {
     expect(third.name, "My-Project-2");
 
     // No project folder without the user's say-so.
-    expect(
-      ProjectSettings.load(app.config, project: "My-Project").projectFolder,
-      isNull,
-    );
+    expect(app.storedProjectSettings("My-Project").projectFolder, isNull);
 
     // With it, the folder is set — the same grant a picked folder is.
     final grantFolder = folder("third");
@@ -82,10 +78,7 @@ void main() {
       setFolder: true,
     );
     expect(granted.created, isTrue);
-    expect(
-      ProjectSettings.load(app.config, project: granted.name!).projectFolder,
-      grantFolder,
-    );
+    expect(app.storedProjectSettings(granted.name!).projectFolder, grantFolder);
 
     // The same folder again is still the one project, and asking for the
     // grant on a project placed without one sets it.
@@ -95,10 +88,7 @@ void main() {
     );
     expect(again.created, isFalse);
     expect(again.name, first.name);
-    expect(
-      ProjectSettings.load(app.config, project: first.name!).projectFolder,
-      dir,
-    );
+    expect(app.storedProjectSettings(first.name!).projectFolder, dir);
   });
 
   test(
@@ -112,10 +102,7 @@ void main() {
       );
       expect(outcome.created, isTrue);
       expect(outcome.note, isNotNull);
-      expect(
-        ProjectSettings.load(app.config, project: outcome.name!).projectFolder,
-        isNull,
-      );
+      expect(app.storedProjectSettings(outcome.name!).projectFolder, isNull);
     },
   );
 

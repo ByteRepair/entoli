@@ -16,7 +16,9 @@ import "package:entoli_core/model/read_only_dirs.dart";
 import "package:entoli_core/store/file_chat_store.dart";
 import "package:entoli_core/model/chat_log.dart";
 import "package:entoli_core/model/models.dart";
-import "package:entoli_core/model/project_settings.dart";
+import "package:entoli_core/model/settings/address.dart";
+import "package:entoli_core/model/settings/keys.dart";
+import "package:entoli_core/model/settings/origin.dart";
 
 import "../harness.dart";
 
@@ -184,9 +186,8 @@ void main() {
   test(
     "list reads a project with no chats directory as empty, in memory too",
     () async {
-      final memory = FileChatStore(
-        AppConfig.forDirectory(MemoryFileSystem(), "/data"),
-      );
+      final memoryConfig = AppConfig.forDirectory(MemoryFileSystem(), "/data");
+      final memory = FileChatStore(memoryConfig);
       expect(await memory.list(), isEmpty);
     },
   );
@@ -356,13 +357,22 @@ void main() {
 
     test("one made again under the name starts with no settings", () async {
       await store.createProject("work");
-      await ProjectSettings(omada: true).save(config, project: "work");
-      expect(ProjectSettings.load(config, project: "work").omada, isTrue);
+      final settings = settingsIn(config);
+      await settings.putAll({
+        SettingKeys.omada: true,
+      }, SettingAddress.project(SettingsOrigin.here, project: "work"));
+      expect(
+        settings.projectAt(SettingsOrigin.here, project: "work").omada,
+        isTrue,
+      );
 
       await store.deleteProject("work");
       await store.createProject("work");
 
-      expect(ProjectSettings.load(config, project: "work").omada, isFalse);
+      expect(
+        settings.projectAt(SettingsOrigin.here, project: "work").omada,
+        isFalse,
+      );
     });
 
     test("a change to a chat does not outlive its project", () async {
@@ -471,9 +481,8 @@ void main() {
       "a chat moved between being seen and read is listed where it went",
       () async {
         final fs = _BeforeRead(config.stateFile("p9"));
-        final moving = FileChatStore(
-          AppConfig.forDirectory(fs, config.dataDir),
-        );
+        final moved = AppConfig.forDirectory(fs, config.dataDir);
+        final moving = FileChatStore(moved);
         await moving.saveState(makeState("p9"));
         fs.before = () => moving.moveChat("p9", "work");
 
@@ -485,9 +494,8 @@ void main() {
       "a project deleted while it is listed takes its chats along",
       () async {
         final fs = _BeforeRead(config.chatsDir(project: "work"));
-        final deleting = FileChatStore(
-          AppConfig.forDirectory(fs, config.dataDir),
-        );
+        final deleted = AppConfig.forDirectory(fs, config.dataDir);
+        final deleting = FileChatStore(deleted);
         await deleting.saveState(makeState("p10", project: "work"));
         await deleting.saveState(makeState("p11"));
         fs.before = () => deleting.deleteProject("work");

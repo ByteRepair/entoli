@@ -39,7 +39,7 @@ answering yet" arrives without the registry knowing there is such a thing. See
 **The key is resolved in one order, by `resolveKeyFor`**: the key stored for the
 provider id in the secret store, then `apiKeyEnv` in the environment. Only the
 named variable ever leaves `settings.json`; the stored one lives in the secret
-store — see "Secrets at rest" in `packages/entoli_app/lib/data/sync/AGENTS.md` —
+store — see "Secrets at rest" in `packages/entoli_app/lib/data/sync/storage.md` —
 and no `LlmProviderConfig` carries a key at all, so no write path has to strip
 one. The resolved key is the client cache signature's third term, so an edited
 stored key rebuilds the client the way an edited URL does.

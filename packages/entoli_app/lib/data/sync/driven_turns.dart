@@ -7,6 +7,8 @@ import "package:entoli_core/model/project.dart" show ProjectRef;
 import "package:entoli_core/model/sub_agents.dart" show RunningSubAgent;
 import "package:entoli_core/model/cards/mcp_setup.dart";
 import "package:entoli_core/model/log.dart";
+import "package:entoli_core/model/sync/data_merge.dart"
+    show documentOf, everyDeviceFields;
 import "package:entoli_core/model/sync/protocol.dart";
 
 import "paired_chats.dart";
@@ -77,9 +79,9 @@ class DrivenTurns implements SyncFeature {
       requestId: id,
       project: project.project,
       text: text,
-      // Only what means the same on a paired device: its sandbox and approval
-      // settings are its own.
-      meta: meta?.shared,
+      // What the chat is made with: the asker's whole meta, which the home
+      // device keeps to the settings the two share.
+      meta: meta,
       files: _files(attachments),
     ),
   );
@@ -247,7 +249,17 @@ class DrivenTurns implements SyncFeature {
     final turns = _host.turns;
     String? chatId;
     if (turns != null && await _host.isProject(start.project)) {
-      chatId = await turns.startChat(start.project, meta: start.meta);
+      // A chat is made with the two devices' one value each; the asker's
+      // sandbox and approval settings stay the asker's own.
+      final asked = start.meta;
+      final meta = asked == null
+          ? null
+          : ChatMeta.of(
+              documentOf(
+                everyDeviceFields(asked.doc, app: turns.appSettings.doc),
+              ),
+            );
+      chatId = await turns.startChat(start.project, meta: meta);
       // Listed before it is answered, so the asker has the mirror to open.
       await _host.listing.announce();
       turns.prompt(chatId, start.text, attachments: _attachments(start.files));

@@ -14,17 +14,17 @@ import "package:entoli_core/model/settings/setting.dart"
 class AccountMail extends EmailIntegration
     with NeedsSettings
     implements ReadsEmail, SendsEmail, FilesDrafts {
-  static const address = Setting("address", StringCodec());
-  static const user = Setting("user", StringCodec());
-  static const password = Setting("password", StringCodec());
-  static const imapHost = Setting("imapHost", StringCodec());
-  static const imapPort = DefaultedSetting(
+  static const address = Setting.local("address", StringCodec());
+  static const user = Setting.local("user", StringCodec());
+  static const password = Setting.local("password", StringCodec());
+  static const imapHost = Setting.local("imapHost", StringCodec());
+  static const imapPort = DefaultedSetting.local(
     "imapPort",
     IntCodec(min: 1, max: 65535),
     fallback: 993,
   );
-  static const smtpHost = Setting("smtpHost", StringCodec());
-  static const smtpPort = DefaultedSetting(
+  static const smtpHost = Setting.local("smtpHost", StringCodec());
+  static const smtpPort = DefaultedSetting.local(
     "smtpPort",
     IntCodec(min: 1, max: 65535),
     fallback: 465,

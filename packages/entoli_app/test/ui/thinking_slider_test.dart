@@ -1,7 +1,7 @@
 import "package:flutter/material.dart";
 import "package:flutter/services.dart";
 import "package:flutter_test/flutter_test.dart";
-import "package:entoli_core/model/app_settings.dart";
+import "package:entoli_core/model/model_options.dart" show ReasoningEffort;
 import "package:entoli_app/providers.dart";
 import "package:entoli_app/ui/settings/settings_category.dart";
 import "package:entoli_core/view/widgets/decorative_motion.dart";
@@ -90,6 +90,6 @@ void main() {
       app.container.read(appSettingsProvider).reasoningEffort,
       ReasoningEffort.high,
     );
-    expect(AppSettings.load(app.config).reasoningEffort, ReasoningEffort.high);
+    expect(app.storedSettings.reasoningEffort, ReasoningEffort.high);
   });
 }

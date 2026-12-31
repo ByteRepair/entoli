@@ -1,6 +1,5 @@
 import "package:freezed_annotation/freezed_annotation.dart";
 
-import "../app_settings.dart";
 import "../chat_log.dart";
 import "../chat_meta.dart";
 import "../models.dart";
@@ -10,6 +9,9 @@ import "workspace_call.dart";
 
 part "protocol.freezed.dart";
 part "protocol.g.dart";
+
+const _noFields = <String, Map<String, Object?>>{};
+const _noDynamicFields = <String, Map<String, dynamic>>{};
 
 /// Everything two Entolis say to each other once the channel is up. One
 /// sealed union so the dispatcher cannot forget an arm: add a message and
@@ -58,7 +60,6 @@ sealed class SyncMessage with _$SyncMessage {
   const factory SyncMessage.chatSnapshot({
     required String chatId,
     required ChatState state,
-    required ChatMeta meta,
     @Default(CardStates.none) CardStates cardStates,
     int? fromLine,
     int? totalLines,
@@ -103,11 +104,6 @@ sealed class SyncMessage with _$SyncMessage {
     required String chatId,
     required ChatState state,
   }) = SyncStateDiff;
-
-  const factory SyncMessage.metaPatch({
-    required String chatId,
-    required ChatMeta meta,
-  }) = SyncMetaPatch;
 
   /// A chat's `sm.json`, whole: it is held under 64 KB.
   const factory SyncMessage.cardStatesPatch({
@@ -273,12 +269,6 @@ sealed class SyncMessage with _$SyncMessage {
     String? requestId,
   }) = SyncStateWrite;
 
-  const factory SyncMessage.metaWrite({
-    required String chatId,
-    required ChatMeta meta,
-    String? requestId,
-  }) = SyncMetaWrite;
-
   const factory SyncMessage.retitle({
     required String chatId,
     required String title,
@@ -304,12 +294,14 @@ sealed class SyncMessage with _$SyncMessage {
 
   /// The answer to a request or a chat write by its [requestId]: [ok] where it
   /// went through, [chatId] the chat a [SyncChatStart] made, and [entries] the
-  /// [MemoryEntry] JSON a [SyncMemoryCall] read.
+  /// [MemoryEntry] JSON a [SyncMemoryCall] read. [reason] is why the owner
+  /// refused, where it says.
   const factory SyncMessage.reply({
     required String requestId,
     @Default(true) bool ok,
     String? chatId,
     @Default(<Map<String, dynamic>>[]) List<Map<String, dynamic>> entries,
+    String? reason,
   }) = SyncReply;
 
   /// Read or change [chatId]'s files on its home device.
@@ -336,10 +328,12 @@ sealed class SyncMessage with _$SyncMessage {
   /// for the home device to merge: the [records] after the first [fromLine]
   /// of its log, which the two share and [sharedHash] proves; the [changes]
   /// to its files, which it asks for as resources; and the title, the pin and
-  /// the settings where they moved. The [settings] are the copy's of the
-  /// [project] it is in, where there is one, for their later changes.
-  /// Answered by a [SyncCopyIndex]. [byDefault] is whether the asker keeps a
-  /// chat that does not say.
+  /// the settings where they moved. [meta] are the copy's chat settings and
+  /// [settings] those of the [project] it is in, where there is one: each as
+  /// `dataOffer` writes a document's fields, key by key with the stamp it last
+  /// changed at, so only the `everyDevice` keys are merged and the later
+  /// change wins. Answered by a [SyncCopyIndex]. [byDefault] is whether the
+  /// asker keeps a chat that does not say.
   const factory SyncMessage.copyRequest({
     required String requestId,
     required String chatId,
@@ -350,28 +344,28 @@ sealed class SyncMessage with _$SyncMessage {
     @Default(<SyncFileChange>[]) List<SyncFileChange> changes,
     String? title,
     bool? pinned,
-    ChatMeta? meta,
+    @Default(_noFields) Map<String, Map<String, Object?>> meta,
     String? project,
-    ProjectSettings? settings,
+    @Default(_noFields) Map<String, Map<String, Object?>> settings,
   }) = SyncCopyRequest;
 
   /// The chat as its home device now has it: its head, its settings and its
-  /// project's [settings], its [records] from the line asked from, and its
-  /// files by their hashes. No [state] is a chat not to be kept. Not [ok] is
-  /// a home device that could not do it now, which a [SyncCopyStale] follows
-  /// where it will be able to; with [resend], one whose log does not begin
-  /// as the copy's. [refused] are the copy's files it could not write, which
-  /// stay the copy's own. [instructions] are the project's, empty where it has
-  /// none; a build from before them sends none, which is not knowing. [sizes]
-  /// are the files' in bytes, which a build from before them does not send
-  /// either.
+  /// project's settings as `dataOffer` writes a document's fields, its
+  /// [records] from the line asked from, and its files by their hashes. No
+  /// [state] is a chat not to be kept. Not [ok] is a home device that could
+  /// not do it now, which a [SyncCopyStale] follows where it will be able to;
+  /// with [resend], one whose log does not begin as the copy's. [refused] are
+  /// the copy's files it could not write, which stay the copy's own.
+  /// [instructions] are the project's, empty where it has none; a build from
+  /// before them sends none, which is not knowing. [sizes] are the files' in
+  /// bytes, which a build from before them does not send either.
   const factory SyncMessage.copyIndex({
     required String requestId,
     @Default(true) bool ok,
     @Default(false) bool resend,
     ChatState? state,
-    ChatMeta? meta,
-    ProjectSettings? settings,
+    @Default(_noFields) Map<String, Map<String, Object?>> meta,
+    @Default(_noFields) Map<String, Map<String, Object?>> settings,
     String? instructions,
     @Default(<ChatRecord>[]) List<ChatRecord> records,
     @Default(<String, String>{}) Map<String, String> files,
@@ -390,14 +384,13 @@ sealed class SyncMessage with _$SyncMessage {
 
   const factory SyncMessage.projectClose({String? project}) = SyncProjectClose;
 
-  /// [project]'s settings and the app settings they inherit from, whole, on
-  /// open and on every change to either while followed. [sandboxed] is
-  /// whether the home device's driver enforces the sandbox; a build from
-  /// before it sends none, which is not knowing.
+  /// [project] is followed: on open and on every change to what the device
+  /// keeps of it that is not a settings document. Its settings travel as a
+  /// `dataOffer` of the `projectSettings` namespace. [sandboxed] is whether
+  /// the home device's driver enforces the sandbox; a build from before it
+  /// sends none, which is not knowing.
   const factory SyncMessage.projectSnapshot({
     String? project,
-    required ProjectSettings settings,
-    required AppSettings app,
     bool? sandboxed,
   }) = SyncProjectSnapshot;
 
@@ -431,13 +424,9 @@ sealed class SyncMessage with _$SyncMessage {
     String? text,
   }) = SyncMemoryCall;
 
-  /// The three below are answered by a [SyncReply]; a follower has the
-  /// snapshot of what was written ahead of it.
-  const factory SyncMessage.projectWrite({
-    required String requestId,
-    String? project,
-    required ProjectSettings settings,
-  }) = SyncProjectWrite;
+  /// The two below are answered by a [SyncReply]. A project's settings are
+  /// written as `dataWrite`s of its `projectSettings` document, like any
+  /// other document's.
 
   /// [settings] are the new project's, written with it.
   const factory SyncMessage.projectCreate({
@@ -451,18 +440,44 @@ sealed class SyncMessage with _$SyncMessage {
     required String name,
   }) = SyncProjectDelete;
 
-  /// The profile and the providers as this device has them, for the peer to
-  /// merge with its own ([mergeSettings]): sent on connecting and on every
-  /// change, and answered by a [reply] carrying what the merge made, which
-  /// both then hold as agreed. [items] are by item key, a provider's stored
-  /// key among its fields. [precedence] is this device's choice of who wins a
-  /// conflict, null where none has been made; the later of the two devices' is
-  /// both's.
-  const factory SyncMessage.settingsOffer({
-    required Map<String, Map<String, dynamic>?> items,
+  // ---- Settings documents, every namespace the same way. ----------------
+
+  /// One document as this device has it, sent on connecting and on every
+  /// change, for the peer to merge with its own and answer with what the two
+  /// now hold. The document is the sender's, and on a [reply] the receiver's;
+  /// [namespace] is what kind of document it is (`settings`,
+  /// `projectSettings`, `chatMeta`), within [project] and [chat] where it has
+  /// them. [fields] are by key, each
+  /// its value and the stamp it last changed at; a key the sender does not
+  /// hold is absent, and a null value is one cleared at its stamp. [reply] is
+  /// true on the answer, which holds the merged fields. [precedence], on the
+  /// app's `settings` only, is this device's choice of who wins a conflict
+  /// (the two devices' later choice is both's), null where none has been made.
+  /// [id] names an app `settings` offer, and a reply carries the id of the
+  /// offer it answers: a reply to an offer a reconnect superseded is not
+  /// merged against the one sent since.
+  const factory SyncMessage.dataOffer({
+    required String namespace,
+    String? project,
+    String? chat,
+    @Default(_noDynamicFields) Map<String, Map<String, dynamic>> fields,
     Map<String, dynamic>? precedence,
     @Default(false) bool reply,
-  }) = SyncSettingsOffer;
+    String? id,
+  }) = SyncDataOffer;
+
+  /// A peer's write to the receiver's document: [fields] are the keys
+  /// it sets, the shape an offer's are, each key's new wire value under `v`
+  /// and, under `at`/`by`, the stamp the sender read it at. The owner applies
+  /// them whole or refuses them whole, stamped with its own clock. Answered by
+  /// a [SyncReply] carrying [requestId].
+  const factory SyncMessage.dataWrite({
+    required String requestId,
+    required String namespace,
+    String? project,
+    String? chat,
+    @Default(_noDynamicFields) Map<String, Map<String, dynamic>> fields,
+  }) = SyncDataWrite;
 
   factory SyncMessage.fromJson(Map<String, dynamic> json) =>
       _$SyncMessageFromJson(json);

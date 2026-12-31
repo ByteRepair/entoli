@@ -15,7 +15,6 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 
 import "../../providers.dart";
 import "../prompts/agent_grants.dart";
-import "../settings_sync.dart" show settingsSyncProvider;
 import "scope.dart";
 
 final mcpServerListsProvider = Provider(McpServerLists.new);

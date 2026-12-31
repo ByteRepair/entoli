@@ -259,6 +259,9 @@ void main() {
       await tester.pageBack();
       await tester.pumpAndSettle();
 
+      // Unmounted first: a container disposed under its widgets leaves their
+      // autoDispose providers on a timer nothing flushes.
+      await tester.pumpWidget(const SizedBox());
       app.dispose();
       app = TestApp.create(voiceModels: const {"whisper-tiny"});
       await pumpVoice(tester);

@@ -5,6 +5,7 @@ import "package:entoli_core/model/model_capability.dart";
 import "package:entoli_core/model/model_registry.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/formatting.dart";
+import "package:entoli_core/model/settings/origin.dart";
 import "package:entoli_core/view/fonts.dart";
 import "package:entoli_core/view/widgets/dialogs.dart" show confirm;
 import "package:entoli_core/view/widgets/busy.dart" show BusyBar;
@@ -38,6 +39,7 @@ class ModelCatalogPage extends ConsumerStatefulWidget {
     required this.nullEntry,
     this.offLabel,
     required this.slot,
+    this.origin = SettingsOrigin.here,
   });
 
   final ModelChoice choice;
@@ -49,6 +51,10 @@ class ModelCatalogPage extends ConsumerStatefulWidget {
   final String? offLabel;
 
   final ModelSlot slot;
+
+  /// The device whose providers are offered. Another device's picker only
+  /// picks: what is added or starred is this device's own.
+  final SettingsOrigin origin;
 
   @override
   ConsumerState<ModelCatalogPage> createState() => _ModelCatalogPageState();
@@ -155,13 +161,20 @@ class _ModelCatalogPageState extends ConsumerState<ModelCatalogPage> {
   Widget build(BuildContext context) {
     final tr = context.tr;
     final theme = Theme.of(context);
+    final origin = widget.origin;
     // Drawn again as the providers change.
-    ref.watch(appSettingsProvider.select((s) => s.llmProviders));
-    final device = ref.watch(deviceModelsProvider);
-    final providers = pickerProviders(WidgetReader(ref), widget.slot.role);
+    ref.watch(appSettingsAtProvider(origin).select((s) => s.llmProviders));
+    final device = ref.watch(deviceModelsAtProvider(origin));
+    final providers = pickerProviders(
+      WidgetReader(ref),
+      widget.slot.role,
+      origin: origin,
+    );
     final listed =
         ref.watch(sortedModelsProvider).value ?? const <ModelOption>[];
     final refreshing = ref.read(modelCatalogRefresherProvider).refreshing;
+    // Only this device's own list has models to add to it.
+    final canAdd = providers.isNotEmpty && origin.isHere;
     return ValueListenableBuilder(
       valueListenable: ModelCatalog.notifier,
       builder: (context, catalog, _) {
@@ -171,7 +184,7 @@ class _ModelCatalogPageState extends ConsumerState<ModelCatalogPage> {
         final shown = all.where((e) => _matches(e, words)).toList();
         final searching = _search.text.isNotEmpty;
         final favourites = ref.watch(
-          appSettingsProvider.select((s) => s.favouriteModels),
+          appSettingsAtProvider(origin).select((s) => s.favouriteModels),
         );
         final view = pickerView(
           entries: all,
@@ -251,13 +264,13 @@ class _ModelCatalogPageState extends ConsumerState<ModelCatalogPage> {
               ),
             ),
           ),
-          floatingActionButton: providers.isEmpty
-              ? null
-              : FloatingActionButton.extended(
+          floatingActionButton: canAdd
+              ? FloatingActionButton.extended(
                   onPressed: _addModel,
                   icon: const Icon(Icons.add),
                   label: Text(tr.models.addModel),
-                ),
+                )
+              : null,
           body: _Readable(
             CustomScrollView(
               slivers: [
@@ -308,7 +321,7 @@ class _ModelCatalogPageState extends ConsumerState<ModelCatalogPage> {
                     child: _Empty(
                       title: view.noneTitle,
                       note: view.emptyNote,
-                      onAdd: providers.isEmpty ? null : _addModel,
+                      onAdd: canAdd ? _addModel : null,
                     ),
                   )
                 else
@@ -333,8 +346,10 @@ class _ModelCatalogPageState extends ConsumerState<ModelCatalogPage> {
     selected: _picked(e.providerId, e.info.id),
     favourite: favourites.contains(e.ref),
     onTap: () => _pick(e.providerId, e.info.id),
-    onStar: () => ref.read(appSettingsProvider.notifier).toggleFavourite(e.ref),
-    manage: e.custom
+    onStar: widget.origin.isHere
+        ? () => ref.read(appSettingsProvider.notifier).toggleFavourite(e.ref)
+        : null,
+    manage: e.custom && widget.origin.isHere
         ? (
             edit: () => _openModelPage(provider: e.providerId, initial: e.info),
             delete: () => _deleteModel(e),
@@ -435,7 +450,9 @@ class _ModelCard extends StatelessWidget {
   final bool selected;
   final bool favourite;
   final VoidCallback onTap;
-  final VoidCallback onStar;
+
+  /// Null for a paired device's picker: favourites are this device's own.
+  final VoidCallback? onStar;
 
   /// Where it was added by hand: the user's to change, and nobody else's.
   final ({VoidCallback edit, VoidCallback delete})? manage;
@@ -498,15 +515,16 @@ class _ModelCard extends StatelessWidget {
                     ),
                   ),
                   if (selected) Icon(Icons.check_circle, color: scheme.primary),
-                  IconButton(
-                    tooltip: favourite
-                        ? tr.models.removeFromFavourites
-                        : tr.models.addToFavourites,
-                    isSelected: favourite,
-                    icon: const Icon(Icons.star_border),
-                    selectedIcon: Icon(Icons.star, color: scheme.primary),
-                    onPressed: onStar,
-                  ),
+                  if (onStar case final star?)
+                    IconButton(
+                      tooltip: favourite
+                          ? tr.models.removeFromFavourites
+                          : tr.models.addToFavourites,
+                      isSelected: favourite,
+                      icon: const Icon(Icons.star_border),
+                      selectedIcon: Icon(Icons.star, color: scheme.primary),
+                      onPressed: star,
+                    ),
                   if (manage case final manage?)
                     PopupMenuButton<VoidCallback>(
                       tooltip: tr.models.modelOptions,

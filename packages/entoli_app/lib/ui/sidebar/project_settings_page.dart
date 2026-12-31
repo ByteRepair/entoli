@@ -74,7 +74,13 @@ class ProjectSettingsPage extends ConsumerWidget {
     }
     final access = ref.watch(on.access);
     final sharedOnly = access == Access.sharedOnly;
-    final address = ProjectAddress(project, device: device);
+    // Its device's replica, or the copy kept here while that device is away:
+    // the rows read and write where its settings live.
+    final settingsAt = ref.read(on.settings.notifier).address;
+    final address = ProjectAddress(
+      settingsAt.project,
+      origin: settingsAt.origin,
+    );
     final builtIn = builtinProjectOf(project);
     final config = ref.watch(appConfigProvider);
     final settings = ref.watch(on.settings);
@@ -150,7 +156,10 @@ class ProjectSettingsPage extends ConsumerWidget {
       if (!sharedOnly) ...[
         const Divider(),
         SectionHeader(tr.shell.commands),
-        ScopedEnvironment(setting: SettingKeys.environment, at: address),
+        // The environment is a program's on this machine: it never leaves
+        // it, so a paired device's page does not draw it.
+        if (device == null)
+          ScopedEnvironment(setting: SettingKeys.environment, at: address),
         PermissionRulesSection(at: address),
         SandboxSettings(at: address),
       ],
@@ -220,7 +229,7 @@ class ProjectSettingsPage extends ConsumerWidget {
         label: tr.shell.deleteChatsAfter,
         value: settings.tempChatTtl,
         project: project,
-        projectAt: address,
+        at: address,
         // The notifier's, which a remote project's sends to its device.
         onChanged: (ttl) => guarded(
           context,

@@ -7,7 +7,7 @@ import "package:entoli_core/model/chat_repository.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/sub_sessions.dart";
 import "package:entoli_core/store/file_chat_store.dart";
-import "package:entoli_core/model/app_settings.dart";
+import "package:entoli_core/model/app_data.dart";
 
 import "../fakes.dart";
 import "../harness.dart";
@@ -52,11 +52,11 @@ void main() {
 
   setUp(() async {
     final config = tempConfig("agent_chat_sessions_");
+    final data = AppData(config);
     repo = ChatRepository(
       FileChatStore(config),
       FakeBackend(),
-      AppSettings.new,
-      config,
+      data,
       libraryFor: (_) => testLibrary(),
     );
     chats = _FakeChats();

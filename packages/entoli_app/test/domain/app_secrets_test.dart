@@ -41,7 +41,7 @@ void main() {
       final secrets = secretsOver();
 
       await secrets.setProviderKey("ollama-cloud", "sk-1");
-      await AppSettings(llmProviders: const []).save(config);
+      await seedHereDoc(config, AppSettings(llmProviders: const []).doc);
 
       // Through the store, the way a second process would read it.
       final stored = utf8.decode(

@@ -1,21 +1,27 @@
 import "dart:async";
 
 import "package:entoli_core/model/chat_repository.dart";
+import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/models.dart"
     show ChatState, ChatStateWithoutDraft;
+import "package:entoli_core/model/settings/address.dart";
+import "package:entoli_core/model/settings/origin.dart";
 import "package:entoli_core/model/sync/protocol.dart";
 
 import "peer_requests.dart";
 import "peers.dart";
 import "remote_turns.dart";
+import "settings_sync.dart";
 
 /// What every feature of a hub reaches: the connected peers, the requests
 /// out to them, and this device's chats and turns once the container has
 /// handed them over.
 class SyncHost {
-  SyncHost(this.peers);
+  SyncHost(this.peers, this.settings);
 
   final SyncPeers peers;
+
+  final SettingsSync settings;
   final requests = PeerRequests();
   late final listing = ChatListing(this);
 
@@ -26,6 +32,29 @@ class SyncHost {
   /// How this device runs a turn a peer drives: null until the container has
   /// one, which is every test that is only about the wire.
   RemoteTurns? turns;
+
+  /// [peers] are told the settings document of [chatId] in [project], with
+  /// the model windows [chatId] is measured against: this device's to
+  /// resolve, and travelling in the document for a mirror to show them. A
+  /// window write that did not land is the file's failure, not the chat's:
+  /// the settings still go, with the windows the document last held.
+  Future<void> shareChatMeta(
+    Iterable<LivePeer> peers,
+    String chatId,
+    String? project,
+  ) async {
+    try {
+      await repo?.publishContextWindows(chatId);
+    } catch (e) {
+      logFailure("sync", "$chatId's model windows were not kept", e);
+    }
+    for (final peer in peers) {
+      await settings.offer(
+        peer.deviceId,
+        SettingAddress.chat(SettingsOrigin.here, chatId, project: project),
+      );
+    }
+  }
 
   Future<bool> isProject(String? project) async =>
       await repo?.isProject(project) ?? false;

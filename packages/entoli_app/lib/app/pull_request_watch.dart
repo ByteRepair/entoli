@@ -125,7 +125,11 @@ class PullRequestWatch {
 final pullRequestWatchProvider = Provider<PullRequestWatch>((ref) {
   final watch = PullRequestWatch(
     ref.watch(chatRepositoryProvider),
-    PullRequestFinder(ref.watch(appConfigProvider), ref.watch(shellProvider)),
+    PullRequestFinder(
+      ref.watch(appConfigProvider),
+      ref.watch(settingsRepoProvider),
+      ref.watch(shellProvider),
+    ),
     ref.watch(agentBackendProvider).runningTurns,
     clock: ref.watch(clockProvider),
   );

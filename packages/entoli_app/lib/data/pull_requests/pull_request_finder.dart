@@ -1,15 +1,16 @@
 import "package:entoli_core/model/config.dart";
 import "package:entoli_core/model/models.dart";
-import "package:entoli_core/model/project_settings.dart";
+import "package:entoli_core/model/settings/settings_repo.dart";
 import "package:entoli_core/model/shell.dart";
 import "package:entoli_core/model/worktree.dart";
 
 import "github_cli.dart";
 
 class PullRequestFinder {
-  const PullRequestFinder(this._config, this._shell);
+  const PullRequestFinder(this._config, this._settings, this._shell);
 
   final AppConfig _config;
+  final SettingsRepo _settings;
   final Shell _shell;
 
   /// How far down a workspace a worktree is looked for: it may hold a whole
@@ -22,7 +23,7 @@ class PullRequestFinder {
       return chat.pullRequests;
     }
     final workspace = _config.workspaceDir(chat.id, project: chat.project);
-    final settings = ProjectSettings.load(_config, project: chat.project);
+    final settings = _settings.project(chat.project);
     final gitHub = GitHubCli(
       _shell,
       chat.project,

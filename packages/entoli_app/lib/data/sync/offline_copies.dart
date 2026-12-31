@@ -3,14 +3,13 @@ import "dart:typed_data";
 
 import "package:entoli_core/model/builtin_project.dart" show keepsOffline;
 import "package:entoli_core/model/chat_log.dart" show ChatRecord;
-import "package:entoli_core/model/chat_meta.dart";
 import "package:entoli_core/model/chat_repository.dart";
 import "package:entoli_core/model/log.dart";
-import "package:entoli_core/model/models.dart" show ChatState;
 import "package:entoli_core/model/offline_project.dart";
 import "package:entoli_core/model/project.dart"
     show ProjectRef, isProjectDirName;
 import "package:entoli_core/model/project_settings.dart";
+import "package:entoli_core/model/sync/data_merge.dart" show WireFields;
 import "package:entoli_core/model/sync/protocol.dart";
 import "package:entoli_core/store/chat_files.dart";
 import "package:file/file.dart";
@@ -255,12 +254,16 @@ class OfflineCopies {
     null => null,
   };
 
-  /// Changes them until that device is back to hear of it: whether there were
-  /// any to change.
+  /// Changes them until that device is back to hear of it: whether it may.
+  /// The copy's own file is merged key by key, as a change heard from the
+  /// device is, so an older draft does not undo a newer value.
   Future<bool> writeSettings(ProjectRef at, ProjectSettings to) async {
     final copy = _anyIn(at);
     if (copy == null) return false;
-    await _takeSettings(copy.project, to);
+    await _takeSettings(
+      copy.project,
+      _repo.projectFields(copy.project, draft: to),
+    );
     return true;
   }
 
@@ -268,19 +271,19 @@ class OfflineCopies {
       .where((c) => c.deviceId == at.device && c.state.project == at.project)
       .firstOrNull;
 
-  Future<void> _takeSettings(String project, ProjectSettings theirs) async {
-    final settings = _repo.projectSettings(project);
-    if (settings.takeNewer(theirs, yielding: true)) {
-      await _link.writeProject(project, settings);
+  /// The home's later changes to its project's settings are the copy's here;
+  /// the copy's own stand where neither changed.
+  Future<void> _takeSettings(String project, WireFields theirs) async {
+    if (theirs.isEmpty) return;
+    if (await _repo.mergeProjectSettings(project, theirs, localWins: false)) {
+      await _link.writeProject(project, _repo.projectSettings(project));
     }
   }
 
   /// What [answer] says of the chat's project: its settings, and its
   /// instructions, which are that device's alone to change.
   Future<void> _takeProject(String project, SyncCopyIndex answer) async {
-    if (answer.settings case final settings?) {
-      await _takeSettings(project, settings);
-    }
+    await _takeSettings(project, answer.settings);
     if (answer.instructions case final instructions?) {
       try {
         await _repo.saveProjectInstructions(project, instructions);
@@ -305,6 +308,8 @@ class OfflineCopies {
             copy,
             await _folder(copy).index(),
             await _repo.readRecords(chatId),
+            meta: await _repo.metaFields(chatId),
+            settings: _repo.projectFields(copy.project),
           );
     final request = await _request(chatId, sent);
     final answer = await _link.ask(peerId, request);
@@ -317,10 +322,10 @@ class OfflineCopies {
     // Used meanwhile: what came of it has yet to go. Nothing may be awaited
     // from here to where its edits are cleared, or one made then is lost.
     if (copy?.edits != edits) return refresh(peerId, chatId);
-    final SyncCopyIndex(:state, :meta) = answer;
+    final SyncCopyIndex(:state) = answer;
     if (state != null && state.id != chatId) return;
     sent?.noteRefused(answer.refused);
-    if (state == null || meta == null || !keepsOffline(state.project)) {
+    if (state == null || !keepsOffline(state.project)) {
       return _letGo(chatId, sent);
     }
     if (copy != null && state.project != copy.state.project) {
@@ -329,17 +334,16 @@ class OfflineCopies {
       if (_copies[chatId] == null) refresh(peerId, chatId);
       return;
     }
-    if (copy != null && (sent?.matches(answer) ?? false)) {
+    if (copy != null && sent!.matches(answer)) {
       return _takeProject(copy.project, answer);
     }
-    final kept =
-        copy ?? OfflineCopy(deviceId: peerId, state: state, meta: meta);
+    final kept = copy ?? OfflineCopy(deviceId: peerId, state: state);
     if (kept.changed) {
       // The mirror's again from here, so nothing is written under the files.
       kept.edits = 0;
       _link.copiesChanged();
     }
-    if (!await _take(kept, state, meta, answer, sent)) {
+    if (!await _take(kept, answer, sent)) {
       // As far as it got, or what it took would look added here.
       if (copy != null && identical(_copies[chatId], copy)) {
         await _ledger.write(copy);
@@ -382,8 +386,6 @@ class OfflineCopies {
     final copy = sent.copy;
     final folder = _folder(copy);
     final head = copy.changed ? await _repo.loadState(chatId) : null;
-    final meta = copy.changed ? await _repo.loadMeta(chatId) : null;
-    final settings = _repo.projectSettings(copy.project).shared;
     final changes = [
       for (final change in copy.changesTo(sent.files))
         // Still there, if not as a file to send, is not deleted.
@@ -409,9 +411,11 @@ class OfflineCopies {
       changes: changes,
       title: head?.title == copy.state.title ? null : head?.title,
       pinned: head?.pinned == copy.state.pinned ? null : head?.pinned,
-      meta: meta?.shared,
+      // The copy's settings are an offer when it changed, and its project's
+      // always, as they are written here without the copy being edited.
+      meta: copy.changed ? sent.meta : const {},
       project: copy.state.project,
-      settings: settings,
+      settings: sent.settings,
     );
   }
 
@@ -420,19 +424,18 @@ class OfflineCopies {
   /// went, or the copy was taken up, before it was done.
   Future<bool> _take(
     OfflineCopy copy,
-    ChatState state,
-    ChatMeta meta,
     SyncCopyIndex answer,
     SentCopy? sent,
   ) async {
+    final state = answer.state!;
     final chatId = state.id;
     final folder = _folder(copy);
     bool isOver() =>
         !_link.online.contains(copy.deviceId) ||
         isDeleted(chatId) ||
         copy.changed;
-    await _repo.saveCopy(state.copyWith(project: copy.project), meta);
-    copy.agree(state, meta);
+    await _repo.saveCopy(state.copyWith(project: copy.project), answer.meta);
+    copy.agree(state);
     await _takeProject(copy.project, answer);
     if (isOver()) return false;
     final log = [...?sent?.shared, ...answer.records];

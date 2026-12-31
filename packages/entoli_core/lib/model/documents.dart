@@ -1,6 +1,7 @@
 import "dart:convert";
 
 import "package:file/file.dart";
+import "package:path/path.dart" as p;
 
 import "file_errors.dart";
 import "keyed_queue.dart";
@@ -42,10 +43,15 @@ class RenameWriter {
       _writes.run(path, () => _writeOne(path, bytes));
 }
 
-/// `settings.json` and each project's `project.json`, read once and cached — a
-/// file edited behind the app's back waits for a restart.
+/// The files the app keeps as text — `settings.json`, each project's
+/// `project.json`, each chat's `meta.json` — read once and cached. A file
+/// edited behind the app's back waits for a restart.
 class Documents {
   Documents(this._fs) : _writes = RenameWriter(_fs);
+
+  /// A copy whose writes are [writes] alone, so a write that fails after a
+  /// newer one was queued behind it needs no filesystem to stage.
+  Documents.over(this._fs, this._writes);
 
   final FileSystem _fs;
 
@@ -53,6 +59,10 @@ class Documents {
 
   /// Null for a file that was not there when it was first asked for.
   final Map<String, String?> _texts = {};
+
+  /// The write whose text is cached at each path, so one that fails puts the
+  /// old text back only while no newer write has taken its place.
+  final Map<String, Object> _newest = {};
 
   /// Null where the file has nothing; the caller uses its defaults.
   String? read(String path) => _texts.putIfAbsent(path, () {
@@ -65,12 +75,34 @@ class Documents {
   });
 
   /// Written through a rename: `writeAsString` truncates first, so a read
-  /// landing in between finds an empty file.
-  Future<void> write(String path, String text) {
+  /// landing in between finds an empty file. A write that fails leaves the
+  /// cached text as it was, so the file read is the failed write's own.
+  Future<void> write(String path, String text) async {
+    final before = _texts[path];
+    final held = _texts.containsKey(path);
+    final mine = _newest[path] = Object();
     _texts[path] = text;
-    return _writes.write(path, text);
+    try {
+      await _writes.write(path, text);
+    } catch (_) {
+      if (identical(_newest[path], mine)) {
+        held ? _texts[path] = before : _texts.remove(path);
+      }
+      rethrow;
+    }
   }
 
   /// Drops the cached copy so a file made again at [path] is read fresh.
-  void forget(String path) => _texts.remove(path);
+  void forget(String path) {
+    _newest.remove(path);
+    _texts.remove(path);
+  }
+
+  /// [forget] for everything under [dir]: a directory moved or deleted takes
+  /// the files a null or old answer was cached for.
+  void forgetTree(String dir) {
+    bool under(String path) => path == dir || p.isWithin(dir, path);
+    _newest.removeWhere((path, _) => under(path));
+    _texts.removeWhere((path, _) => under(path));
+  }
 }

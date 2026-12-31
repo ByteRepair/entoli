@@ -4,18 +4,24 @@ import "package:flutter/foundation.dart";
 import "package:http/http.dart" as http;
 
 import "package:entoli_core/agent/memory/store.dart" show Memories;
+import "package:entoli_core/model/app_data.dart";
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/chat_meta.dart";
 import "package:entoli_core/model/chat_log.dart" show ChatRecord;
 import "package:entoli_core/model/chat_repository.dart";
 import "package:entoli_core/model/models.dart"
     show Attachment, Chat, ChatState, ToolApproval;
+import "package:entoli_core/model/offline_project.dart" show isOfflineProject;
 import "package:entoli_core/model/project.dart" show ProjectRef;
 import "package:entoli_core/model/project_settings.dart";
+import "package:entoli_core/model/settings/address.dart";
+import "package:entoli_core/model/settings/keys.dart";
+import "package:entoli_core/model/settings/setting.dart" show SettingScope;
 import "package:entoli_core/model/sub_agent_log.dart" show SubAgentAppend;
 import "package:entoli_core/model/sub_agents.dart" show RunningSubAgent;
 import "package:entoli_core/model/sync/channel.dart";
 import "package:entoli_core/model/sync/cloud_board.dart";
+import "package:entoli_core/model/sync/data_merge.dart" show WireFields;
 import "package:entoli_core/model/sync/devices.dart";
 import "package:entoli_core/model/sync/identity.dart";
 import "package:entoli_core/model/sync/lan_signaling.dart";
@@ -41,6 +47,7 @@ import "peers.dart";
 import "project_memories.dart";
 import "remote_turns.dart";
 import "resource_transfers.dart";
+import "settings_ledger.dart";
 import "settings_sync.dart";
 import "shared_workspaces.dart";
 import "sub_agent_transcripts.dart";
@@ -56,6 +63,7 @@ export "paired_projects.dart" show RemoteProject;
 export "peers.dart" show PeerState, PeerStatus;
 export "pairing.dart" show PairingActivity, PairingStage;
 export "remote_turns.dart";
+export "settings_ledger.dart";
 export "settings_sync.dart";
 export "signaling/pairing_payload.dart"
     show PairingOffer, generatePairingCode, generatePsk;
@@ -63,7 +71,7 @@ export "signaling/pairing_payload.dart"
 /// What two Entolis do with a channel once [SyncPairing] has opened one:
 /// serve this device's chats to whoever is watching, and mirror the ones it
 /// watches elsewhere.
-class SyncHub implements ArtifactBytes {
+class SyncHub implements ArtifactBytes, RemoteWriter {
   SyncHub({
     required this.identity,
     required this.crypto,
@@ -83,6 +91,17 @@ class SyncHub implements ArtifactBytes {
       ledger: settingsLedger,
       send: (id, message) async => _peers[id]?.send(message),
       pairedAt: (id) async => (await registry.byId(id))?.addedAt,
+      projectOf: (chatId) async =>
+          switch (await _host.repo?.loadState(chatId)) {
+            final state? when !isOfflineProject(state.project) => (
+              project: state.project,
+            ),
+            _ => null,
+          },
+      chatProject: (chatId) async => await _host.repo?.projectOf(chatId),
+      inDocumentTurn: (at, write) async =>
+          await _host.repo?.inDocumentTurn(at, write) ?? false,
+      written: _documentWritten,
     );
     _signaling = SyncPairing(
       identity: identity,
@@ -171,14 +190,17 @@ class SyncHub implements ArtifactBytes {
 
   // ------------------------------------------------------------ the features
 
-  late final _host = SyncHost(_peers);
+  late final _host = SyncHost(_peers, settingsSync);
 
   /// The paired devices' chats here: what every feature about a chat reads.
-  late final _chats = PairedChats(_peers);
+  late final _chats = PairedChats(_peers, settingsSync);
 
   final _transfers = ResourceTransfers();
 
+  /// A chat's log does not travel as a document: mirroring replicates it on
+  /// its own wire.
   late final _mirroring = ChatMirroring(_host, _chats);
+
   late final _writes = ChatWrites(_host, _chats);
   late final _turns = DrivenTurns(_host, _chats);
   late final _subAgents = SubAgentTranscripts(_host, _chats);
@@ -246,8 +268,11 @@ class SyncHub implements ArtifactBytes {
         break; // an answer, for [PeerRequests.heard] below
       case final SyncResourceChunk chunk:
         _transfers.received(peer, chunk);
-      case final SyncSettingsOffer offer:
+      case final SyncDataOffer offer:
         await settingsSync.received(peer.deviceId, offer);
+      case final SyncDataWrite write:
+        await settingsSync.receivedWrite(peer.deviceId, write);
+
       case SyncWelcome(:final chats, :final omadaProjects, :final projects) ||
           SyncChatsChanged(:final chats, :final omadaProjects, :final projects):
         final reconnect = message is SyncWelcome;
@@ -272,15 +297,11 @@ class SyncHub implements ArtifactBytes {
     SyncChatSnapshot() ||
     SyncRecordAppend() ||
     SyncStateDiff() ||
-    SyncMetaPatch() ||
     SyncCardStatesPatch() ||
     SyncChatMoved() ||
     SyncChatDeleted() ||
     SyncCopyIndex() => _mirroring,
-    SyncStateWrite() ||
-    SyncMetaWrite() ||
-    SyncRetitle() ||
-    SyncChatDelete() => _writes,
+    SyncStateWrite() || SyncRetitle() || SyncChatDelete() => _writes,
     SyncPromptSend() ||
     SyncChatStart() ||
     SyncTurnResume() ||
@@ -303,7 +324,6 @@ class SyncHub implements ArtifactBytes {
     SyncSubAgentAppend() => _subAgents,
     SyncProjectOpen() ||
     SyncProjectClose() ||
-    SyncProjectWrite() ||
     SyncProjectCreate() ||
     SyncProjectDelete() ||
     SyncProjectSnapshot() ||
@@ -321,11 +341,39 @@ class SyncHub implements ArtifactBytes {
     SyncDisconnect() ||
     SyncReply() ||
     SyncResourceChunk() ||
-    SyncSettingsOffer() ||
+    SyncDataOffer() ||
+    SyncDataWrite() ||
     SyncWelcome() ||
     SyncChatsChanged() => throw StateError(
       "${message.runtimeType} is the connection's",
     ),
+  };
+
+  @override
+  Future<String?> writeRemote(SettingAddress at, WireFields fields) async {
+    final device = at.origin.deviceId;
+    if (device == null) return "not a paired device";
+    final peer = _peers[device];
+    if (peer == null) return "${named(device)} is not connected";
+    final reply = await _host.requests.reply(
+      peer,
+      "writing ${fields.keys.join(", ")} to $device",
+      (id) => SyncMessage.dataWrite(
+        requestId: id,
+        namespace: DataNamespace.of(at.scope).name,
+        project: at.project,
+        chat: at.chat,
+        fields: fields,
+      ),
+    );
+    if (reply == null) return "no answer from ${named(device)}";
+    return reply.ok ? null : "${named(device)}: ${reply.reason ?? "refused"}";
+  }
+
+  @override
+  String named(String deviceId) => switch (peers.value[deviceId]?.name) {
+    final name? when name != deviceId => "$name ($deviceId)",
+    _ => deviceId,
   };
 
   void _onRepoEvent(RepoEvent event) {
@@ -336,6 +384,7 @@ class SyncHub implements ArtifactBytes {
 
   /// A peer finished the handshake: what this device serves goes out first.
   Future<void> _greet(LivePeer peer) async {
+    settingsSync.data?.connect(peer.deviceId);
     unawaited(settingsSync.greet(peer.deviceId));
     await _welcome(peer);
   }
@@ -347,10 +396,51 @@ class SyncHub implements ArtifactBytes {
     }
   }
 
+  /// A peer's write to one of this device's documents landed: the change is
+  /// reported to whatever follows the repository and told to the devices the
+  /// document is shared with.
+  Future<void> _documentWritten(
+    String peerId,
+    SettingAddress at,
+    Set<String> keys,
+  ) async {
+    final repo = _host.repo;
+    final ttl = keys.contains(SettingKeys.tempChatTtl.key);
+    switch (at.scope) {
+      case SettingScope.app:
+        // Every peer is told by [SettingsSync.changed], which the watch on
+        // the settings document calls.
+        if (ttl) await repo?.reanchorAllTtl();
+      case SettingScope.project:
+        if (ttl) await repo?.reanchorProjectTtl(at.project);
+        repo?.reportProjectSettings(at.project);
+        // Queued for each other subscriber rather than waited on: a peer's
+        // offer must not hold this turn, which two peers writing at once
+        // would each wait on the other's.
+        for (final peer in [..._peers.live]) {
+          if (peer.deviceId != peerId &&
+              peer.projectSubscriptions.contains(at.project)) {
+            unawaited(settingsSync.offer(peer.deviceId, at));
+          }
+        }
+        // The writer before the reply answering its write, so what it reads
+        // next is the settings it just changed.
+        await settingsSync.shareNow(peerId, at);
+      case SettingScope.chat:
+        final chatId = at.chat;
+        if (chatId == null) return;
+        // Its other subscribers are offered it on the report's MetaChanged.
+        repo?.reportMeta(chatId);
+        if (ttl) await repo?.reanchorTtl(chatId);
+        await settingsSync.shareNow(peerId, at);
+    }
+  }
+
   /// A live connection ended; its mirrors stay as stale snapshots, which a
   /// reconnect replaces with fresh data.
   void _peerGone(String deviceId) {
     settingsSync.gone(deviceId);
+    settingsSync.data?.disconnect(deviceId);
     _offline.disconnected(deviceId);
     _mirroring.peerGone(deviceId, _peers.remove(deviceId));
     _peers.setStatus(deviceId, PeerStatus.offline);
@@ -485,6 +575,12 @@ class SyncHub implements ArtifactBytes {
   Future<void> sendForTest(String chatId, SyncMessage message) async =>
       _chats.hostOf(chatId)?.send(message);
 
+  /// Any message straight to the paired device [deviceId], as this device
+  /// would send it.
+  @visibleForTesting
+  Future<void> sendToForTest(String deviceId, SyncMessage message) async =>
+      _peers[deviceId]?.send(message);
+
   // ------------------------------------------------------------ sub-agents
 
   Stream<({String chatId, String agentId})> get subAgentUpdates =>
@@ -508,7 +604,9 @@ class SyncHub implements ArtifactBytes {
   RemoteProject? remoteProject(ProjectRef project) => _projects.of(project);
   void followProject(ProjectRef project) => _projects.follow(project);
   void unfollowProject(ProjectRef project) => _projects.unfollow(project);
-  Future<bool> writeRemoteProject(
+
+  /// Null where the write landed, otherwise why its device refused it.
+  Future<String?> writeRemoteProject(
     ProjectRef project,
     ProjectSettings settings,
   ) => _projects.write(project, settings);
@@ -578,6 +676,9 @@ class SyncHub implements ArtifactBytes {
     await _peers.remove(deviceId)?.close();
     await _signaling.forgetDevice(deviceId);
     await settingsSync.forget(deviceId);
+    // The replica of its settings is a file like the mirrors: gone with it,
+    // and nothing of it left in memory to read.
+    if (settingsSync.data case final data?) await data.forget(deviceId);
     await _offline.forget(deviceId);
     // By hand, both of them: a registry read only fills gaps, so the row and
     // the mirrors would stay listed, and online, until a restart.
@@ -600,12 +701,17 @@ class SyncHub implements ArtifactBytes {
     // Before the mirror state below: closing a peer runs [_peerGone], which
     // reads it.
     await _peers.dispose();
+    // A merge that was in flight answers after the channel closed; its write
+    // must land before the caller's files can go.
+    await settingsSync.settle();
     await _offline.settled();
     await _mirroring.dispose();
     _projects.dispose();
     await _chats.dispose();
     await _subAgents.dispose();
     await _signaling.dispose();
+    // Last: nothing the closing above kicked off may land after this returns.
+    await settingsSync.data?.settle();
     crypto.dispose();
   }
 }

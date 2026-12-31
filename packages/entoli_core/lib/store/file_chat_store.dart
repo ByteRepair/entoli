@@ -14,7 +14,6 @@ import "../model/keyed_queue.dart";
 import "../model/log.dart";
 import "zip.dart" show archiveOf;
 import "../model/chat_log.dart";
-import "../model/chat_meta.dart";
 import "../model/documents.dart";
 import "../model/draft_files.dart";
 import "../model/chat_store.dart";
@@ -184,12 +183,10 @@ class FileChatStore implements ChatStore {
         _changes.run(id, () => _delete(id, project)),
     ]);
     final path = config.projectDir(project: name);
-    final dir = _fs.directory(path);
-    if (dir.existsSync()) {
-      final delete = deleteTree;
-      delete != null ? await delete(path) : await dir.delete(recursive: true);
-    }
-    config.documents.forget(config.projectSettingsFile(project: name));
+    // The directory takes any path under it the document store still holds
+    // as missing: one there again is not.
+    config.documents.forgetTree(path);
+    await _deleteDir(path);
     _projects.removeWhere((_, project) => project == name);
   }
 
@@ -222,7 +219,14 @@ class FileChatStore implements ChatStore {
     // filesystem still knows where it is.
     final state = await _readState(chatId, project);
     if (state != null) await _writeState(state);
+    _forgetMeta(chatId, was);
+    _forgetMeta(chatId, project);
   }
+
+  /// A chat's settings are read through `Documents`, cached by path, and its
+  /// file moves or goes with its directory; both paths have to be read again.
+  void _forgetMeta(String chatId, String? project) =>
+      config.documents.forget(config.metaFile(chatId, project: project));
 
   @override
   Future<String> importChat(
@@ -370,17 +374,18 @@ class FileChatStore implements ChatStore {
     // The workspace first: it is what may refuse (a file a container left
     // owned by another user), and a chat whose own directory is gone is not
     // listed again, so its workspace would never be swept.
-    for (final path in [
-      config.workspaceDir(id, project: project),
-      config.chatDir(id, project: project),
-    ]) {
-      final dir = _fs.directory(path);
-      if (!dir.existsSync()) continue;
-      // The tree delete gets past the locked `resources/` inside.
-      final delete = deleteTree;
-      delete != null ? await delete(path) : await dir.delete(recursive: true);
-    }
+    await _deleteDir(config.workspaceDir(id, project: project));
+    await _deleteDir(config.chatDir(id, project: project));
+    _forgetMeta(id, project);
     if (_projects[id] == project) _projects.remove(id);
+  }
+
+  Future<void> _deleteDir(String path) async {
+    final dir = _fs.directory(path);
+    if (!dir.existsSync()) return;
+    // The tree delete gets past the locked `resources/` inside.
+    final delete = deleteTree;
+    delete != null ? await delete(path) : await dir.delete(recursive: true);
   }
 
   @override
@@ -456,23 +461,6 @@ class FileChatStore implements ChatStore {
           config.draftDir(chatId, project: project),
         ).deleteResource(resource);
       });
-
-  @override
-  Future<ChatMeta> loadMeta(String chatId) async => ChatMeta.parse(
-    await _readOrNull(
-      config.metaFile(chatId, project: await projectOf(chatId)),
-    ),
-  );
-
-  @override
-  Future<void> saveMeta(String chatId, ChatMeta meta) async {
-    final project = await projectOf(chatId);
-    await config.ensureChatDirs(chatId, project: project);
-    await _write.write(
-      config.metaFile(chatId, project: project),
-      meta.encode(),
-    );
-  }
 
   @override
   Future<CardStates> loadCardStates(String chatId) async {

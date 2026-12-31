@@ -3,11 +3,10 @@ import "dart:async";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/l10n/translation.dart";
-import "package:entoli_core/model/sync/settings_merge.dart";
+import "package:entoli_core/model/settings/settings_merge.dart";
 import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/dialogs.dart";
 
-import "../../app/settings_sync.dart";
 import "../../core/l10n/translation.dart";
 import "../../data/sync/sync_hub.dart";
 import "../../providers.dart";

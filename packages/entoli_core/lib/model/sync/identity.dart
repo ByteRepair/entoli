@@ -17,7 +17,7 @@ class SyncIdentity {
 
   /// The highest protocol version this build speaks: what it puts in a
   /// handshake's `v`. Bumped by any change an older build could not read.
-  static const protocolVersion = 17;
+  static const protocolVersion = 18;
 
   /// The oldest protocol version this build still speaks: what it puts in a
   /// handshake's `min`. The two devices use the highest both ranges contain,
@@ -25,7 +25,7 @@ class SyncIdentity {
   /// and still connects to one that has not updated. Raise it with
   /// [protocolVersion] when this build can no longer speak the old version at
   /// all — an arm removed or renamed, or the handshake envelope changed.
-  static const minProtocolVersion = 17;
+  static const minProtocolVersion = 18;
 
   final SimpleKeyPair keyPair;
   final Uint8List publicKey;

@@ -10,7 +10,7 @@ import "package:flutter/foundation.dart";
 import "package:flutter/widgets.dart";
 import "package:flutter_riverpod/misc.dart"
     show ProviderListenable, ProviderOrFamily;
-import "package:flutter_test/flutter_test.dart" show addTearDown;
+import "package:flutter_test/flutter_test.dart" show Fake, addTearDown;
 import "package:path/path.dart" as p;
 import "package:entoli_core/agent/integrations/integration.dart";
 import "package:entoli_core/agent/integrations/location/location_integration.dart";
@@ -50,8 +50,10 @@ import "package:entoli_core/model/turn_action.dart";
 import "package:entoli_core/model/sub_agents.dart";
 import "package:entoli_core/model/background_work.dart";
 import "package:entoli_core/model/chat_log.dart";
-import "package:entoli_core/model/chat_meta.dart";
 import "package:entoli_core/model/chat_store.dart";
+import "package:entoli_core/model/chat_repository.dart"
+    as repository
+    show RemoteChats;
 import "package:entoli_core/model/assistant_launch.dart";
 import "package:entoli_core/model/file_handoff.dart";
 import "package:entoli_core/model/link_launcher.dart";
@@ -1247,7 +1249,6 @@ class FakeBackend implements AgentBackend {
 class FakeChatStore implements ChatStore {
   final Map<String, ChatState> _states = {};
   final Map<String, List<ChatRecord>> _logs = {};
-  final Map<String, ChatMeta> _metas = {};
   final Map<String, Map<String, Uint8List>> _resources = {};
   final Map<String, Map<String, Uint8List>> _draftResources = {};
 
@@ -1354,7 +1355,6 @@ class FakeChatStore implements ChatStore {
   Future<void> delete(String id) async {
     _states.remove(id);
     _logs.remove(id);
-    _metas.remove(id);
     _resources.remove(id);
     _draftResources.remove(id);
     _artifacts.remove(id);
@@ -1477,22 +1477,6 @@ class FakeChatStore implements ChatStore {
   /// Stages a skill package under the fake, the way the backend would.
   void stageSkillInstall(String chatId, String installId, Uint8List bytes) =>
       _skillInstalls.putIfAbsent(chatId, () => {})[installId] = bytes;
-
-  @override
-  Future<ChatMeta> loadMeta(String chatId) async =>
-      _metas[chatId] ?? ChatMeta();
-
-  /// Thrown by the next [saveMeta] instead of writing: a disk that refused.
-  Object? failSaveMeta;
-
-  @override
-  Future<void> saveMeta(String chatId, ChatMeta meta) async {
-    if (failSaveMeta case final error?) {
-      failSaveMeta = null;
-      throw error;
-    }
-    _metas[chatId] = meta;
-  }
 
   final Map<String, CardStates> cardStates = {};
 
@@ -2264,6 +2248,19 @@ class FakeRemoteChats extends RemoteChats {
 
   /// What the hub says next: a device gone away or come back.
   void set(List<RemoteChatEntry> next) => state = next;
+}
+
+/// A chat told to run on [home], with no mirror of it here.
+class FakeRunsOn extends Fake implements repository.RemoteChats {
+  FakeRunsOn(this.home);
+
+  final String home;
+
+  @override
+  ChatState? stateOf(String chatId) => null;
+
+  @override
+  String? homeOf(String chatId) => home;
 }
 
 class FakeCopiesInProgress extends CopiesInProgress {
