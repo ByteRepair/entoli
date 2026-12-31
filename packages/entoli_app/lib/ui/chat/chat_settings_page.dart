@@ -389,7 +389,7 @@ class ChatSettingsFields extends ConsumerWidget {
                     title: tr.shell.projectMemory,
                     // A project that keeps none has no "on" to go back to.
                     to: TheLevelAbove(
-                      whoseSetting(scope.above(SettingKeys.memoryOff)!),
+                      whoseSetting(scope.parent!.address),
                       keepsNone ? null : tr.shell.on,
                     ),
                     restore: () => scope.write(SettingKeys.memoryOff, null),

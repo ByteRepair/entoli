@@ -19,21 +19,14 @@ import "../data/sync/sync_hub.dart";
 import "../providers.dart";
 import "prompts/agent_grants.dart";
 
-/// The app's codec for one of the schema's item-by-item settings: where its
-/// items are kept and how they are written back.
-abstract class _Node {
+abstract class _Node implements SyncedNode {
   const _Node(this._ref);
 
   final Ref _ref;
 
   AppSettings get _settings => _ref.read(appSettingsProvider);
 
-  SyncedItems read();
-
-  Future<void> write(SyncedItems items, Map<String, String> replaced);
-
-  Map<String, Object?> replicaFields(SyncedItems items);
-
+  @override
   Future<void> renewed() async {}
 }
 
@@ -59,7 +52,10 @@ class _ProfileNode extends _Node {
   };
 
   @override
-  Future<void> write(SyncedItems items, Map<String, String> replaced) async {
+  Future<void> write(
+    SyncedItems items, {
+    Map<String, String> replaced = const {},
+  }) async {
     final profile = Profile.fromJson(items[SyncedProfile.item]);
     if (profile == _settings.profile) return;
     await _ref
@@ -72,16 +68,16 @@ class _ProfileNode extends _Node {
 class _ProviderNode extends _Node {
   const _ProviderNode(super.ref);
 
+  /// The providers as the other device keeps them, less what names that
+  /// machine: the id, a CLI's program and its environment.
   @override
-  Map<String, Object?> replicaFields(SyncedItems items) {
-    final providers = SettingKeys.llmProviders.portable?.decode(items);
-    if (providers == null) return const {};
-    return {
-      SettingKeys.llmProviders.key: SettingKeys.llmProviders.codec.encode(
-        providers,
-      ),
-    };
-  }
+  Map<String, Object?> replicaFields(SyncedItems items) => {
+    SettingKeys.llmProviders.key: SettingKeys.llmProviders.codec.encode([
+      for (final MapEntry(:key, :value) in items.entries)
+        if (SyncedProviders.idOf(key) case final id?)
+          ?LlmProviderConfig.fromPortable(id, value),
+    ]),
+  };
 
   @override
   SyncedItems read() {
@@ -99,7 +95,10 @@ class _ProviderNode extends _Node {
   }
 
   @override
-  Future<void> write(SyncedItems items, Map<String, String> replaced) async {
+  Future<void> write(
+    SyncedItems items, {
+    Map<String, String> replaced = const {},
+  }) async {
     final held = _settings.llmProviders;
     final local = {for (final p in held) p.id: p};
     final incoming = <String, (LlmProviderConfig, String?)>{
@@ -173,7 +172,10 @@ class _McpNode extends _Node {
   };
 
   @override
-  Future<void> write(SyncedItems items, Map<String, String> replaced) async {
+  Future<void> write(
+    SyncedItems items, {
+    Map<String, String> replaced = const {},
+  }) async {
     // The other device does not sync them, or this one: each keeps its own.
     if (!items.containsKey(SyncedMcpServers.optedIn)) return;
     final held = _settings.mcpServers;
@@ -257,19 +259,26 @@ class _McpNode extends _Node {
   }
 }
 
-/// Read once for its effect, like `RemoteTurnDriver`: it binds itself to the
-/// hub's settings exchange and tells it of every change but its own.
-class SettingsSyncDriver implements SyncedNodes {
+/// Read once for its effect, like `RemoteTurnDriver`: it binds the app's
+/// store and node codecs to the hub's settings exchange, which watches the
+/// app's document for every change to offer.
+class SettingsSyncDriver {
   SettingsSyncDriver(this._ref, this._sync) {
-    _sync.nodeFields.nodes = this;
+    final mcp = _McpNode(_ref);
+    _sync.nodeFields.nodes = _nodes = {
+      for (final setting in SettingKeys.itemMerged)
+        // A kind without a codec does not compile.
+        setting: switch (setting.merge!) {
+          SyncedProfile() => _ProfileNode(_ref),
+          SyncedProviders() => _ProviderNode(_ref),
+          SyncedMcpServers() => mcp,
+        },
+    };
     _sync.data = _data = _ref.read(appDataProvider);
     _watch = _ref.listen<AppSettings>(appSettingsProvider, (before, now) {
       if (before?.syncMcpServers == false && now.syncMcpServers) {
-        unawaited(_mcp.renewed());
+        unawaited(mcp.renewed());
       }
-      // A change made by a merge landing is held until the landing ends, so
-      // the peers are told once.
-      _sync.changed();
     });
   }
 
@@ -277,37 +286,13 @@ class SettingsSyncDriver implements SyncedNodes {
   final SettingsSync _sync;
   late final ProviderSubscription<AppSettings> _watch;
   late final AppData _data;
-  late final _mcp = _McpNode(_ref);
-  late final _providers = _ProviderNode(_ref);
-  late final _profile = _ProfileNode(_ref);
-
-  /// The codec for an item-merged setting: a kind without one does not compile.
-  _Node _node(Setting setting) => switch (setting.merge!) {
-    SyncedProfile() => _profile,
-    SyncedProviders() => _providers,
-    SyncedMcpServers() => _mcp,
-  };
-
-  @override
-  SyncedItems read(Setting setting) => _node(setting).read();
-
-  @override
-  Map<String, Object?> replicaFields(Setting setting, SyncedItems items) =>
-      _node(setting).replicaFields(items);
-
-  @override
-  Future<void> write(
-    Setting setting,
-    SyncedItems items, {
-    Map<String, String> replaced = const {},
-  }) => _node(setting).write(items, replaced);
-
-  @override
-  Future<void> renewed(Setting setting) => _node(setting).renewed();
+  late final Map<Setting, SyncedNode> _nodes;
 
   void dispose() {
     _watch.close();
-    if (identical(_sync.nodeFields.nodes, this)) _sync.nodeFields.nodes = null;
+    if (identical(_sync.nodeFields.nodes, _nodes)) {
+      _sync.nodeFields.nodes = null;
+    }
     if (identical(_sync.data, _data)) _sync.data = null;
   }
 }

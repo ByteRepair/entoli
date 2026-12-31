@@ -126,10 +126,10 @@ void main() {
     final config = container.read(appConfigProvider);
     final data = AppData(config, deviceId: "here");
     const peer = SettingsOrigin.device("peer");
-    data
-        .document(SettingAddress.project(peer, project: "work"))
-        .set(SettingKeys.turnMaxSteps, 20);
-    await data.persist(SettingAddress.project(peer, project: "work"));
+    await data.update(
+      SettingAddress.project(peer, project: "work"),
+      change: (doc) => doc.set(SettingKeys.turnMaxSteps, 20),
+    );
     expect(
       config.fs
           .file(p.join(config.syncDir, "peer", "projectSettings", "work.json"))

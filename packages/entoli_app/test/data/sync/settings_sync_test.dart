@@ -3,8 +3,11 @@ import "dart:convert";
 
 import "package:clock/clock.dart";
 import "package:entoli_app/data/sync/node_fields.dart";
+import "package:entoli_app/data/sync/settings_ledger.dart";
 import "package:entoli_app/data/sync/settings_sync.dart";
 import "package:entoli_core/model/app_data.dart";
+import "package:entoli_core/model/config.dart";
+import "package:entoli_core/model/llm_provider.dart";
 import "package:entoli_core/model/mcp_server_config.dart";
 import "package:entoli_core/model/profile.dart";
 import "package:entoli_core/model/settings/address.dart";
@@ -16,28 +19,28 @@ import "package:entoli_core/model/tone.dart";
 import "package:entoli_core/model/sync/protocol.dart";
 import "package:flutter_test/flutter_test.dart";
 
-import "../../harness.dart" show memoryConfig, sameSyncedItems;
+import "../../harness.dart" show memoryConfig, sameSyncedItems, tempConfig;
+import "../../tracked_disk.dart";
 
 /// A device's items for each setting the schema merges an item at a time.
-class _Nodes implements SyncedNodes {
+class _Nodes {
   _Nodes(this.items);
 
   SyncedItems items;
   final writes = <Setting>[];
   final renewals = <Setting>[];
 
-  @override
+  /// A node over each item-merged setting, as the driver binds them.
+  Map<Setting, SyncedNode> get bound => {
+    for (final setting in SettingKeys.itemMerged) setting: _Node(this, setting),
+  };
+
   SyncedItems read(Setting setting) => {
     for (final MapEntry(:key, :value) in items.entries)
       if (setting.merge!.owns(key)) key: value,
   };
 
-  @override
-  Future<void> write(
-    Setting setting,
-    SyncedItems incoming, {
-    Map<String, String> replaced = const {},
-  }) async {
+  Future<void> write(Setting setting, SyncedItems incoming) async {
     writes.add(setting);
     // A device that does not sync its servers keeps its own.
     if (setting == SettingKeys.mcpServers &&
@@ -51,19 +54,19 @@ class _Nodes implements SyncedNodes {
     };
   }
 
-  @override
   Future<void> renewed(Setting setting) async => renewals.add(setting);
 
   /// The providers and servers as the other device's document keeps them,
   /// through the same codecs the driver uses: the lists its readers decode,
   /// none where that device shares none.
-  @override
   Map<String, Object?> replicaFields(Setting setting, SyncedItems items) =>
       switch (setting) {
         SettingKeys.llmProviders => {
-          SettingKeys.llmProviders.key: SettingKeys.llmProviders.codec.encode(
-            SettingKeys.llmProviders.portable!.decode(items)!,
-          ),
+          SettingKeys.llmProviders.key: SettingKeys.llmProviders.codec.encode([
+            for (final MapEntry(:key, :value) in items.entries)
+              if (SyncedProviders.idOf(key) case final id?)
+                ?LlmProviderConfig.fromPortable(id, value),
+          ]),
         },
         SettingKeys.mcpServers => {
           SettingKeys.mcpServers.key: SettingKeys.mcpServers.codec.encode([
@@ -78,16 +81,66 @@ class _Nodes implements SyncedNodes {
       };
 }
 
+class _Node implements SyncedNode {
+  _Node(this._nodes, this._setting);
+
+  final _Nodes _nodes;
+  final Setting _setting;
+
+  @override
+  SyncedItems read() => _nodes.read(_setting);
+
+  @override
+  Future<void> write(
+    SyncedItems items, {
+    Map<String, String> replaced = const {},
+  }) => _nodes.write(_setting, items);
+
+  @override
+  Future<void> renewed() => _nodes.renewed(_setting);
+
+  @override
+  Map<String, Object?> replicaFields(SyncedItems items) =>
+      _nodes.replicaFields(_setting, items);
+}
+
+/// A [SettingsSync] with no chats here, every project there, and nobody told
+/// of a peer's write.
+SettingsSync _settingsSync({
+  required String selfId,
+  required SettingsLedger ledger,
+  required Future<void> Function(String, SyncMessage) send,
+  Future<DateTime?> Function(String)? pairedAt,
+}) => SettingsSync(
+  selfId: selfId,
+  ledger: ledger,
+  send: send,
+  pairedAt: pairedAt,
+  projectOf: (_) async => null,
+  chatProject: (_) async => null,
+  inDocumentTurn: (_, write) async {
+    await write();
+    return true;
+  },
+  written: (_, _, _) async {},
+);
+
 class _Device {
   _Device(
     this.id,
     Future<void> Function(String, SyncMessage) send, {
     Future<DateTime?> Function(String)? pairedAt,
-  }) : data = AppData(memoryConfig(), deviceId: id) {
+    AppConfig? config,
+  }) : data = AppData(config ?? memoryConfig(), deviceId: id) {
     sync =
-        SettingsSync(selfId: id, ledger: ledger, send: send, pairedAt: pairedAt)
+        _settingsSync(
+            selfId: id,
+            ledger: ledger,
+            send: send,
+            pairedAt: pairedAt,
+          )
           ..data = data
-          ..nodeFields.nodes = nodes;
+          ..nodeFields.nodes = nodes.bound;
   }
 
   final String id;
@@ -100,10 +153,11 @@ class _Device {
       data.document(SettingAddress.app(SettingsOrigin.here));
 
   /// Writes [setting] here as a change made now.
-  Future<void> set<T extends Object>(Setting<T> setting, T? value) async {
-    doc.set(setting, value);
-    await data.persist(SettingAddress.app(SettingsOrigin.here));
-  }
+  Future<void> set<T extends Object>(Setting<T> setting, T? value) =>
+      data.update(
+        SettingAddress.app(SettingsOrigin.here),
+        change: (doc) => doc.set(setting, value),
+      );
 
   /// Writes [setting] into the held document only, for a test to send with
   /// [SettingsSync.changed] rather than on the write's own notification.
@@ -115,9 +169,11 @@ class _Device {
 
 /// Two devices wired to each other through JSON.
 class _Pair {
-  _Pair({Future<DateTime?> Function(String)? pairedAtA}) {
+  /// [configB] files B's documents somewhere other than in memory, as a test
+  /// of its disk needs.
+  _Pair({Future<DateTime?> Function(String)? pairedAtA, AppConfig? configB}) {
     a = _Device("A", _send("A"), pairedAt: pairedAtA);
-    b = _Device("B", _send("B"));
+    b = _Device("B", _send("B"), config: configB);
   }
 
   late final _Device a, b;
@@ -387,7 +443,7 @@ void main() {
   );
 
   test("a peer's write to this device's own key is refused", () async {
-    await connect();
+    await joined();
     final refused = await writeTo(b, {
       SettingKeys.appTheme.key: _field("dark"),
     });
@@ -513,24 +569,110 @@ void main() {
     );
   });
 
-  test("an item key the owner moved since it was read is refused", () async {
+  test("a key merged item by item is refused at the owner, even read at the "
+      "owner's own stamp", () async {
     await joined();
     final day = DateTime.utc(2026, 1, 10);
-    a.doc.putRaw(
-      SettingKeys.llmProviders.key,
-      const <Object?>[],
-      stamp: Stamp(at: day.millisecondsSinceEpoch, by: "A"),
-    );
-    await a.data.persist(SettingAddress.app(SettingsOrigin.here));
-    await settle();
-    final reply = await writeTo(a, {
-      SettingKeys.llmProviders.key: _field(
+    await a.data.update(
+      SettingAddress.app(SettingsOrigin.here),
+      change: (doc) => doc.putRaw(
+        SettingKeys.llmProviders.key,
         const <Object?>[],
-        DateTime.utc(2026, 1, 9),
+        stamp: Stamp(at: day.millisecondsSinceEpoch, by: "A"),
       ),
-    });
+    );
+    await settle();
+    // Sent as a peer would, past the sender's own refusal of it.
+    final writes = <String, Map<String, Object?>>{
+      SettingKeys.llmProviders.key: _field([
+        {"id": "z", "api": "openai", "baseUrl": "https://z.example"},
+      ], day),
+      SettingKeys.profile.key: _field({"name": "Mallory"}),
+    };
+    for (final MapEntry(:key, :value) in writes.entries) {
+      final before = jsonEncode(a.doc.toJson());
+      final reply = await writeTo(a, {key: value});
+      expect(reply.ok, isFalse, reason: key);
+      expect(
+        reply.reason,
+        "$key syncs item by item and cannot be written whole",
+      );
+      expect(jsonEncode(a.doc.toJson()), before, reason: key);
+    }
+  });
+
+  test("an app write from a peer the pair does not sync with is refused, "
+      "and nothing lands", () async {
+    // Undecided, and then No Sync: neither shares the app's settings.
+    await connect();
+    for (final decide in [() async {}, () => a.sync.choose("B", null)]) {
+      await decide();
+      await settle();
+      expect(b.sync.precedences.value["A"]?.syncs ?? false, isFalse);
+      final reply = await writeTo(b, {
+        SettingKeys.totalContext.key: _field(1000000),
+      });
+      expect(reply.ok, isFalse);
+      expect(reply.reason, contains("do not sync"));
+      expect(b.read(SettingKeys.totalContext), isNull);
+      expect(b.doc.has(SettingKeys.totalContext.key), isFalse);
+    }
+  });
+
+  test(
+    "a write carrying a key this build does not know is refused whole",
+    () async {
+      await joined();
+      final reply = await writeTo(b, {
+        "noSuchKey": _field("planted"),
+        SettingKeys.totalContext.key: _field(1000000),
+      });
+      expect(reply.ok, isFalse);
+      expect(reply.reason, "noSuchKey is not a setting this build knows");
+      expect(b.doc.raw.containsKey("noSuchKey"), isFalse);
+      expect(b.read(SettingKeys.totalContext), isNull);
+    },
+  );
+
+  test("a write the owner's disk refuses is answered, and leaves its "
+      "document as it was", () async {
+    final pair = _Pair(configB: tempConfig("ss_"));
+    final a = pair.a, b = pair.b;
+    await a.sync.greet("B");
+    await b.sync.greet("A");
+    await settle();
+    await a.sync.choose("B", "A");
+    await settle();
+    await b.set(SettingKeys.tone, Tone.kind);
+    await settle();
+    final before = jsonEncode(b.doc.toJson());
+
+    TrackedDisk.refuseWriteTo = b.data.config.settingsFile;
+    addTearDown(() => TrackedDisk.refuseWriteTo = null);
+    await b.sync.receivedWrite(
+      "A",
+      SyncDataWrite(
+        requestId: "r",
+        namespace: DataNamespace.settings.name,
+        fields: {SettingKeys.totalContext.key: _field(1000000)},
+      ),
+    );
+    // The refusal was the disk's, not a later write's.
+    expect(TrackedDisk.refuseWriteTo, isNull);
+    final reply = pair.sent["B"]!.whereType<SyncReply>().last;
+    expect(reply.requestId, "r");
     expect(reply.ok, isFalse);
-    expect(reply.reason, contains("llmProviders"));
+    expect(reply.reason, "it could not be saved there");
+    expect(jsonEncode(b.doc.toJson()), before);
+    expect(b.doc.isCopy, isFalse);
+    // Nor did the file take it.
+    final fresh = AppData(b.data.config, deviceId: "B");
+    expect(
+      fresh
+          .document(const SettingAddress.app(SettingsOrigin.here))
+          .read(SettingKeys.totalContext),
+      isNull,
+    );
   });
 
   test("a write with one key the owner moved since it was read is refused "
@@ -581,7 +723,7 @@ void main() {
     final ledger = _Ledger();
     final sent = <SyncMessage>[];
     final data = AppData(memoryConfig(), deviceId: "A");
-    final sync = SettingsSync(
+    final sync = _settingsSync(
       selfId: "A",
       ledger: ledger,
       send: (_, message) async => sent.add(message),
@@ -640,7 +782,11 @@ void main() {
       final ledger = _Ledger();
       final data = AppData(memoryConfig(), deviceId: "A");
       final sync =
-          SettingsSync(selfId: "A", ledger: ledger, send: (_, message) async {})
+          _settingsSync(
+              selfId: "A",
+              ledger: ledger,
+              send: (_, message) async {},
+            )
             ..data = data
             ..nodeFields.nodes = _Nodes({
               "provider:x": {
@@ -648,7 +794,7 @@ void main() {
                 "baseUrl": "https://x.example",
                 "key": "kx",
               },
-            });
+            }).bound;
       await sync.greet("B");
       await sync.choose("B", "A");
       // The codec goes away before the reply lands, as when the container that
@@ -783,15 +929,22 @@ void main() {
     () async {
       await joined();
       const at = SettingAddress.project(SettingsOrigin.here, project: "work");
+      // The project is made first: the store files nothing into a user
+      // project's directory that is not there.
+      a.data.config.fs
+          .directory(a.data.config.projectDir(project: "work"))
+          .createSync(recursive: true);
       final project = a.data.document(at);
       final opened = DateTime.utc(2026, 1, 1).millisecondsSinceEpoch;
       final closed = DateTime.utc(2026, 1, 2).millisecondsSinceEpoch;
       final reopened = DateTime.utc(2026, 1, 3).millisecondsSinceEpoch;
       await withClock(Clock.fixed(DateTime.utc(2026, 1, 1)), () async {
         await a.set(SettingKeys.syncMcpServers, true);
-        project.set(SettingKeys.mcpServersOff, ["r1"]);
+        await a.data.update(
+          at,
+          change: (doc) => doc.set(SettingKeys.mcpServersOff, ["r1"]),
+        );
       });
-      await a.data.persist(at);
       await a.sync.offer("B", at);
       await settle();
       final replica = b.data.document(
@@ -944,11 +1097,11 @@ void main() {
           "key": "kx",
         },
       };
-      final sync = SettingsSync(
+      final sync = _settingsSync(
         selfId: "A",
         ledger: ledger,
         send: (_, message) async => sent.add(message),
-      )..nodeFields.nodes = _Nodes(providers);
+      )..nodeFields.nodes = _Nodes(providers).bound;
       // Nothing is offered before the store is here: no empty offer goes out,
       // which would leave the reply merged against node items never sent.
       await sync.greet("B");

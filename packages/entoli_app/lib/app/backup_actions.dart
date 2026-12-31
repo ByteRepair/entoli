@@ -50,7 +50,7 @@ class BackupBusy extends Notifier<bool> {
   Future<int?> export() async {
     final config = ref.read(appConfigProvider);
     final tr = ref.read(translationProvider);
-    // The file rather than the notifier, which is the whole app's to build.
+    // The store rather than the notifier, which is the whole app's to build.
     final settings = ref.read(settingsRepoProvider).app;
     final providerKeys = settings.backupProviderKeys
         ? ref

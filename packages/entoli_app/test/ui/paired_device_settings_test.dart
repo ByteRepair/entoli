@@ -126,24 +126,33 @@ void main() {
   });
 
   testWidgets("a key that stays on its device is not drawn", (tester) async {
-    await openLaptop(tester);
-    await openLlm(tester);
-    await scrollTo(tester, find.text("Max steps per turn"));
+    // Held, so it is not the advanced filter that leaves it out.
+    await openLaptop(
+      tester,
+      held: {
+        SettingKeys.environment: {"A": "b"},
+      },
+    );
+    await tester.tap(find.text("General"));
+    await settleIo(tester);
+    await scrollTo(tester, find.text("Delete chats after"));
 
-    // turnRetries never leaves this device; the rest of the section is shared.
-    expect(find.text("Automatic retry"), findsNothing);
-    expect(find.text("Retry failed turns"), findsNothing);
-    expect(find.text("Maximum response length"), findsOneWidget);
+    // environment never leaves its device; the section beside it is shared.
+    expect(find.text("Environment"), findsNothing);
   });
 
   testWidgets("a change the device is not here to take says so", (
     tester,
   ) async {
     await openLaptop(tester, held: {SettingKeys.totalContext: 500000});
+    // As `app_root` binds it.
+    app.container.read(appDataProvider).remoteWriter = hub;
     await setTotalContext(tester, "500k tokens");
     await tester.pump();
 
-    expect(find.textContaining("d1 is not connected"), findsOneWidget);
+    // Named as the user knows it, and not as a crash.
+    expect(find.textContaining("Laptop (d1) is not connected"), findsOneWidget);
+    expect(find.textContaining("Bad state"), findsNothing);
     // The copy kept here still says what the device last said.
     expect(
       app.container
@@ -273,4 +282,7 @@ class _Writer implements RemoteWriter {
     calls.add((at, fields));
     return null;
   }
+
+  @override
+  String named(String deviceId) => deviceId;
 }

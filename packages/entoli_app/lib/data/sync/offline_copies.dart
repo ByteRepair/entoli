@@ -260,7 +260,10 @@ class OfflineCopies {
   Future<bool> writeSettings(ProjectRef at, ProjectSettings to) async {
     final copy = _anyIn(at);
     if (copy == null) return false;
-    await _takeSettings(copy.project, _repo.projectFieldsOf(to));
+    await _takeSettings(
+      copy.project,
+      _repo.projectFields(copy.project, draft: to),
+    );
     return true;
   }
 

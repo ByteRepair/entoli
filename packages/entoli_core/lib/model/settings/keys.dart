@@ -68,34 +68,6 @@ const _rulesCodec = JsonCodec<List<PermissionRule>>(
   empty: _noRules,
 );
 
-/// [LlmProviderConfig]s as another device reads them: one merge item each
-/// ([SyncedProviders.itemOf]), without what of it names this machine — the
-/// id, a CLI's program and its environment. The wire's items and the merge's
-/// are one shape.
-class _SynchronizedProviders extends SettingPortable<List<LlmProviderConfig>> {
-  const _SynchronizedProviders();
-
-  @override
-  Object? encode(List<LlmProviderConfig> value) => {
-    for (final provider in value)
-      SyncedProviders.itemOf(provider.id): provider.toPortableJson(),
-  };
-
-  @override
-  List<LlmProviderConfig>? decode(Object? raw) {
-    if (raw is! Map) return null;
-    return [
-      for (final MapEntry(:key, :value) in raw.entries)
-        if (key is String && value is Map)
-          if (SyncedProviders.idOf(key) case final id?)
-            ?LlmProviderConfig.fromPortable(
-              id,
-              Map<String, dynamic>.from(value),
-            ),
-    ];
-  }
-}
-
 EditorPreferences? _decodeEditor(Object? raw) =>
     raw is Map<String, Object?> ? EditorPreferences.fromJson(raw) : null;
 
@@ -624,7 +596,6 @@ abstract final class SettingKeys {
     _providersCodec,
     reach: SettingReach.everyDevice,
     merge: SyncedProviders(),
-    portable: _SynchronizedProviders(),
     fallback: <LlmProviderConfig>[],
   );
 
@@ -1037,8 +1008,7 @@ abstract final class SettingKeys {
   static const turnRetries = DefaultedSetting<int>(
     "turnRetries",
     IntCodec(min: 0, max: maxTurnRetries),
-    reach: SettingReach.thisDevice,
-    sync: false,
+    reach: SettingReach.everyDevice,
     fallback: defaultTurnRetries,
     advancedAt: _advancedInApp,
   );

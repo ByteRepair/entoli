@@ -28,16 +28,6 @@ enum SettingAway {
   defaulted,
 }
 
-/// How a value crosses to another device where what is kept here names what
-/// is this machine's — an id, a program's path, its environment.
-abstract class SettingPortable<T extends Object> {
-  const SettingPortable();
-
-  Object? encode(T value);
-
-  T? decode(Object? raw);
-}
-
 /// How a value is kept in a JSON document. [decode] answers null for
 /// anything it cannot read, which a document treats as unset.
 abstract class SettingCodec<T extends Object> {
@@ -206,7 +196,6 @@ class Setting<T extends Object> {
     this.away = SettingAway.cached,
     this.publishWhile,
     this.merge,
-    this.portable,
     this.advancedAt = const {},
   });
 
@@ -219,7 +208,6 @@ class Setting<T extends Object> {
       away = SettingAway.cached,
       publishWhile = null,
       merge = null,
-      portable = null,
       advancedAt = const {};
 
   final String key;
@@ -240,8 +228,6 @@ class Setting<T extends Object> {
   /// one at a time through its own codec (`SyncedNodes`); null merges the
   /// value whole, the later change's.
   final SyncedKind? merge;
-
-  final SettingPortable<T>? portable;
 
   /// The levels where Settings draws this only while Advanced Settings is
   /// shown, or while the level holds a value of its own.
@@ -264,16 +250,7 @@ class Setting<T extends Object> {
     return own == null || gate.at >= own.at ? gate : own;
   }
 
-  Object? wireOf(Object? raw) {
-    if (raw == null) return null;
-    final portable = this.portable;
-    if (portable == null) return raw;
-    final typed = codec.decode(raw);
-    return typed == null ? raw : portable.encode(typed);
-  }
-
-  Object? wireValue(T? value) =>
-      value == null ? null : wireOf(codec.encode(value));
+  Object? wireValue(T? value) => value == null ? null : codec.encode(value);
 
   /// [SettingsDocument.set] with [value] typed by this setting, for a
   /// caller holding values of several types at once.
@@ -297,7 +274,6 @@ class DefaultedSetting<T extends Object> extends Setting<T> {
     super.away,
     super.publishWhile,
     super.merge,
-    super.portable,
     super.advancedAt,
   });
 
@@ -422,6 +398,11 @@ class SettingsDocument {
   bool readHas(String key) =>
       _read != null ? _read!.containsKey(key) : has(key);
 
+  /// Whether this copy changed [key] since it was read; on a document that is
+  /// not a copy, or keeps no stamps to tell by, every key counts as changed.
+  bool changedSinceRead(String key) =>
+      _read == null || !_tracking || _modified[key] != _read![key];
+
   /// Sets [key] to [json] as it arrived from another device, with the [stamp]
   /// it carries there: null [json] clears the key, null [stamp] leaves it
   /// untimed. What [json] is is the caller's, so a key this build does not
@@ -477,7 +458,8 @@ class SettingsDocument {
   };
 
   /// The same document, its decoded values kept: a change to the copy drops
-  /// only what it sets.
+  /// only what it sets. A copy of a copy was read when the first was: a page
+  /// that edits in turns still compares against the owner's stamps.
   SettingsDocument copy() => SettingsDocument._copy(this);
 
   SettingsDocument._copy(SettingsDocument other)
@@ -487,7 +469,9 @@ class SettingsDocument {
       _json = Map.of(other._json),
       _modified = Map.of(other._modified),
       // A cleared key is stamped and not held, and still counts as read.
-      _read = {for (final key in other.keys) key: other._modified[key]} {
+      _read = other._read != null
+          ? Map.of(other._read!)
+          : {for (final key in other.keys) key: other._modified[key]} {
     _cache.addAll(other._cache);
   }
 
@@ -507,7 +491,8 @@ class SettingsDocument {
   }
 
   /// This document back to what [other] held, in place: every reader of this
-  /// one — a page, a view — sees the rollback.
+  /// one — a page, a view — sees the rollback. Whether it is a copy stays its
+  /// own: rolling back the store's document must not make it a draft.
   void restore(SettingsDocument other) {
     _json
       ..clear()
@@ -518,7 +503,6 @@ class SettingsDocument {
     _cache
       ..clear()
       ..addAll(other._cache);
-    _read = other._read == null ? null : Map.of(other._read!);
   }
 }
 

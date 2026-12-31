@@ -3,37 +3,36 @@ import "package:entoli_core/model/settings/setting.dart";
 import "package:entoli_core/model/settings/settings_merge.dart";
 import "package:entoli_core/model/sync/data_merge.dart";
 
-/// The app's side of a setting the schema merges an item at a time: where
-/// that setting's items are kept and how they are written back. One codec per
-/// declaration whose `merge` says how its items settle.
-abstract interface class SyncedNodes {
-  /// [setting]'s items as its wire value holds them, empty where this device
-  /// does not share them.
-  SyncedItems read(Setting setting);
+/// The app's side of one setting the schema merges an item at a time: where
+/// its items are kept and how they are written back.
+abstract interface class SyncedNode {
+  /// The items as the wire value holds them, empty where this device does
+  /// not share them.
+  SyncedItems read();
 
   Future<void> write(
-    Setting setting,
     SyncedItems items, {
     Map<String, String> replaced = const {},
   });
 
-  /// [setting]'s kind is shared anew after one device left it out: grant
-  /// what it holds anew.
-  Future<void> renewed(Setting setting);
+  /// The kind is shared anew after one device left it out: grant what it
+  /// holds anew.
+  Future<void> renewed();
 
-  /// [setting]'s [items] as a replica of the other device's document keeps
-  /// them, by setting key: what that device shares, in the shape its reader
-  /// knows. Empty where the setting is that device's own and not read here.
-  Map<String, Object?> replicaFields(Setting setting, SyncedItems items);
+  /// [items] as a replica of the other device's document keeps them, by
+  /// setting key: what that device shares, in the shape its reader knows.
+  /// Empty where the setting is that device's own and not read here.
+  Map<String, Object?> replicaFields(SyncedItems items);
 }
 
 /// The settings the schema merges an item at a time
 /// ([SettingKeys.itemMerged]). Every other setting a document carries is
 /// merged as one value, in the document itself.
 class NodeFields {
-  /// Bound by the container once the providers and secrets can be read; null
-  /// until then, which offers nothing.
-  SyncedNodes? nodes;
+  /// Each item-merged setting's node, bound by the container once the
+  /// providers and secrets can be read; null until then, which offers
+  /// nothing.
+  Map<Setting, SyncedNode>? nodes;
 
   static final _settings = SettingKeys.itemMerged;
 
@@ -41,7 +40,7 @@ class NodeFields {
   SyncedItems all() {
     final bound = nodes;
     if (bound == null) return const {};
-    return {for (final setting in _settings) ...bound.read(setting)};
+    return {for (final node in bound.values) ...node.read()};
   }
 
   /// [doc]'s item-merged settings as an offer carries them, encoded from
@@ -74,7 +73,7 @@ class NodeFields {
       final field = fields[setting.key];
       if (field == null) continue;
       for (final MapEntry(:key, :value)
-          in bound.replicaFields(setting, _itemFields(field["v"])).entries) {
+          in bound[setting]!.replicaFields(_itemFields(field["v"])).entries) {
         final item = {...field, "v": value};
         changed |= mergeField(replica, key, item, localWins: false);
       }
@@ -99,7 +98,7 @@ class NodeFields {
       return (agreed: const <String, Map<String, Object?>>{}, base: null);
     }
     final localByKey = {
-      for (final setting in _settings) setting.key: bound.read(setting),
+      for (final setting in _settings) setting.key: bound[setting]!.read(),
     };
     final localItems = {for (final items in localByKey.values) ...items};
     final remoteItems = {
@@ -131,10 +130,10 @@ class NodeFields {
     );
     for (final setting in _settings) {
       if (!shared[setting.key]!) continue;
-      await bound.write(setting, _itemsOf(items, setting), replaced: replaced);
+      await bound[setting]!.write(_itemsOf(items, setting), replaced: replaced);
     }
     for (final setting in renewed) {
-      await bound.renewed(setting);
+      await bound[setting]!.renewed();
     }
     final agreed = agreedIsTheirs ? remoteItems : items;
     return (agreed: agreed, base: MergeBase.of(agreed));

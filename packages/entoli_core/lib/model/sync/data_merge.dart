@@ -34,9 +34,8 @@ WireFields offeredFields(
         (setting.merge != null || !setting.publishedBy(app))) {
       continue;
     }
-    final value = doc.rawOf(key);
     out[key] = wireFieldOf(
-      setting == null ? value : setting.wireOf(value),
+      doc.rawOf(key),
       setting == null ? doc.stampOf(key) : setting.publishedStamp(doc, app),
     );
   }
@@ -262,8 +261,10 @@ bool mergeField(
 /// The sentence a write of [setting] into [scope]'s document is refused with,
 /// or null where it may land. [owner] is the device the write would change, or
 /// null for a write into this device's own document. A key that does not sync
-/// is `thisDevice` (a test holds it), so it is refused as one. Publication
-/// gates decide what an offer carries, not what a write is allowed.
+/// is `thisDevice` (a test holds it), so it is refused as one. A key merged an
+/// item at a time is refused too: written whole, it would replace the items
+/// the owner holds of its other kinds. Publication gates decide what an offer
+/// carries, not what a write is allowed.
 String? writeRefusal(
   Setting setting, {
   required SettingScope scope,
@@ -271,6 +272,9 @@ String? writeRefusal(
 }) {
   if (!setting.scopes.contains(scope)) {
     return "${setting.key} is not a setting here";
+  }
+  if (setting.merge != null) {
+    return "${setting.key} syncs item by item and cannot be written whole";
   }
   if (setting.reach != SettingReach.thisDevice) return null;
   return owner == null
@@ -283,18 +287,23 @@ String? writeRefusal(
 /// the sender read the key at; a key that has moved here since is refused
 /// rather than overwritten, so the sender is told its page is stale. Every key
 /// is checked before any is written, so the group lands whole or not at all.
+/// A key this build does not know is refused: nothing here can say who may
+/// write it. A key [writer] itself last wrote is not stale for it: its page
+/// edits again before the echo of its last write is back.
 String? writeCheck(
   SettingsDocument target, {
   required SettingScope scope,
   required WireFields fields,
+  required String writer,
 }) {
   for (final MapEntry(key: key, value: field) in fields.entries) {
-    if (SettingKeys.byKey[key] case final setting?) {
-      if (writeRefusal(setting, scope: scope) case final refusal?) {
-        return refusal;
-      }
+    final setting = SettingKeys.byKey[key];
+    if (setting == null) return "$key is not a setting this build knows";
+    if (writeRefusal(setting, scope: scope) case final refusal?) {
+      return refusal;
     }
-    if (target.stampOf(key) != Stamp.fromJson(field)) {
+    final held = target.stampOf(key);
+    if (held != Stamp.fromJson(field) && held?.by != writer) {
       return "$key changed here since it was read";
     }
   }

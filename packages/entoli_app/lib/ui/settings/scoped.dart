@@ -1,6 +1,7 @@
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/models.dart" show ModelChoice;
+import "package:entoli_core/model/settings/address.dart";
 import "package:entoli_core/model/settings/setting.dart";
 import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/busy.dart";
@@ -32,11 +33,12 @@ export "scope_of.dart";
 /// reset would change anything (`SettingsScope.offersReset`).
 
 /// Whose setting a lower level follows.
-Owner whoseSetting(SettingsScope level) => switch (level) {
-  AppScope() => Owner.app,
-  ProjectScope(project: null) => Owner.defaultProject,
-  ProjectScope() => Owner.project,
-  ChatScope() => Owner.chat,
+Owner whoseSetting(SettingAddress level) => switch (level) {
+  SettingAddress(scope: SettingScope.app) => Owner.app,
+  SettingAddress(scope: SettingScope.project, project: null) =>
+    Owner.defaultProject,
+  SettingAddress(scope: SettingScope.project) => Owner.project,
+  SettingAddress(scope: SettingScope.chat) => Owner.chat,
 };
 
 /// The reset a control over one setting carries.

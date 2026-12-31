@@ -54,9 +54,7 @@ class TempChatTtlField extends ConsumerWidget {
             // At a chat's level the project's own comes between the two.
             own: at is ProjectAddress
                 ? null
-                : scope
-                      .above(SettingKeys.tempChatTtl)
-                      ?.own(SettingKeys.tempChatTtl),
+                : scope.parent?.own(SettingKeys.tempChatTtl),
             app: scope.root.resolve(SettingKeys.tempChatTtl)!,
           );
     final held = value;

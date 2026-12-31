@@ -4,6 +4,8 @@ import "package:entoli_app/app/prompts/agent_files.dart";
 import "package:entoli_app/app/settings/mcp_servers.dart";
 import "package:entoli_app/app/settings/scope.dart";
 import "package:entoli_app/app/settings_sync.dart";
+import "package:entoli_app/data/sync/node_fields.dart";
+import "package:entoli_app/data/sync/settings_ledger.dart";
 import "package:entoli_app/data/sync/settings_sync.dart";
 import "package:entoli_app/providers.dart" show mcpServersProvider;
 import "package:entoli_core/agent/mcp/mcp_connection.dart";
@@ -12,6 +14,7 @@ import "package:entoli_core/model/mcp_server_config.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/prompt_library.dart";
 import "package:entoli_core/model/settings/keys.dart";
+import "package:entoli_core/model/settings/setting.dart" show Setting;
 import "package:entoli_core/store/prompts/skill_import.dart" show agentFilePath;
 import "package:entoli_core/transcript/reader.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
@@ -42,19 +45,24 @@ const _local = LocalMcpServer(id: "l1", name: "files", command: "mcp-files");
 
 void main() {
   late TestApp app;
-  late SettingsSyncDriver driver;
+  late SettingsSync sync;
   late McpServerLists lists;
+
+  /// The node the driver bound for [setting].
+  SyncedNode node(Setting setting) => sync.nodeFields.nodes![setting]!;
 
   setUp(() async {
     app = TestApp.create();
-    final sync = SettingsSync(
+    sync = SettingsSync(
       selfId: "A",
       ledger: _NoLedger(),
       send: (_, _) async {},
+      projectOf: (_) async => null,
+      chatProject: (_) async => null,
+      inDocumentTurn: (_, _) async => false,
+      written: (_, _, _) async {},
     );
-    driver = app.container.read(
-      Provider((ref) => SettingsSyncDriver(ref, sync)),
-    );
+    app.container.read(Provider((ref) => SettingsSyncDriver(ref, sync)));
     lists = app.container.read(mcpServerListsProvider);
     await lists.save(
       const AppAddress(),
@@ -74,10 +82,9 @@ void main() {
 
   test("nothing of the servers goes while the user has not asked", () {
     expect(
-      driver
-          .read(SettingKeys.mcpServers)
-          .keys
-          .where((k) => k.startsWith("mcp")),
+      node(
+        SettingKeys.mcpServers,
+      ).read().keys.where((k) => k.startsWith("mcp")),
       isEmpty,
     );
   });
@@ -86,9 +93,8 @@ void main() {
     "a device's replica holds the servers it shares, and none once it stops",
     () async {
       List<McpServerConfig>? replica() => SettingKeys.mcpServers.codec.decode(
-        driver.replicaFields(
-          SettingKeys.mcpServers,
-          driver.read(SettingKeys.mcpServers),
+        node(SettingKeys.mcpServers).replicaFields(
+          node(SettingKeys.mcpServers).read(),
         )[SettingKeys.mcpServers.key],
       );
       expect(replica(), isEmpty);
@@ -111,7 +117,7 @@ void main() {
   test("a remote server goes with its headers; a local one and a sign-in "
       "stay", () async {
     await syncOn();
-    final items = driver.read(SettingKeys.mcpServers);
+    final items = node(SettingKeys.mcpServers).read();
     expect(items.keys.where((k) => k.startsWith("mcp")), {"mcp", "mcp:r1"});
     expect(items["mcp:r1"]!["secrets"], {"X-Api-Key": "sk-1"});
     expect("${items["mcp:r1"]}", isNot(contains("token")));
@@ -125,7 +131,7 @@ void main() {
       url: Uri.parse("https://gitlab.example/mcp"),
       headers: const ["Token"],
     );
-    await driver.write(SettingKeys.mcpServers, {
+    await node(SettingKeys.mcpServers).write({
       "mcp": const {"on": true},
       "mcp:r2": {
         ...gitlab.toJson(),
@@ -144,14 +150,14 @@ void main() {
     "a merge with a device that does not sync them changes nothing",
     () async {
       await syncOn();
-      await driver.write(SettingKeys.mcpServers, const {});
+      await node(SettingKeys.mcpServers).write(const {});
       expect(lists.own(const AppAddress()), hasLength(2));
     },
   );
 
   test("a server synced under a name a local one holds stays out", () async {
     await syncOn();
-    await driver.write(SettingKeys.mcpServers, {
+    await node(SettingKeys.mcpServers).write({
       "mcp": const {"on": true},
       "mcp:r3": RemoteMcpServer(
         id: "r3",
@@ -167,7 +173,7 @@ void main() {
     await syncOn();
     final hub = app.container.read(mcpServersProvider);
     final before = hub.connectionTo(_remote);
-    await driver.write(SettingKeys.mcpServers, {
+    await node(SettingKeys.mcpServers).write({
       "mcp": const {"on": true},
       "mcp:r1": {
         ..._remote.toJson(),
@@ -191,7 +197,7 @@ void main() {
     await AgentFiles(
       app.config,
     ).write("listed", "---\ntools: read\n---\n\nWork.");
-    await driver.write(SettingKeys.mcpServers, {
+    await node(SettingKeys.mcpServers).write({
       "mcp": const {"on": true},
       "mcp:r1": _remote.toJson(),
       "mcp:r2": RemoteMcpServer(
@@ -212,7 +218,7 @@ void main() {
     await AgentFiles(
       app.config,
     ).write("other", "---\ntools: read\n---\n\nWork.");
-    await driver.write(SettingKeys.mcpServers, {
+    await node(SettingKeys.mcpServers).write({
       "mcp": const {"on": true},
       "mcp:r1": {..._remote.toJson(), "name": "git"},
     });
@@ -237,9 +243,9 @@ void main() {
       app.config,
     ).write("listed", "---\ntools: read\n---\n\nWork.");
     // Another kind renewed takes no grant with it.
-    await driver.renewed(SettingKeys.llmProviders);
+    await node(SettingKeys.llmProviders).renewed();
     expect(toolsOf("listed"), {"read"});
-    await driver.renewed(SettingKeys.mcpServers);
+    await node(SettingKeys.mcpServers).renewed();
     expect(toolsOf("listed"), {"read", "mcp:github"});
   });
 
@@ -250,8 +256,8 @@ void main() {
     ).write("listed", "---\ntools: read\n---\n\nWork.");
     await syncOn();
     await pumpEventQueue();
-    expect(driver.read(SettingKeys.mcpServers)["mcp:r1"]?["enabled"], isFalse);
-    await driver.renewed(SettingKeys.mcpServers);
+    expect(node(SettingKeys.mcpServers).read()["mcp:r1"]?["enabled"], isFalse);
+    await node(SettingKeys.mcpServers).renewed();
     expect(toolsOf("listed"), {"read"});
   });
 

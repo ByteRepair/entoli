@@ -79,10 +79,27 @@ class SettingsRepo {
     return from == null ? null : data.document(from).read(setting);
   }
 
-  T? resolve<T extends Object>(Setting<T> setting, SettingAddress at) {
+  T? resolve<T extends Object>(Setting<T> setting, SettingAddress at) =>
+      _firstHeld(setting, at, _chain);
+
+  /// What [setting] at [at] follows while [at] holds nothing: the levels
+  /// above it in its chain, then the declaration's fallback.
+  T? inherited<T extends Object>(Setting<T> setting, SettingAddress at) =>
+      _firstHeld(setting, at, _above);
+
+  /// The level [at] follows for [setting] while it holds nothing, null at
+  /// the top for it, where nothing held means the declaration's fallback.
+  SettingAddress? above(Setting setting, SettingAddress at) =>
+      _above(setting, at).firstOrNull;
+
+  T? _firstHeld<T extends Object>(
+    Setting<T> setting,
+    SettingAddress at,
+    List<SettingAddress> Function(Setting setting, SettingAddress at) levels,
+  ) {
     final from = answerAt(setting, at);
     if (from != null) {
-      for (final level in _chain(setting, from)) {
+      for (final level in levels(setting, from)) {
         final value = data.document(level).read(setting);
         if (value != null) return value;
       }
@@ -127,7 +144,9 @@ class SettingsRepo {
 
   /// Writes every key [desired] holds that the document at [at] does not,
   /// and clears what [at] holds and [desired] does not: what a settings page
-  /// saves. Answers the first refusal, null where all landed.
+  /// saves. A draft read from the document writes only the keys it changed,
+  /// so a newer value another device wrote since stands. Answers the first
+  /// refusal, null where all landed.
   Future<String?> writeAll(SettingsDocument desired, SettingAddress at) async {
     final held = data.document(at);
     final keys = {...desired.keys, ...held.raw.keys};
@@ -135,6 +154,7 @@ class SettingsRepo {
     for (final key in keys) {
       final setting = SettingKeys.byKey[key];
       if (setting == null || !setting.scopes.contains(at.scope)) continue;
+      if (!desired.changedSinceRead(key)) continue;
       final next = desired.rawOf(key);
       if (_deep.equals(next, held.rawOf(key))) continue;
       moved[setting] = next;
@@ -178,7 +198,9 @@ class SettingsRepo {
         // The page read the owner's document: a key it has moved since is
         // refused rather than overwritten, whatever the draft would do to it.
         read = desired.readStampOf(setting.key);
-        if (held.stampOf(setting.key) != read) {
+        final now = held.stampOf(setting.key);
+        // This device's own last write is not a change to refuse over.
+        if (now != read && now?.by != data.deviceId) {
           return "${setting.key} changed on $device since this page was read";
         }
       } else {
@@ -208,8 +230,11 @@ class SettingsRepo {
         case final refused?) {
       return refused;
     }
-    if (!data.isConnected(at.origin)) return "$device is not connected";
-    if (data.remoteWriter == null) return "$device cannot be written to";
+    final writer = data.remoteWriter;
+    if (!data.isConnected(at.origin)) {
+      return "${writer?.named(device) ?? device} is not connected";
+    }
+    if (writer == null) return "$device cannot be written to";
     return null;
   }
 
@@ -234,5 +259,10 @@ class SettingsRepo {
       else if (holds(SettingScope.project) && at.project != null)
         SettingAddress.project(at.origin),
     ];
+  }
+
+  List<SettingAddress> _above(Setting setting, SettingAddress at) {
+    final chain = _chain(setting, at);
+    return chain.isNotEmpty && chain.first == at ? chain.sublist(1) : chain;
   }
 }

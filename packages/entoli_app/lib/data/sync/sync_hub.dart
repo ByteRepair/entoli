@@ -47,6 +47,7 @@ import "peers.dart";
 import "project_memories.dart";
 import "remote_turns.dart";
 import "resource_transfers.dart";
+import "settings_ledger.dart";
 import "settings_sync.dart";
 import "shared_workspaces.dart";
 import "sub_agent_transcripts.dart";
@@ -62,6 +63,7 @@ export "paired_projects.dart" show RemoteProject;
 export "peers.dart" show PeerState, PeerStatus;
 export "pairing.dart" show PairingActivity, PairingStage;
 export "remote_turns.dart";
+export "settings_ledger.dart";
 export "settings_sync.dart";
 export "signaling/pairing_payload.dart"
     show PairingOffer, generatePairingCode, generatePsk;
@@ -96,7 +98,13 @@ class SyncHub implements ArtifactBytes, RemoteWriter {
             ),
             _ => null,
           },
-      isProject: (project) => _host.isProject(project),
+      chatProject: (chatId) async => await _host.repo?.projectOf(chatId),
+      inDocumentTurn: (at, write) async =>
+          await _host.repo?.inDocumentTurn(at, () async {
+            await write();
+            return true;
+          }) ??
+          false,
       written: _documentWritten,
     );
     _signaling = SyncPairing(
@@ -129,8 +137,6 @@ class SyncHub implements ArtifactBytes, RemoteWriter {
   CloudSync? get cloud => _signaling.cloud;
 
   late final SettingsSync settingsSync;
-
-  set data(AppData? data) => settingsSync.data = data;
 
   late final SyncPeers _peers = SyncPeers(registry);
 
@@ -352,7 +358,7 @@ class SyncHub implements ArtifactBytes, RemoteWriter {
     final device = at.origin.deviceId;
     if (device == null) return "not a paired device";
     final peer = _peers[device];
-    if (peer == null) return "the device is not connected";
+    if (peer == null) return "${named(device)} is not connected";
     final reply = await _host.requests.reply(
       peer,
       "writing ${fields.keys.join(", ")} to $device",
@@ -364,9 +370,15 @@ class SyncHub implements ArtifactBytes, RemoteWriter {
         fields: fields,
       ),
     );
-    if (reply == null) return "no answer from $device";
-    return reply.ok ? null : (reply.reason ?? "refused");
+    if (reply == null) return "no answer from ${named(device)}";
+    return reply.ok ? null : "${named(device)}: ${reply.reason ?? "refused"}";
   }
+
+  @override
+  String named(String deviceId) => switch (peers.value[deviceId]?.name) {
+    final name? when name != deviceId => "$name ($deviceId)",
+    _ => deviceId,
+  };
 
   void _onRepoEvent(RepoEvent event) {
     if (_offline.heard(event)) return;
@@ -405,7 +417,7 @@ class SyncHub implements ArtifactBytes, RemoteWriter {
         if (ttl) await repo?.reanchorAllTtl();
       case SettingScope.project:
         if (ttl) await repo?.reanchorProjectTtl(at.project);
-        await repo?.reportProjectSettings(at.project);
+        repo?.reportProjectSettings(at.project);
         await _shareDocument(
           peerId,
           at,
@@ -414,13 +426,10 @@ class SyncHub implements ArtifactBytes, RemoteWriter {
       case SettingScope.chat:
         final chatId = at.chat;
         if (chatId == null) return;
+        // Its other subscribers are offered it on the report's MetaChanged.
         repo?.reportMeta(chatId);
         if (ttl) await repo?.reanchorTtl(chatId);
-        await _shareDocument(
-          peerId,
-          at,
-          (peer) => peer.subscriptions.contains(chatId),
-        );
+        await settingsSync.shareNow(peerId, at);
     }
   }
 

@@ -116,8 +116,8 @@ BuiltinBackend createBackend(
       // config wins over them, they win over a named variable.
       lookupKey: secrets.providerKey,
     ),
-    // Read fresh per turn rather than captured: the slider is a setting, and
-    // an edit reaches the next turn the way the environment does.
+    // Read at launch, so only a sub-agent's turn keeps it: a chat's own turn
+    // takes the limit its settings resolve to at the chat's home.
     options: BuiltinOptions(
       stepLimit: settings.app.turnMaxSteps ?? AppSettings.defaultTurnMaxSteps,
     ),

@@ -1,3 +1,4 @@
+import "package:entoli_core/model/chat_repository.dart" show RemoteWriteFailed;
 import "package:entoli_core/model/project.dart" show ProjectRef;
 import "package:entoli_core/model/settings/address.dart";
 import "package:entoli_core/model/settings/origin.dart";
@@ -83,11 +84,12 @@ sealed class SettingsScope {
   T? own<T extends Object>(Setting<T> setting) => repo.own(setting, address);
 
   /// The level this one follows for [setting] while it holds nothing, null
-  /// at the top for it, where nothing held means the built-in default.
-  SettingsScope? above(Setting setting) => parent;
+  /// at the top for it: the repository's chain, so pages and turns inherit
+  /// by one rule.
+  SettingAddress? above(Setting setting) => repo.above(setting, address);
 
   T? inherited<T extends Object>(Setting<T> setting) =>
-      above(setting)?.resolve(setting) ?? SettingsRepo.fallbackOf(setting);
+      repo.inherited(setting, address);
 
   T? resolve<T extends Object>(Setting<T> setting) =>
       repo.resolve(setting, address);
@@ -122,7 +124,7 @@ sealed class SettingsScope {
   /// written. Throws where the device refused one, with its reason.
   Future<void> writeAll(Map<Setting, Object?> values) async {
     if (await repo.putAll(values, address) case final reason?) {
-      throw StateError(reason);
+      throw RemoteWriteFailed(reason);
     }
   }
 }
@@ -140,31 +142,16 @@ final class AppScope extends SettingsScope {
 
 /// A project's `project.json`, over the app's. What only projects and chats
 /// hold — the sandbox, the rules — a project other than the default inherits
-/// from the default project's, the tier every other project builds on.
+/// from the default project's ([SettingsRepo.inherited]).
 final class ProjectScope extends SettingsScope {
-  ProjectScope(
-    super.repo,
-    super.origin,
-    this.project,
-    this.parent, {
-    this.base,
-  });
+  ProjectScope(super.repo, super.origin, this.project, this.parent);
 
   /// Null is the default project.
   @override
   final String? project;
 
-  /// The default project's, for a project that is not it.
-  final ProjectScope? base;
-
   @override
   final AppScope parent;
-
-  /// A key only projects hold follows the default project's, which is the
-  /// top for it.
-  @override
-  SettingsScope? above(Setting setting) =>
-      setting.scopes.contains(SettingScope.app) ? parent : base;
 
   @override
   SettingScope get level => SettingScope.project;
@@ -267,11 +254,8 @@ ProjectScope _projectScope(
   String? project,
 ) {
   final app = _appScope(reader, origin);
-  final repo = reader.read(settingsRepoProvider);
-  ProjectScope of(String? project, {ProjectScope? base}) {
-    _watch(reader, origin, SettingScope.project, project: project);
-    return ProjectScope(repo, origin, project, app, base: base);
-  }
-
-  return project == null ? of(null) : of(project, base: of(null));
+  _watch(reader, origin, SettingScope.project, project: project);
+  // What only projects hold, a project inherits from the default's.
+  if (project != null) _watch(reader, origin, SettingScope.project);
+  return ProjectScope(reader.read(settingsRepoProvider), origin, project, app);
 }

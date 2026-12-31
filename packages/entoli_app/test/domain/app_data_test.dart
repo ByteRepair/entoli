@@ -9,6 +9,7 @@ import "package:entoli_core/model/settings/setting.dart";
 import "package:flutter_test/flutter_test.dart";
 
 import "../harness.dart" show replicaFile, tempConfig;
+import "../tracked_disk.dart";
 
 const _here = SettingsOrigin.here;
 const _home = SettingsOrigin.device("home");
@@ -21,6 +22,10 @@ void main() {
     config = tempConfig();
     data = AppData(config, deviceId: "self");
   });
+
+  /// [dir] made, as making a project or a chat does: the store writes no
+  /// document into a user project's or a chat's directory that is not there.
+  void made(String dir) => config.fs.directory(dir).createSync(recursive: true);
 
   test("files a document where its level says, a replica under its own "
       "namespace", () async {
@@ -47,6 +52,8 @@ void main() {
         "$defaultProjectDir.json",
       ]),
     };
+    made(config.projectDir(project: "p"));
+    made(config.chatDir("c1", project: "p"));
     for (final MapEntry(key: at, value: path) in paths.entries) {
       await data.update(at, change: (doc) => doc.putRaw("k", "v"));
       expect(config.fs.file(path).existsSync(), isTrue, reason: "$at");
@@ -77,6 +84,7 @@ void main() {
 
   test("keeps its stamps and the device that made them to the file", () async {
     const at = SettingAddress.project(_here, project: "p");
+    made(config.projectDir(project: "p"));
     await data.update(
       at,
       change: (doc) =>
@@ -94,6 +102,7 @@ void main() {
     "writes at one address land in order, and settle waits for them",
     () async {
       const at = SettingAddress.chat(_here, "c1");
+      made(config.chatDir("c1"));
       final file = config.fs.file(config.metaFile("c1"));
       Future<void> add(int n) => data.update(
         at,
@@ -111,6 +120,75 @@ void main() {
       await Future.wait(removed);
     },
   );
+
+  group("a write that fails", () {
+    const at = SettingAddress.app(_here);
+
+    /// The next write of this device's settings file fails.
+    void refuseNextWrite() {
+      TrackedDisk.refuseWriteTo = config.settingsFile;
+      addTearDown(() => TrackedDisk.refuseWriteTo = null);
+    }
+
+    Map<String, Object?> onDisk() =>
+        jsonDecode(config.fs.file(config.settingsFile).readAsStringSync())
+            as Map<String, Object?>;
+
+    test("does not take a peer's write queued behind it", () async {
+      refuseNextWrite();
+      // Neither awaited: the peer's lands after the local one has failed and
+      // put the document back.
+      final local = data.update(at, change: (doc) => doc.putRaw("mine", "a"));
+      final peer = data.update(
+        at,
+        change: (doc) =>
+            doc.putRaw("theirs", "b", stamp: const Stamp(at: 7, by: "home")),
+      );
+      await expectLater(local, throwsStateError);
+      await peer;
+      expect(TrackedDisk.refuseWriteTo, isNull);
+
+      final doc = data.document(at);
+      expect(doc.rawOf("theirs"), "b");
+      expect(doc.stampOf("theirs"), const Stamp(at: 7, by: "home"));
+      expect(doc.has("mine"), isFalse);
+      // The file, read past every cache, holds the same.
+      expect(onDisk()["theirs"], "b");
+      expect(onDisk().containsKey("mine"), isFalse);
+      final fresh = AppData(config, deviceId: "self").document(at);
+      expect(fresh.rawOf("theirs"), "b");
+      expect(fresh.has("mine"), isFalse);
+    });
+
+    test("leaves the document not a copy", () async {
+      await data.update(at, change: (doc) => doc.putRaw("k", "v"));
+      refuseNextWrite();
+      await expectLater(
+        data.update(at, change: (doc) => doc.putRaw("k", "w")),
+        throwsStateError,
+      );
+      final doc = data.document(at);
+      expect(doc.isCopy, isFalse);
+      expect(doc.rawOf("k"), "v");
+      expect(onDisk()["k"], "v");
+    });
+  });
+
+  test("a listener that throws does not fail the write", () async {
+    const at = SettingAddress.app(_here);
+    var toldAfter = 0;
+    data
+      ..watch(at, onChange: () => throw StateError("a listener's own bug"))
+      ..watch(at, onChange: () => toldAfter++);
+    await data.update(at, change: (doc) => doc.putRaw("k", "v"));
+    expect(data.document(at).rawOf("k"), "v");
+    final file =
+        jsonDecode(config.fs.file(config.settingsFile).readAsStringSync())
+            as Map<String, Object?>;
+    expect(file["k"], "v");
+    // Nor keeps the rest from being told.
+    expect(toldAfter, 1);
+  });
 
   test(
     "forgetting a device drops its replica whole and leaves this device's own",

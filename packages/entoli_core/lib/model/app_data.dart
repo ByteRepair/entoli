@@ -58,6 +58,9 @@ void _checkDataName(String value, String what) {
 /// reason it did not.
 abstract interface class RemoteWriter {
   Future<String?> writeRemote(SettingAddress at, WireFields fields);
+
+  /// [deviceId] as a refusal the user reads names it: by name and id.
+  String named(String deviceId);
 }
 
 /// The store every settings document is read and written through: this
@@ -153,16 +156,6 @@ class AppData {
       doc.restore(before);
       rethrow;
     }
-    // Telling is not part of the write: a listener that throws leaves what
-    // the file holds.
-    _notify(at);
-  });
-
-  /// Writes [at]'s document back to its file and tells its listeners: what
-  /// the sync layer calls after merging an offer into a replica, or after
-  /// replacing it.
-  Future<void> persist(SettingAddress at) => _persisting.run(at, () async {
-    await _hold(at, document(at));
     _notify(at);
   });
 
@@ -222,8 +215,10 @@ class AppData {
 
   /// Drops what is held of [deviceId]'s data, as unpairing does: its replica
   /// folder goes and nothing of it is left to read, nor under the files' own
-  /// cached texts.
+  /// cached texts. A write already on its way lands first, so it cannot put
+  /// a file back into the folder that is going.
   Future<void> forget(String deviceId) async {
+    await _persisting.settle();
     _documents.removeWhere((at, _) => at.origin.deviceId == deviceId);
     _listeners.removeWhere((at, _) => at.origin.deviceId == deviceId);
     _connected.remove(deviceId);
@@ -317,8 +312,14 @@ class AppData {
   void _notify(SettingAddress at) {
     final list = _listeners[at];
     if (list == null) return;
+    // Telling is not part of the write: a listener that throws must not fail
+    // a write that has landed, nor keep the rest from being told.
     for (final listener in [...list]) {
-      listener();
+      try {
+        listener();
+      } catch (e) {
+        logFailure("data", "a listener of ${at.scope.name} settings threw", e);
+      }
     }
   }
 }

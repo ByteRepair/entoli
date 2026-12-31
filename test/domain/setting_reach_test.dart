@@ -24,7 +24,6 @@ void main() {
         "syncMcpServers",
         "turnUrl",
         "turnUsername",
-        "turnRetries",
         "environment",
         "providerAliases",
       },

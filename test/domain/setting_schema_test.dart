@@ -2,8 +2,6 @@ import "package:entoli_core/model/app_data.dart" show DataNamespace;
 import "package:entoli_core/model/llm_provider.dart";
 import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/settings/setting.dart";
-import "package:entoli_core/model/settings/settings_merge.dart"
-    show SyncedProviders;
 import "package:entoli_core/model/sync/data_merge.dart";
 import "package:flutter_test/flutter_test.dart";
 
@@ -233,21 +231,17 @@ void main() {
       command: "/usr/local/bin/codex",
       env: {"OPENAI_API_KEY": "secret"},
     );
-    final portable = SettingKeys.llmProviders.portable!;
-    final encoded = portable.encode([mine]) as Map;
-    // One merge item each, the shape the providers exchange in.
-    expect(encoded.keys, [SyncedProviders.itemOf("p1")]);
-    final json = encoded[SyncedProviders.itemOf("p1")] as Map;
+    final json = mine.toPortableJson();
     expect(json["name"], "Work");
     expect(json["api"], "codexCli");
     expect(json.containsKey("id"), isFalse);
     expect(json.containsKey("command"), isFalse);
     expect(json.containsKey("env"), isFalse);
 
-    final read = portable.decode(encoded)!;
-    expect(read.single.id, "p1");
-    expect(read.single.command, isNull);
-    expect(read.single.env, isEmpty);
+    final read = LlmProviderConfig.fromPortable("p1", json)!;
+    expect(read.id, "p1");
+    expect(read.command, isNull);
+    expect(read.env, isEmpty);
   });
 
   test("a document per settings level, and no other name a peer may use", () {

@@ -1382,5 +1382,5 @@ devices.connectSignInCaption,"Συνδεθείτε με ένα πρόγραμμ�
 devices.connectApiKeyCaption,"Ή χρησιμοποιήστε κλειδί API"
 devices.connectLocalCaption,"Ή εκτελέστε ένα μοντέλο σε αυτή τη συσκευή"
 devices.settingsOn,"Ρυθμίσεις στη συσκευή «{name}»"
-devices.settingsOf,"Ό,τι χρησιμοποιεί η «{name}», αλλάζει εδώ ή εκεί."
-devices.settingsSharedCanBeChanged,"Οι κοινές ρυθμίσεις αλλάζουν εδώ και φτάνουν στην «{name}». Ό,τι κρατάει για τον εαυτό της η «{name}» εμφανίζεται γκριζαρισμένο: μόνο εκείνη μπορεί να το αλλάξει."
+devices.settingsOf,"Οι ρυθμίσεις που χρησιμοποιεί η «{name}». Αλλάζουν εδώ ή στην ίδια."
+devices.settingsSharedCanBeChanged,"Οι κοινές ρυθμίσεις αλλάζουν εδώ και φτάνουν στην «{name}». Ό,τι κρατάει για τον εαυτό της η «{name}» εμφανίζεται γκριζαρισμένο: μόνο εκείνη μπορεί να τα αλλάξει."

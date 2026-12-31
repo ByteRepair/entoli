@@ -1248,14 +1248,16 @@ void main() {
       expect(seen.whereType<Deleted>(), hasLength(1));
     }
 
-    test("a save held at the lookup does not land after the delete", () async {
+    test("a save queued behind a delete does not land", () async {
       final (id, seen) = await chatWithMeta();
       final release = store.holdNext();
-      final saving = repo.saveMeta(id, ChatMeta(model: "other"));
+      final deleting = repo.deleteChat(id);
       await pumpEventQueue();
 
-      await repo.deleteChat(id);
+      final saving = repo.saveMeta(id, ChatMeta(model: "other"));
+      await pumpEventQueue();
       release();
+      await deleting;
       await saving;
       await pumpEventQueue();
 
@@ -1268,17 +1270,56 @@ void main() {
       final saving = repo.saveMeta(id, ChatMeta(model: "other"));
       await pumpEventQueue();
 
-      final releaseDelete = store.holdNext();
+      // Under way: marked going, and waiting on the save's turn.
       final deleting = repo.deleteChat(id);
       await pumpEventQueue();
-      // The save goes on while the delete is under way, not after it.
       releaseSave();
       await saving;
-      releaseDelete();
       await deleting;
       await pumpEventQueue();
 
       expectDeleted(id, seen);
+    });
+
+    test("a save racing its project's delete does not make the project "
+        "again", () async {
+      final (id, _) = await chatWithMeta();
+      final releaseSave = store.holdNext();
+      final saving = repo.saveMeta(id, ChatMeta(model: "other"));
+      await pumpEventQueue();
+
+      final deleting = repo.deleteProject("work");
+      await pumpEventQueue();
+      releaseSave();
+      await saving;
+      await deleting;
+      await pumpEventQueue();
+
+      expect(
+        Directory(config.projectDir(project: "work")).existsSync(),
+        isFalse,
+      );
+      expect(await repo.listProjects(), isNot(contains("work")));
+    });
+
+    test("a save racing a move lands with the chat where it went", () async {
+      final (id, _) = await chatWithMeta();
+      final releaseSave = store.holdNext();
+      final saving = repo.saveMeta(id, ChatMeta(model: "other"));
+      await pumpEventQueue();
+
+      final moving = repo.moveChat(id, null);
+      await pumpEventQueue();
+      releaseSave();
+      await saving;
+      await moving;
+
+      expect(
+        Directory(config.chatDir(id, project: "work")).existsSync(),
+        isFalse,
+      );
+      expect((await repo.loadMeta(id)).model, "other");
+      expect(File("${config.chatDir(id)}/meta.json").existsSync(), isTrue);
     });
   });
 
@@ -1676,11 +1717,11 @@ void main() {
         final app = TestApp.create();
         addTearDown(app.dispose);
         final data = app.container.read(appDataProvider);
-        data.document(SettingAddress.chat(home, chatId)).putRaw(
-          "contextWindows",
-          {"*": 200000, "researcher": 32000},
+        await data.update(
+          SettingAddress.chat(home, chatId),
+          change: (doc) =>
+              doc.putRaw("contextWindows", {"*": 200000, "researcher": 32000}),
         );
-        await data.persist(SettingAddress.chat(home, chatId));
         await data.update(
           SettingAddress.app(home),
           change: (doc) => doc.setAll({

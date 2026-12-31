@@ -21,7 +21,7 @@ void main() {
     addTearDown(app.dispose);
     // The hub's settings exchange reads the store the app's own settings do,
     // as `main` binds it.
-    hub.data = app.container.read(appDataProvider);
+    hub.settingsSync.data = app.container.read(appDataProvider);
     final chat = await app.seedChat(project: "work");
     await app.makeTemporary(chat.state);
     Future<DateTime?> since() async => (await app.repo.listChats())

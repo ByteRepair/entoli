@@ -822,7 +822,7 @@ class _Device {
     final config = await AppConfig.load(const LocalFileSystem(), dir);
     final hub = await testSyncHub(devices: FakeDeviceRegistry());
     final data = AppData(config, deviceId: hub.identity.id, remoteWriter: hub);
-    hub.data = data;
+    hub.settingsSync.data = data;
     final repo = ChatRepository(FileChatStore(config), FakeBackend(), data);
     final turns = _Turns(repo);
     hub.remoteTurns = turns;

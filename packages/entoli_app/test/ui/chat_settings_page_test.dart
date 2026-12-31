@@ -381,6 +381,7 @@ void main() {
     await tester.pump();
 
     TrackedDisk.refuseWriteTo = "meta.json";
+    addTearDown(() => TrackedDisk.refuseWriteTo = null);
     await save(tester);
     expect(find.textContaining("That did not work"), findsOneWidget);
     expect(find.byType(ChatSettingsPage), findsOneWidget);

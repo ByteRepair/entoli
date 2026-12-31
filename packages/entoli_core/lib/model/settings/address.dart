@@ -8,19 +8,26 @@ import "setting.dart" show SettingScope;
 /// paired device reads that device's chat, project and app documents, never
 /// this one's.
 final class SettingAddress {
-  const SettingAddress(this.origin, this.scope, {this.project, this.chat});
+  const SettingAddress(this.origin, this.scope, {String? project, this.chat})
+    : project = project == _defaultDir ? null : project;
 
   const SettingAddress.app(this.origin)
     : scope = SettingScope.app,
       project = null,
       chat = null;
 
-  const SettingAddress.project(this.origin, {this.project})
+  const SettingAddress.project(this.origin, {String? project})
     : scope = SettingScope.project,
+      project = project == _defaultDir ? null : project,
       chat = null;
 
-  const SettingAddress.chat(this.origin, String this.chat, {this.project})
-    : scope = SettingScope.chat;
+  const SettingAddress.chat(this.origin, String this.chat, {String? project})
+    : scope = SettingScope.chat,
+      project = project == _defaultDir ? null : project;
+
+  /// `defaultProjectDir`, which a peer may send for the default project:
+  /// null and it are one document.
+  static const _defaultDir = "default";
 
   final SettingsOrigin origin;
   final SettingScope scope;

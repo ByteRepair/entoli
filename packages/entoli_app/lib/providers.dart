@@ -1033,24 +1033,23 @@ final resolvedSettingsAtProvider = Provider.autoDispose
 
 /// What the setting at [_ModelRoleAt.keys] shows as picked at its device, see
 /// [DeviceModels.here].
-final pickedModelProvider = Provider.family<ModelChoice, _ModelRoleAt>((
-  ref,
-  at,
-) {
-  final slot = modelRoles.slotOf(at.keys);
-  return ref
-      .watch(deviceModelsAtProvider(at.origin))
-      .here(slot, slot.of(ref.watch(appSettingsAtProvider(at.origin))));
-});
+final pickedModelProvider = Provider.autoDispose
+    .family<ModelChoice, _ModelRoleAt>((ref, at) {
+      final slot = modelRoles.slotOf(at.keys);
+      return ref
+          .watch(deviceModelsAtProvider(at.origin))
+          .here(slot, slot.of(ref.watch(appSettingsAtProvider(at.origin))));
+    });
 
 /// What Automatic comes to for the setting at [_ModelRoleAt.keys], there.
-final automaticModelProvider = Provider.family<ModelChoice, _ModelRoleAt>(
-  (ref, at) => modelRoles.automatic(
-    ref.watch(appSettingsAtProvider(at.origin)),
-    modelRoles.slotOf(at.keys),
-    ref.watch(deviceModelsAtProvider(at.origin)),
-  ),
-);
+final automaticModelProvider = Provider.autoDispose
+    .family<ModelChoice, _ModelRoleAt>(
+      (ref, at) => modelRoles.automatic(
+        ref.watch(appSettingsAtProvider(at.origin)),
+        modelRoles.slotOf(at.keys),
+        ref.watch(deviceModelsAtProvider(at.origin)),
+      ),
+    );
 
 final appSettingsProvider = NotifierProvider<AppSettingsNotifier, AppSettings>(
   AppSettingsNotifier.new,
@@ -2030,11 +2029,12 @@ class RemoteProjectSettingsNotifier extends ProjectSettingsNotifier {
         project: at.project,
       );
 
+  /// The base's build, so an echo landing while a write is out is read
+  /// once the write is answered rather than under it.
   @override
   ProjectSettings build() {
-    final repo = ref.watch(settingsRepoProvider);
-    ref.watch(documentChangedProvider(_address = _where()));
-    return current(repo);
+    _address = _where();
+    return super.build();
   }
 
   SettingAddress _where() {
