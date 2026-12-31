@@ -12,24 +12,24 @@ import "package:entoli_core/model/voice_model.dart";
 import "package:entoli_core/model/voice_model_store.dart";
 
 import "remote_speaker.dart";
-import "sherpa_voice.dart";
+import "on_device_voice.dart";
 import "voice_strategies.dart";
 
 /// Voice mode on Android: the device's own engines where their sentinel is
-/// what was picked, and sherpa-onnx where a downloaded model was; see "The
+/// what was picked, and [OnDeviceVoice] where a downloaded model was; see "The
 /// system engines" in AGENTS.md.
 class AndroidVoice extends Voice {
   AndroidVoice(VoiceModelStore store, String cacheDir, ModelProcess process)
-    : _sherpa = SherpaVoice(store, cacheDir, process);
+    : _downloaded = OnDeviceVoice(store, cacheDir, process);
 
-  /// The sherpa halves, used where a pick names a downloaded model.
-  final SherpaVoice _sherpa;
+  /// Used where a pick names a downloaded model.
+  final OnDeviceVoice _downloaded;
 
   @override
   bool get hasEngineInstalls => true;
 
   @override
-  Future<Set<VoiceEngine>> engines() => _sherpa.engines();
+  Future<Set<VoiceEngine>> engines() => _downloaded.engines();
 
   @override
   Future<NativeVoiceEngines> systemEngines() => probeNativeEngines();
@@ -56,7 +56,7 @@ class AndroidVoice extends Voice {
       (await openMicrophone()).dispose();
       listener = NativeSpeechRecognizer(language: language);
     } else if (hearing != null) {
-      listener = await _sherpa.listener(hearing, language: language);
+      listener = await _downloaded.listener(hearing, language: language);
     }
     // `speaker` is the sherpa catalog's idea of which voice in a model file to
     // use, and the system synthesiser has no such thing; the voice is the
@@ -66,7 +66,7 @@ class AndroidVoice extends Voice {
       SpeakOnDevice(:final model) when model.isNative => Future.value(
         NativeTextToSpeech(language: language),
       ),
-      SpeakOnDevice(:final model) => _sherpa.sherpaSpeaker(model, speaker),
+      SpeakOnDevice(:final model) => _downloaded.sherpaSpeaker(model, speaker),
       SpeakThrough(:final synthesize) => Future.value(
         RemoteSpeaker(synthesize),
       ),

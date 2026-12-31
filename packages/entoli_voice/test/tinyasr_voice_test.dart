@@ -4,7 +4,7 @@ import "package:entoli_core/model/model_process.dart";
 import "package:entoli_core/model/voice.dart";
 import "package:entoli_core/model/voice_model.dart";
 import "package:entoli_core/model/voice_model_store.dart";
-import "package:entoli_voice/sherpa_voice.dart";
+import "package:entoli_voice/on_device_voice.dart";
 import "package:entoli_voice/tinyasr_voice.dart";
 import "package:flutter_test/flutter_test.dart";
 
@@ -26,10 +26,10 @@ void main() {
 
   group("listener", () {
     late _Process process;
-    late SherpaVoice voice;
+    late OnDeviceVoice voice;
     setUp(() {
       process = _Process();
-      voice = SherpaVoice(
+      voice = OnDeviceVoice(
         const _EmptyStore(),
         "/nowhere",
         process,

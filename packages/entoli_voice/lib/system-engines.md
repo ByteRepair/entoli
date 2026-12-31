@@ -26,7 +26,7 @@ that forgot would be wrong silently.
 field that already decides what runs a model, rather than a second id constant
 beside it. `AndroidVoice.start` routes on it **per half**: a sentinel
 recognition pick builds `NativeSpeechRecognizer`, a downloaded one builds the
-same `WorkerListener` the desktops use (the `SherpaVoice` it holds, whose
+same `WorkerListener` the desktops use (the `OnDeviceVoice` it holds, whose
 `listener`/`sherpaSpeaker` are what both platforms compose their halves
 through), and the speech half answers the same way — so the four pairings all
 work, including a system recognizer with a downloaded voice or the reverse.
