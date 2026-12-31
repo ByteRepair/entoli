@@ -183,7 +183,20 @@ class ChatRepository {
 
   /// Chats whose directory is going: a settings write that lands after the
   /// removal puts the file back into a directory that is being deleted.
-  final _deleting = <String>{};
+  /// Counted, since a chat's own delete and its project's can overlap.
+  final _deleting = <String, int>{};
+
+  void _deletingAdd(Iterable<String> ids) {
+    for (final id in ids) {
+      _deleting.update(id, (n) => n + 1, ifAbsent: () => 1);
+    }
+  }
+
+  void _deletingRemove(Iterable<String> ids) {
+    for (final id in ids) {
+      if (_deleting.update(id, (n) => n - 1) == 0) _deleting.remove(id);
+    }
+  }
 
   /// A chat's or a project's settings writes take turns with its move and
   /// its delete ([inDocumentTurn]), keyed `(chat: id)` or `(project: name)`:
@@ -295,7 +308,7 @@ class ChatRepository {
       for (final chat in await listChats())
         if (chat.project == name) chat.id,
     ];
-    _deleting.addAll(deleted);
+    _deletingAdd(deleted);
     try {
       for (final id in deleted) {
         await _backend.disposeChat(id);
@@ -314,7 +327,7 @@ class ChatRepository {
       _changes.add(ProjectsChanged(deleted: deleted));
     } finally {
       await _data.settle();
-      _deleting.removeAll(deleted);
+      _deletingRemove(deleted);
     }
   }
 
@@ -684,11 +697,11 @@ class ChatRepository {
     String chatId,
     Future<T> Function(SettingAddress at) write,
   ) => _documentTurns.run((chat: chatId), () async {
-    if (_deleting.contains(chatId)) return null;
+    if (_deleting.containsKey(chatId)) return null;
     if (await _store.loadState(chatId) == null) return null;
     final at = await _chatHere(chatId);
     // A delete begun during the lookups waits on this turn; it wins.
-    if (_deleting.contains(chatId)) return null;
+    if (_deleting.containsKey(chatId)) return null;
     return write(at);
   });
 
@@ -707,20 +720,26 @@ class ChatRepository {
 
   /// [write] on the document [at] names here, in its chat's or its project's
   /// turn, so a move or a delete cannot cross it: what a paired device's
-  /// write lands through. Null where that chat or project is not here, or is
+  /// write lands through. False where that chat or project is not here, or is
   /// no longer at [at]; an offline copy's project is never a peer's to write.
-  Future<T?> inDocumentTurn<T>(
+  Future<bool> inDocumentTurn(
     SettingAddress at,
-    Future<T> Function() write,
-  ) async => switch (at.scope) {
-    SettingScope.app => await write(),
-    SettingScope.project when isOfflineProject(at.project) => null,
-    SettingScope.project => await _atProject(at.project, write),
-    SettingScope.chat => await _atChat<T?>(
-      at.chat!,
-      (here) async => here == at ? await write() : null,
-    ),
-  };
+    Future<void> Function() write,
+  ) async {
+    Future<bool> run() async {
+      await write();
+      return true;
+    }
+
+    return switch (at.scope) {
+      SettingScope.app => throw ArgumentError.value(at, "at", "not a turn's"),
+      SettingScope.project when isOfflineProject(at.project) => false,
+      SettingScope.project => await _atProject(at.project, run) ?? false,
+      SettingScope.chat =>
+        await _atChat(at.chat!, (here) async => here == at && await run()) ??
+            false,
+    };
+  }
 
   /// Writes [doc] at [at] here, logging a refusal as [about].
   Future<void> _writeAll(
@@ -807,7 +826,6 @@ class ChatRepository {
     await _data.update(
       at,
       change: (doc) {
-        if (at.chat != null && _deleting.contains(at.chat)) return;
         changed = mergeEveryDevice(
           doc,
           fields,
@@ -864,8 +882,26 @@ class ChatRepository {
       );
       return true;
     });
-    if (saved != null) _changes.add(ProjectSettingsChanged(project));
+    if (saved == null) throw RemoteWriteFailed(_notHere(project));
+    _changes.add(ProjectSettingsChanged(project));
   }
+
+  /// Sets [values] in [project]'s settings here in the project's turn, so a
+  /// delete cannot cross it and bring the project back. Answers a refusal,
+  /// null where they landed.
+  Future<String?> putProjectSettings(
+    String? project,
+    Map<Setting, Object?> values,
+  ) async {
+    final at = SettingAddress.project(SettingsOrigin.here, project: project);
+    final put = await _atProject(project, () async {
+      return (refused: await _repo.putAll(values, at));
+    });
+    return put == null ? _notHere(project) : put.refused;
+  }
+
+  static String _notHere(String? project) =>
+      "${project ?? "the default project"} is no longer a project here";
 
   Future<ChatState?> loadState(String chatId) => _store.loadState(chatId);
 
@@ -1032,7 +1068,6 @@ class ChatRepository {
       (at) => _data.update(
         at,
         change: (doc) {
-          if (_deleting.contains(chatId)) return;
           final held = doc.rawOf(_windowsKey);
           if (held is Map &&
               held.length == windows.length &&
@@ -1425,7 +1460,7 @@ class ChatRepository {
   Future<void> deleteHere(String id) async {
     // Before the first await, so a save queued from here on sees the chat
     // going rather than writes it back.
-    _deleting.add(id);
+    _deletingAdd([id]);
     try {
       cards.forget(id);
       await _backend.disposeChat(id);
@@ -1444,7 +1479,7 @@ class ChatRepository {
     } finally {
       // A write queued while the directory went runs out its turn first.
       await _data.settle();
-      _deleting.remove(id);
+      _deletingRemove([id]);
     }
   }
 
@@ -1547,12 +1582,18 @@ class ChatRepository {
             dirs,
           );
           if (grant != null) {
-            await saveProjectSettings(
-              project,
-              settings
-                ..permissions = grant.rules
-                ..writableDirs = grant.dirs,
-            );
+            // The project can go mid-turn; the answer must still reach the
+            // turn waiting on it.
+            try {
+              await saveProjectSettings(
+                project,
+                settings
+                  ..permissions = grant.rules
+                  ..writableDirs = grant.dirs,
+              );
+            } on RemoteWriteFailed catch (error) {
+              logFailure("perms", "keeping an always-allow for $chatId", error);
+            }
           }
         }
       }

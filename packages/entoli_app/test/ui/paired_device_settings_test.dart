@@ -33,15 +33,23 @@ void main() {
     app.dispose();
   });
 
-  /// Opens Laptop's page and its settings, with what its replica holds here.
-  Future<void> openLaptop(
+  /// Opens Laptop's page, with what its replica holds here and the pair
+  /// syncing its settings unless [syncs] is false.
+  Future<void> openLaptopPage(
     WidgetTester tester, {
     Map<Setting, Object?> held = const {},
+    bool syncs = true,
   }) async {
     useWindow(tester, const Size(1000, 2000));
     registry = FakeDeviceRegistry([testPairedDevice("d1", name: "Laptop")]);
     hub = await testSyncHub(devices: registry);
     await hub.ensureReady();
+    if (syncs) {
+      await io(
+        tester,
+        () => hub.settingsSync.choose("d1", hub.settingsSync.selfId),
+      );
+    }
     app = TestApp.create(hub: hub);
     await pumpSettings(tester, app, SettingsCategory.sync);
     await settleIo(tester);
@@ -60,10 +68,32 @@ void main() {
     await tester.tap(find.text("Laptop"));
     await settleIo(tester);
     expect(find.byType(PairedDevicePage), findsOneWidget);
+  }
+
+  /// [openLaptopPage], then its settings.
+  Future<void> openLaptop(
+    WidgetTester tester, {
+    Map<Setting, Object?> held = const {},
+  }) async {
+    await openLaptopPage(tester, held: held);
     await tester.tap(find.text("Settings"));
     await settleIo(tester);
     expect(find.byType(PairedDeviceSettingsPage), findsOneWidget);
   }
+
+  testWidgets("its settings stay closed while the pair does not sync them", (
+    tester,
+  ) async {
+    await openLaptopPage(tester, syncs: false);
+
+    expect(
+      find.text("Shown once this device and Laptop sync their settings."),
+      findsOneWidget,
+    );
+    await tester.tap(find.text("Settings"));
+    await settleIo(tester);
+    expect(find.byType(PairedDeviceSettingsPage), findsNothing);
+  });
 
   Future<void> openLlm(WidgetTester tester) async {
     await tester.tap(find.text("LLMs"));
@@ -138,6 +168,7 @@ void main() {
     await scrollTo(tester, find.text("Delete chats after"));
 
     // environment never leaves its device; the section beside it is shared.
+    expect(find.text("Delete chats after"), findsOneWidget);
     expect(find.text("Environment"), findsNothing);
   });
 

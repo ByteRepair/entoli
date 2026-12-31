@@ -30,6 +30,9 @@ class _Nodes {
   final writes = <Setting>[];
   final renewals = <Setting>[];
 
+  /// Run as a write starts, while the merge making it waits on it.
+  void Function(Setting setting)? onWrite;
+
   /// A node over each item-merged setting, as the driver binds them.
   Map<Setting, SyncedNode> get bound => {
     for (final setting in SettingKeys.itemMerged) setting: _Node(this, setting),
@@ -42,6 +45,7 @@ class _Nodes {
 
   Future<void> write(Setting setting, SyncedItems incoming) async {
     writes.add(setting);
+    onWrite?.call(setting);
     // A device that does not sync its servers keeps its own.
     if (setting == SettingKeys.mcpServers &&
         !incoming.containsKey(SyncedMcpServers.optedIn)) {
@@ -350,6 +354,56 @@ void main() {
     });
     expect(sameSyncedItems(a.nodes.items, b.nodes.items), isTrue);
   });
+
+  test("an edit made here while a merge writes is not undone by it", () async {
+    a.nodes.items = {
+      ...a.nodes.items,
+      SyncedProfile.item: const Profile(name: "Ann").toJson(),
+    };
+    await joined();
+    const edited = Profile(name: "Ann", profession: "PhD student");
+    b.nodes.onWrite = (setting) {
+      if (setting != SettingKeys.llmProviders) return;
+      b.nodes.onWrite = null;
+      b.nodes.items = {...b.nodes.items, SyncedProfile.item: edited.toJson()};
+      b.sync.changed();
+    };
+    a.nodes.items = {
+      ...a.nodes.items,
+      "provider:x": {"name": "X", "baseUrl": "https://x.example", "key": "new"},
+    };
+    a.sync.changed();
+    await settle();
+    expect(b.nodes.items[SyncedProfile.item], edited.toJson());
+    expect(a.nodes.items[SyncedProfile.item], edited.toJson());
+    expect(a.nodes.items["provider:x"]?["key"], "new");
+  });
+
+  test(
+    "a reply to an offer a disconnect dropped does not undo a newer edit",
+    () async {
+      a.nodes.items = {
+        ...a.nodes.items,
+        SyncedProfile.item: const Profile(name: "Old name").toJson(),
+      };
+      await joined();
+      final stale = pair
+          .offersOf("B")
+          .lastWhere(
+            (o) => o.reply && o.fields.containsKey(SettingKeys.profile.key),
+          );
+      a.nodes.items = {
+        ...a.nodes.items,
+        SyncedProfile.item: const Profile(name: "Ann").toJson(),
+      };
+      a.sync.changed();
+      await settle();
+      expect(b.nodes.items[SyncedProfile.item], {"name": "Ann"});
+
+      await a.sync.received("B", stale);
+      expect(a.nodes.items[SyncedProfile.item], {"name": "Ann"});
+    },
+  );
 
   test("a conflict goes to the winner", () async {
     await joined();

@@ -201,7 +201,8 @@ class SettingsRepo {
         final now = held.stampOf(setting.key);
         // This device's own last write is not a change to refuse over.
         if (now != read && now?.by != data.deviceId) {
-          return "${setting.key} changed on $device since this page was read";
+          final named = data.remoteWriter?.named(device!) ?? device;
+          return "${setting.key} changed on $named since this page was read";
         }
       } else {
         // Nothing was read from there: the write stands as what the owner
@@ -226,14 +227,13 @@ class SettingsRepo {
 
   String? _remoteRefusal(Setting setting, SettingAddress at) {
     final device = at.origin.deviceId!;
-    if (writeRefusal(setting, scope: at.scope, owner: device)
+    final writer = data.remoteWriter;
+    final named = writer?.named(device) ?? device;
+    if (writeRefusal(setting, scope: at.scope, owner: named)
         case final refused?) {
       return refused;
     }
-    final writer = data.remoteWriter;
-    if (!data.isConnected(at.origin)) {
-      return "${writer?.named(device) ?? device} is not connected";
-    }
+    if (!data.isConnected(at.origin)) return "$named is not connected";
     if (writer == null) return "$device cannot be written to";
     return null;
   }

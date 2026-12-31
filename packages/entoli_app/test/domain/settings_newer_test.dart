@@ -43,6 +43,19 @@ void main() {
     expect(merge(ours.doc, theirs.doc), isFalse, reason: "taken already");
   });
 
+  test("a change in the millisecond the draft was read still counts", () {
+    at(1, () {
+      final held = ProjectSettings(turnMaxSteps: 20);
+      final draft = held.copy()..turnMaxSteps = 40;
+
+      expect(draft.doc.changedSinceRead(SettingKeys.turnMaxSteps.key), isTrue);
+      expect(
+        draft.doc.stampOf(SettingKeys.turnMaxSteps.key)!.at,
+        greaterThan(held.doc.stampOf(SettingKeys.turnMaxSteps.key)!.at),
+      );
+    });
+  });
+
   test("what was never changed gives way only where it yields", () {
     final ours = ProjectSettings.fromJson({"turnMaxSteps": 20});
     final theirs = ProjectSettings.fromJson({"turnMaxSteps": 40});

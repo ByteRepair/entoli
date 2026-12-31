@@ -823,6 +823,9 @@ class AppSettingsNotifier extends _DocumentNotifier<AppSettings> {
         assignRole(s, defaultRole, (providerId: provider.id, modelId: null));
       }
     });
+    // A key is kept outside the document, so changing only it moves nothing
+    // the store's watch would offer.
+    if (setKey != null) ref.read(settingsSyncProvider)?.changed();
     ref.invalidate(availableModelsProvider);
   }
 
@@ -1090,6 +1093,10 @@ final showCommandChipsProvider = Provider<bool>(
 final appSecretsProvider = Provider<AppSecrets>(
   (ref) => throw UnimplementedError(),
 );
+
+/// The hub's [SettingsSync], where the app has a hub: `main` binds it, and
+/// a shell without one asks nothing.
+final settingsSyncProvider = Provider<SettingsSync?>((ref) => null);
 
 typedef KeyCheck =
     Future<bool> Function(LlmProviderConfig config, String apiKey);

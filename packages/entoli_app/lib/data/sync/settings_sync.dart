@@ -92,6 +92,10 @@ class SettingsSync {
 
   final _live = <String>{};
 
+  /// Peers unpaired here: an offer still queued from the old connection
+  /// would write their replica back after it was forgotten.
+  final _forgotten = <String>{};
+
   /// Each pair's state as the ledger holds it, read once: this is its only
   /// writer.
   final _states = <String, SettingsPairState>{};
@@ -160,6 +164,7 @@ class SettingsSync {
 
   /// [peerId] is up: it is told what this device has, or asked to choose.
   Future<void> greet(String peerId) {
+    _forgotten.remove(peerId);
     _live.add(peerId);
     return _unattended(peerId, () async {
       await _state(peerId);
@@ -191,6 +196,7 @@ class SettingsSync {
       });
 
   Future<void> forget(String peerId) => _serial(peerId, () async {
+    _forgotten.add(peerId);
     await ledger.forget(peerId);
     _states.remove(peerId);
     precedences.value = {...precedences.value}..remove(peerId);
@@ -305,6 +311,10 @@ class SettingsSync {
 
   Future<void> received(String peerId, SyncDataOffer offer) =>
       _serial(peerId, () async {
+        if (_forgotten.contains(peerId)) {
+          logFailure("sync", "an offer from $peerId after it was unpaired");
+          return;
+        }
         // A project's or a chat's settings are its home device's: they
         // travel from the pairing on, whatever the pair chose about
         // conflicting edits to the app's own, and none is ever a reply. The
@@ -323,7 +333,7 @@ class SettingsSync {
         final state = await _state(peerId);
         // Only a reply answers an offer of this device's; the document offers
         // go the other way.
-        final offered = offer.reply ? _sent.remove(peerId) : null;
+        final offered = offer.reply ? _sent[peerId] : null;
         final theirs = await _fresh(peerId, offer.precedence);
         if (_decide(
           peerId,
@@ -347,11 +357,18 @@ class SettingsSync {
           if (!offer.reply) await _offer(peerId);
           return;
         }
-        await _landing(
-          () => offer.reply
-              ? _replied(data, peerId, state, offer, offered)
-              : _answer(data, peerId, state, offer),
-        );
+        if (!offer.reply) {
+          await _landing(() => _answer(data, peerId, state, offer));
+        } else if (offered != null) {
+          // Taken only by a reply merged: one made before the pair synced
+          // leaves the offer out for the reply that answers it.
+          _sent.remove(peerId);
+          await _landing(() => _replied(data, peerId, state, offer, offered));
+        }
+        // Otherwise it answers an offer a disconnect or a new choice dropped:
+        // merged against the base agreed since, it would read as the peer's
+        // edit and undo this device's newer one. The greet or choice that
+        // followed has offered again.
       });
 
   /// A project's settings or a chat's meta, as the device it belongs to sent
@@ -531,7 +548,7 @@ class SettingsSync {
     String peerId,
     SettingsPairState state,
     SyncDataOffer offer,
-    MergeBase? offered,
+    MergeBase offered,
   ) async {
     final localWins = state.precedence!.winner == selfId;
     // The reply is this device's document as the pair settled it: only what
@@ -544,7 +561,7 @@ class SettingsSync {
       state,
       offer.fields,
       localWins: localWins,
-      base: offered ?? state.base,
+      base: offered,
       agreedIsTheirs: true,
     );
     final own = _ownDoc(data);
@@ -565,10 +582,14 @@ class SettingsSync {
       _serial(peerId, () async {
         String? refused;
         try {
-          // What the write changed is offered once, after it has landed.
-          await _landing(() async {
-            refused = await _applyWrite(peerId, write);
-          });
+          if (_forgotten.contains(peerId)) {
+            refused = "this device unpaired it";
+          } else {
+            // What the write changed is offered once, after it has landed.
+            await _landing(() async {
+              refused = await _applyWrite(peerId, write);
+            });
+          }
         } catch (e) {
           logFailure(
             "sync",
@@ -644,10 +665,12 @@ class SettingsSync {
     if (scope == SettingScope.app) {
       await land();
     } else if (!await inDocumentTurn(at, land)) {
-      return switch (scope) {
-        SettingScope.chat => "$chat is not a chat on this device",
-        _ => "${project ?? "the default project"} is not a project here",
-      };
+      if (scope != SettingScope.chat) {
+        return "${project ?? "the default project"} is not a project here";
+      }
+      return await projectOf(chat!) == null
+          ? "$chat is not a chat on this device"
+          : "$chat moved since the write was sent; read it again";
     }
     if (refused != null) return refused;
     if (write.fields.isEmpty) return null;

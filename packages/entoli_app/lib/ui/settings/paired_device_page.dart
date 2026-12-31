@@ -185,15 +185,27 @@ class _PairedDevicePageState extends ConsumerState<PairedDevicePage> {
           describeFire(device.addedAt, DateTime.now(), context.tr),
         ),
       ),
-      OpenerRow(
-        icon: Icons.tune,
-        title: context.tr.common.settings,
-        subtitle: context.tr.devices.settingsOf(name: name),
-        onTap: () => openPairedDeviceSettings(
-          context,
-          deviceId: widget.deviceId,
-          name: name,
-        ),
+      // The pair's app settings are shared, and so writable, only where it
+      // chose to sync them.
+      ValueListenableBuilder(
+        valueListenable: hub.settingsSync.precedences,
+        builder: (context, precedences, _) {
+          final syncs = precedences[widget.deviceId]?.syncs ?? false;
+          return OpenerRow(
+            icon: Icons.tune,
+            title: context.tr.common.settings,
+            subtitle: syncs
+                ? context.tr.devices.settingsOf(name: name)
+                : context.tr.devices.settingsNeedSync(name: name),
+            onTap: syncs
+                ? () => openPairedDeviceSettings(
+                    context,
+                    deviceId: widget.deviceId,
+                    name: name,
+                  )
+                : null,
+          );
+        },
       ),
       const Divider(),
       SectionHeader(

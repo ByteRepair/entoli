@@ -297,10 +297,6 @@ class SettingsSyncDriver {
   }
 }
 
-/// The hub's [SettingsSync], where the app has a hub: `main` binds it, and
-/// a shell without one asks nothing.
-final settingsSyncProvider = Provider<SettingsSync?>((ref) => null);
-
 final settingsSyncDriverProvider = Provider<SettingsSyncDriver>((ref) {
   final driver = SettingsSyncDriver(
     ref,

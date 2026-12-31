@@ -13,7 +13,9 @@ class OpenerRow extends StatelessWidget {
   });
 
   final String title;
-  final VoidCallback onTap;
+
+  /// Null draws the row disabled.
+  final VoidCallback? onTap;
   final IconData? icon;
   final String? subtitle;
   final String? label;
@@ -34,6 +36,7 @@ class OpenerRow extends StatelessWidget {
           const Icon(Icons.chevron_right),
         ],
       ),
+      enabled: onTap != null,
       onTap: onTap,
     );
   }

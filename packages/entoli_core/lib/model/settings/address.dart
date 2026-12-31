@@ -1,3 +1,4 @@
+import "../project.dart" show defaultProjectDir;
 import "origin.dart";
 import "setting.dart" show SettingScope;
 
@@ -9,7 +10,7 @@ import "setting.dart" show SettingScope;
 /// this one's.
 final class SettingAddress {
   const SettingAddress(this.origin, this.scope, {String? project, this.chat})
-    : project = project == _defaultDir ? null : project;
+    : project = project == defaultProjectDir ? null : project;
 
   const SettingAddress.app(this.origin)
     : scope = SettingScope.app,
@@ -18,16 +19,12 @@ final class SettingAddress {
 
   const SettingAddress.project(this.origin, {String? project})
     : scope = SettingScope.project,
-      project = project == _defaultDir ? null : project,
+      project = project == defaultProjectDir ? null : project,
       chat = null;
 
   const SettingAddress.chat(this.origin, String this.chat, {String? project})
     : scope = SettingScope.chat,
-      project = project == _defaultDir ? null : project;
-
-  /// `defaultProjectDir`, which a peer may send for the default project:
-  /// null and it are one document.
-  static const _defaultDir = "default";
+      project = project == defaultProjectDir ? null : project;
 
   final SettingsOrigin origin;
   final SettingScope scope;

@@ -423,10 +423,11 @@ class SettingsDocument {
         (root && setting is DefaultedSetting<T> && value == setting.fallback);
     final to = unset ? null : setting.codec.encode(value);
     if (_tracking && !_deep.equals(to, _json[setting.key])) {
-      _modified[setting.key] = Stamp(
-        at: clock.now().millisecondsSinceEpoch,
-        by: by,
-      );
+      // Later than the stamp it replaces even within one millisecond: a
+      // draft tells its changes by stamp, so an equal one would be dropped.
+      final was = _modified[setting.key]?.at ?? 0;
+      final now = clock.now().millisecondsSinceEpoch;
+      _modified[setting.key] = Stamp(at: now > was ? now : was + 1, by: by);
     }
     _store(setting.key, to);
   }

@@ -1302,6 +1302,25 @@ void main() {
       expect(await repo.listProjects(), isNot(contains("work")));
     });
 
+    test("a project's settings written after its delete do not make it "
+        "again", () async {
+      await chatWithMeta();
+      await repo.deleteProject("work");
+
+      expect(
+        await repo.putProjectSettings("work", {SettingKeys.citations: false}),
+        "work is no longer a project here",
+      );
+      await expectLater(
+        repo.saveProjectSettings("work", ProjectSettings()),
+        throwsA(isA<RemoteWriteFailed>()),
+      );
+      expect(
+        Directory(config.projectDir(project: "work")).existsSync(),
+        isFalse,
+      );
+    });
+
     test("a save racing a move lands with the chat where it went", () async {
       final (id, _) = await chatWithMeta();
       final releaseSave = store.holdNext();

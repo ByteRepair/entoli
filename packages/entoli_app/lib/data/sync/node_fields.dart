@@ -1,3 +1,4 @@
+import "package:collection/collection.dart";
 import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/settings/setting.dart";
 import "package:entoli_core/model/settings/settings_merge.dart";
@@ -63,22 +64,18 @@ class NodeFields {
 
   /// The item-merged settings [fields] carry written into [replica], the copy
   /// kept of the device they came from, in the shape that device's own
-  /// document keeps them, so a replica answers what its owner shares. Whether
-  /// the replica changed.
-  bool mergeReplica(SettingsDocument replica, WireFields fields) {
+  /// document keeps them, so a replica answers what its owner shares.
+  void mergeReplica(SettingsDocument replica, WireFields fields) {
     final bound = nodes;
-    if (bound == null) return false;
-    var changed = false;
+    if (bound == null) return;
     for (final setting in _settings) {
       final field = fields[setting.key];
       if (field == null) continue;
       for (final MapEntry(:key, :value)
           in bound[setting]!.replicaFields(_itemFields(field["v"])).entries) {
-        final item = {...field, "v": value};
-        changed |= mergeField(replica, key, item, localWins: false);
+        mergeField(replica, key, {...field, "v": value}, localWins: false);
       }
     }
-    return changed;
   }
 
   /// Merges the item-merged settings an offer carried with this device's and
@@ -130,7 +127,16 @@ class NodeFields {
     );
     for (final setting in _settings) {
       if (!shared[setting.key]!) continue;
-      await bound[setting]!.write(_itemsOf(items, setting), replaced: replaced);
+      final node = bound[setting]!;
+      // The writes before this one awaited: an edit made here meanwhile is
+      // newer than the merge, and goes out in the offer it makes.
+      if (!const DeepCollectionEquality().equals(
+        node.read(),
+        localByKey[setting.key],
+      )) {
+        continue;
+      }
+      await node.write(_itemsOf(items, setting), replaced: replaced);
     }
     for (final setting in renewed) {
       await bound[setting]!.renewed();

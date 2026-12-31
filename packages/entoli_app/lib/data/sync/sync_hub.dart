@@ -100,11 +100,7 @@ class SyncHub implements ArtifactBytes, RemoteWriter {
           },
       chatProject: (chatId) async => await _host.repo?.projectOf(chatId),
       inDocumentTurn: (at, write) async =>
-          await _host.repo?.inDocumentTurn(at, () async {
-            await write();
-            return true;
-          }) ??
-          false,
+          await _host.repo?.inDocumentTurn(at, write) ?? false,
       written: _documentWritten,
     );
     _signaling = SyncPairing(

@@ -1,4 +1,5 @@
-import "package:entoli_core/model/chat_repository.dart" show RemoteWriteFailed;
+import "package:entoli_core/model/chat_repository.dart"
+    show ChatRepository, RemoteWriteFailed;
 import "package:entoli_core/model/project.dart" show ProjectRef;
 import "package:entoli_core/model/settings/address.dart";
 import "package:entoli_core/model/settings/origin.dart";
@@ -55,8 +56,8 @@ final class ChatAddress extends ScopeAddress {
   final void Function() onChange;
 }
 
-/// A level reads only its own document; what it inherits is its [parent]'s
-/// answer. Every level of one chain is on the same device, [origin].
+/// One level of the page being built; what it inherits is the repository's
+/// chain from it. Every level of one chain is on the same device, [origin].
 sealed class SettingsScope {
   SettingsScope(this.repo, this.origin);
 
@@ -144,7 +145,13 @@ final class AppScope extends SettingsScope {
 /// hold — the sandbox, the rules — a project other than the default inherits
 /// from the default project's ([SettingsRepo.inherited]).
 final class ProjectScope extends SettingsScope {
-  ProjectScope(super.repo, super.origin, this.project, this.parent);
+  ProjectScope(
+    super.repo,
+    super.origin,
+    this.project,
+    this.parent, {
+    this.chats,
+  });
 
   /// Null is the default project.
   @override
@@ -153,8 +160,20 @@ final class ProjectScope extends SettingsScope {
   @override
   final AppScope parent;
 
+  /// Where this device's own project is written, in the project's turn.
+  final ChatRepository? chats;
+
   @override
   SettingScope get level => SettingScope.project;
+
+  @override
+  Future<void> writeAll(Map<Setting, Object?> values) async {
+    final chats = this.chats;
+    if (chats == null || !origin.isHere) return super.writeAll(values);
+    if (await chats.putProjectSettings(project, values) case final reason?) {
+      throw RemoteWriteFailed(reason);
+    }
+  }
 }
 
 /// A chat's `meta.json` as it is being edited: written here as the page
@@ -257,5 +276,11 @@ ProjectScope _projectScope(
   _watch(reader, origin, SettingScope.project, project: project);
   // What only projects hold, a project inherits from the default's.
   if (project != null) _watch(reader, origin, SettingScope.project);
-  return ProjectScope(reader.read(settingsRepoProvider), origin, project, app);
+  return ProjectScope(
+    reader.read(settingsRepoProvider),
+    origin,
+    project,
+    app,
+    chats: origin.isHere ? reader.read(chatRepositoryProvider) : null,
+  );
 }

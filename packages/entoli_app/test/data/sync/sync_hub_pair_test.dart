@@ -2403,7 +2403,7 @@ void main() {
             isA<RemoteWriteFailed>().having(
               (e) => e.reason,
               "reason",
-              contains("approveMode is ${home.identity.id}'s own"),
+              contains("(${home.identity.id})'s own"),
             ),
           ),
         );

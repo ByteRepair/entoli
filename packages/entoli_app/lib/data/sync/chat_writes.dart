@@ -92,7 +92,8 @@ class ChatWrites implements RemoteChats, SyncFeature {
       ),
     );
     if (refused != null) {
-      throw RemoteWriteFailed("$name refused the change: $refused.");
+      // The refusal already names the device.
+      throw RemoteWriteFailed("$refused.");
     }
   }
 
