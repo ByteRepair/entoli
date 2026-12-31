@@ -79,6 +79,8 @@ import "package:entoli_core/model/trigger.dart";
 import "package:entoli_core/model/shell.dart";
 import "package:entoli_core/model/temp_chat_ttl.dart";
 import "package:entoli_core/model/voice.dart";
+import "package:entoli_core/model/voice_model.dart"
+    show VoiceEngine, sherpaEngines;
 import "package:entoli_core/model/project.dart" show ProjectRef;
 import "package:entoli_app/data/builtin/llm/providers/presets.dart"
     show CliProvider, llmProviderPresets;
@@ -169,7 +171,10 @@ class TestApp {
     List<Trigger> triggers = const [],
     Set<String> voiceModels = const {},
     NativeVoiceEngines nativeVoice = NativeVoiceEngines.none,
-    bool tinyAsr = true,
+    Set<VoiceEngine> voiceEngines = const {
+      ...sherpaEngines,
+      VoiceEngine.tinyasr,
+    },
     bool assistantGesture = true,
     Set<String> linuxes = const {},
     LinuxHost linuxHost = const NoLinux(),
@@ -360,7 +365,7 @@ class TestApp {
           if (showAdvanced != null)
             showAdvancedProvider.overrideWithValue(showAdvanced),
           voiceProvider.overrideWithValue(speech),
-          hasTinyAsrProvider.overrideWithValue(tinyAsr),
+          voiceEnginesProvider.overrideWithValue(voiceEngines),
           liveDevicesProvider.overrideWithValue(liveDevices),
           voiceModelStoreProvider.overrideWithValue(models),
           // Seeded the way the app seeds it, before the first frame: see

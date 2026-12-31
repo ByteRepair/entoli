@@ -131,7 +131,10 @@ void main() {
   testWidgets("a build without TinyASR offers only its installed packs", (
     tester,
   ) async {
-    app = TestApp.create(tinyAsr: false, voiceModels: {"tinyasr-el"});
+    app = TestApp.create(
+      voiceEngines: sherpaEngines,
+      voiceModels: {"tinyasr-el"},
+    );
     await pumpOnDevice(tester);
     await scrollTo(tester, find.text("Whisper small"));
 
@@ -143,7 +146,7 @@ void main() {
 
   test("a build without TinyASR neither defaults to nor offers a pack", () {
     app = TestApp.create(
-      tinyAsr: false,
+      voiceEngines: sherpaEngines,
       voiceModels: {defaultTinyAsr.id, "whisper-tiny"},
     );
     final onDevice = app.container.read(onDeviceModelsProvider);

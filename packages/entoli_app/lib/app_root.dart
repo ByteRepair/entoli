@@ -407,7 +407,7 @@ class AppSession {
     // All started before any is awaited: a disk scan, a channel round trip and
     // a file check, and none needs another's answer.
     final scan = voiceModels.installed();
-    final tinyAsr = voice.hasTinyAsr();
+    final runnable = voice.engines();
     final engines = await voice.systemEngines();
     // A sentinel the device can honour is usable on exactly the same terms as
     // a downloaded model, so it goes in the same set — see [InstalledVoiceModels].
@@ -512,7 +512,7 @@ class AppSession {
         appRestartProvider.overrideWithValue(relaunch),
         voiceModelStoreProvider.overrideWithValue(voiceModels),
         voiceProvider.overrideWithValue(voice),
-        hasTinyAsrProvider.overrideWithValue(await tinyAsr),
+        voiceEnginesProvider.overrideWithValue(await runnable),
         liveDevicesProvider.overrideWithValue(platform.createLiveDevices()),
         installedVoiceModelsProvider.overrideWith(
           () => InstalledVoiceModels(installed, system: system),

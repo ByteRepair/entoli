@@ -54,7 +54,10 @@ class SherpaVoice extends Voice {
       "packages/entoli_voice/assets/models/silero_vad.onnx";
 
   @override
-  Future<bool> hasTinyAsr() async => await _locateTinyAsr() != null;
+  Future<Set<VoiceEngine>> engines() async => {
+    ...sherpaEngines,
+    if (await _locateTinyAsr() != null) VoiceEngine.tinyasr,
+  };
 
   @override
   Future<VoiceSession> start({

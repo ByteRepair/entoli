@@ -74,7 +74,7 @@ import "package:entoli_core/model/turn_keep_alive.dart";
 import "package:entoli_core/model/live_voice.dart";
 import "package:entoli_core/model/voice.dart";
 import "package:entoli_core/model/voice_model.dart"
-    show VoiceEngine, VoiceModel, voiceModelById;
+    show VoiceEngine, VoiceModel, sherpaEngines, voiceModelById;
 import "package:entoli_core/model/voice_model_store.dart";
 import "package:entoli_core/model/workspace.dart" show Workspace;
 export "package:entoli_core/transcript/handoff.dart";
@@ -159,14 +159,15 @@ final appRestartProvider = Provider<AppRestart>(
 );
 final voiceProvider = Provider<Voice>((ref) => throw UnimplementedError());
 
-/// [Voice.hasTinyAsr], asked once at startup: a file check, the library itself
+/// [Voice.engines], asked once at startup: a file check, TinyASR's library
 /// loading only when a pack listens.
-final hasTinyAsrProvider = Provider<bool>((ref) => false);
+final voiceEnginesProvider = Provider<Set<VoiceEngine>>((ref) => sherpaEngines);
 
-/// Whether this build can run a voice model: a TinyASR pack needs the library.
+/// Whether this build can run a voice model: a system sentinel is the
+/// probe's to answer, a downloaded one needs its engine.
 final voiceModelRunsProvider = Provider<bool Function(VoiceModel)>((ref) {
-  final tinyAsr = ref.watch(hasTinyAsrProvider);
-  return (m) => tinyAsr || m.engine != VoiceEngine.tinyasr;
+  final engines = ref.watch(voiceEnginesProvider);
+  return (m) => m.isNative || engines.contains(m.engine);
 });
 
 final liveDevicesProvider = Provider<LiveDevices>(

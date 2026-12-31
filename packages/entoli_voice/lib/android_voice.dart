@@ -29,7 +29,7 @@ class AndroidVoice extends Voice {
   bool get hasEngineInstalls => true;
 
   @override
-  Future<bool> hasTinyAsr() => _sherpa.hasTinyAsr();
+  Future<Set<VoiceEngine>> engines() => _sherpa.engines();
 
   @override
   Future<NativeVoiceEngines> systemEngines() => probeNativeEngines();

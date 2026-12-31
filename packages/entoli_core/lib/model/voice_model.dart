@@ -822,6 +822,16 @@ final macosSpeech = SpeechModel(
   downloads: [],
 );
 
+/// The engines sherpa-onnx runs, which every build with the catalog carries.
+const sherpaEngines = {
+  VoiceEngine.whisper,
+  VoiceEngine.moonshine,
+  VoiceEngine.senseVoice,
+  VoiceEngine.vits,
+  VoiceEngine.kokoro,
+  VoiceEngine.kitten,
+};
+
 /// The engines that are a platform's own rather than sherpa's.
 const _systemEngines = {
   VoiceEngine.androidRecognition,
