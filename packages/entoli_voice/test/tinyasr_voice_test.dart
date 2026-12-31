@@ -65,7 +65,7 @@ void main() {
         locateTinyAsr: () async => "/nowhere/libtinyasr.dylib",
       );
       try {
-        await here.listener(HearOnDevice(TinyAsrModel(const [])));
+        await here.listener(HearOnDevice(tinyAsrLid));
       } on LiveFailure catch (e) {
         expect(e.message.english, contains("not downloaded"));
         expect(process.spawned, isEmpty);

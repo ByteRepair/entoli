@@ -5,6 +5,7 @@ import "dart:isolate";
 import "package:archive/archive.dart";
 import "package:path/path.dart" as p;
 import "package:entoli_core/model/download.dart";
+import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/model_records.dart";
 import "package:entoli_core/model/voice_model.dart";
 import "package:entoli_core/model/voice_model_store.dart";
@@ -36,13 +37,74 @@ class FileVoiceModelStore extends VoiceModelStore
   @override
   Map<String, Object?> encode(VoiceModel model) => model.toJson();
 
-  /// The catalog's entry while it lists the id, so its fixes, new files and
-  /// translated text reach installs; the record only once it is dropped.
+  /// The catalog's entry while it lists the id, so its fixes, new files,
+  /// translated text and a pack's declared languages reach installs; the record
+  /// only once it is dropped.
   @override
   VoiceModel decode(Object? json, String directory) {
     final record = (json! as Map).cast<String, Object?>();
-    return voiceModelById(record["id"] as String?) ??
+    final id = record["id"] as String?;
+    return (id == null ? null : catalogOrLegacyVoiceModel(id)) ??
         VoiceModel.fromJson(record);
+  }
+
+  bool _settled = false;
+
+  /// Settled before the scan: once a lid is installed with no pack beside it,
+  /// the list should not carry it.
+  @override
+  Set<String> rescan() {
+    _settleLid();
+    return super.rescan();
+  }
+
+  /// Packs installed before tinylid was the model's one file each kept a copy
+  /// beside their `.tzf`: keep one in `stt/tinyasr/` and drop the rest. And a
+  /// shared lid with no whole pack beside it — a first pack cancelled after it
+  /// landed — goes.
+  void _settleLid() {
+    if (_settled) return;
+    final stt = Directory(p.join(root, "stt"));
+    if (!stt.existsSync()) return;
+    try {
+      bool whole(String dir, String file) =>
+          File(p.join(dir, ModelRecords.marker)).existsSync() &&
+          File(p.join(dir, file)).existsSync();
+      final packs = [
+        for (final dir in stt.listSync().whereType<Directory>())
+          if (p.basename(dir.path).startsWith("tinyasr-")) dir,
+      ];
+      final model = Directory(p.join(stt.path, tinyAsrModelId));
+      final shared = whole(model.path, TinyAsrModel.lidFile);
+      if (packs.isEmpty) {
+        if (shared) model.deleteSync(recursive: true);
+        _settled = true;
+        return;
+      }
+      // Only an installed pack's copy is whole; a killed download's is not.
+      final copies = [
+        for (final dir in packs)
+          if (whole(dir.path, TinyAsrModel.lidFile))
+            File(p.join(dir.path, TinyAsrModel.lidFile)),
+      ];
+      if (copies.isEmpty) {
+        _settled = true;
+        return;
+      }
+      if (!shared) {
+        if (model.existsSync()) model.deleteSync(recursive: true);
+        model.createSync(recursive: true);
+        copies.first.renameSync(p.join(model.path, TinyAsrModel.lidFile));
+        // The record is the scan's to write: a marker is all it needs.
+        File(p.join(model.path, ModelRecords.marker)).writeAsStringSync("");
+      }
+      for (final copy in copies.skip(shared ? 0 : 1)) {
+        copy.deleteSync();
+      }
+      _settled = true;
+    } catch (e) {
+      logFailure("voice", "could not settle TinyASR's tinylid", e);
+    }
   }
 
   @override

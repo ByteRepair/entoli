@@ -8,19 +8,24 @@ entry is a line there and, for a new family, a case in `sherpa_workers.dart`.
 
 **Recognition is TinyASR first, Whisper small beside it.** TinyASR
 (`packages/entoli_tinyasr/`) is Telegram's streaming Zipformer: 38 INT4
-language packs, 30 to 40 MB each, from one language to six. The catalog offers
+language packs, 30 to 40 MB each, from one language to twelve. The catalog offers
 **one TinyASR model**, built over whichever packs are installed:
 `TinyAsrPack` is a download and a record, never a served model, and On-device
 settings draws the packs as one expandable group under the model's own row.
-The voice language field lists the languages the installed packs cover. A pack
-hears **one language per session**: `voiceLanguage` where set (`languageIn` in
-`tinyasr_voice.dart`), else what tinylid hears — over the union of every
-installed pack's languages, loading the pack that covers the winner — else the
-device's language, else a pack's first. tinylid is asked over the packs'
-filename codes, not the script variants a `.tzf` declares, so a variant such
-as `no-Nynorsk` or `sr_latn` is heard with its language's first model. Every
-pack fetches `tinylid.bin`, 4 MB, beside its `.tzf`; installing several still
-keeps a copy each. Whisper small is
+A pack's languages are **what its `.tzf` declares** (TZF3's text settings,
+pinned in the catalog where they say more than the pack's name: `uz-Latn`,
+`uz-Cyrl`, `zh-Hans`, `zh-Hant`, `no-Nynorsk`, `sr_latn`, the Arabic dialects),
+not the name split; its row names each language once. The voice language field
+lists every declared code the installed packs cover, so a script variant or
+dialect is pickable. A pack hears **one language per session**: `voiceLanguage`
+where set (`languageIn` in `tinyasr_voice.dart`), else what tinylid hears —
+over the union of every installed pack's declared languages, loading the pack
+that declares the winner and opening the session in that exact code — else the
+device's language, else a pack's first. tinylid is **one file the model owns**,
+`stt/tinyasr/tinylid.bin` (4 MB): the first pack installed fetches it and the
+rest share it, and deleting the last pack deletes it. Packs installed before
+that each kept a copy beside their `.tzf`; the store adopts one into the model's
+directory and drops the others on its first scan. Whisper small is
 the one fallback: any of 99 languages, unasked, at five times the size. Whisper
 tiny and base, Moonshine and SenseVoice are no longer offered; one installed
 runs from its record (see "Where the models live" in `AGENTS.md`), so a pick of

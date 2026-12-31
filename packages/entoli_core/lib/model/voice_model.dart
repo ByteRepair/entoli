@@ -160,11 +160,13 @@ sealed class VoiceModel {
   /// The catalog's own words for [languageCodes], where it has some.
   final Phrase? _languages;
 
+  /// What it hears or speaks, as prose: the catalog's words, or the endonyms
+  /// of [languageCodes] once per language.
   Phrase get languages =>
       _languages ??
       switch (languageCodes) {
         null => Phrase((tr) => tr.catalog.languages99),
-        final codes => Verbatim(codes.map(TinyAsrPack.endonym).join(", ")),
+        final codes => Verbatim(tinyAsrNames(codes)),
       };
 
   /// Whether the row wears the multilingual badge. Read off the model rather
@@ -229,11 +231,15 @@ sealed class VoiceModel {
     ];
     String? file(String key) => json[key] as String?;
     return switch (engine) {
-      VoiceEngine.tinyasr => TinyAsrPack(
-        json["pack"] as String,
-        bytes: downloads.first.bytes,
-        withLid: downloads.length > 1,
-      ),
+      VoiceEngine.tinyasr => switch (json["pack"]) {
+        final String pack => TinyAsrPack(
+          pack,
+          bytes: downloads.first.bytes,
+          languages: codes,
+        ),
+        _ when id == tinyAsrModelId => tinyAsrLid,
+        _ => throw const FormatException("a TinyASR record names no pack"),
+      },
       VoiceEngine.whisper ||
       VoiceEngine.moonshine ||
       VoiceEngine.senseVoice => RecognitionModel(
@@ -341,27 +347,38 @@ class RecognitionModel extends VoiceModel {
 /// a directory of its own; [TinyAsrModel] is the model the backend and the
 /// pickers see, built over whichever packs are installed.
 ///
-/// [codes] are the pack's name split, which is enough to show and to choose
-/// by; the file's own list, which can add script variants (`uz-Cyrl`,
-/// `ku-Sorani`), is what [languageFor] is asked against once it is loaded.
+/// [codes] are the languages the file itself names (TZF3's text settings),
+/// which include script variants and dialects the pack's name does not
+/// (`uz-Cyrl`, `no-Nynorsk`, `ar-EG`); a pack the catalog does not list falls
+/// back to its name split.
 class TinyAsrPack extends RecognitionModel {
-  TinyAsrPack(this.pack, {required int bytes, bool withLid = true})
+  factory TinyAsrPack(
+    String pack, {
+    required int bytes,
+    Iterable<String>? languages,
+  }) {
+    final codes = List<String>.unmodifiable(languages ?? pack.split("-"));
+    return TinyAsrPack._(pack, bytes, codes);
+  }
+
+  TinyAsrPack._(this.pack, int bytes, List<String> codes)
     : super(
         id: "tinyasr-$pack",
         name: "TinyASR $pack",
         engine: VoiceEngine.tinyasr,
-        languageCodes: pack.split("-"),
-        multilingual: pack.contains("-"),
+        languageCodes: codes,
+        multilingual: tinyAsrManyLanguages(codes),
         licence: "Apache-2.0",
         tokens: "",
         downloads: [
           VoiceGzip(url: "$_tinyAsr/models/$pack.tzf.gz", bytes: bytes),
-          if (withLid) _lidDownload,
         ],
       );
 
   final String pack;
-  late final List<String> codes = List.unmodifiable(pack.split("-"));
+
+  /// The languages the pack hears, as its `.tzf` declares them.
+  List<String> get codes => languageCodes!;
 
   /// The rest is the pack's name and the pinned release's.
   @override
@@ -371,29 +388,19 @@ class TinyAsrPack extends RecognitionModel {
   String get file => (downloads.first as VoiceGzip).path;
 
   /// The pack file is what the worker opens, so a directory without it is not
-  /// an install; tinylid is not required, since a record from before it shipped
-  /// with every pack still hears its one language.
+  /// an install.
   @override
   Iterable<String> get requires => [file];
 
-  /// Whether the pack carries tinylid. Every pack installed now does, so
-  /// Detect can hear the languages of any installed set; a single-language
-  /// record from before packs carried it does not.
-  bool get hasLid => downloads.length > 1;
+  @override
+  late final Phrase languages = Verbatim(tinyAsrNames(codes));
 
-  /// tinylid, which picks which language is spoken where no voice language is
-  /// set; null for an older single-language pack record that did not fetch it.
-  String? get lid => hasLid ? _lidDownload.path : null;
-
-  /// About 4 MB beside each pack rather than in every build, iOS's included,
-  /// which runs no TinyASR.
-  static const _lidDownload = VoiceGzip(
-    url: "$_tinyAsr/models/tinylid.bin.gz",
-    bytes: 3877996,
-  );
+  /// [code]'s language without its script or dialect subtag: `uz-Cyrl` is `uz`.
+  static String base(String code) => code.split("-").first.split("_").first;
 
   /// What [code] calls itself, or [code] where the table has no entry.
-  static String endonym(String code) => _endonyms[code] ?? code;
+  static String endonym(String code) =>
+      _endonyms[code] ?? _endonyms[base(code)] ?? code;
 
   /// Which of [codes] to recognize [tag] (BCP-47, or a POSIX locale such as
   /// `en_US.UTF-8`) in: the same code, then one of its language sharing a
@@ -401,18 +408,22 @@ class TinyAsrPack extends RecognitionModel {
   /// where the pack has none of it.
   static String? languageFor(String? tag, List<String> codes) {
     if (tag == null) return null;
-    final asked = tag.split(".").first.replaceAll("_", "-").toLowerCase();
+    String norm(String code) => code.toLowerCase().replaceAll("_", "-");
+    final asked = norm(tag.split(".").first);
     final parts = asked.split("-");
-    String primary(String code) => _sameLanguage[code] ?? code;
+    String primary(String code) {
+      final language = base(code).toLowerCase();
+      return _sameLanguage[language] ?? language;
+    }
+
+    final lang = primary(asked);
     final same = [
       for (final code in codes)
-        if (primary(code.split("-").first.toLowerCase()) ==
-            primary(parts.first))
-          code,
+        if (primary(code) == lang) code,
     ];
-    return same.firstWhereOrNull((c) => c.toLowerCase() == asked) ??
+    return same.firstWhereOrNull((c) => norm(c) == asked) ??
         same.firstWhereOrNull(
-          (c) => c.toLowerCase().split("-").skip(1).any(parts.contains),
+          (c) => norm(c).split("-").skip(1).any(parts.contains),
         ) ??
         same.firstOrNull;
   }
@@ -420,6 +431,20 @@ class TinyAsrPack extends RecognitionModel {
   /// Norwegian is asked for as either written standard.
   static const _sameLanguage = {"nb": "no", "nn": "no"};
 }
+
+/// The languages [codes] cover, once each, as their base codes.
+Iterable<String> tinyAsrBase(Iterable<String> codes) => {
+  for (final code in codes) TinyAsrPack.base(code),
+};
+
+/// The languages [codes] cover, as their own names, once per language.
+String tinyAsrNames(Iterable<String> codes) =>
+    tinyAsrBase(codes).map(TinyAsrPack.endonym).join(", ");
+
+/// Whether [codes] name more than one language. A script variant or dialect is
+/// its language: tinylid knows no variants, so one language has no detection.
+bool tinyAsrManyLanguages(Iterable<String> codes) =>
+    tinyAsrBase(codes).length > 1;
 
 /// The pack to hear [tag] in, from the installed [packs]: a one-language pack
 /// first, then one whose first language matches, then any pack that covers it.
@@ -453,15 +478,21 @@ List<TinyAsrPack> tinyAsrPacksInOrder(Iterable<TinyAsrPack> packs) {
 /// downloads under it, never ids of their own.
 const tinyAsrModelId = "tinyasr";
 
-/// TinyASR as a model: one engine over whichever language packs are installed.
-/// The packs are downloads, not models the backend serves; the language field
-/// lists the languages they cover, and with none chosen the worker runs tinylid
-/// over all of them.
-class TinyAsrModel extends RecognitionModel {
-  factory TinyAsrModel(List<TinyAsrPack> packs) =>
-      TinyAsrModel._(packs, tinyAsrCodesOf(packs));
+/// The one model instance standing for TinyASR's shared file: no packs, and a
+/// directory of its own holding tinylid.
+final tinyAsrLid = TinyAsrModel(const []);
 
-  TinyAsrModel._(this.packs, List<String> codes)
+/// TinyASR as a model: one engine over whichever language packs are installed.
+/// Its directory holds tinylid, the spoken-language identifier every pack
+/// shares: the model's own download, fetched with the first pack and deleted
+/// with the last. The packs are downloads, not models the backend serves; the
+/// language field lists the languages they declare, and with none chosen the
+/// worker runs tinylid over all of them.
+class TinyAsrModel extends RecognitionModel {
+  factory TinyAsrModel(List<TinyAsrPack> packs, {bool hasLid = false}) =>
+      TinyAsrModel._(packs, tinyAsrCodesOf(packs), hasLid);
+
+  TinyAsrModel._(this.packs, List<String> codes, this.hasLid)
     : super(
         id: tinyAsrModelId,
         name: "TinyASR",
@@ -474,20 +505,39 @@ class TinyAsrModel extends RecognitionModel {
         note: Phrase((tr) => tr.catalog.hearsOneLanguageAtATime),
         licence: "Apache-2.0",
         tokens: "",
-        downloads: const [],
+        downloads: const [lidDownload],
       );
 
   /// The packs installed on this device, in catalog order.
   final List<TinyAsrPack> packs;
 
+  /// Whether tinylid is installed: with no language chosen it hears which of
+  /// the packs' languages is spoken.
+  final bool hasLid;
+
+  /// tinylid, about 4 MB beside the packs rather than in every build, iOS's
+  /// included, which runs no TinyASR.
+  static const lidDownload = VoiceGzip(
+    url: "$_tinyAsr/models/tinylid.bin.gz",
+    bytes: 3877996,
+  );
+
+  /// What [lidDownload] lands as, in the model's own directory.
+  static String get lidFile => lidDownload.path;
+
+  @override
+  Iterable<String> get requires => [lidFile];
+
   @override
   late final VoiceLanguageChoice voiceLanguages = () {
     final codes = languageCodes!;
     if (codes.length <= 1) return const NoVoiceLanguages();
+    // One language's script variants and dialects are not a choice tinylid
+    // can hear: it knows no variants, so with one language there is no Detect.
     return ListedVoiceLanguages([
       for (final code in codes)
         VoiceLanguage(tag: code, name: TinyAsrPack.endonym(code)),
-    ], detects: packs.any((p) => p.hasLid));
+    ], detects: hasLid && tinyAsrManyLanguages(codes));
   }();
 }
 
@@ -573,13 +623,36 @@ const _tinyAsr =
 const _whisperSmall = "$_hf/csukuangfj/sherpa-onnx-whisper-small/resolve/main";
 
 /// Every TinyASR language pack, by name with the default first; sizes are the
-/// gzipped files', from the Hugging Face tree at the pinned revision.
+/// gzipped files', from the Hugging Face tree at the pinned revision, and
+/// `languages` are the codes the `.tzf` header declares where they say more
+/// than the pack's name does (its script variants and dialects).
 final tinyAsrPacks = [
   TinyAsrPack("en-ru-uk", bytes: 33400935),
   TinyAsrPack("am", bytes: 36730123),
-  TinyAsrPack("ar", bytes: 31288180),
+  TinyAsrPack(
+    "ar",
+    bytes: 31288180,
+    languages: [
+      "ar",
+      "ar-EG",
+      "ar-Levantine",
+      "ar-Gulf",
+      "ar-IQ",
+      "ar-MA",
+      "ar-DZ",
+      "ar-TN",
+      "ar-LY",
+      "ar-SD",
+      "ar-YE",
+      "ar-MR",
+    ],
+  ),
   TinyAsrPack("be", bytes: 36771925),
-  TinyAsrPack("bg-sr-hr-bs-sl-mk", bytes: 36792910),
+  TinyAsrPack(
+    "bg-sr-hr-bs-sl-mk",
+    bytes: 36792910,
+    languages: ["bg", "sr", "sr_latn", "hr", "bs", "sl", "mk"],
+  ),
   TinyAsrPack("bn", bytes: 35834382),
   TinyAsrPack("el", bytes: 35845004),
   TinyAsrPack("en-es-it-pt", bytes: 32201841),
@@ -589,18 +662,26 @@ final tinyAsrPacks = [
   TinyAsrPack("fr-de", bytes: 32274593),
   TinyAsrPack("gu-bn-pa-si-or-as", bytes: 38290793),
   TinyAsrPack("he", bytes: 37799563),
-  TinyAsrPack("hi-mr-ur", bytes: 31845582),
+  TinyAsrPack(
+    "hi-mr-ur",
+    bytes: 31845582,
+    languages: ["hi", "hi-Deva", "mr", "mr-Deva", "ur"],
+  ),
   TinyAsrPack("hu-fi-et", bytes: 37774766),
   TinyAsrPack("id-ms", bytes: 31307736),
-  TinyAsrPack("ja", bytes: 38764152),
+  TinyAsrPack("ja", bytes: 38764152, languages: ["ja", "ja-Hira", "ja-Kana"]),
   TinyAsrPack("ka-hy", bytes: 36813389),
   TinyAsrPack("kk-ky", bytes: 37766858),
   TinyAsrPack("ko", bytes: 37771646),
-  TinyAsrPack("ku", bytes: 36787158),
+  TinyAsrPack("ku", bytes: 36787158, languages: ["ku-Kurmanji", "ku-Sorani"]),
   TinyAsrPack("lt-lv", bytes: 36807639),
   TinyAsrPack("mn", bytes: 36715471),
   TinyAsrPack("my", bytes: 35838550),
-  TinyAsrPack("nl-sv-no-da-is-af", bytes: 38278216),
+  TinyAsrPack(
+    "nl-sv-no-da-is-af",
+    bytes: 38278216,
+    languages: ["nl", "sv", "no-Bokmål", "no-Nynorsk", "da", "is", "af"],
+  ),
   TinyAsrPack("pl-cs-sk", bytes: 31813763),
   TinyAsrPack("ro-sq", bytes: 36809390),
   TinyAsrPack("ta-te-kn-ml", bytes: 38749394),
@@ -609,10 +690,14 @@ final tinyAsrPacks = [
   TinyAsrPack("tk", bytes: 36778359),
   TinyAsrPack("tr-az", bytes: 31313496),
   TinyAsrPack("tt-ba", bytes: 37754681),
-  TinyAsrPack("uz", bytes: 34192838),
+  TinyAsrPack(
+    "uz",
+    bytes: 34192838,
+    languages: ["en", "uz-Latn", "uz-Latin-Russian", "uz-Cyrl"],
+  ),
   TinyAsrPack("vi", bytes: 36794068),
   TinyAsrPack("yue", bytes: 39728127),
-  TinyAsrPack("zh", bytes: 37248428),
+  TinyAsrPack("zh", bytes: 37248428, languages: ["zh-Hans", "zh-Hant"]),
 ];
 
 /// Each code's language in its own words, so a pack's row needs no
@@ -691,13 +776,40 @@ const _endonyms = {
   "vi": "Tiếng Việt",
   "yue": "粵語",
   "zh": "中文",
+  // Variants a pack declares besides its base languages: dialects and scripts
+  // tinylid cannot tell apart but a user can pick.
+  "ar-EG": "مصري",
+  "ar-Levantine": "شامي",
+  "ar-Gulf": "خليجي",
+  "ar-IQ": "عراقي",
+  "ar-MA": "مغربي",
+  "ar-DZ": "جزائري",
+  "ar-TN": "تونسي",
+  "ar-LY": "ليبي",
+  "ar-SD": "سوداني",
+  "ar-YE": "يمني",
+  "ar-MR": "موريتاني",
+  "hi-Deva": "हिन्दी (देवनागरी)",
+  "mr-Deva": "मराठी (देवनागरी)",
+  "ja-Hira": "日本語 (ひらがな)",
+  "ja-Kana": "日本語 (カタカナ)",
+  "ku-Kurmanji": "Kurmancî",
+  "ku-Sorani": "سۆرانی",
+  "no-Bokmål": "Norsk bokmål",
+  "no-Nynorsk": "Norsk nynorsk",
+  "sr_latn": "Srpski (latinica)",
+  "uz-Latn": "Oʻzbekcha (lotin)",
+  "uz-Latin-Russian": "Oʻzbekcha (aralash)",
+  "uz-Cyrl": "Ўзбекча (кирилл)",
+  "zh-Hans": "简体中文",
+  "zh-Hant": "繁體中文",
 };
 
 /// What listens: TinyASR, over whichever of its [tinyAsrPacks] are installed,
 /// with Whisper small for the languages no pack has and for speech that mixes
 /// them.
 final recognitionModels = <RecognitionModel>[
-  TinyAsrModel(const []),
+  tinyAsrLid,
   RecognitionModel(
     id: "whisper-small",
     name: "Whisper small",

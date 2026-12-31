@@ -7,17 +7,16 @@ import "package:flutter_test/flutter_test.dart";
 /// an entry naming a file nothing fetches is voice mode failing to start after
 /// a hundred-megabyte download.
 
-/// The models downloaded rather than the system's, which have no files. The
-/// TinyASR model itself has none: its packs are what is fetched.
+/// The models downloaded rather than the system's, which have no files.
 final sherpaModels = <VoiceModel>[
-  for (final model in recognitionModels)
-    if (model is! TinyAsrModel) model,
+  ...recognitionModels,
   ...legacyVoiceModels,
   ...speechModels,
   ...tinyAsrPacks,
-  // A record written before every pack carried tinylid.
-  TinyAsrPack("el", bytes: 1, withLid: false),
 ];
+
+/// The catalog's pack for [name] (`en-ru-uk` names `tinyasr-en-ru-uk`).
+TinyAsrPack packFor(String name) => tinyAsrPackById("tinyasr-$name")!;
 
 void main() {
   test("every id is unique — it is the directory a model installs into", () {
@@ -95,7 +94,9 @@ void main() {
   test("a multilingual model is the only kind that wears the badge", () {
     for (final model in [...voiceCatalog, ...tinyAsrPacks]) {
       final many = switch (model) {
-        TinyAsrPack(:final codes) => codes.length > 1,
+        // A dialect or script variant of one language is not another one.
+        TinyAsrPack(:final codes) =>
+          {for (final code in codes) TinyAsrPack.base(code)}.length > 1,
         TinyAsrModel(:final packs) => packs.any((p) => p.multilingual),
         _ => const {
           "whisper-tiny",
@@ -107,25 +108,64 @@ void main() {
       };
       expect(model.multilingual, many, reason: model.id);
     }
+    expect(packFor("ar").multilingual, isFalse);
+    expect(packFor("zh").multilingual, isFalse);
+    expect(packFor("uz").multilingual, isTrue);
   });
 
   test("TinyASR comes first, and each pack is its files", () {
     expect(recognitionModels.first, isA<TinyAsrModel>());
     expect(recognitionModels.first.id, "tinyasr");
     expect(tinyAsrPacks.first.id, "tinyasr-en-ru-uk");
+    // The model's own file is tinylid, once, in its own directory.
+    final model = recognitionModels.first as TinyAsrModel;
+    expect(model.downloads.cast<VoiceGzip>().map((d) => d.path), [
+      TinyAsrModel.lidFile,
+    ]);
     for (final pack in tinyAsrPacks) {
       expect(pack.downloads.cast<VoiceGzip>().map((d) => d.path), [
         pack.file,
-        pack.lid,
       ], reason: pack.id);
-      expect(pack.hasLid, isTrue, reason: pack.id);
       expect(pack.requires, [pack.file], reason: pack.id);
       expect(pack.codes, isNotEmpty, reason: pack.id);
     }
-    // A record written before every pack carried tinylid has one file.
-    final old = TinyAsrPack("fa", bytes: 1, withLid: false);
-    expect(old.lid, isNull);
-    expect(old.downloads, hasLength(1));
+  });
+
+  test("a pack hears what its .tzf declares, not what its name splits", () {
+    // The pinned files' TZF headers: script variants and dialects the pack
+    // name does not name.
+    expect(packFor("uz").codes, [
+      "en",
+      "uz-Latn",
+      "uz-Latin-Russian",
+      "uz-Cyrl",
+    ]);
+    expect(packFor("zh").codes, ["zh-Hans", "zh-Hant"]);
+    expect(packFor("ku").codes, ["ku-Kurmanji", "ku-Sorani"]);
+    expect(packFor("ja").codes, ["ja", "ja-Hira", "ja-Kana"]);
+    expect(packFor("bg-sr-hr-bs-sl-mk").codes, [
+      "bg",
+      "sr",
+      "sr_latn",
+      "hr",
+      "bs",
+      "sl",
+      "mk",
+    ]);
+    expect(packFor("ar").codes, hasLength(12));
+    expect(packFor("en-ru-uk").codes, ["en", "ru", "uk"]);
+    // A pack's row names each language once; a variant is named as itself.
+    expect(packFor("uz").languages.english, "English, Oʻzbekcha");
+    expect(packFor("ar").languages.english, "العربية");
+    expect(TinyAsrPack.endonym("uz-Cyrl"), "Ўзбекча (кирилл)");
+    expect(TinyAsrPack.endonym("zh-Hant"), "繁體中文");
+    expect(TinyAsrPack.endonym("sr_latn"), "Srpski (latinica)");
+    expect(TinyAsrPack.endonym("sr"), "Српски");
+    expect(TinyAsrPack.endonym("no-Nynorsk"), "Norsk nynorsk");
+    // One language's variants are one language; `uz` also hears English.
+    expect(tinyAsrManyLanguages(packFor("ar").codes), isFalse);
+    expect(tinyAsrManyLanguages(packFor("zh").codes), isFalse);
+    expect(tinyAsrManyLanguages(packFor("uz").codes), isTrue);
   });
 
   test("a model read back from its record is the one that was recorded", () {
@@ -144,6 +184,25 @@ void main() {
       () => VoiceModel.fromJson(nativeRecognition.toJson()),
       throwsFormatException,
     );
+  });
+
+  test("a TinyASR record that names no pack is refused", () {
+    expect(
+      () => VoiceModel.fromJson({
+        "id": "not-tinyasr",
+        "name": "TinyASR",
+        "engine": "tinyasr",
+        "multilingual": false,
+        "downloads": <Object?>[],
+      }),
+      throwsFormatException,
+    );
+    // The model's own record is the shared tinylid's.
+    final lid = VoiceModel.fromJson(
+      jsonDecode(jsonEncode(tinyAsrLid.toJson())) as Map<String, Object?>,
+    );
+    expect(lid, isA<TinyAsrModel>());
+    expect(lid.id, tinyAsrModelId);
   });
 
   test("a legacy model is in no catalog, so only its record lists it", () {
@@ -167,6 +226,16 @@ void main() {
       expect(TinyAsrPack.languageFor("uz-Cyrl-UZ", uz), "uz-Cyrl");
       expect(TinyAsrPack.languageFor("uz-Latn", uz), "uz");
     });
+
+    test("matches a declared script variant, underscore and all", () {
+      const declared = ["bg", "sr", "sr_latn", "hr"];
+      expect(TinyAsrPack.languageFor("sr_latn", declared), "sr_latn");
+      expect(TinyAsrPack.languageFor("sr-Latn-RS", declared), "sr_latn");
+      expect(TinyAsrPack.languageFor("sr", declared), "sr");
+      const norwegian = ["nl", "no-Bokmål", "no-Nynorsk"];
+      expect(TinyAsrPack.languageFor("no-Nynorsk", norwegian), "no-Nynorsk");
+      expect(TinyAsrPack.languageFor("nn-NO", norwegian), "no-Bokmål");
+    });
   });
 
   group("tinyAsrPackFor", () {
@@ -177,7 +246,9 @@ void main() {
             pack.pack == "en-fa" ||
             pack.pack == "fa" ||
             pack.pack == "fr-de" ||
-            pack.pack == "uz")
+            pack.pack == "uz" ||
+            pack.pack == "nl-sv-no-da-is-af" ||
+            pack.pack == "bg-sr-hr-bs-sl-mk")
           pack,
     ];
     TinyAsrPack? find(String? tag) => tinyAsrPackFor(tag, packs);
@@ -193,6 +264,12 @@ void main() {
       expect(find("en")?.pack, "en-ru-uk");
       expect(find("uk")?.pack, "en-ru-uk");
       expect(find("uz-Cyrl-UZ")?.pack, "uz");
+    });
+
+    test("a declared variant finds the pack that declares it", () {
+      expect(find("no-Nynorsk")?.pack, "nl-sv-no-da-is-af");
+      expect(find("sr_latn")?.pack, "bg-sr-hr-bs-sl-mk");
+      expect(find("uz-Latin-Russian")?.pack, "uz");
     });
 
     test("nothing where no pack covers it", () {
@@ -253,9 +330,11 @@ void main() {
   });
 
   test("a model says which languages can be picked for it", () {
-    // The installed packs' languages, once each, in catalog order; with none
-    // picked, tinylid hears which one is spoken when the packs carry it.
-    final tiny = TinyAsrModel([tinyAsrPacks.first]).voiceLanguages;
+    // The installed packs' declared languages, once each, in catalog order;
+    // with none picked, tinylid hears which one is spoken when it is installed.
+    final tiny = TinyAsrModel([
+      tinyAsrPacks.first,
+    ], hasLid: true).voiceLanguages;
     expect(tiny, isA<ListedVoiceLanguages>());
     expect((tiny as ListedVoiceLanguages).languages.map((l) => l.tag), [
       "en",
@@ -268,25 +347,42 @@ void main() {
     final two = TinyAsrModel([
       TinyAsrPack("el", bytes: 1),
       tinyAsrPacks.first,
-    ]).voiceLanguages;
+    ], hasLid: true).voiceLanguages;
     expect((two as ListedVoiceLanguages).languages.map((l) => l.tag), [
       "el",
       "en",
       "ru",
       "uk",
     ]);
+    expect(two.detects, isTrue);
+
+    // A pack's script variants and dialects are pickable by their own codes.
+    final uz = TinyAsrModel([packFor("uz")], hasLid: true).voiceLanguages;
+    expect((uz as ListedVoiceLanguages).languages.map((l) => l.tag), [
+      "en",
+      "uz-Latn",
+      "uz-Latin-Russian",
+      "uz-Cyrl",
+    ]);
+    expect(uz.languages.last.name, "Ўзбекча (кирилл)");
+
+    // One language's variants are not something tinylid can choose between.
+    final ar = TinyAsrModel([packFor("ar")], hasLid: true).voiceLanguages;
+    expect(ar, isA<ListedVoiceLanguages>());
+    expect((ar as ListedVoiceLanguages).languages, hasLength(12));
+    expect(ar.detects, isFalse);
 
     // One language, or none installed, has nothing to choose.
     expect(
       TinyAsrModel([TinyAsrPack("el", bytes: 1)]).voiceLanguages,
       isA<NoVoiceLanguages>(),
     );
-    expect(TinyAsrModel(const []).voiceLanguages, isA<NoVoiceLanguages>());
+    expect(tinyAsrLid.voiceLanguages, isA<NoVoiceLanguages>());
 
-    // Older single-language records without tinylid cannot detect.
+    // Without the shared tinylid there is no Detect, only the device's.
     final old = TinyAsrModel([
-      TinyAsrPack("el", bytes: 1, withLid: false),
-      TinyAsrPack("fa", bytes: 1, withLid: false),
+      TinyAsrPack("el", bytes: 1),
+      TinyAsrPack("fa", bytes: 1),
     ]).voiceLanguages;
     expect((old as ListedVoiceLanguages).detects, isFalse);
   });
@@ -318,7 +414,8 @@ void main() {
 }
 
 Iterable<String> _needs(VoiceModel model) => switch (model) {
-  TinyAsrPack() => [model.file, ?model.lid],
+  TinyAsrModel() => [TinyAsrModel.lidFile],
+  TinyAsrPack() => [model.file],
   RecognitionModel() => [
     model.tokens,
     ?model.model,

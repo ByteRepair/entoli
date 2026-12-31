@@ -250,6 +250,118 @@ void main() {
       expect(await store.directoryOf(model), isNull);
     });
   });
+
+  group("TinyASR's shared tinylid", () {
+    String packDir(String id) => p.join(store.root, "stt", id);
+
+    void pack(String id, {bool complete = true}) {
+      final dir = Directory(packDir(id))..createSync(recursive: true);
+      final model = tinyAsrPackById(id)!;
+      File(p.join(dir.path, model.file)).writeAsStringSync("tzf");
+      File(
+        p.join(dir.path, "model.json"),
+      ).writeAsStringSync(jsonEncode(model.toJson()));
+      if (complete) File(p.join(dir.path, ".complete")).writeAsStringSync("");
+    }
+
+    String lid() =>
+        p.join(store.root, "stt", tinyAsrModelId, TinyAsrModel.lidFile);
+
+    test("an old per-pack tinylid is adopted into the model's own", () async {
+      pack("tinyasr-el");
+      pack("tinyasr-fa");
+      for (final id in ["tinyasr-el", "tinyasr-fa"]) {
+        File(
+          p.join(packDir(id), TinyAsrModel.lidFile),
+        ).writeAsStringSync("lid");
+      }
+
+      expect(await store.installed(), {
+        "tinyasr-el",
+        "tinyasr-fa",
+        tinyAsrModelId,
+      });
+      expect(File(lid()).readAsStringSync(), "lid");
+      expect(
+        File(p.join(packDir("tinyasr-el"), TinyAsrModel.lidFile)).existsSync(),
+        isFalse,
+      );
+      expect(
+        File(p.join(packDir("tinyasr-fa"), TinyAsrModel.lidFile)).existsSync(),
+        isFalse,
+      );
+      expect(await store.directoryOf(tinyAsrLid), p.dirname(lid()));
+    });
+
+    test("a half-downloaded pack's copy is not adopted", () async {
+      pack("tinyasr-el", complete: false);
+      File(
+        p.join(packDir("tinyasr-el"), TinyAsrModel.lidFile),
+      ).writeAsStringSync("half");
+
+      expect(await store.installed(), isEmpty);
+      expect(File(lid()).existsSync(), isFalse);
+    });
+
+    test("an incomplete shared tinylid is replaced by a pack's copy", () async {
+      pack("tinyasr-el");
+      File(
+        p.join(packDir("tinyasr-el"), TinyAsrModel.lidFile),
+      ).writeAsStringSync("lid");
+      final dir = Directory(p.join(store.root, "stt", tinyAsrModelId))
+        ..createSync(recursive: true);
+      File(p.join(dir.path, TinyAsrModel.lidFile)).writeAsStringSync("half");
+
+      expect(await store.installed(), {"tinyasr-el", tinyAsrModelId});
+      expect(File(lid()).readAsStringSync(), "lid");
+      expect(
+        File(p.join(packDir("tinyasr-el"), TinyAsrModel.lidFile)).existsSync(),
+        isFalse,
+      );
+    });
+
+    test("a shared tinylid with no pack beside it is removed", () async {
+      final dir = Directory(p.join(store.root, "stt", tinyAsrModelId))
+        ..createSync(recursive: true);
+      File(p.join(dir.path, TinyAsrModel.lidFile)).writeAsStringSync("lid");
+      File(
+        p.join(dir.path, "model.json"),
+      ).writeAsStringSync(jsonEncode(tinyAsrLid.toJson()));
+      File(p.join(dir.path, ".complete")).writeAsStringSync("");
+
+      expect(await store.installed(), isEmpty);
+      expect(dir.existsSync(), isFalse);
+    });
+
+    test(
+      "a pack reads the catalog's declared languages, not its record's",
+      () async {
+        final dir = Directory(packDir("tinyasr-uz"))
+          ..createSync(recursive: true);
+        final model = tinyAsrPackById("tinyasr-uz")!;
+        File(p.join(dir.path, model.file)).writeAsStringSync("tzf");
+        final old = {
+          ...model.toJson(),
+          "languages": ["uz"],
+          "downloads": [
+            // Two files, as a pack installed before tinylid was the model's.
+            {"kind": "gzip", "url": "https://hf/uz.tzf.gz", "bytes": 1},
+            {"kind": "gzip", "url": "https://hf/tinylid.bin.gz", "bytes": 1},
+          ],
+        };
+        File(p.join(dir.path, "model.json")).writeAsStringSync(jsonEncode(old));
+        File(p.join(dir.path, ".complete")).writeAsStringSync("");
+
+        expect(await store.directoryOf(model), isNotNull);
+        expect(store.modelOf("tinyasr-uz")?.languageCodes, [
+          "en",
+          "uz-Latn",
+          "uz-Latin-Russian",
+          "uz-Cyrl",
+        ]);
+      },
+    );
+  });
 }
 
 /// A `.tar.bz2` shaped like sherpa-onnx's: one top-level directory named after

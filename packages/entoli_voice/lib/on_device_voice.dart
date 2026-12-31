@@ -120,8 +120,8 @@ class OnDeviceVoice extends Voice {
 
   /// The worker's arguments for the TinyASR packs the served model is built
   /// over, or a pack itself where a record named one. Only packs whose
-  /// directory is whole are handed over; the first with tinylid lends it to
-  /// the whole set.
+  /// directory is whole are handed over; tinylid is the model's own file in
+  /// its directory, shared by every pack.
   Future<List<Object?>> _tinyAsrArguments(
     RecognitionModel model,
     String? language,
@@ -137,23 +137,23 @@ class OnDeviceVoice extends Voice {
       TinyAsrPack() => [model],
       _ => const <TinyAsrPack>[],
     };
-    final entries = <List<String>>[];
-    String? lid;
-    for (final pack in packs) {
-      final dir = await _store.directoryOf(pack);
-      if (dir == null) continue;
-      entries.add([pack.pack, p.join(dir, pack.file)]);
-      final name = pack.lid;
-      if (lid == null && name != null) {
-        final path = p.join(dir, name);
-        if (File(path).existsSync()) lid = path;
-      }
-    }
+    final found = await Future.wait([
+      for (final pack in packs) _store.directoryOf(pack),
+      _store.directoryOf(tinyAsrLid),
+    ]);
+    final entries = [
+      for (final (i, pack) in packs.indexed)
+        if (found[i] case final dir?) [pack.pack, p.join(dir, pack.file)],
+    ];
     if (entries.isEmpty) {
       throw LiveFailure(
         Phrase((tr) => tr.model.nameIsNotDownloaded(name: model.name)),
       );
     }
+    final lid = switch (found.last) {
+      final dir? => p.join(dir, TinyAsrModel.lidFile),
+      _ => null,
+    };
     return [
       library,
       entries,
