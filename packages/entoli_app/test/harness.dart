@@ -1,4 +1,5 @@
 import "dart:async";
+import "dart:convert";
 import "dart:io";
 
 import "package:file/memory.dart";
@@ -16,8 +17,10 @@ import "package:flutter_test/flutter_test.dart";
 import "package:re_editor/re_editor.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_riverpod/misc.dart" show Override;
+import "package:collection/collection.dart";
 import "package:http/http.dart" as http;
 import "package:path/path.dart" as p;
+import "package:entoli_core/model/settings/settings_merge.dart";
 import "package:entoli_core/model/l10n/translation.dart" show Phrase;
 import "package:entoli_core/agent/integrations/device_integrations.dart";
 import "package:entoli_core/agent/integrations/integration.dart";
@@ -45,11 +48,16 @@ import "package:entoli_core/model/workspace.dart" show Workspace;
 import "package:entoli_core/model/agent_backend.dart";
 import "package:entoli_core/model/agent_browser.dart";
 import "package:entoli_core/model/app_secrets.dart";
+import "package:entoli_core/model/app_data.dart";
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/app_update.dart";
+import "package:entoli_core/model/project_settings.dart";
 import "package:entoli_app/ui/widgets/prompt_field.dart";
 import "package:entoli_core/model/chat_log.dart";
 import "package:entoli_core/model/chat_meta.dart";
+import "package:entoli_core/model/settings/address.dart";
+import "package:entoli_core/model/settings/origin.dart";
+import "package:entoli_core/model/settings/settings_repo.dart";
 import "package:entoli_core/model/chat_repository.dart";
 import "package:entoli_core/model/chat_store.dart";
 import "package:entoli_core/model/llm_provider.dart";
@@ -79,6 +87,8 @@ import "package:entoli_core/model/trigger.dart";
 import "package:entoli_core/model/shell.dart";
 import "package:entoli_core/model/temp_chat_ttl.dart";
 import "package:entoli_core/model/voice.dart";
+import "package:entoli_core/model/voice_model.dart"
+    show VoiceEngine, sherpaEngines;
 import "package:entoli_core/model/project.dart" show ProjectRef;
 import "package:entoli_app/data/builtin/llm/providers/presets.dart"
     show CliProvider, llmProviderPresets;
@@ -161,6 +171,7 @@ class TestApp {
     AppUpdateHost updateHost = const UnavailableAppUpdateHost(),
     AppMenus menus = const NoAppMenus(),
     ChatStore? store,
+    AppData? data,
     Shell? shell,
     FakeFileHandoff? handoff,
     Stream<Uri> links = const Stream.empty(),
@@ -169,6 +180,10 @@ class TestApp {
     List<Trigger> triggers = const [],
     Set<String> voiceModels = const {},
     NativeVoiceEngines nativeVoice = NativeVoiceEngines.none,
+    Set<VoiceEngine> voiceEngines = const {
+      ...sherpaEngines,
+      VoiceEngine.tinyasr,
+    },
     bool assistantGesture = true,
     Set<String> linuxes = const {},
     LinuxHost linuxHost = const NoLinux(),
@@ -199,6 +214,7 @@ class TestApp {
     List<SetupSource> setupSources = builtInSetupSources,
   }) {
     config ??= tempConfig();
+    data ??= AppData(config);
     if (modelCatalogCached) {
       seedCatalog([
         ...testProviderModels,
@@ -229,6 +245,8 @@ class TestApp {
     final backups = FakeBackupHandoff();
     addTearDown(backups.dispose);
     final restart = FakeAppRestart();
+    // One store for the whole test: the app's settings and the chats' logs are
+    // read and written through the same one, as they are in the app.
     final chats = store ?? FileChatStore(config);
     final linkOpener = FakeLinkOpener();
     final speech = voice ?? FakeVoice();
@@ -295,6 +313,7 @@ class TestApp {
           setupSourcesProvider.overrideWithValue(setupSources),
           appTranslationOverride,
           chatStoreProvider.overrideWithValue(chats),
+          appDataProvider.overrideWithValue(data),
           agentBackendProvider.overrideWithValue(backend),
           retryBackoffProvider.overrideWithValue(retry.call),
           chatSubAgentsProvider.overrideWith(
@@ -359,6 +378,7 @@ class TestApp {
           if (showAdvanced != null)
             showAdvancedProvider.overrideWithValue(showAdvanced),
           voiceProvider.overrideWithValue(speech),
+          voiceEnginesProvider.overrideWithValue(voiceEngines),
           liveDevicesProvider.overrideWithValue(liveDevices),
           voiceModelStoreProvider.overrideWithValue(models),
           // Seeded the way the app seeds it, before the first frame: see
@@ -476,6 +496,15 @@ class TestApp {
   /// The sidebar's data, as the shell hands it to the view.
   SidebarData get sidebarData => container.read(sidebarDataProvider);
 
+  /// This device's settings documents as they stand on disk, read the way the
+  /// app reads them rather than off the notifier's state.
+  SettingsRepo get stored => SettingsRepo(container.read(appDataProvider));
+
+  AppSettings get storedSettings => stored.appAt(SettingsOrigin.here);
+
+  ProjectSettings storedProjectSettings(String? project) =>
+      stored.projectAt(SettingsOrigin.here, project: project);
+
   /// Loads [modelId] the way a turn would, under the default settings.
   Future<LocalInstance> serveLocal(
     String modelId, {
@@ -485,25 +514,53 @@ class TestApp {
       .read(localEngineProvider)
       .serve(modelId, testLocalOptions(device: device, maxRunning: maxRunning));
 
-  /// Settings on disk, written the way the app writes them, which also updates
-  /// the synchronous copy `AppSettings.load` reads. Anything already holding
-  /// the old ones has to read again: the notifier is how the app would tell
-  /// them, and this goes behind its back.
-  Future<void> seedSettings(AppSettings settings) {
-    final saved = settings.save(config);
+  /// Settings on disk, written the way the app writes them. Anything already
+  /// holding the old ones has to read again: the notifier is how the app would
+  /// tell them, and this goes behind its back.
+  Future<void> seedSettings(AppSettings settings) async {
+    await _landed(
+      stored.writeAll(settings.doc, SettingAddress.app(SettingsOrigin.here)),
+    );
     container.invalidate(appSettingsProvider);
-    return saved;
+  }
+
+  /// [project]'s settings on disk (null: the default project's), as
+  /// [seedSettings] writes the app's.
+  Future<void> seedProjectSettings(
+    ProjectSettings settings, {
+    String? project,
+  }) async {
+    await _landed(
+      stored.writeAll(
+        settings.doc,
+        SettingAddress.project(SettingsOrigin.here, project: project),
+      ),
+    );
+    container.invalidate(projectSettingsProvider(project));
+  }
+
+  /// [values] in paired device [deviceId]'s app settings, or [project]'s where
+  /// given, as the replica this device keeps of them holds them.
+  Future<void> seedDeviceSettings(
+    String deviceId,
+    Map<Setting, Object?> values, {
+    String? project,
+  }) {
+    final origin = SettingsOrigin.device(deviceId);
+    return container
+        .read(appDataProvider)
+        .update(
+          project == null
+              ? SettingAddress.app(origin)
+              : SettingAddress.project(origin, project: project),
+          change: (doc) => doc.setAll(values),
+        );
   }
 
   /// Each paired device's projects listed apart from this device's rather than
   /// folded in by name.
   Future<void> listDevicesApart() =>
       seedSettings(AppSettings(combinedProjectView: false));
-
-  Future<void> seedGlobalDefault({String? providerId, String? modelId}) =>
-      seedSettings(
-        AppSettings(defaultProviderId: providerId, defaultModelId: modelId),
-      );
 
   Future<void> seedProviders(List<LlmProviderConfig> providers) =>
       seedSettings(AppSettings(llmProviders: providers));
@@ -536,8 +593,16 @@ class TestApp {
   Future<void> writeChat(Chat chat, {bool finished = true}) =>
       writeChatVia(repo, chat, finished: finished);
 
-  Future<void> seedChatMeta(String chatId, ChatMeta meta) =>
-      container.read(chatStoreProvider).saveMeta(chatId, meta);
+  /// The chat's settings as this device's document holds them, written
+  /// behind the app's back as [seedSettings] does.
+  Future<void> seedChatMeta(String chatId, ChatMeta meta) async {
+    final at = SettingAddress.chat(
+      SettingsOrigin.here,
+      chatId,
+      project: await repo.projectOf(chatId),
+    );
+    await _landed(stored.writeAll(meta.doc, at));
+  }
 
   /// A seeded chat made temporary at the chat level; `reanchor` is
   /// load-bearing, since without it the TTL has nothing to count from and the
@@ -550,8 +615,7 @@ class TestApp {
     await repo.saveState(state, reanchor: true);
   }
 
-  Future<ChatMeta> savedMeta(String chatId) =>
-      container.read(chatStoreProvider).loadMeta(chatId);
+  Future<ChatMeta> savedMeta(String chatId) => repo.loadMeta(chatId);
 
   /// Pump [child] as the whole app; [settle] false is for a widget that never
   /// comes to rest. Wraps in `FocusFollowsKeyboard` and the app's own palette,
@@ -1188,12 +1252,39 @@ Future<void> waitFor(
   }
 }
 
+/// Whether [a] and [b] hold the same synced items, a null field being no
+/// field.
+bool sameSyncedItems(SyncedItems a, SyncedItems b) =>
+    const DeepCollectionEquality().equals(_filled(a), _filled(b));
+
+SyncedItems _filled(SyncedItems items) => {
+  for (final MapEntry(:key, :value) in items.entries)
+    key: {
+      for (final field in value.entries)
+        if (field.value != null) field.key: field.value,
+    },
+};
+
 /// A store whose next look at a chat can be held up.
 mixin HeldStateReads on ChatStore {
-  Completer<void>? _held;
+  final _reads = NextHold();
 
   /// Holds the next one until what this returns is called, or the test ends.
-  void Function() holdNext() {
+  void Function() holdNext() => _reads.arm();
+
+  @override
+  Future<ChatState?> loadState(String id) async {
+    await _reads.take();
+    return super.loadState(id);
+  }
+}
+
+/// A hold on the next call of something a fake store does.
+class NextHold {
+  Completer<void>? _held;
+
+  /// Holds the next call until what this returns is called, or the test ends.
+  void Function() arm() {
     final held = _held = Completer();
     void release() {
       if (!held.isCompleted) held.complete();
@@ -1203,12 +1294,12 @@ mixin HeldStateReads on ChatStore {
     return release;
   }
 
-  @override
-  Future<ChatState?> loadState(String id) async {
+  /// What the call now being made waits on, null where it is not held; the
+  /// hold is spent either way.
+  Future<void>? take() {
     final held = _held;
     _held = null;
-    await held?.future;
-    return super.loadState(id);
+    return held?.future;
   }
 }
 
@@ -1255,6 +1346,76 @@ Directory tempDir([String prefix = "agent_chat_test_"]) {
 /// launch is in.
 Future<AppConfig> loadedTempConfig() =>
     AppConfig.load(const LocalFileSystem(), tempDir().path);
+
+/// [config]'s settings store, for a test with no app around to hold the one
+/// [TestApp.stored] is.
+SettingsRepo settingsIn(AppConfig config) => SettingsRepo(AppData(config));
+
+/// [values] set in this device's app settings, or [project]'s where given
+/// (the default project's where [defaultProject]); a refusal throws, as in
+/// [TestApp.seedSettings].
+Future<void> seedHere(
+  AppConfig config,
+  Map<Setting, Object?> values, {
+  String? project,
+  bool defaultProject = false,
+}) => _landed(
+  settingsIn(config).putAll(values, _hereAt(project, defaultProject)),
+);
+
+/// [doc] written over this device's app settings, or [project]'s where given,
+/// as [seedHere] writes.
+Future<void> seedHereDoc(
+  AppConfig config,
+  SettingsDocument doc, {
+  String? project,
+}) => _landed(settingsIn(config).writeAll(doc, _hereAt(project, false)));
+
+SettingAddress _hereAt(String? project, bool defaultProject) =>
+    project == null && !defaultProject
+    ? const SettingAddress.app(SettingsOrigin.here)
+    : SettingAddress.project(SettingsOrigin.here, project: project);
+
+/// A seeding write that did not land would leave the test asserting on the
+/// wrong state.
+Future<void> _landed(Future<String?> write) async {
+  if (await write case final refused?) throw StateError(refused);
+}
+
+/// [data] holding [settings] as this device's app settings, in memory only:
+/// a write to the settings file through another store replaces them.
+AppData withAppSettings(AppData data, AppSettings settings) {
+  data
+      .document(const SettingAddress.app(SettingsOrigin.here))
+      .restore(settings.doc);
+  return data;
+}
+
+/// A repository over [config]'s chats, holding [settings] as
+/// [withAppSettings] does.
+ChatRepository repoOver(
+  AppConfig config,
+  AgentBackend backend,
+  AppSettings settings,
+) => ChatRepository(
+  FileChatStore(config),
+  backend,
+  withAppSettings(AppData(config), settings),
+);
+
+/// The chat's meta file as written, not as the repository resolves it.
+ChatMeta metaOnDisk(AppConfig config, String chatId) => ChatMeta.fromJson(
+  jsonDecode(config.fs.file(config.metaFile(chatId)).readAsStringSync())
+      as Map<String, dynamic>,
+);
+
+/// Where a paired device's replica is filed: the folder itself, or [rest] under
+/// it.
+String replicaFile(
+  AppConfig config,
+  String device, [
+  List<String> rest = const [],
+]) => p.joinAll([config.syncDir, device, ...rest]);
 
 /// Reload a project's prompt library and settle, since the reload is real file
 /// I/O; [settle] false leaves the page pumping.
@@ -1340,42 +1501,26 @@ Future<void> writePrompt(
   await settleIo(tester);
 }
 
-/// [label] run from the settings list row titled [title]: a button where the
-/// row has one, its menu's item otherwise.
-Future<void> rowAction(
-  WidgetTester tester,
-  String title,
-  String label, {
-  bool settle = true,
-}) async {
-  final row = find.widgetWithText(ListTile, title);
-  await scrollTo(tester, row);
-  final button = find.descendant(
-    of: row,
-    matching: find.widgetWithText(TextButton, label),
-  );
+/// Find in the open chat, from the title bar's magnifier or, where the bar is
+/// too narrow for it, from the bar's menu. [settle] is off for a chat holding a
+/// turn, whose spinner never lets a settle finish.
+Future<void> openFind(WidgetTester tester, {bool settle = true}) async {
+  final button = find.byTooltip("Find in conversation");
   if (button.evaluate().isNotEmpty) {
     await tester.tap(button);
   } else {
-    await openRowMenu(tester, title);
-    await tester.tap(find.text(label).last);
+    await tester.tap(find.byTooltip("More"));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.text("Find in conversation"));
   }
+  await tester.pump();
+  await tester.pump();
   if (settle) {
     await settleIo(tester);
   } else {
     await frames(tester);
   }
-}
-
-/// Open the menu of the settings list row titled [title], where it has one.
-Future<void> openRowMenu(WidgetTester tester, String title) async {
-  final row = find.widgetWithText(ListTile, title);
-  await scrollTo(tester, row);
-  final menu = find.descendant(of: row, matching: find.byTooltip("More"));
-  if (menu.evaluate().isEmpty) return;
-  await tester.tap(menu);
-  await tester.pump();
-  await tester.pump(const Duration(milliseconds: 400));
 }
 
 /// An on-device voice model, by its catalog id, as a pick.

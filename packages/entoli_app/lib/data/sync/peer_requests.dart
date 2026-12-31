@@ -69,7 +69,9 @@ class PeerRequests {
       request,
       (m) => m is SyncReply ? m.requestId : null,
     );
-    if (reply case SyncReply(ok: false)) logFailure("sync", "$about: refused");
+    if (reply case SyncReply(ok: false, :final reason)) {
+      logFailure("sync", "$about: refused${reason == null ? "" : ": $reason"}");
+    }
     return reply;
   }
 }

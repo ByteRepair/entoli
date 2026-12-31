@@ -10,6 +10,7 @@ import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/project.dart";
 import "package:entoli_core/model/project_settings.dart";
 import "package:entoli_core/model/prompt_library.dart";
+import "package:entoli_core/model/settings/origin.dart";
 import "package:entoli_core/model/tristate.dart";
 import "package:entoli_core/transcript/translation.dart";
 
@@ -37,8 +38,8 @@ abstract class Project {
   /// Whether its files are on this machine, to open and to edit.
   bool get filesHere;
 
-  /// Whether a chat started in it can be spoken to, and have its settings
-  /// picked first.
+  /// Whether a chat started in it is started here: a paired device's is made
+  /// there, so voice mode cannot speak to it from this one.
   bool get startsHere;
 
   /// The pages it has beside its chats. The default project has no settings
@@ -287,11 +288,13 @@ class PeerProject extends Project {
 
   @override
   ProviderListenable<AppSettings> get appSettings =>
-      remoteProjectProvider(at).select((p) => p?.app ?? AppSettings());
+      appSettingsAtProvider(SettingsOrigin.device(deviceId));
 
-  /// Its device's switch, which this one cannot read.
+  /// Its device's switch, as the replica of its app settings last said.
   @override
-  late final keepsMemories = constant(true);
+  late final ProviderListenable<bool> keepsMemories = appSettingsAtProvider(
+    SettingsOrigin.device(deviceId),
+  ).select((s) => s.autoMemory);
 
   @override
   ProviderListenable<PromptLibrary> get library => remoteProjectProvider(
@@ -314,7 +317,7 @@ class PeerProject extends Project {
           ref.watch(translationProvider),
           name,
           description: ref.watch(
-            remoteProjectProvider(at).select((p) => p?.settings.description),
+            remoteProjectSettingsProvider(at).select((s) => s.description),
           ),
         ) ??
         "",

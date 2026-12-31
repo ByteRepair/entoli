@@ -1,6 +1,7 @@
 import "dart:async";
 
 import "package:clock/clock.dart";
+import "package:flutter/foundation.dart" show listEquals;
 import "package:flutter/gestures.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
@@ -29,6 +30,8 @@ import "../../selection/copy_format.dart" show replyContentOf;
 import "../../selection/rich_selection_area.dart";
 import "../../translation.dart";
 import "compaction_divider.dart";
+import "find_highlight.dart";
+import "mark_row.dart";
 import "markdown_link.dart" show openMarkdownLink;
 import "reaction_button.dart";
 import "retry_button.dart";
@@ -52,7 +55,9 @@ class MessageBubble extends ConsumerStatefulWidget {
     this.onReply,
     this.reactions = const [],
     this.steerKey,
-    this.cut,
+    this.inserts = const [],
+    this.find,
+    this.findKey,
   });
 
   /// Which chat's `resources/` the attachments are read back from.
@@ -97,10 +102,19 @@ class MessageBubble extends ConsumerStatefulWidget {
   /// id: what the chapter rail finds it by.
   final GlobalKey Function(String id)? steerKey;
 
-  /// Where a compaction took over the reply while it was still being written:
-  /// the divider is drawn after the parts it covered, and what follows reads
-  /// below it.
-  final CompactionCut? cut;
+  /// What the reply draws between its parts: the divider of a compaction that
+  /// took it over, and the marks on the chat's tracked work that landed in it,
+  /// each after the parts it followed.
+  final List<MessageInsert> inserts;
+
+  /// The open find query, when the bar is up: every occurrence is highlighted
+  /// behind the words, and the one [FindQuery.bubble] and
+  /// [FindQuery.active] name is picked out.
+  final FindQuery? find;
+
+  /// Where the picked-out occurrence's highlight can be found, so the page can
+  /// scroll it into view; it sits on the bubble [FindQuery.bubble] names.
+  final GlobalKey? findKey;
 
   @override
   ConsumerState<MessageBubble> createState() => _MessageBubbleState();
@@ -125,7 +139,8 @@ class _MessageBubbleState extends ConsumerState<MessageBubble> {
   @override
   void didUpdateWidget(MessageBubble old) {
     super.didUpdateWidget(old);
-    if (!identical(old.message, widget.message) || old.cut != widget.cut) {
+    if (!identical(old.message, widget.message) ||
+        !listEquals(old.inserts, widget.inserts)) {
       _layout = _layoutOf();
     }
   }
@@ -190,7 +205,7 @@ class _MessageBubbleState extends ConsumerState<MessageBubble> {
     widget.message,
     chatId: widget.chatId,
     catalog: ref.read(activityCatalogProvider),
-    cut: widget.cut,
+    inserts: widget.inserts,
   );
 
   @override
@@ -456,7 +471,6 @@ class _MessageBubbleState extends ConsumerState<MessageBubble> {
     return [
       for (final block in blocks)
         switch (block) {
-          BubbleBlock() => _bubble(context, bg, block),
           ActivityBlock(:final node) => _label(ActivityNodeView(node)),
           ActivityRunBlock(:final start, :final nodes) => ActivityGroup(
             key: ValueKey(start),
@@ -473,6 +487,7 @@ class _MessageBubbleState extends ConsumerState<MessageBubble> {
           // Not part of what the message says, so a drag across the reply
           // leaves the caption off the clipboard.
           CompactionBlock(:final summary) => _label(CompactionDivider(summary)),
+          WorkBlock(:final row) => _label(MarkRow(row)),
           SteerBlock() => Align(
             key: widget.steerKey?.call(block.message.id),
             alignment: Alignment.centerRight,
@@ -484,14 +499,12 @@ class _MessageBubbleState extends ConsumerState<MessageBubble> {
                   padding: const EdgeInsets.only(top: 4, right: 4, bottom: 2),
                   child: Text(block.heading(context.tr), style: _muted(theme)),
                 ),
-                _bubble(
-                  context,
-                  _fillOf(theme, block.bubble.tint),
-                  block.bubble,
-                ),
+                _bubble(context, _fillOf(theme, block.tint), block),
               ],
             ),
           ),
+          // After the steer, which is a bubble with a heading over it.
+          BubbleBlock() => _bubble(context, bg, block),
         },
     ];
   }
@@ -500,6 +513,20 @@ class _MessageBubbleState extends ConsumerState<MessageBubble> {
   /// what the message says, so dragging past one must not put "Thought for
   /// 12 seconds" on the clipboard.
   Widget _label(Widget child) => SelectionContainer.disabled(child: child);
+
+  /// [said] with the open find's highlights on it, picking out the occurrence
+  /// when this is the bubble the current match is in.
+  Widget _found(int bubble, Widget said) {
+    final find = widget.find;
+    if (find == null) return said;
+    final picked = find.bubble == bubble;
+    return FindHighlight(
+      key: picked ? widget.findKey : null,
+      query: find.query,
+      active: picked ? find.active : null,
+      child: said,
+    );
+  }
 
   void _onTapLink(String href) => widget.onTapLink != null
       ? widget.onTapLink!(href)
@@ -530,6 +557,14 @@ class _MessageBubbleState extends ConsumerState<MessageBubble> {
   }
 
   Widget _bubble(BuildContext context, Color? bg, BubbleBlock block) {
+    final said = _found(
+      block.number,
+      Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [for (final s in block.said) _said(s)],
+      ),
+    );
     final content = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -541,15 +576,9 @@ class _MessageBubbleState extends ConsumerState<MessageBubble> {
             ],
           ),
         if (bg == null)
-          ...block.said.map(_said)
+          said
         else
-          Theme(
-            data: onFillTheme(Theme.of(context), bg),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [...block.said.map(_said)],
-            ),
-          ),
+          Theme(data: onFillTheme(Theme.of(context), bg), child: said),
         for (final t in block.trailing) _trailing(context, t),
       ],
     );

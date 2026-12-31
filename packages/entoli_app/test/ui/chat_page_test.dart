@@ -20,19 +20,21 @@ import "package:entoli_core/model/reply_suggestions.dart";
 import "package:entoli_core/view/widgets/reply_chip.dart";
 import "package:entoli_core/model/permission.dart";
 import "package:entoli_core/model/plan.dart";
-import "package:entoli_core/model/project_settings.dart";
 import "package:entoli_core/model/project.dart";
 import "package:entoli_core/model/prompt_library.dart";
+import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_app/providers.dart";
 import "package:entoli_core/view/chat/widgets/omada_separator.dart";
 import "package:entoli_core/view/widgets/agent_picture.dart"
     show AgentPictureImage;
 import "package:entoli_app/app/chat/chat_providers.dart";
+import "package:entoli_app/app/plan.dart" show planProvider;
 import "package:entoli_app/ui/sidebar/sidebar.dart";
 import "package:entoli_core/view/widgets/side_panel_frame.dart";
 import "package:entoli_app/ui/chat/chat_page.dart";
 import "package:entoli_core/view/chat/widgets/chapter_rail.dart";
 import "package:entoli_app/ui/chat/widgets/composer.dart";
+import "package:entoli_app/ui/chat/widgets/find_bar.dart";
 import "package:entoli_app/ui/chat/widgets/view_only_bar.dart";
 import "package:entoli_core/view/chat/widgets/message_bubble.dart";
 import "package:entoli_core/view/chat/widgets/message_text.dart";
@@ -40,6 +42,7 @@ import "package:entoli_app/ui/chat/widgets/paired_project_badges.dart";
 import "package:entoli_app/ui/chat/widgets/devices_drawer.dart";
 import "package:entoli_app/ui/chat/widgets/sync_indicator.dart";
 import "package:entoli_app/ui/widgets/paired_device_row.dart";
+import "package:entoli_app/ui/widgets/thinking_slider.dart";
 import "package:entoli_app/ui/settings/sync_settings.dart";
 import "package:entoli_app/ui/selection.dart";
 import "package:entoli_core/view/theme.dart";
@@ -98,6 +101,63 @@ void main() {
     ];
     final full = chat.copyWith(messages: said);
     await app.writeChat(full, finished: finished);
+    return full;
+  });
+
+  /// A chat whose reply put a two-task plan, task two still open in the card
+  /// the user was shown and [secondTask] done in `PLAN.md`, which moved on
+  /// after the plan was put.
+  Future<Chat> seedPlanChat(
+    WidgetTester tester, {
+    required String secondTask,
+  }) => io(tester, () async {
+    final chat = await app.repo.createChat(title: "planned");
+    final full = chat.copyWith(
+      messages: [
+        Message(
+          id: "u1",
+          role: MessageRole.user,
+          createdAt: DateTime(2026, 1, 1),
+          parts: [const TextPart(text: "fix it")],
+        ),
+        Message(
+          id: "a1",
+          role: MessageRole.assistant,
+          createdAt: DateTime(2026, 1, 1, 0, 1),
+          parts: [
+            ToolCallPart(
+              toolCall: ToolCall(
+                id: "pp-1",
+                name: presentPlanToolName,
+                argumentsJson: '{"title": "The fix"}',
+                card: PlanCard(
+                  title: "The fix",
+                  plan:
+                      "# Plan\n\n## Tasks\n\n- [x] read the parser\n"
+                      "  Start at `parse.dart`.\n- [ ] fix the header\n"
+                      "  Keep the old entry point.\n",
+                ).card,
+              ),
+            ),
+            ToolResultPart(
+              result: ToolResult(
+                callId: "pp-1",
+                returnCode: 0,
+                output: planVerdict("go"),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+    await app.writeChat(full);
+    final workspace = app.config.workspaceDir(chat.state.id);
+    await Directory(workspace).create(recursive: true);
+    await File(p.join(workspace, planFileName)).writeAsString(
+      "# Plan\n\n## Tasks\n\n- [x] read the parser\n"
+      "  Start at `parse.dart`.\n- [x] $secondTask\n"
+      "  Keep the old entry point.\n",
+    );
     return full;
   });
 
@@ -192,8 +252,8 @@ void main() {
       expect(find.byType(ActionChip), findsWidgets);
     });
 
-    // A paired device's project is a new chat there: the composer and that
-    // device's library, and none of what names this device's own models.
+    // A paired device's project is a new chat there: the composer, that
+    // device's library, and a settings page of that device's own.
     testWidgets("a paired device's project offers a chat there", (
       tester,
     ) async {
@@ -215,8 +275,6 @@ void main() {
         ],
         remoteProjects: {
           (device: "phone", project: null): RemoteProject(
-            ProjectSettings(),
-            AppSettings(),
             library: PromptLibrary([
               PromptDocument(
                 kind: CompletionKind.skill,
@@ -237,7 +295,7 @@ void main() {
       await app.pump(tester, const ChatPage());
 
       expect(find.byType(Composer), findsOneWidget);
-      expect(find.byTooltip("Chat settings"), findsNothing);
+      expect(find.byTooltip("Chat settings"), findsOneWidget);
       // This device's badges stay, none ticked, as the way back.
       expect(
         find.widgetWithText(ChoiceChip, anonProjectLabel.english),
@@ -257,6 +315,25 @@ void main() {
 
       expect(find.widgetWithText(ActionChip, "/deploy"), findsOneWidget);
       expect(app.container.read(selectedChatIdProvider), isNull);
+
+      // The settings before a chat there are the phone's: it thinks high.
+      await io(
+        tester,
+        () => app.seedDeviceSettings("phone", {
+          SettingKeys.reasoningEffort: ReasoningEffort.high,
+        }),
+      );
+      await tester.tap(find.byTooltip("Chat settings"));
+      await settleIo(tester);
+
+      expect(
+        tester
+            .widget<ThinkingSlider<ReasoningEffort>>(
+              find.byType(ThinkingSlider<ReasoningEffort>),
+            )
+            .value,
+        ReasoningEffort.high,
+      );
     });
 
     testWidgets("with that device away there is nothing to send to", (
@@ -1074,6 +1151,14 @@ void main() {
         expect(rail, findsNothing);
       }
 
+      /// Picks [label] out of the compact bar's menu.
+      Future<void> tapMenu(WidgetTester tester, String label) async {
+        await tester.tap(find.byTooltip("More"));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(label));
+        await tester.pumpAndSettle();
+      }
+
       testWidgets("a swipe from the right edge brings it, and a tick goes to "
           "its prompt and leaves it there", (tester) async {
         await openNarrow(tester);
@@ -1110,9 +1195,7 @@ void main() {
         ) async {
           debugDefaultTargetPlatformOverride = platform;
           await openNarrow(tester);
-          final button = find.byTooltip("Chapters");
-          await tester.tap(button);
-          await tester.pumpAndSettle();
+          await tapMenu(tester, "Chapters");
           expect(rail, findsOneWidget);
 
           await tester.tapAt(const Offset(100, 400));
@@ -1120,14 +1203,14 @@ void main() {
           expect(rail, findsNothing);
 
           for (final shown in [findsOneWidget, findsNothing]) {
-            await tester.tap(button);
-            await tester.pumpAndSettle();
+            await tapMenu(tester, "Chapters");
             expect(rail, shown);
           }
 
           useWindow(tester, const Size(1400, 800));
           await tester.pumpAndSettle();
-          expect(button, findsNothing);
+          expect(find.byTooltip("More"), findsNothing);
+          expect(find.byTooltip("Chapters"), findsNothing);
           debugDefaultTargetPlatformOverride = null;
         });
       }
@@ -1136,7 +1219,11 @@ void main() {
           "still there", (tester) async {
         app.seedSettings(AppSettings(showChapterRailButton: false));
         await openNarrow(tester);
-        expect(find.byTooltip("Chapters"), findsNothing);
+        await tester.tap(find.byTooltip("More"));
+        await tester.pumpAndSettle();
+        expect(find.text("Chapters"), findsNothing);
+        await pressBack(tester);
+        await tester.pumpAndSettle();
         await swipeFromEdge(tester);
         expect(rail, findsOneWidget);
       });
@@ -1228,6 +1315,9 @@ void main() {
         await swipeFromEdge(tester);
         expect(rail, findsNothing);
         expect(find.byTooltip("Chapters"), findsNothing);
+        await tester.tap(find.byTooltip("More"));
+        await tester.pumpAndSettle();
+        expect(find.text("Chapters"), findsNothing);
       });
     });
 
@@ -1980,58 +2070,7 @@ void main() {
 
   testWidgets("a presented plan shows the plan as it was put, and the page "
       "shows the one on disk", (tester) async {
-    final chat = await io(tester, () async {
-      final chat = await app.repo.createChat(title: "planned");
-      final full = chat.copyWith(
-        messages: [
-          Message(
-            id: "u1",
-            role: MessageRole.user,
-            createdAt: DateTime(2026, 1, 1),
-            parts: [const TextPart(text: "fix it")],
-          ),
-          Message(
-            id: "a1",
-            role: MessageRole.assistant,
-            createdAt: DateTime(2026, 1, 1, 0, 1),
-            parts: [
-              ToolCallPart(
-                toolCall: ToolCall(
-                  id: "pp-1",
-                  name: presentPlanToolName,
-                  argumentsJson: '{"title": "The fix"}',
-                  card: PlanCard(
-                    title: "The fix",
-                    plan:
-                        "# Plan\n\n## Tasks\n\n- [x] read the parser\n"
-                        "  Start at `parse.dart`.\n- [ ] fix the header\n"
-                        "  Keep the old entry point.\n",
-                  ).card,
-                ),
-              ),
-              ToolResultPart(
-                result: ToolResult(
-                  callId: "pp-1",
-                  returnCode: 0,
-                  output: planVerdict("go"),
-                ),
-              ),
-            ],
-          ),
-        ],
-      );
-      await app.writeChat(full);
-      // The file moved on after the plan was put: the card keeps what the
-      // user was shown, and the plan's page reads this.
-      final workspace = app.config.workspaceDir(chat.state.id);
-      await Directory(workspace).create(recursive: true);
-      await File(p.join(workspace, planFileName)).writeAsString(
-        "# Plan\n\n## Tasks\n\n- [x] read the parser\n"
-        "  Start at `parse.dart`.\n- [x] fix the header too\n"
-        "  Keep the old entry point.\n",
-      );
-      return full;
-    });
+    final chat = await seedPlanChat(tester, secondTask: "fix the header too");
 
     await open(tester, chat.state.id);
     // The bar's button waits on the file, so it being there says the plan has
@@ -2088,5 +2127,93 @@ void main() {
       ),
       findsNothing,
     );
+  });
+
+  group("the chat title bar on a narrow window", () {
+    Finder inBar(Finder matching) =>
+        find.descendant(of: find.byType(AppBar), matching: matching);
+
+    testWidgets("folds its buttons into one labelled menu", (tester) async {
+      useWindow(tester, const Size(400, 800));
+      final chat = await seedLongChat(tester);
+      await open(tester, chat.state.id);
+
+      expect(inBar(find.byTooltip("More")), findsOneWidget);
+      expect(inBar(find.byTooltip("Chapters")), findsNothing);
+      expect(inBar(find.byTooltip("Find in conversation")), findsNothing);
+
+      await tester.tap(find.byTooltip("More"));
+      await tester.pumpAndSettle();
+      expect(find.text("Chapters"), findsOneWidget);
+      expect(find.text("Find in conversation"), findsOneWidget);
+
+      await tester.tap(find.text("Find in conversation"));
+      await tester.pumpAndSettle();
+      expect(find.byType(FindBar), findsOneWidget);
+      expect(find.byType(Composer), findsNothing);
+    });
+
+    testWidgets("a window with room keeps the buttons, with no menu", (
+      tester,
+    ) async {
+      final chat = await seedLongChat(tester);
+      await open(tester, chat.state.id);
+
+      expect(inBar(find.byTooltip("More")), findsNothing);
+      expect(inBar(find.byTooltip("Chapters")), findsOneWidget);
+      expect(inBar(find.byTooltip("Find in conversation")), findsOneWidget);
+    });
+
+    testWidgets("keeps the running turn's spinner outside the menu", (
+      tester,
+    ) async {
+      useWindow(tester, const Size(400, 800));
+      await heldTurn(
+        tester,
+        app,
+        event: const TextDelta("working"),
+        until: find.textContaining("working"),
+      );
+
+      expect(inBar(find.byType(CircularProgressIndicator)), findsOneWidget);
+      // The spinner turns forever, so the menu is pumped open by hand.
+      await tester.tap(find.byTooltip("More"));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.text("Find in conversation"), findsOneWidget);
+      expect(inBar(find.byType(CircularProgressIndicator)), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    });
+
+    testWidgets("offers a plan the chat has, with its progress", (
+      tester,
+    ) async {
+      useWindow(tester, const Size(400, 800));
+      final chat = await seedPlanChat(tester, secondTask: "fix the header");
+      await open(tester, chat.state.id);
+      await settleUntil(
+        tester,
+        () => app.container.read(planProvider(chat.state.id)).value != null,
+        what: "the plan to be read",
+      );
+
+      await tester.tap(find.byTooltip("More"));
+      await tester.pumpAndSettle();
+      expect(find.text("Plan, 2 of 2 done"), findsOneWidget);
+
+      await tester.tap(find.text("Plan, 2 of 2 done"));
+      await tester.pumpAndSettle();
+      expect(find.byType(PlanPage), findsOneWidget);
+    });
+
+    testWidgets("has no plan choice in a chat without one", (tester) async {
+      useWindow(tester, const Size(400, 800));
+      final chat = await seedLongChat(tester, title: "unplanned");
+      await open(tester, chat.state.id);
+
+      await tester.tap(find.byTooltip("More"));
+      await tester.pumpAndSettle();
+      expect(find.textContaining("Plan,"), findsNothing);
+    });
   });
 }

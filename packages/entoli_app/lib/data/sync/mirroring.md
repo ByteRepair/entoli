@@ -16,7 +16,9 @@ The repository knows nothing about who listens, and nobody listening is the
 ordinary case for every test that predates sync. `ChatMirroring.heard` fans
 each one out to the peers subscribed to that chat. Deletions reach every peer
 rather than only subscribers: one holding a mirror of something gone has to be
-told even if it never opened the records.
+told even if it never opened the records. A chat's settings are the
+`chatMeta` document, so a `MetaChanged` offers that document to the chat's
+subscribers (`SyncHost.shareChatMeta`) rather than sending a patch of its own.
 
 `PairedChats.change` is the one door into a mirror: it looks the chat up, refuses a
 peer talking about one it is not the home device for, and notifies. An arm
@@ -134,12 +136,13 @@ its id now that one answers more than one call.
 
 ### Requests and their reply
 
-`promptSend`, `chatStart`, `memoryCall`, `projectWrite`, `projectCreate`,
-`projectDelete` and `mcpSetup` carry a `requestId` and are answered by one
-`reply`: `ok`, the chat a start made, the entries a memory call read, and
-whether a server set up from a mirror's card then wants a sign-in. Chat writes
-(`stateWrite`, `metaWrite`, `retitle`, `chatDelete`) carry one too and are
-answered by a bare `ok` reply (see "Writing to a mirrored chat").
+`promptSend`, `chatStart`, `memoryCall`, `projectCreate`, `projectDelete`,
+`mcpSetup` and `dataWrite` carry a `requestId` and are
+answered by one `reply`: `ok`, the chat a start made, the entries a memory call
+read, whether a server set up from a mirror's card then wants a sign-in, and
+the owner's reason where it refused a setting. Chat writes (`stateWrite`,
+`retitle`, `chatDelete`) carry one too and are answered by a bare `ok` reply
+(see "Writing to a mirrored chat").
 `mcpSetup`, protocol 14, carries what that card took, secrets or a sign-in,
 to the chat's device, from a peer following the chat only, and only for a
 server that chat's project has (see "The agent adding one" in

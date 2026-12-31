@@ -59,7 +59,11 @@ class _VoiceSection extends ConsumerWidget {
     final settings = ref.watch(appSettingsProvider);
     final tr = context.tr.settings;
     final style = TalkStyle.of(settings.voiceStyle);
-    final systemHears = ref.watch(systemEngineProvider(style.hearsWith));
+    final hearsInOne = ref.watch(
+      voiceLanguagesProvider(
+        style.hearsWith,
+      ).select((offer) => offer.languages.isNotEmpty),
+    );
     final fields = {
       voiceTalkerSlot: [
         _VoiceModelField(
@@ -82,7 +86,7 @@ class _VoiceSection extends ConsumerWidget {
           slot: voiceSpeechSlot,
           voices: [const _SpeakerField(), _VoiceField(readingVoiceProvider)],
           // One language is heard and spoken, so it is asked once.
-          asksLanguage: !systemHears,
+          asksLanguage: !hearsInOne,
         ),
       ],
       voiceLiveSlot: [
@@ -215,8 +219,7 @@ class _VoiceModelField extends ConsumerWidget {
           write: (choice) => settings.setVoiceModel(slot, choice),
         ),
         ...voices,
-        if (asksLanguage && ref.watch(systemEngineProvider(slot)))
-          const _LanguageField(),
+        if (asksLanguage) _LanguageField(slot),
       ],
     );
   }
@@ -324,8 +327,9 @@ class _SpeakerField extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     // Nothing picked, a provider's, or the system synthesiser, whose voice is
     // set in the OS: there is no list to offer here.
-    final speakers = ref.watch(pickedSpeechProvider)?.speakers ?? 0;
-    if (speakers == 0) return const SizedBox.shrink();
+    final speech = ref.watch(pickedSpeechProvider);
+    if (speech == null || speech.speakers == 0) return const SizedBox.shrink();
+    final speakers = speech.speakers;
     // Drawn even where the model has one voice: a field that came and went with
     // the model above would make picking one change the page.
     final scope = scopeOf(ref, _app);
@@ -333,7 +337,10 @@ class _SpeakerField extends ConsumerWidget {
       speakers,
       scope.resolve(SettingKeys.voiceSpeaker)!,
     );
-    String named(int speaker) => context.tr.settings.voiceN(n: speaker + 1);
+    final names = speech.speakerNames;
+    String named(int speaker) => speaker < names.length
+        ? names[speaker]
+        : context.tr.settings.voiceN(n: speaker + 1);
     void write(int? speaker) =>
         guarded(context, () => scope.write(SettingKeys.voiceSpeaker, speaker));
     return ResettableDropdown<int>(
@@ -357,27 +364,34 @@ class _SpeakerField extends ConsumerWidget {
   }
 }
 
-/// Which language the device's own engines are asked to hear and speak in.
+/// Which language the model is asked to hear and speak in, where it offers a
+/// choice of them.
 class _LanguageField extends ConsumerWidget {
-  const _LanguageField();
+  const _LanguageField(this.slot);
+
+  final ModelSlot slot;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final offered = ref.watch(systemVoiceLanguagesProvider).value ?? const [];
-    if (offered.isEmpty) return const SizedBox.shrink();
+    final offer = ref.watch(voiceLanguagesProvider(slot));
+    if (offer.languages.isEmpty) return const SizedBox.shrink();
     final scope = scopeOf(ref, _app);
     final picked = scope.resolve(SettingKeys.voiceLanguage);
+    final options = {
+      for (final language in offer.languages) language.tag: language.name,
+    };
+    // A settings file carried off another phone names a language this one has
+    // no entry for: kept and named by its tag.
+    if (picked != null && !options.containsKey(picked)) {
+      options[picked] = picked;
+    }
     return InstalledPicker(
       label: context.tr.settings.language,
-      none: context.tr.settings.deviceLanguage,
+      none: offer.detects
+          ? context.tr.settings.detectLanguage
+          : context.tr.settings.deviceLanguage,
       value: picked,
-      options: {
-        for (final language in offered) language.tag: language.name,
-        // A settings file carried off another phone names a language this one
-        // has no entry for: kept and named by its tag.
-        if (picked != null && !offered.any((l) => l.tag == picked))
-          picked: picked,
-      },
+      options: options,
       onPick: (tag) =>
           guarded(context, () => scope.write(SettingKeys.voiceLanguage, tag)),
     );

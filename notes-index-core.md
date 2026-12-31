@@ -11,7 +11,9 @@ docs).
 - `packages/entoli_core/lib/model/AGENTS.md` — The conversation log, Starting a
   chat, and naming it, Skills and agents, Resending a message, Reactions,
   Attachments, Triggers, On-disk layout, Read-only directories, Migrations,
-  Projects, The automatic update, Importing from other tools
+  Projects, The automatic update, Settings, Importing from other tools
+- `packages/entoli_core/lib/model/settings/AGENTS.md` — The store, Origins and
+  addresses, The declaration, Away, Merging
 - `packages/entoli_core/lib/store/import/AGENTS.md` — Importing from other
   agent tools: each tool's on-disk layout and what is not imported
 - `packages/entoli_core/lib/model/conversation-log.md` — The conversation log,
@@ -67,7 +69,7 @@ docs).
 - `packages/entoli_core/lib/view/chat/AGENTS.md` — Thinking and tool runs, A
   compact turn, and its divider, The plan, on screen
 - `packages/entoli_core/lib/view/chat/widgets/AGENTS.md` — How a reply is set,
-  Formulas, Code blocks, The scrolling list
+  Formulas, Code blocks, The scrolling list, A find's highlight
 - `packages/entoli_core/lib/view/chat/selection.md` — Selecting a reply, and
   copying it
 - `packages/entoli_core/lib/view/widgets/AGENTS.md` — Shared UI (the core's),

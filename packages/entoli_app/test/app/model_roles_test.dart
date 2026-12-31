@@ -16,6 +16,7 @@ import "package:entoli_core/model/local_model.dart"
     show appleProviderId, localProviderId;
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/settings/keys.dart";
+import "package:entoli_core/model/settings/origin.dart";
 import "package:entoli_core/model/voice_model.dart";
 import "package:flutter_test/flutter_test.dart";
 
@@ -193,9 +194,13 @@ void main() {
 
     test("a role no provider can answer here passes them by", () {
       final s = settings([google]);
-      final listener = recognitionModels.first.id;
+      final listener = tinyAsrModelId;
       final system = (providerId: localProviderId, modelId: listener);
-      final device = deviceOf(s, voices: {listener}, cutsUtterances: false);
+      final device = deviceOf(
+        s,
+        voices: {tinyAsrPacks.first.id},
+        cutsUtterances: false,
+      );
       expect(
         modelRoles.automatic(
           s,
@@ -237,8 +242,9 @@ void main() {
     late AppSettingsNotifier notifier;
     ModelChoice held(ModelRoleKeys keys) =>
         modelRoles.slotOf(keys).of(app.container.read(appSettingsProvider));
-    ModelChoice shown(ModelRoleKeys keys) =>
-        app.container.read(pickedModelProvider(keys));
+    ModelChoice shown(ModelRoleKeys keys) => app.container.read(
+      pickedModelProvider((keys: keys, origin: SettingsOrigin.here)),
+    );
     ModelChoice answers(ModelRoleKeys keys) => modelRoles
         .slotOf(keys)
         .of(app.container.read(resolvedSettingsProvider));
@@ -319,7 +325,7 @@ void main() {
       expect(answers(voiceSpeechSlot.keys).providerId, google.id);
 
       await notifier.setShowCommandChips(false);
-      expect(voiceSpeechSlot.of(AppSettings.load(app.config)), pick);
+      expect(voiceSpeechSlot.of(app.storedSettings), pick);
     });
 
     for (final (what, gone) in [

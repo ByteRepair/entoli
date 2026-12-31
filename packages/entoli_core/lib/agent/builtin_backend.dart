@@ -28,6 +28,7 @@ import "../model/provider_usage.dart";
 import "../model/permission.dart";
 import "../model/project.dart" show defaultProjectDir, homeProject;
 import "../model/prompt_library.dart";
+import "../model/settings/settings_repo.dart";
 import "../model/shell.dart";
 import "../model/todo.dart";
 import "../model/web_search.dart";
@@ -70,6 +71,7 @@ import "builtin_options.dart";
 class BuiltinBackend implements AgentBackend {
   BuiltinBackend({
     required this.config,
+    required this.settingsRepo,
     required this.registry,
     required this.shell,
     required this.webSearch,
@@ -89,6 +91,10 @@ class BuiltinBackend implements AgentBackend {
   }
 
   final AppConfig config;
+
+  /// Where a turn reads its settings: this device's.
+  final SettingsRepo settingsRepo;
+
   final LlmRegistry registry;
   final Shell shell;
 
@@ -367,7 +373,7 @@ class BuiltinBackend implements AgentBackend {
     final chatId = conversation.chatId;
     final seat = TurnSeat.of(
       conversation,
-      maxDepth: AppSettings.load(config).subAgentMaxDepth,
+      maxDepth: settingsRepo.app.subAgentMaxDepth,
     );
     final project = settings.project;
     // One library for the turn, as it stood when the turn began: a reload
@@ -634,7 +640,7 @@ class BuiltinBackend implements AgentBackend {
           stopped: () => stop.isCompleted,
         );
       }
-      final app = AppSettings.load(config);
+      final app = settingsRepo.app;
       final window = app.contextWindow(target.info?.context);
       final session = await _sessionOf(
         conversation,
@@ -1250,7 +1256,12 @@ class BuiltinBackend implements AgentBackend {
   Future<List<String>> _readOnlyFor(String chatId, String? project) async {
     final dirs = [
       config.resourcesDir(chatId, project: project),
-      for (final dir in promptDirsOf(config, project: project)) dir.path,
+      for (final dir in promptDirsOf(
+        config,
+        project: project,
+        settings: settingsRepo,
+      ))
+        dir.path,
     ];
     return [
       for (final dir in dirs)
@@ -1282,9 +1293,7 @@ class BuiltinBackend implements AgentBackend {
       load: _resourcesOf(chatId),
       resourcesDir: config.resourcesDir(chatId, project: project),
       library: library,
-      userTailTokens: compactions.isEmpty
-          ? 0
-          : AppSettings.load(config).userTailTokens,
+      userTailTokens: compactions.isEmpty ? 0 : settingsRepo.app.userTailTokens,
       mail: mail,
     );
   }
@@ -1446,7 +1455,7 @@ class BuiltinBackend implements AgentBackend {
           compactions: [...compactions, marker],
           library: library,
         );
-        final keep = AppSettings.load(config).toolResultsKept;
+        final keep = settingsRepo.app.toolResultsKept;
         return Compacted(
           marker.copyWith(
             chatTokens: estimateTokens(ToolResultElision.applyTo(after, keep)),
@@ -1463,7 +1472,7 @@ class BuiltinBackend implements AgentBackend {
       ConversationSummarizer(
         complete: (messages, {required timeout}) =>
             _oneCompletion(target, messages, timeout: timeout),
-        window: target.info?.context ?? AppSettings.load(config).totalContext,
+        window: target.info?.context ?? settingsRepo.app.totalContext,
         chatId: chatId,
       );
 

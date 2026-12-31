@@ -1,12 +1,15 @@
+import "dart:convert";
+
 import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/model/app_settings.dart";
+import "package:entoli_core/model/app_update.dart";
 import "package:entoli_app/ui/settings/settings_category.dart";
 
 import "../fakes.dart";
 import "../harness.dart";
 
-/// General's Update section: the row exists where a platform half does, and the
-/// switch writes only when off.
+/// General's Update section: the row exists where a platform half does, the
+/// switch writes only when off, and Check Now asks the platform half.
 void main() {
   late TestApp app;
   tearDown(() => app.dispose());
@@ -42,7 +45,7 @@ void main() {
     await pumpSettings(tester, app, SettingsCategory.general);
     await scrollTo(tester, find.text("Automatically update"));
     expect(
-      AppSettings.load(app.config).autoUpdate,
+      app.storedSettings.autoUpdate,
       isTrue,
       reason: "on is the default, and what nothing written means",
     );
@@ -50,18 +53,20 @@ void main() {
     await tester.tap(find.text("Automatically update"));
     await settleIo(tester);
 
-    expect(AppSettings.load(app.config).autoUpdate, isFalse);
+    expect(app.storedSettings.autoUpdate, isFalse);
 
     await tester.tap(find.text("Automatically update"));
     await settleIo(tester);
 
-    expect(AppSettings.load(app.config).autoUpdate, isTrue);
+    expect(app.storedSettings.autoUpdate, isTrue);
     // Back on is not written: an absent key reads as on, as every
-    // off-defaulting bool here does.
-    expect(
-      app.config.documents.read(app.config.settingsFile),
-      isNot(contains("autoUpdate")),
-    );
+    // off-defaulting bool here does. The clearing keeps its stamp, so another
+    // device holding the off value learns it went back.
+    final saved =
+        jsonDecode(app.config.documents.read(app.config.settingsFile)!)
+            as Map<String, dynamic>;
+    expect(saved.containsKey("autoUpdate"), isFalse);
+    expect(saved["modified"], contains("autoUpdate"));
   });
 
   testWidgets("update indicators is on by default and written only when off", (
@@ -70,20 +75,88 @@ void main() {
     app = TestApp.create(updateHost: FakeAppUpdateHost(available: true));
     await pumpSettings(tester, app, SettingsCategory.general);
     await scrollTo(tester, find.text("Update Indicators"));
-    expect(AppSettings.load(app.config).updateIndicators, isTrue);
+    expect(app.storedSettings.updateIndicators, isTrue);
 
     await tester.tap(find.text("Update Indicators"));
     await settleIo(tester);
 
-    expect(AppSettings.load(app.config).updateIndicators, isFalse);
+    expect(app.storedSettings.updateIndicators, isFalse);
 
     await tester.tap(find.text("Update Indicators"));
     await settleIo(tester);
 
-    expect(AppSettings.load(app.config).updateIndicators, isTrue);
+    expect(app.storedSettings.updateIndicators, isTrue);
+    // Back on is not written; the clearing keeps its stamp, so another device
+    // holding the off value learns it went back.
+    final saved =
+        jsonDecode(app.config.documents.read(app.config.settingsFile)!)
+            as Map<String, dynamic>;
+    expect(saved.containsKey("updateIndicators"), isFalse);
+    expect(saved["modified"], contains("updateIndicators"));
+  });
+
+  /// The Update section with Check Now pressed, over a host answering
+  /// [outcome]; the host is the witness of the press.
+  Future<FakeAppUpdateHost> tapCheckNow(
+    WidgetTester tester, {
+    required UpdateOutcome outcome,
+    bool indicators = true,
+  }) async {
+    final host = FakeAppUpdateHost(available: true)..outcome = outcome;
+    app = TestApp.create(updateHost: host);
+    await io(
+      tester,
+      () => app.seedSettings(
+        AppSettings(licenceAccepted: true, updateIndicators: indicators),
+      ),
+    );
+    await pumpSettings(tester, app, SettingsCategory.general);
+    await scrollTo(tester, find.text("Check Now"));
+
+    await tester.tap(find.text("Check Now"));
+    await settleIo(tester);
+    return host;
+  }
+
+  testWidgets("Check Now runs the check and says it is up to date", (
+    tester,
+  ) async {
+    final host = await tapCheckNow(tester, outcome: UpdateOutcome.upToDate);
+
+    expect(host.checks, 1);
+    expect(find.text("Entoli is up to date."), findsOneWidget);
+  });
+
+  testWidgets("Check Now says where this build cannot update itself", (
+    tester,
+  ) async {
+    await tapCheckNow(tester, outcome: UpdateOutcome.unavailable);
+
+    expect(find.text("This build cannot update itself."), findsOneWidget);
+  });
+
+  testWidgets("an update Check Now finds is the indicator's to say", (
+    tester,
+  ) async {
+    final host = await tapCheckNow(tester, outcome: UpdateOutcome.updated);
+
+    expect(host.checks, 1);
+    expect(find.text("Entoli is up to date."), findsNothing);
+    expect(find.text("This build cannot update itself."), findsNothing);
+  });
+
+  testWidgets("with the indicators off, Check Now says the update is in", (
+    tester,
+  ) async {
+    await tapCheckNow(
+      tester,
+      outcome: UpdateOutcome.updated,
+      indicators: false,
+    );
+
     expect(
-      app.config.documents.read(app.config.settingsFile),
-      isNot(contains("updateIndicators")),
+      find.text("Update completed. New version will launch next time."),
+      findsOneWidget,
     );
   });
 
@@ -98,13 +171,15 @@ void main() {
       isNotNull,
     );
 
+    await scrollTo(tester, find.text("Automatically update"));
     await tester.tap(find.text("Automatically update"));
     await settleIo(tester);
 
+    await scrollTo(tester, find.text("Update Indicators"));
     expect(
       switchOn(tester, settingSwitch("Update Indicators")).onChanged,
       isNull,
     );
-    expect(AppSettings.load(app.config).updateIndicators, isTrue);
+    expect(app.storedSettings.updateIndicators, isTrue);
   });
 }

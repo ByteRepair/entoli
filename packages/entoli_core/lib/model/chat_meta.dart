@@ -1,5 +1,3 @@
-import "dart:convert";
-
 import "model_options.dart";
 import "permission.dart";
 import "settings/keys.dart";
@@ -85,28 +83,8 @@ class ChatMeta {
   bool? get keepOffline => doc.read(SettingKeys.keepOffline);
   set keepOffline(bool? value) => doc.set(SettingKeys.keepOffline, value);
 
-  static final _shared = SettingKeys.shared(SettingScope.chat);
-
-  /// These less what is this device's own.
-  ChatMeta get shared => ChatMeta.of(doc.only(_shared));
-
-  /// See [SettingsDocument.takeNewer].
-  bool takeNewer(ChatMeta other, {bool yielding = false}) =>
-      doc.takeNewer(other.doc, _shared, yielding: yielding);
-
   factory ChatMeta.fromJson(Map<String, dynamic> json) =>
       ChatMeta.of(SettingsDocument(json: json));
-
-  /// Null is a `meta.json` that was never written, which inherits everything —
-  /// and so is one that cannot be parsed.
-  factory ChatMeta.parse(String? text) {
-    if (text == null) return ChatMeta();
-    try {
-      return ChatMeta.fromJson(jsonDecode(text) as Map<String, dynamic>);
-    } catch (_) {
-      return ChatMeta();
-    }
-  }
 
   /// The same overrides again, to be edited without the original moving; the
   /// values are mutable and the settings page writes them in place.
@@ -117,6 +95,4 @@ class ChatMeta {
   bool get isEmpty => doc.isEmpty;
 
   Map<String, dynamic> toJson() => doc.toJson();
-
-  String encode() => jsonEncode(toJson());
 }

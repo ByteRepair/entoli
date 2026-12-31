@@ -14,7 +14,6 @@ import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/mcp_server_config.dart";
 import "package:entoli_core/model/models.dart" show CompletionKind;
 import "package:entoli_core/model/project.dart" show projectNameFrom;
-import "package:entoli_core/model/project_settings.dart";
 import "package:entoli_core/model/prompt_library.dart";
 import "package:entoli_core/store/prompts/skill_import.dart"
     show SkillPackage, isFolderName;
@@ -44,6 +43,9 @@ class AppImportTargets implements ImportTargets {
   final ImportLedgerPort _ledger;
 
   AppConfig get _config => _ref.read(appConfigProvider);
+
+  String? _projectFolder(String? name) =>
+      _ref.read(settingsRepoProvider).project(name).projectFolder;
 
   /// Folders this run has already placed, by [_key], to the project they
   /// landed in (null for the default project). A project given no
@@ -143,7 +145,7 @@ class AppImportTargets implements ImportTargets {
     if (refusal != null) {
       return refusal.message.said(_ref.read(translationProvider));
     }
-    if (ProjectSettings.load(_config, project: name).projectFolder != folder) {
+    if (_projectFolder(name) != folder) {
       await _ref
           .read(projectSettingsProvider(name).notifier)
           .setProjectFolder(folder);
@@ -158,9 +160,8 @@ class AppImportTargets implements ImportTargets {
     if (_projects case final cached?) return cached;
     final names = await config.projectNames();
     return _projects = [
-      (null, ProjectSettings.load(config).projectFolder),
-      for (final name in names)
-        (name, ProjectSettings.load(config, project: name).projectFolder),
+      (null, _projectFolder(null)),
+      for (final name in names) (name, _projectFolder(name)),
     ];
   }
 

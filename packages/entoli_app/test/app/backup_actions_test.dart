@@ -1,15 +1,18 @@
 import "package:entoli_app/app/backup_actions.dart";
 import "package:entoli_app/data/backup.dart";
 import "package:entoli_app/providers.dart";
+import "package:entoli_core/model/app_data.dart";
 import "package:entoli_core/model/app_secrets.dart";
-import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/background_work.dart";
 import "package:entoli_core/model/chat_repository.dart";
 import "package:entoli_core/model/llm_provider.dart";
 import "package:entoli_core/model/mcp_server_config.dart" show mcpSignInKey;
+import "package:entoli_core/model/settings/address.dart";
 import "package:entoli_core/model/settings/keys.dart";
+import "package:entoli_core/model/settings/origin.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_test/flutter_test.dart";
+import "package:path/path.dart" as p;
 
 import "../fakes.dart";
 import "../harness.dart";
@@ -34,12 +37,7 @@ void main() {
         appConfigProvider.overrideWithValue(config),
         // A backup writes out what cards were moved first.
         chatRepositoryProvider.overrideWithValue(
-          ChatRepository(
-            FakeChatStore(),
-            FakeBackend(),
-            AppSettings.new,
-            config,
-          ),
+          ChatRepository(FakeChatStore(), FakeBackend(), AppData(config)),
         ),
         appSecretsProvider.overrideWithValue(secrets),
         backgroundWorkProvider.overrideWithValue(work),
@@ -76,21 +74,21 @@ void main() {
     "carries the provider keys only where asked, and restores them",
     () async {
       final config = container.read(appConfigProvider);
-      final settings = AppSettings.load(config)
-        ..llmProviders = const [
+      await seedHere(config, {
+        SettingKeys.llmProviders: const [
           LlmProviderConfig(
             id: "openai",
             api: LlmApi.openai,
             baseUrl: "https://api.openai.com/v1",
           ),
-        ];
-      await settings.save(config);
+        ],
+      });
       await secrets.setProviderKey("openai", "sk-1");
       final busy = container.read(backupBusyProvider.notifier);
       await busy.run(busy.export);
       expect((await openBackup(handoff.saved.last.path)).providerKeys, isEmpty);
 
-      await (settings..backupProviderKeys = true).save(config);
+      await seedHere(config, {SettingKeys.backupProviderKeys: true});
       await busy.run(busy.export);
       final backup = await openBackup(handoff.saved.last.path);
       expect(backup.providerKeys, {"openai": "sk-1"});
@@ -113,9 +111,7 @@ void main() {
       await busy.run(busy.export);
       expect((await openBackup(handoff.saved.last.path)).mcpSecrets, isEmpty);
 
-      await (AppSettings.load(
-        config,
-      )..doc.set(SettingKeys.backupMcpSecrets, true)).save(config);
+      await seedHere(config, {SettingKeys.backupMcpSecrets: true});
       await busy.run(busy.export);
       final backup = await openBackup(handoff.saved.last.path);
       expect(backup.mcpSecrets, {"s1.header.X-Api-Key": "sk-2"});
@@ -125,4 +121,28 @@ void main() {
       expect(secrets.mcpSecret("s1.header.X-Api-Key"), "sk-2");
     },
   );
+
+  test("carries no replica of a paired device", () async {
+    final config = container.read(appConfigProvider);
+    final data = AppData(config, deviceId: "here");
+    const peer = SettingsOrigin.device("peer");
+    await data.update(
+      SettingAddress.project(peer, project: "work"),
+      change: (doc) => doc.set(SettingKeys.turnMaxSteps, 20),
+    );
+    expect(
+      config.fs
+          .file(p.join(config.syncDir, "peer", "projectSettings", "work.json"))
+          .existsSync(),
+      isTrue,
+    );
+
+    final busy = container.read(backupBusyProvider.notifier);
+    await busy.run(busy.export);
+    final backup = await openBackup(handoff.saved.last.path);
+    expect(
+      backup.members.where((member) => member.startsWith("sync/")),
+      isEmpty,
+    );
+  });
 }

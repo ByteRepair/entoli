@@ -53,15 +53,20 @@ theirs as the turn opens (`GoalChanges.opened`), after the prompt; `pause` and `
 write theirs after the last message, mid-turn or not, and nothing else — no
 message, no turn. The review is the agent's but the record is not: a verdict
 that moves the goal (met, blocked, or the stall pause) goes out as a
-`GoalEvent`, and the room appends it after the reply through the one append
-queue, as it does a job's end. Each is applied to the room's chat at once, which
+`GoalEvent`, and the room appends it to the reply being written through the
+one append queue, as it does a job's end, saying how many of the reply's parts
+came before it (`afterParts`). Each is applied to the room's chat at once, which
 is what the running turn reads — `TurnSettings.goal` is a reader over the room's
 copy, handed through `Agent` — so a pause mid-turn lands before the next review.
 
-**Each mark is a row.** `Transcript.of` puts a `GoalRow` after the message the
-mark names, drawn as an activity label — "Goal set: …", "Goal met: …" — that
-opens a drawer with where the goal stood after it, why, and the goal prompt
-the model was given (`goalKickoff`). See "The work, on screen" in
+**Each mark is an activity label.** `Transcript.of` draws the mark — "Goal
+set: …", "Goal met: …", "Plan started: …" — opening a drawer with where the
+work stood after it, why, and for a goal the prompt the model was given
+(`goalKickoff`). A mark that landed in a reply still being written carries
+`afterParts` — how many of the reply's parts came before it — and is drawn in
+that reply after them (`MessageRow.inserts`), so a plan's start stays under the
+call Go accepted as the turn goes on. Every other mark is a `GoalRow` or
+`PlanRow` after the message its record names. See "The work, on screen" in
 `packages/entoli_app/lib/ui/chat/widgets/AGENTS.md`.
 
 What reaches the model is the two commands that start work. `/goal
@@ -103,8 +108,9 @@ one never started: the file is left as it was, and its stale in-progress task
 must not go on nudging.
 
 **Activation and ending are the turn's.** `present_plan` on Go yields a
-`PlanEvent(activated, title:)` and the room writes it after the reply — Go
-being what starts a plan, it clears a goal that stands (see "Tracked work"); the
+`PlanEvent(activated, title:)` and the room writes it into the reply, after the
+call it came from — Go being what starts a plan, it clears a goal that stands
+(see "Tracked work"); the
 last `plan_done` yields `PlanEvent(done)`. As with goals, the room is the one
 writer, through `PlanChanges.moved`. A `done` with no live plan writes nothing.
 

@@ -4,6 +4,9 @@ import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/models.dart"
     show Chat, ChatState, ChatStateWithoutDraft;
 import "package:entoli_core/model/offline_project.dart";
+import "package:entoli_core/model/settings/address.dart";
+import "package:entoli_core/model/settings/origin.dart";
+import "package:entoli_core/model/settings/settings_repo.dart";
 import "package:entoli_core/model/sync/protocol.dart";
 
 import "paired_chats.dart";
@@ -24,7 +27,6 @@ class ChatWrites implements RemoteChats, SyncFeature {
   @override
   Future<void> handle(LivePeer peer, SyncMessage message) => switch (message) {
     final SyncStateWrite write => _serveStateWrite(peer, write),
-    final SyncMetaWrite write => _serveMetaWrite(peer, write),
     final SyncRetitle retitle => _serveRetitle(peer, retitle),
     final SyncChatDelete delete => _serve(
       peer,
@@ -44,8 +46,17 @@ class ChatWrites implements RemoteChats, SyncFeature {
   Chat? chatOf(String chatId) => _chats.mirrorInUse(chatId)?.chat;
 
   @override
-  // A copy: the settings page edits what it is given in place.
-  ChatMeta? metaOf(String chatId) => _chats.mirrorInUse(chatId)?.meta.copy();
+  String? homeOf(String chatId) => _homeOf(chatId)?.deviceId;
+
+  /// The device that holds [chatId] and the project it is in there, where
+  /// this device is mirroring it now; null for a chat that is not a mirror in
+  /// use, whose settings are its copy's own file here.
+  ({String deviceId, String? project})? _homeOf(String chatId) {
+    if (_chats.mirrorInUse(chatId) case final mirror?) {
+      return (deviceId: mirror.peerId, project: mirror.state.project);
+    }
+    return null;
+  }
 
   @override
   Future<ChatState> saveState(ChatState state, {required bool reanchor}) async {
@@ -62,11 +73,29 @@ class ChatWrites implements RemoteChats, SyncFeature {
   }
 
   @override
-  Future<void> saveMeta(String chatId, ChatMeta meta) => _write(
-    chatId,
-    (requestId) =>
-        SyncMessage.metaWrite(chatId: chatId, meta: meta, requestId: requestId),
-  );
+  Future<void> saveMeta(String chatId, ChatMeta meta) async {
+    final home = _homeOf(chatId);
+    final name = _nameOf(chatId);
+    if (home == null || _chats.hostOf(chatId) == null) {
+      throw RemoteWriteFailed("$name did not answer.");
+    }
+    final data = _host.settings.data;
+    if (data == null) {
+      throw RemoteWriteFailed("settings are not loaded here.");
+    }
+    final refused = await SettingsRepo(data).writeAll(
+      meta.doc,
+      SettingAddress.chat(
+        SettingsOrigin.device(home.deviceId),
+        chatId,
+        project: home.project,
+      ),
+    );
+    if (refused != null) {
+      // The refusal already names the device.
+      throw RemoteWriteFailed("$refused.");
+    }
+  }
 
   @override
   Future<void> retitle(String chatId, String title) => _write(
@@ -82,7 +111,7 @@ class ChatWrites implements RemoteChats, SyncFeature {
   );
 
   /// Returns once the reply carrying the write's id is back, which the home
-  /// device sends after the state, meta or deletion the write caused, so
+  /// device sends after the state, retitle or deletion the write caused, so
   /// whoever awaits it draws the result rather than what was asked for. A
   /// home device gone, silent, or refusing the write throws, so the page says
   /// so instead of acting as if it landed.
@@ -95,10 +124,16 @@ class ChatWrites implements RemoteChats, SyncFeature {
       chatId,
       message,
     );
-    String name() => _chats.deviceNameOf(chatId) ?? "The chat's device";
-    if (reply == null) throw RemoteWriteFailed("${name()} did not answer.");
-    if (!reply.ok) throw RemoteWriteFailed("${name()} refused the change.");
+    if (reply == null) {
+      throw RemoteWriteFailed("${_nameOf(chatId)} did not answer.");
+    }
+    if (!reply.ok) {
+      throw RemoteWriteFailed("${_nameOf(chatId)} refused the change.");
+    }
   }
+
+  String _nameOf(String chatId) =>
+      _chats.deviceNameOf(chatId) ?? "The chat's device";
 
   // ------------------------------------------------------- the home device
   // A paired device is the user's own, so no lock for these.
@@ -114,13 +149,6 @@ class ChatWrites implements RemoteChats, SyncFeature {
       write.state.copyWith(id: write.chatId, project: current.project),
       reanchor: write.reanchor,
     ),
-  );
-
-  Future<void> _serveMetaWrite(LivePeer peer, SyncMetaWrite write) => _serve(
-    peer,
-    write.chatId,
-    write.requestId,
-    (turns, _) => turns.saveMeta(write.chatId, write.meta),
   );
 
   Future<void> _serveRetitle(LivePeer peer, SyncRetitle retitle) => _serve(
@@ -165,23 +193,22 @@ class ChatWrites implements RemoteChats, SyncFeature {
     return state;
   }
 
-  /// A writer that does not follow the chat gets no broadcast, so the state
-  /// and meta it wrote are sent here, before the reply that answers it.
+  /// A writer is told the chat's settings, and one that does not follow it
+  /// gets no broadcast either, so its head is sent here, before the reply
+  /// that answers it.
   Future<void> _answerWriter(LivePeer peer, String chatId) async {
     final repo = _host.repo;
-    if (repo == null || peer.subscriptions.contains(chatId)) return;
-    final (state, meta) = await (
-      repo.loadState(chatId),
-      repo.loadMeta(chatId),
-    ).wait;
+    if (repo == null) return;
+    final state = await repo.loadState(chatId);
     if (state == null) return;
-    await peer.send(SyncMessage.metaPatch(chatId: chatId, meta: meta));
+    await _host.shareChatMeta([peer], chatId, state.project);
+    if (peer.subscriptions.contains(chatId)) return;
     await peer.send(
       SyncMessage.stateDiff(chatId: chatId, state: state.withoutDraft),
     );
   }
 
-  /// Answers the write once the state, meta or deletion it caused has gone
+  /// Answers the write once the state, retitle or deletion it caused has gone
   /// out. The repository reports a change from a microtask of its own, so
   /// yielding lets that broadcast reach the channel before this reply.
   Future<void> _reply(

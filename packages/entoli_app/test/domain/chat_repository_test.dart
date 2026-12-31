@@ -29,9 +29,16 @@ import "package:entoli_shell/host_project_folders.dart";
 import "package:entoli_core/model/project_settings.dart";
 import "package:entoli_core/model/temp_chat_ttl.dart";
 import "package:path/path.dart" as p;
+import "package:entoli_core/model/app_data.dart";
+import "package:entoli_core/model/settings/address.dart";
+import "package:entoli_core/model/settings/keys.dart";
+import "package:entoli_core/model/settings/origin.dart";
+import "package:entoli_app/providers.dart"
+    show appDataProvider, appSettingsProvider;
 
 import "../fakes.dart";
 import "../harness.dart";
+import "../tracked_disk.dart";
 
 void main() {
   late Directory tmp;
@@ -44,15 +51,17 @@ void main() {
     PromptLibrary? library,
     ProjectFolders projectFolders = const ProjectFolders.none(),
     bool Function(ModelChoice pick)? modelHere,
-  }) => ChatRepository(
-    FileChatStore(config),
-    backend,
-    () => settings,
-    config,
-    libraryFor: library == null ? null : (_) => library,
-    projectFolders: (_) => projectFolders,
-    modelHere: modelHere ?? (_) => true,
-  );
+    FileChatStore? store,
+  }) {
+    return ChatRepository(
+      store ?? FileChatStore(config),
+      backend,
+      withAppSettings(AppData(config), settings),
+      libraryFor: library == null ? null : (_) => library,
+      projectFolders: (_) => projectFolders,
+      modelHere: modelHere ?? (_) => true,
+    );
+  }
 
   /// An agent whose file names [choice] as its preferred LLM.
   PromptDocument agentWithPreferred(String name, ModelChoice choice) =>
@@ -89,11 +98,16 @@ void main() {
   }
 
   /// What the chat settings page would have written.
-  void pinChatModel(String chatId, {String? provider, String? model}) {
+  Future<void> pinChatModel(
+    String chatId, {
+    String? provider,
+    String? model,
+  }) async {
     Directory(config.chatDir(chatId)).createSync(recursive: true);
-    File(
-      config.metaFile(chatId),
-    ).writeAsStringSync(ChatMeta(provider: provider, model: model).encode());
+    await settingsIn(config).writeAll(
+      ChatMeta(provider: provider, model: model).doc,
+      SettingAddress.chat(SettingsOrigin.here, chatId),
+    );
   }
 
   setUp(() {
@@ -137,7 +151,11 @@ void main() {
     );
     final chat = await savedChat(repo);
 
-    pinChatModel(chat.state.id, provider: "ollama-cloud", model: "qwen-2.5");
+    await pinChatModel(
+      chat.state.id,
+      provider: "ollama-cloud",
+      model: "qwen-2.5",
+    );
 
     await repo
         .sendPrompt(
@@ -154,7 +172,7 @@ void main() {
   test("an agent's preferred LLM wins over the chat's model", () async {
     final repo = researcherRepo();
     final chat = await savedChat(repo);
-    pinChatModel(
+    await pinChatModel(
       chat.state.id,
       provider: "anthropic",
       model: "claude-sonnet-4",
@@ -248,8 +266,9 @@ void main() {
         .toList();
     expect(backend.prompts.last.settings.reasoningEffort, ReasoningEffort.low);
 
-    File(config.metaFile(chat.state.id)).writeAsStringSync(
-      ChatMeta(reasoningEffort: ReasoningEffort.high).encode(),
+    await settingsIn(config).writeAll(
+      ChatMeta(reasoningEffort: ReasoningEffort.high).doc,
+      SettingAddress.chat(SettingsOrigin.here, chat.state.id),
     );
     await repo
         .sendPrompt(
@@ -272,7 +291,7 @@ void main() {
       );
       final chat = await savedChat(repo);
 
-      pinChatModel(chat.state.id, model: "qwen-2.5");
+      await pinChatModel(chat.state.id, model: "qwen-2.5");
 
       await repo
           .sendPrompt(
@@ -300,7 +319,11 @@ void main() {
       );
       final chat = await savedChat(repo);
 
-      pinChatModel(chat.state.id, provider: "ollama-cloud", model: "qwen-2.5");
+      await pinChatModel(
+        chat.state.id,
+        provider: "ollama-cloud",
+        model: "qwen-2.5",
+      );
 
       await repo
           .resumeTurn(
@@ -334,12 +357,7 @@ void main() {
       );
 
       expect((await repo.loadMeta(chat.state.id)).model, "qwen-2.5");
-      expect(
-        ChatMeta.parse(
-          File(config.metaFile(chat.state.id)).readAsStringSync(),
-        ).model,
-        "qwen-2.5",
-      );
+      expect(metaOnDisk(config, chat.state.id).model, "qwen-2.5");
     });
 
     // Written before the meta, or the store files the meta under the default
@@ -494,8 +512,7 @@ void main() {
     test(
       "a turn's policy names the classifier the settings name now",
       () async {
-        final settings = AppSettings();
-        final repo = repoWith(settings);
+        final repo = repoWith(AppSettings());
         final chat = await savedChat(repo);
         await repo
             .sendPrompt(
@@ -507,9 +524,10 @@ void main() {
         final policy = backend.prompts.last.settings.policy;
         expect((await policy()).classifier, (providerId: null, modelId: null));
 
-        settings
-          ..classifierProviderId = "judge"
-          ..classifierModelId = "judge-model";
+        await seedHere(config, {
+          SettingKeys.classifierProviderId: "judge",
+          SettingKeys.classifierModelId: "judge-model",
+        });
 
         expect((await policy()).classifier, (
           providerId: "judge",
@@ -972,7 +990,7 @@ void main() {
   test("a chat's card states are written once its cards sit still", () {
     fakeAsync((async) {
       final store = FakeChatStore();
-      final repo = ChatRepository(store, backend, AppSettings.new, config);
+      final repo = ChatRepository(store, backend, AppData(config));
       repo.cards.move("c1", "call-1", {"page": 1});
       async.elapse(ChatCardStates.saveDelay - const Duration(seconds: 1));
       repo.cards.move("c1", "call-1", {"page": 2});
@@ -1015,7 +1033,6 @@ void main() {
       await feed.repo.saveMeta(feed.chatId, ChatMeta(model: "qwen-2.5"));
       await pumpEventQueue();
       expect(feed.seen.whereType<MetaChanged>().single.chatId, feed.chatId);
-      expect(feed.seen.whereType<MetaChanged>().single.meta.model, "qwen-2.5");
 
       feed = await watchIt();
       await feed.repo.moveChat(feed.chatId, "work");
@@ -1027,6 +1044,15 @@ void main() {
       await feed.repo.deleteChat(feed.chatId);
       await pumpEventQueue();
       expect(feed.seen.whereType<Deleted>().single.chatId, feed.chatId);
+
+      // A setting a row writes is a project change as a page's save is.
+      feed = await watchIt();
+      await feed.repo.putProjectSettings(null, {SettingKeys.citations: false});
+      await pumpEventQueue();
+      expect(
+        feed.seen.whereType<ProjectSettingsChanged>().single.project,
+        isNull,
+      );
     });
   });
 
@@ -1056,11 +1082,15 @@ void main() {
       pattern: "podman *",
       decision: PermissionDecision.allow,
     );
-    await (ProjectSettings.load(config, project: "work")
-          ..permissions = [podman]
-          ..writableDirs = ["~/.local/share"])
-        .save(config, project: "work");
-    await (ProjectSettings.load(config)..sandbox = false).save(config);
+    await seedHereDoc(
+      config,
+      ProjectSettings(
+        permissions: [podman],
+        writableDirs: ["~/.local/share"],
+      ).doc,
+      project: "work",
+    );
+    await seedHere(config, {SettingKeys.sandbox: false}, defaultProject: true);
     await repo.saveMeta(
       chat.state.id,
       ChatMeta(approveMode: ApproveMode.never),
@@ -1093,10 +1123,9 @@ void main() {
         )
         .toList();
     final policy = backend.prompts.last.settings.policy;
-    await (ProjectSettings.load(
-      config,
-      project: "work",
-    )..writableDirs = ["/srv/repo", "/srv/data"]).save(config, project: "work");
+    await seedHere(config, {
+      SettingKeys.writableDirs: ["/srv/repo", "/srv/data"],
+    }, project: "work");
     await repo.saveMeta(chat.state.id, ChatMeta(writableDirs: ["/srv/repo"]));
 
     expect((await policy()).writableDirs, ["/srv/repo", "/srv/data"]);
@@ -1110,11 +1139,10 @@ void main() {
     await writeChatVia(repo, other);
     final app = tempDir().path;
     final defaults = tempDir().path;
-    await (ProjectSettings.load(
-      config,
-      project: "work",
-    )..projectFolder = app).save(config, project: "work");
-    await (ProjectSettings.load(config)..projectFolder = defaults).save(config);
+    await seedHere(config, {SettingKeys.projectFolder: app}, project: "work");
+    await seedHere(config, {
+      SettingKeys.projectFolder: defaults,
+    }, defaultProject: true);
     Future<TurnSettings> settingsOf(String id) async {
       await repo
           .sendPrompt(
@@ -1193,6 +1221,120 @@ void main() {
     });
   });
 
+  group("a chat being deleted", () {
+    late _HeldProjectStore store;
+    late ChatRepository repo;
+    setUp(() {
+      store = _HeldProjectStore(config);
+      repo = repoWith(AppSettings(), store: store);
+    });
+
+    /// A saved chat in "work" holding a `meta.json`, with every event it
+    /// reports seen.
+    Future<(String, List<RepoEvent>)> chatWithMeta() async {
+      final chat = await repo.createChat(project: "work");
+      await writeChatVia(repo, chat);
+      final id = chat.state.id;
+      await repo.saveMeta(id, ChatMeta(model: "qwen-2.5"));
+      final seen = <RepoEvent>[];
+      final sub = repo.changes.listen(seen.add);
+      addTearDown(sub.cancel);
+      return (id, seen);
+    }
+
+    /// Nothing of the chat left in either project, and only the delete
+    /// reported: the save that raced it landed nowhere.
+    void expectDeleted(String id, List<RepoEvent> seen) {
+      expect(
+        Directory(config.chatDir(id, project: "work")).existsSync(),
+        isFalse,
+      );
+      expect(
+        Directory(config.chatDir(id)).existsSync(),
+        isFalse,
+        reason: "the save made the chat again in the default project",
+      );
+      expect(seen.whereType<MetaChanged>(), isEmpty);
+      expect(seen.whereType<Deleted>(), hasLength(1));
+    }
+
+    /// [held] started and held at its look for the chat's project, [then]
+    /// started behind it, and both let finish.
+    Future<void> race(
+      Future<void> Function() held,
+      Future<void> Function() then,
+    ) async {
+      final release = store.holdNext();
+      final first = held();
+      await pumpEventQueue();
+      final second = then();
+      await pumpEventQueue();
+      release();
+      await first;
+      await second;
+      await pumpEventQueue();
+    }
+
+    Future<void> saveOther(String id) =>
+        repo.saveMeta(id, ChatMeta(model: "other"));
+
+    test("a save queued behind a delete does not land", () async {
+      final (id, seen) = await chatWithMeta();
+      await race(() => repo.deleteChat(id), () => saveOther(id));
+      expectDeleted(id, seen);
+    });
+
+    test("a save that answers while the delete runs does not land", () async {
+      final (id, seen) = await chatWithMeta();
+      // The delete under way: marked going, and waiting on the save's turn.
+      await race(() => saveOther(id), () => repo.deleteChat(id));
+      expectDeleted(id, seen);
+    });
+
+    test("a save racing its project's delete does not make the project "
+        "again", () async {
+      final (id, _) = await chatWithMeta();
+      await race(() => saveOther(id), () => repo.deleteProject("work"));
+
+      expect(
+        Directory(config.projectDir(project: "work")).existsSync(),
+        isFalse,
+      );
+      expect(await repo.listProjects(), isNot(contains("work")));
+    });
+
+    test("a project's settings written after its delete do not make it "
+        "again", () async {
+      await chatWithMeta();
+      await repo.deleteProject("work");
+
+      expect(
+        await repo.putProjectSettings("work", {SettingKeys.citations: false}),
+        "work is no longer a project here",
+      );
+      await expectLater(
+        repo.saveProjectSettings("work", ProjectSettings()),
+        throwsA(isA<RemoteWriteFailed>()),
+      );
+      expect(
+        Directory(config.projectDir(project: "work")).existsSync(),
+        isFalse,
+      );
+    });
+
+    test("a save racing a move lands with the chat where it went", () async {
+      final (id, _) = await chatWithMeta();
+      await race(() => saveOther(id), () => repo.moveChat(id, null));
+
+      expect(
+        Directory(config.chatDir(id, project: "work")).existsSync(),
+        isFalse,
+      );
+      expect((await repo.loadMeta(id)).model, "other");
+      expect(File("${config.chatDir(id)}/meta.json").existsSync(), isTrue);
+    });
+  });
+
   group("a rule written from a banner answer", () {
     test(
       "\"Allow in Chat\" writes the derived rule on the chat's meta.json",
@@ -1238,10 +1380,9 @@ void main() {
             argumentsText: "https://docs.example.com/guide",
           ),
         );
-        final settings = ProjectSettings.load(
+        final settings = settingsIn(
           config,
-          project: chat.state.project,
-        );
+        ).projectAt(SettingsOrigin.here, project: chat.state.project);
         expect(settings.permissions, hasLength(1));
         // The standing answer is the webfetch star, covering the tool and
         // fetcher commands alike.
@@ -1317,10 +1458,9 @@ void main() {
           ApprovalResponse.alwaysAllowProject,
           approval: asked("d-2", "/home/yiannis/Projects/y"),
         );
-        final settings = ProjectSettings.load(
+        final settings = settingsIn(
           config,
-          project: projected.state.project,
-        );
+        ).projectAt(SettingsOrigin.here, project: projected.state.project);
         expect(settings.writableDirs, ["/home/yiannis/Projects/y"]);
         expect(
           (await other.loadMeta(projected.state.id)).writableDirs,
@@ -1393,6 +1533,34 @@ void main() {
       expect(meta.writableDirs, isEmpty);
       expect(meta.permissions, isEmpty);
     });
+
+    test(
+      "an always answer the disk will not keep still reaches the turn",
+      () async {
+        config = tempConfig();
+        final repo = repoWith(AppSettings());
+        final chat = await savedChat(repo);
+        TrackedDisk.refuseWriteTo = "meta.json";
+        addTearDown(() => TrackedDisk.refuseWriteTo = null);
+        await repo.respondApproval(
+          chat.state.id,
+          "approval-4",
+          ApprovalResponse.alwaysAllowChat,
+          approval: ToolApproval(
+            id: "approval-4",
+            toolName: "bash",
+            argumentsText: "git status",
+          ),
+        );
+        expect(TrackedDisk.refuseWriteTo, isNull, reason: "the save was tried");
+        final meta = await repo.loadMeta(chat.state.id);
+        expect(meta.permissions, isEmpty, reason: "the refused write was it");
+        expect(
+          backend.approvals.single.response,
+          ApprovalResponse.alwaysAllowChat,
+        );
+      },
+    );
 
     test("a plain allow writes nothing anywhere", () async {
       final repo = repoWith(AppSettings());
@@ -1502,10 +1670,9 @@ void main() {
           unsandboxed: true,
         ),
       );
-      final settings = ProjectSettings.load(
+      final settings = settingsIn(
         config,
-        project: chat.state.project,
-      );
+      ).projectAt(SettingsOrigin.here, project: chat.state.project);
       final rule = settings.permissions.single;
       expect(rule.pattern, "podman version *");
       expect(rule.unconfined, isTrue);
@@ -1579,6 +1746,113 @@ void main() {
       expect(backend.prompts, hasLength(1));
     });
   });
+
+  group("a chat on a paired device", () {
+    const chatId = "remote-1";
+    final home = SettingsOrigin.device("device-1");
+
+    test(
+      "reads the window its home published, held to that home's Total Context",
+      () async {
+        final app = TestApp.create();
+        addTearDown(app.dispose);
+        final data = app.container.read(appDataProvider);
+        await data.update(
+          SettingAddress.chat(home, chatId),
+          change: (doc) =>
+              doc.putRaw("contextWindows", {"*": 200000, "researcher": 32000}),
+        );
+        await app.seedDeviceSettings("device-1", {
+          SettingKeys.totalContext: 400000,
+          SettingKeys.autoCompactPercent: 50,
+        });
+        app.repo.remote = FakeRunsOn("device-1");
+        // This device's own Total Context and threshold are not the chat's.
+        await app.container
+            .read(appSettingsProvider.notifier)
+            .edit(
+              (s) => s
+                ..totalContext = 1000000
+                ..autoCompactPercent = 90,
+            );
+
+        expect(await app.repo.contextWindowOf(chatId), 200000);
+        // The home device's half of the 200K window it published.
+        expect(await app.repo.fillsContext(chatId, 100000), isTrue);
+        expect(await app.repo.fillsContext(chatId, 99999), isFalse);
+        expect(
+          await app.repo.contextWindowOf(chatId, participant: "researcher"),
+          32000,
+        );
+        // A user with no window of its own is the chat's own model's.
+        expect(
+          await app.repo.contextWindowOf(chatId, participant: "writer"),
+          200000,
+        );
+
+        await data.update(
+          SettingAddress.app(home),
+          change: (doc) => doc.setAll({SettingKeys.totalContext: 100000}),
+        );
+        expect(await app.repo.contextWindowOf(chatId), 100000);
+      },
+    );
+
+    test(
+      "publishes the windows it resolved with the chat's settings",
+      () async {
+        final app = TestApp.create(
+          library: PromptLibrary([
+            AgentDefinition.of(
+              PromptDocument.parse(
+                CompletionKind.agent,
+                "researcher",
+                "---\ndescription: d\n---\n\nBody.",
+              ),
+            ).withPreferredLlm((
+              providerId: testProviderId,
+              modelId: "claude-haiku-3",
+            )).document!,
+          ]),
+        );
+        addTearDown(app.dispose);
+        app.backend.windowHolder["claude-sonnet-4"] = 200000;
+        app.backend.windowHolder["claude-haiku-3"] = 32000;
+        await app.seedSettings(
+          AppSettings(
+            defaultProviderId: testProviderId,
+            defaultModelId: "claude-sonnet-4",
+            llmProviders: [testProvider],
+          ),
+        );
+        final chat = await app.seedChat();
+
+        await app.repo.publishContextWindows(chat.state.id);
+
+        final doc = app.container
+            .read(appDataProvider)
+            .document(SettingAddress.chat(SettingsOrigin.here, chat.state.id));
+        expect(doc.raw["contextWindows"], {"*": 200000, "researcher": 32000});
+      },
+    );
+  });
+}
+
+/// A store whose look for a chat's project can be held, so a save and a
+/// delete are made to overlap.
+class _HeldProjectStore extends FileChatStore {
+  _HeldProjectStore(super.config);
+
+  final _looks = NextHold();
+
+  /// Holds the next look for a project until the returned function is called.
+  void Function() holdNext() => _looks.arm();
+
+  @override
+  Future<String?> projectOf(String chatId) async {
+    if (_looks.take() case final held?) await held;
+    return super.projectOf(chatId);
+  }
 }
 
 /// The host's folders, recording each worktree call instead of running git.

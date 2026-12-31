@@ -56,9 +56,13 @@ void main() {
   Future<(BuiltinBackend, AppConfig)> liveBackend() async {
     final config = tempConfig("live_builtin_");
     _copyPresetsInto(config);
-    final library = await PromptLibrary.from([DirectoryPrompts(config)]);
+    final settings = settingsIn(config);
+    final library = await PromptLibrary.from([
+      DirectoryPrompts(config, settings: settings),
+    ]);
     final backend = BuiltinBackend(
       config: config,
+      settingsRepo: settings,
       shell: LocalShell(environment: () => const {}),
       webSearch: DuckDuckGoSearch(),
       store: FileChatStore(config),

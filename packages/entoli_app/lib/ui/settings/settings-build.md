@@ -14,30 +14,23 @@ buttons in its own bar, and Save leaves.
 
 Every settings page is a plain widget. The layers under them:
 
-- **The store** (`packages/entoli_core/lib/model/settings/`). `settings.json`,
-  `project.json` and a chat's `meta.json` are each a `SettingsDocument`: the
-  JSON as the source of truth, read and written through a `Setting` declaration
-  per key in `SettingKeys` — the key, a codec, the levels it may be set at, and
-  for the app's level a fallback. A value equal to its fallback is not written
-  at the app's level, so a file that predates a default gets it; a key this
-  build does not know is kept through a save; a key that once had another name
-  was moved by `migrations.dart`, so the reader knows only today's.
-  Below the app's level, `modified` in it is when each key last changed, for
-  two devices' copies to be joined by.
-  `AppSettings`, `ProjectSettings` and `ChatMeta` are typed views over their
-  documents, a getter and a setter a key.
+- **The store** (`packages/entoli_core/lib/model/settings/`, with the notes in
+  its `AGENTS.md`). `settings.json`, `project.json` and a chat's `meta.json`
+  are each a document of `AppData`, with `SettingsRepo` its typed face. Every
+  key is one `Setting` declaration in `SettingKeys` — the key, a codec, the
+  levels it may be set at, and for the app's level a fallback. A value equal to
+  its fallback is not written at the app's level, so a file that predates a
+  default gets it; a key this build does not know is kept through a save; a key
+  that once had another name was moved by `migrations.dart`, so the reader
+  knows only today's. `AppSettings`, `ProjectSettings` and `ChatMeta` are typed
+  views over their documents, a getter and a setter a key.
 - **Scopes** (`packages/entoli_app/lib/app/settings/scope.dart`). `AppScope`,
-  `ProjectScope` and `ChatScope` are the objects that read and write a level:
-  what this level holds (`own`), what it would take from above (`inherited`),
-  and `write`. A project inherits the app's; what only projects and chats hold —
-  the sandbox, the rules — a project other than the default inherits from the
-  default project's, the tier every other project builds on. A chat's scope is a
-  draft over the page's copy of its `meta.json`, saved whole by Save. **Unset is
-  offered where a level above carries the key (`SettingsScope.above`: the
-  default project's for a project-only key, the app's otherwise) or where the
+  `ProjectScope` and `ChatScope` read and write one level at the address's
+  origin. **Unset is offered where a level above carries the key or where the
   key has no fallback even at the app's** (`SettingsScope.offersUnset`); a
-  control then shows the level's own value (`shown`) and stands where the level
-  above does.
+  control then shows the level's own value (`shown`) and stands where the
+  level above does. The rest is "Scopes over the store" in
+  `packages/entoli_app/lib/app/settings/AGENTS.md`.
 - **A reset wherever it would change something** (`offersReset`). Below the top
   level for a key — a project, a chat — a held value has a reset whatever it is,
   since holding one stops following the level above. At the top — the app's
@@ -64,7 +57,10 @@ Every settings page is a plain widget. The layers under them:
   (`WidgetReader`, `packages/entoli_core/lib/transcript/reader.dart`), so it rebuilds
   as the documents change — and writes back through it. What a change sets off
   beyond the key — a restart to say, a re-anchor of every chat's TTL — is a
-  `write` handed to the widget, through the notifier setter that does it.
+  `write` handed to the widget, through the notifier setter that does it. At
+  a paired device's origin `EnabledRows` greys a key `SettingsScope.writable`
+  refuses, and the model pickers read that device's providers and roles
+  (`appSettingsAtProvider`, `deviceModelsAtProvider`).
 - **Categories** (`settings_category.dart`, `settings_pages.dart`).
   `SettingsCategory` is the list: its order, label, icon and the group a
   `dividerAbove` starts. `settingsPageOf` gives a category's page, one file
@@ -72,25 +68,22 @@ Every settings page is a plain widget. The layers under them:
 - **Parts** (`packages/entoli_app/lib/app/settings/settings_part.dart`,
   `settings_part_page.dart`). Settings is a tree: a category's page
   (`SettingsCategoryPage`) holds its sections (`SettingsSection`), and a
-  section's rows are the scoped widgets and `AdvancedRow`s. Each is a
-  `SettingsPart`, drawn only where every `SettingsFilter` lets it through. A
-  page and its sections are judged before anything is built, so a section
-  this device cannot run is never built, and a category none of whose
-  sections passes is not listed (`SettingsCategory.offered`). A section
-  made of rows (`SettingsSection.ofRows`) lists them, each a
-  `SettingsRowWidget` that names what it sets (`OneSettingRow` for the
-  usual one setting), and is drawn while one of
-  them is: a section of advanced rows goes with the last of them, its
-  divider with it, all decided before it is built. A row under a finger
-  stays, and its section with it, until let go (`heldRowsProvider`). Any
-  other section is one widget, drawn where it passes, its rows judging
-  themselves as they build. Adding a setting is adding a row to a section;
-  adding a section is adding it to its page's `sections`.
-  The filters are `settingsFiltersProvider`: `SupportedFilter`, what the
-  device cannot do (a part's `supported`), and `AdvancedFilter`, in
-  "Advanced settings" in `AGENTS.md`. A filter that hides a row can say why
-  (`SettingsVerdict.notice`), and a row drawn only for its change says it when
-  a change takes it away.
+  section's rows are the scoped widgets and `AdvancedRow`s, each a
+  `SettingsPart` drawn only where every filter lets it through ("Parts and
+  filters" in `packages/entoli_app/lib/app/settings/AGENTS.md`; Advanced's is
+  "Advanced settings" in `AGENTS.md`). A page and its sections are judged
+  before anything is built, so a section this device cannot run is never
+  built, and a category none of whose sections passes is not listed
+  (`SettingsCategory.offered`). A section made of rows
+  (`SettingsSection.ofRows`) lists them, each a `SettingsRowWidget` that names
+  what it sets (`OneSettingRow` for the usual one setting), and is drawn while
+  one of them is: a section of advanced rows goes with the last of them, its
+  divider with it. A row under a finger stays, and its section with it, until
+  let go (`heldRowsProvider`). Any other section is one widget, its rows
+  judging themselves as they build. Adding a setting is adding a row to a
+  section; adding a section is adding it to its page's `sections`. A row drawn
+  only for its change says so when a change takes it away
+  (`SettingsVerdict.notice`).
 - **The logic** is in `packages/entoli_app/lib/app/`, so the widgets only draw:
   a provider page's `ProviderEdit`, the trigger editor's `TriggerDraft`, the
   permission rules, CLI sign-in, on-device downloads and pairing under
@@ -120,12 +113,17 @@ are the same `scoped.dart` widgets at the page's level, and where a row is a
 setting another page draws too — Running commands (`ApproveModeChoice`), the
 sandbox (`SandboxSettings`), the permission rules — it is that page's widget
 given the level, so the rules and the words are said once. A chat's level is a
-`ChatAddress`: its draft's `meta.json` (`ChatSettingsDraft` in
-`packages/entoli_app/lib/app/chat_settings_draft.dart`), written as the page
-changes it and saved whole by Save. What a project's page does beyond its
-settings is `Project`'s (`packages/entoli_app/lib/app/devices/project.dart`),
+`ChatAddress` over its draft (`ChatSettingsDraft` in
+`packages/entoli_app/lib/app/chat_settings_draft.dart`). What a project's page
+does beyond its settings is `Project`'s
+(`packages/entoli_app/lib/app/devices/project.dart`),
 counting and deleting it on whichever device, and `ProjectEdits`'
 (`packages/entoli_app/lib/app/project_edits.dart`), its work folders. A choice
 shows where it stands unset — the thinking slider at the level above's answer.
-While a paired device is away,
-its project's rows are drawn and do nothing.
+A paired device's project is read and written there. With the device away the
+page is read only, unless a chat of the project is kept offline here: then it
+shows only the settings the two share, read from and written to the kept
+copy's own project (`Project.access`, `RemoteProjectSettingsNotifier`).
+
+A paired device's app settings, `PairedDeviceSettingsPage`, are in
+`packages/entoli_app/lib/data/sync/devices.md`.

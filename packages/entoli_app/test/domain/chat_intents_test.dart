@@ -3,7 +3,6 @@ import "dart:io";
 import "package:file/local.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/model/config.dart";
-import "package:entoli_core/store/file_chat_store.dart";
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/builtin_project.dart";
 import "package:entoli_core/model/chat_intents.dart";
@@ -14,6 +13,7 @@ import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/turn_sender.dart";
 
 import "../fakes.dart";
+import "../harness.dart" show repoOver;
 
 class _Turns implements TurnControl {
   TurnStatus status = TurnStatus.idle;
@@ -69,11 +69,10 @@ void main() {
   setUp(() {
     tmp = Directory.systemTemp.createTempSync("chat_intents_test_");
     config = AppConfig.forDirectory(const LocalFileSystem(), tmp.path);
-    repo = ChatRepository(
-      FileChatStore(config),
-      FakeBackend(),
-      () => AppSettings(defaultProviderId: "anthropic", defaultModelId: "m"),
+    repo = repoOver(
       config,
+      FakeBackend(),
+      AppSettings(defaultProviderId: "anthropic", defaultModelId: "m"),
     );
     driver = FakeTurnSender();
     presenter = _Presenter();

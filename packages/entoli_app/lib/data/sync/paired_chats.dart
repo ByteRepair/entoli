@@ -1,10 +1,12 @@
 import "dart:async";
 
 import "package:entoli_core/model/chat_log.dart" show ChatRecord, chatFrom;
-import "package:entoli_core/model/chat_meta.dart";
+import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/models.dart"
     show CardStates, Chat, ChatState, ToolApproval;
 import "package:entoli_core/model/project.dart" show ProjectRef;
+import "package:entoli_core/model/settings/address.dart";
+import "package:entoli_core/model/settings/origin.dart";
 import "package:entoli_core/model/sub_agents.dart" show RunningSubAgent;
 import "package:entoli_core/model/sync/protocol.dart"
     show SyncAsk, SyncChatSnapshot, SyncSteering;
@@ -14,6 +16,7 @@ import "package:flutter/foundation.dart";
 import "copy_transfers.dart";
 import "offline_chats.dart";
 import "peers.dart";
+import "settings_sync.dart";
 import "sync_byte_cache.dart";
 
 /// One of a peer's chats, as this device mirrors it. RAM-only: nothing here
@@ -23,7 +26,6 @@ class MirrorChat {
     required this.peerId,
     required this.deviceName,
     required this.state,
-    required this.meta,
   });
 
   final String peerId;
@@ -34,7 +36,6 @@ class MirrorChat {
   /// reach for this when the device has gone missing from it.
   final String deviceName;
   ChatState state;
-  ChatMeta meta;
   CardStates cardStates = CardStates.none;
   final List<ChatRecord> records = [];
 
@@ -57,11 +58,22 @@ class MirrorChat {
           _ => 0,
         };
 
+  /// The state the last open went out with, so the snapshot answering it does
+  /// not undo a state diff that arrived while the open was on its way.
+  ChatState? _openedWith;
+
   /// Asked for from its home device, from what is held of it.
   void opening() {
     _loading = true;
     _total = null;
+    _openedWith = state;
   }
+
+  /// The state a snapshot answering the open leaves: [sent] where nothing
+  /// moved here since the open went out, what is held otherwise, since a
+  /// state diff that came after the open is newer than the snapshot.
+  ChatState stateAfterOpen(ChatState sent) =>
+      state == _openedWith ? sent : state;
 
   /// Where nothing is held, starts it from what a copy kept here shares with
   /// its home device.
@@ -191,9 +203,13 @@ class RemoteChatEntry {
 /// The paired devices' chats as this device has them: a mirror of each, and
 /// for those kept offline, which of mirror and copy the chat is for now.
 class PairedChats {
-  PairedChats(this._peers);
+  PairedChats(this._peers, this._settings);
 
   final SyncPeers _peers;
+
+  /// Holds the store a mirror's settings replica lives in, so it can go with
+  /// the chat.
+  final SettingsSync _settings;
 
   OfflineChats offline = OfflineChats.none();
 
@@ -281,11 +297,10 @@ class PairedChats {
           peerId: peerId,
           deviceName: peer.deviceName,
           state: state,
-          meta: ChatMeta(),
         );
       } else if (mirror.peerId == peerId &&
           state.updatedAt.isAfter(mirror.state.updatedAt)) {
-        mirror.state = state;
+        setState(mirror, state);
       }
     }
     relist();
@@ -295,10 +310,46 @@ class PairedChats {
   void drop(String peerId, String chatId) {
     unawaited(offline.goneFrom(peerId, chatId));
     if (!isOf(peerId, chatId)) return;
-    _mirrors.remove(chatId);
+    _remove(chatId);
     byteCache.drop(chatId);
     relist();
     touch(chatId);
+  }
+
+  /// [chatId]'s mirror gone, and the replica of its settings with it.
+  void _remove(String chatId) {
+    final mirror = _mirrors.remove(chatId)!;
+    _forgetSettings(mirror.peerId, chatId, mirror.state.project);
+  }
+
+  /// [mirror]'s state replaced by [next], the replica filed under its old
+  /// project dropped where that moved: a chat's settings are filed under its
+  /// project.
+  void setState(MirrorChat mirror, ChatState next) {
+    final was = mirror.state.project;
+    mirror.state = next;
+    if (was != next.project) {
+      _forgetSettings(mirror.peerId, next.id, was);
+    }
+  }
+
+  /// Drops the replica kept of [peerId]'s settings for [chatId] at [project]:
+  /// its settings are the chat's, so they go with it or with its move.
+  void _forgetSettings(String peerId, String chatId, String? project) {
+    final drop = _settings.data?.remove(
+      SettingAddress.chat(
+        SettingsOrigin.device(peerId),
+        chatId,
+        project: project,
+      ),
+    );
+    if (drop == null) return;
+    unawaited(
+      drop.catchError(
+        (Object e) =>
+            logFailure("sync", "$chatId's cached settings were not dropped", e),
+      ),
+    );
   }
 
   /// A kept chat whose device has not listed it since the app started is a
@@ -309,10 +360,9 @@ class PairedChats {
         peerId: copy.deviceId,
         deviceName: copy.deviceId,
         state: copy.head,
-        meta: copy.meta,
       );
     }
-    _mirrors.removeWhere((chatId, _) => offline.isDeleted(chatId));
+    [..._mirrors.keys].where(offline.isDeleted).forEach(_remove);
     relist();
   }
 

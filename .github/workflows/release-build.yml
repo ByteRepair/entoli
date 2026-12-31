@@ -445,7 +445,7 @@ jobs:
             echo "::error::The exported ipa lost WorkspaceProvider.entitlements"
             exit 1
           fi
-          tool/apple/check-media.sh "$check/Payload/Runner.app"
+          tool/apple/check-bundled.sh "$check/Payload/Runner.app"
           mkdir -p dist
           cp "$built" "dist/$IPA"
 
@@ -519,6 +519,10 @@ jobs:
         with:
           slice: macos
 
+      - uses: ./.github/actions/tinyasr
+        with:
+          targets: macos-arm64
+
       - name: Build and sign the DMG
         env:
           IDENTITY: ${{ steps.cert.outputs.identity }}
@@ -532,8 +536,8 @@ jobs:
           flutter build macos --release --build-number="${{ needs.version.outputs.code }}"
           tool/macos/make-dmg.sh build/macos/Build/Products/Release/Entoli.app "dist/$DMG" --sign "$IDENTITY" --profile "$PROFILE"
 
-      - name: Check the media framework in the app
-        run: tool/apple/check-media.sh build/macos/Build/Products/Release/Entoli.app/Contents
+      - name: Check the bundled libraries in the app
+        run: tool/apple/check-bundled.sh build/macos/Build/Products/Release/Entoli.app/Contents
 
       # The status decides, not notarytool's exit, so a rejection still prints
       # Apple's log. Three hours: the team's first submission outlasted one.
@@ -594,6 +598,10 @@ jobs:
         shell: msys2 {0}
         run: ./tool/media/build.sh win-x64
 
+      - uses: ./.github/actions/tinyasr
+        with:
+          targets: win-x64
+
       # Not the version code: FILEVERSION's 16-bit field overflows on it.
       - run: flutter build windows --release --build-number=0
 
@@ -610,7 +618,7 @@ jobs:
         shell: pwsh
         run: |
           $bundle = "build/windows/x64/runner/Release"
-          foreach ($file in @("entoli_media.dll", "pdfium.dll", "wxc-exec.exe")) {
+          foreach ($file in @("entoli_media.dll", "pdfium.dll", "wxc-exec.exe", "tinyasr.dll")) {
             if (-not (Test-Path "$bundle/$file")) {
               Write-Error "::error::the bundle has no $file next to entoli.exe"
               exit 1

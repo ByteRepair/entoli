@@ -4,8 +4,10 @@ import "dart:io";
 import "package:flutter_test/flutter_test.dart";
 import "package:entoli_app/data/sync/sync_keep_alive.dart";
 import "package:entoli_app/data/sync/sync_hub.dart";
-import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/background_work.dart";
+import "package:entoli_core/model/settings/address.dart";
+import "package:entoli_core/model/settings/keys.dart";
+import "package:entoli_core/model/settings/origin.dart";
 
 import "../../fakes.dart";
 import "../../harness.dart";
@@ -99,8 +101,10 @@ void main() {
   group("the setting", () {
     test("survives save and load, and off writes nothing", () async {
       final config = tempConfig("sync_keep_alive_test_");
-      await AppSettings(syncKeepAlive: true).save(config);
-      expect(AppSettings.load(config).syncKeepAlive, isTrue);
+      final settings = settingsIn(config);
+      const at = SettingAddress.app(SettingsOrigin.here);
+      await settings.putAll({SettingKeys.syncKeepAlive: true}, at);
+      expect(settings.appAt(SettingsOrigin.here).syncKeepAlive, isTrue);
 
       // Written only when on; a file that predates the switch gets the off
       // default.
@@ -109,8 +113,8 @@ void main() {
               as Map<String, dynamic>;
       expect(json.containsKey("syncKeepAlive"), isTrue);
 
-      await AppSettings().save(config);
-      expect(AppSettings.load(config).syncKeepAlive, isFalse);
+      await settings.putAll({SettingKeys.syncKeepAlive: null}, at);
+      expect(settings.appAt(SettingsOrigin.here).syncKeepAlive, isFalse);
       final quiet =
           jsonDecode(File(config.settingsFile).readAsStringSync())
               as Map<String, dynamic>;

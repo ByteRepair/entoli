@@ -42,7 +42,7 @@ void main() {
       await tester.tap(find.text(AppTheme.dark.label.english));
       await settleIo(tester);
 
-      expect(AppSettings.load(app.config).appTheme, AppTheme.dark);
+      expect(app.storedSettings.appTheme, AppTheme.dark);
       expect(shown(tester), AppTheme.dark);
     });
 
@@ -119,20 +119,20 @@ void main() {
         '{"appTheme":"dark","primaryColour":"teal","cornerRadius":"large"}',
       );
 
-      expect(AppSettings.load(app.config).appTheme, AppTheme.dark);
+      expect(app.storedSettings.appTheme, AppTheme.dark);
     });
   });
 
   testWidgets("the chapter rail's button is on until switched off", (
     tester,
   ) async {
-    expect(AppSettings.load(app.config).showChapterRailButton, isTrue);
+    expect(app.storedSettings.showChapterRailButton, isTrue);
     await pumpAppearance(tester, app);
     final row = find.text("Show chapter rail button on narrow displays");
     await scrollTo(tester, row);
     await tester.tap(row);
     await settleIo(tester);
-    expect(AppSettings.load(app.config).showChapterRailButton, isFalse);
+    expect(app.storedSettings.showChapterRailButton, isFalse);
   });
 
   // The start page's chips name a `/skill` or `@agent` before its trigger is
@@ -142,13 +142,13 @@ void main() {
       tester,
     ) async {
       await pumpAppearance(tester, app);
-      expect(AppSettings.load(app.config).showCommandChips, isFalse);
+      expect(app.storedSettings.showCommandChips, isFalse);
 
       await scrollTo(tester, find.text("Show command chips in start page"));
       await tester.tap(find.text("Show command chips in start page"));
       await settleIo(tester);
 
-      expect(AppSettings.load(app.config).showCommandChips, isTrue);
+      expect(app.storedSettings.showCommandChips, isTrue);
     });
   });
 
@@ -160,13 +160,13 @@ void main() {
           app.config.settingsFile,
           '{"approveMode":"ask"}',
         );
-        expect(AppSettings.load(app.config).appTheme, AppTheme.system);
+        expect(app.storedSettings.appTheme, AppTheme.system);
 
         await app.config.documents.write(
           app.config.settingsFile,
           '{"appTheme":"sepia"}',
         );
-        expect(AppSettings.load(app.config).appTheme, AppTheme.system);
+        expect(app.storedSettings.appTheme, AppTheme.system);
       },
     );
   });

@@ -13,6 +13,7 @@ import "package:entoli_core/view/ui_hold.dart" show UiHold;
 
 import "../core/l10n/translation.dart";
 import "app_command.dart";
+import "../app/chat_session.dart";
 import "../app/devices/chat.dart";
 import "../app/devices/project.dart";
 import "../app/new_chat_session.dart" show newChatDraftProvider;
@@ -70,6 +71,7 @@ class Commands {
       chatId: open == null ? null : id,
       facts: (
         front: ModalRoute.isCurrentOf(context) ?? true,
+        chatShown: id != null,
         chatOpen: open != null,
         livesElsewhere: chat != null && !chat.livesHere,
         // With no chat open, where the new-chat screen says the chat goes:
@@ -141,6 +143,10 @@ class Commands {
         // Read as it is now: what the menu was drawn from is two facts of it.
         final chat = ref.read(chatViewProvider(chatId!)).chat!.state;
         await runOnChat(context, ref, chat, action);
+      case AppAction.findInChat:
+        // Any chat on screen, a paired device's included: finding reads it.
+        final shown = ref.read(selectedChatIdProvider);
+        if (shown != null) ref.read(chatSessionProvider(shown)).find.openFind();
       case AppAction.stopTurn:
         final chat = ref.read(deviceChatProvider(chatId!));
         await ref.read(chat.driver)?.abort();

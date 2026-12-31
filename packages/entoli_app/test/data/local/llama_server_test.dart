@@ -39,7 +39,7 @@ void main() {
     failing(store),
     () => AppSettings(),
     texts: () => const {},
-    voices: () => const {},
+    voices: () => const [],
   );
 
   ({List<String> command, Map<String, String> environment}) launch({

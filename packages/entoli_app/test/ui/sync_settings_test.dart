@@ -678,11 +678,11 @@ void main() {
     await open(tester, cloudBoard: FakeCloudBoard());
 
     await scrollTo(tester, find.text("Enable iCloud Sync"));
-    expect(AppSettings.load(app.config).icloudSync, isTrue);
+    expect(app.storedSettings.icloudSync, isTrue);
     await tester.tap(find.text("Enable iCloud Sync"));
     await settleIo(tester);
 
-    expect(AppSettings.load(app.config).icloudSync, isFalse);
+    expect(app.storedSettings.icloudSync, isFalse);
   });
 
   group("a device paired over iCloud", () {
@@ -771,11 +771,11 @@ void main() {
     await open(tester);
 
     await scrollTo(tester, find.text("Connect automatically"));
-    expect(AppSettings.load(app.config).syncAutoConnect, isTrue);
+    expect(app.storedSettings.syncAutoConnect, isTrue);
     await tester.tap(find.text("Connect automatically"));
     await settleIo(tester);
 
-    expect(AppSettings.load(app.config).syncAutoConnect, isFalse);
+    expect(app.storedSettings.syncAutoConnect, isFalse);
   });
 
   group("keeping connected off screen", () {
@@ -793,12 +793,12 @@ void main() {
           await tester.tap(find.text("Keep connected off screen"));
           await settleIo(tester);
 
-          expect(AppSettings.load(app.config).syncKeepAlive, isTrue);
+          expect(app.storedSettings.syncKeepAlive, isTrue);
 
           await tester.tap(find.text("Keep connected off screen"));
           await settleIo(tester);
 
-          expect(AppSettings.load(app.config).syncKeepAlive, isFalse);
+          expect(app.storedSettings.syncKeepAlive, isFalse);
         } finally {
           debugDefaultTargetPlatformOverride = null;
         }

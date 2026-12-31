@@ -6,7 +6,9 @@ import "package:flutter/foundation.dart"
 import "package:path/path.dart" as p;
 
 import "documents.dart";
+import "local_model.dart" show localProviderId;
 import "log.dart";
+import "voice_model.dart" show tinyAsrModelId, tinyAsrPackById;
 
 /// Deletes a directory whole, what is read-only or a guest's included.
 typedef DeleteTree = Future<void> Function(String path);
@@ -47,6 +49,7 @@ const List<Migration> migrations = [
   Migration("automatic-models", _automaticModels),
   Migration("memory-without-index", _dropMemoryIndexes),
   Migration("byte-repair-skills", _retireByteRepair),
+  Migration("tinyasr-model", _tinyAsrModel),
 ];
 
 /// 8.0.0: every reply names its author and every say whom it was for, so a
@@ -573,6 +576,29 @@ Future<void> _retireByteRepair(
     logFailure("migrations", "retiring the Byte Repair project failed", e);
   }
 }
+
+/// A TinyASR pack was a model of its own; TinyASR is one model now, hearing any
+/// of its installed packs' languages. A saved pick naming a pack becomes the
+/// model, and the voice language it held still names the language to hear.
+Future<void> _tinyAsrModel(FileSystem fs, String dataDir, DeleteTree _) =>
+    _rewriteJson<Map<String, dynamic>>(fs, p.join(dataDir, "settings.json"), (
+      json,
+    ) {
+      final pack = json["voiceRecognitionModelId"];
+      if (pack is! String || !pack.startsWith("tinyasr-")) return false;
+      final provider = json["voiceRecognitionProviderId"];
+      if (provider != null && provider != localProviderId) return false;
+      json["voiceRecognitionModelId"] = tinyAsrModelId;
+      // A one-language pack pinned its language; the one model would otherwise
+      // detect among every installed pack's languages.
+      final known = tinyAsrPackById(pack);
+      final code = known?.pack ?? pack.substring("tinyasr-".length);
+      if (json["voiceLanguage"] == null &&
+          !(known?.multilingual ?? code.contains("-"))) {
+        json["voiceLanguage"] = code;
+      }
+      return true;
+    });
 
 /// Whether [project] holds no file but what the app put there itself.
 Future<bool> _untouched(FileSystem fs, String project) async {

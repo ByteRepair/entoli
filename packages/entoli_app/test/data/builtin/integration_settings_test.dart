@@ -18,8 +18,8 @@ final _kind = IntegrationKind(
 );
 
 class _Account extends Integration with NeedsSettings {
-  static const server = Setting("server", StringCodec());
-  static const password = Setting("password", StringCodec());
+  static const server = Setting.local("server", StringCodec());
+  static const password = Setting.local("password", StringCodec());
 
   @override
   IntegrationKind get kind => _kind;

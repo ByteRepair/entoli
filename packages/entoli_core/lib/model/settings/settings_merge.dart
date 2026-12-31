@@ -9,6 +9,9 @@ import "../llm_provider.dart" show customModelsKey, providerNameKey;
 /// [SyncedKind]; an item the device does not have is not in the map.
 typedef SyncedItems = Map<String, Map<String, Object?>>;
 
+/// How two devices' items of one setting settle, an item at a time. A setting
+/// merged so names its kind in its declaration (`Setting.merge`); one naming
+/// none is merged as a whole value, the later change's.
 sealed class SyncedKind {
   const SyncedKind();
 
@@ -26,6 +29,8 @@ sealed class SyncedKind {
   /// Whether this kind is in what the pair last agreed, [agreed]. Where it is
   /// not, the pair shares it again after one device left it out.
   bool agreedIn(MergeBase agreed) => true;
+
+  bool owns(String item) => false;
 
   SyncedItems without(SyncedItems items) => items;
 
@@ -45,10 +50,15 @@ sealed class SyncedKind {
       (items: items, replaced: const {});
 }
 
+/// The user's profile: one item, whose fields — the name, profession and the
+/// rest — merge one by one, so a field edited on each device both stay.
 class SyncedProfile extends SyncedKind {
   const SyncedProfile();
 
   static const item = "profile";
+
+  @override
+  bool owns(String item) => item == SyncedProfile.item;
 }
 
 /// The providers, an item each; two left sharing a name are one too many, and
@@ -61,10 +71,12 @@ class SyncedProviders extends SyncedKind {
 
   static String itemOf(String id) => "$_prefix$id";
 
-  static String? idOf(String item) =>
-      item.startsWith(_prefix) ? item.substring(_prefix.length) : null;
+  static String? idOf(String item) => _unprefixed(_prefix, item);
 
   static const _modelPrefix = "$customModelsKey:";
+
+  @override
+  bool owns(String item) => idOf(item) != null;
 
   @override
   SyncedItems split(SyncedItems items) => _eachProvider(items, (provider) {
@@ -107,38 +119,32 @@ class SyncedProviders extends SyncedKind {
   /// where it has neither.
   @override
   MergedSettings settle(SyncedItems items, {required SyncedItems winner}) {
-    final byName = items.keys
-        .where((key) => idOf(key) != null)
-        .groupListsBy((key) => _nameOf(key, items[key]!));
-    final replaced = <String, String>{
-      for (final MapEntry(key: name, value: keys) in byName.entries)
-        if (keys.length > 1)
-          for (final gone in (keys..sort(_winnerFirst(name, winner))).skip(1))
-            idOf(gone)!: idOf(keys.first)!,
-    };
-    return (
-      items: {
-        for (final MapEntry(:key, :value) in items.entries)
-          if (!replaced.containsKey(idOf(key))) key: value,
+    String nameOf(String key) => _nameOf(key, items[key]!);
+    final gone = _sameNames(
+      items.keys.where(owns),
+      nameOf,
+      // Kept where the winner holds it under the same name.
+      (key) => switch (winner[key]) {
+        final item? => _nameOf(key, item) == nameOf(key),
+        _ => false,
       },
-      replaced: replaced,
+    );
+    return (
+      items: _withoutGone(items, gone),
+      replaced: {
+        for (final MapEntry(key: goneKey, value: kept) in gone.entries)
+          idOf(goneKey)!: idOf(kept)!,
+      },
     );
   }
 
+  // A peer's item can carry any JSON under a field: a name that is not a
+  // string is no name, and the id stands in for it.
   static String _nameOf(String key, Map<String, Object?> item) =>
-      providerNameKey(item["name"] as String? ?? idOf(key)!);
-
-  /// The key the [winner] holds under [name] first, then by id.
-  static Comparator<String> _winnerFirst(String name, SyncedItems winner) {
-    int rank(String key) => switch (winner[key]) {
-      final item? when _nameOf(key, item) == name => 0,
-      _ => 1,
-    };
-    return (a, b) {
-      final byRank = rank(a).compareTo(rank(b));
-      return byRank != 0 ? byRank : a.compareTo(b);
-    };
-  }
+      providerNameKey(switch (item["name"]) {
+        final String name => name,
+        _ => idOf(key)!,
+      });
 }
 
 /// The remote MCP servers, an item each; a server's sign-in is each device's
@@ -154,10 +160,10 @@ class SyncedMcpServers extends SyncedKind {
 
   static String itemOf(String id) => "$_prefix$id";
 
-  static String? idOf(String item) =>
-      item.startsWith(_prefix) ? item.substring(_prefix.length) : null;
+  static String? idOf(String item) => _unprefixed(_prefix, item);
 
-  bool _ours(String item) => item == optedIn || idOf(item) != null;
+  @override
+  bool owns(String item) => item == optedIn || idOf(item) != null;
 
   @override
   bool sharedBy(SyncedItems local, SyncedItems remote) =>
@@ -169,43 +175,57 @@ class SyncedMcpServers extends SyncedKind {
   @override
   SyncedItems without(SyncedItems items) => {
     for (final MapEntry(:key, :value) in items.entries)
-      if (!_ours(key)) key: value,
+      if (!owns(key)) key: value,
   };
 
   /// Of two servers sharing a name, the [winner]'s stays, or the first by
   /// id where it has neither.
   @override
   MergedSettings settle(SyncedItems items, {required SyncedItems winner}) {
-    final byName = items.keys
-        .where((key) => idOf(key) != null)
-        .groupListsBy((key) => items[key]!["name"]);
-    int rank(String key) => winner.containsKey(key) ? 0 : 1;
-    int winnerFirst(String a, String b) {
-      final byRank = rank(a).compareTo(rank(b));
-      return byRank != 0 ? byRank : a.compareTo(b);
-    }
-
-    final gone = {
-      for (final keys in byName.values)
-        if (keys.length > 1) ...(keys..sort(winnerFirst)).skip(1),
-    };
-    return (
-      items: {
-        for (final MapEntry(:key, :value) in items.entries)
-          if (!gone.contains(key)) key: value,
-      },
-      replaced: const {},
+    final gone = _sameNames(
+      items.keys.where((key) => idOf(key) != null),
+      (key) => items[key]!["name"],
+      winner.containsKey,
     );
+    return (items: _withoutGone(items, gone), replaced: const {});
   }
 }
 
+/// [items] in the fields a merge settles one by one ([SyncedKind.split]).
 SyncedItems _split(SyncedItems items) =>
     SyncedKind.all.fold(items, (items, kind) => kind.split(items));
 
-SyncedItems _join(SyncedItems items) =>
-    SyncedKind.all.fold(items, (items, kind) => kind.join(items));
+/// [items] without the keys [gone] maps to the entry that stays in their place.
+SyncedItems _withoutGone(SyncedItems items, Map<String, String> gone) => {
+  for (final MapEntry(:key, :value) in items.entries)
+    if (!gone.containsKey(key)) key: value,
+};
 
-const _deep = DeepCollectionEquality();
+String? _unprefixed(String prefix, String item) =>
+    item.startsWith(prefix) ? item.substring(prefix.length) : null;
+
+/// Each of [keys] that another holds the same [nameOf] too, mapped to the one
+/// that stays: the first [wins] picks, or the first by id.
+Map<String, String> _sameNames(
+  Iterable<String> keys,
+  Object? Function(String key) nameOf,
+  bool Function(String key) wins,
+) {
+  int winnerFirst(String a, String b) {
+    final byRank = (wins(a) ? 0 : 1).compareTo(wins(b) ? 0 : 1);
+    return byRank != 0 ? byRank : a.compareTo(b);
+  }
+
+  final gone = <String, String>{};
+  for (final group in keys.groupListsBy(nameOf).values) {
+    if (group.length < 2) continue;
+    group.sort(winnerFirst);
+    for (final loser in group.skip(1)) {
+      gone[loser] = group.first;
+    }
+  }
+  return gone;
+}
 
 /// Who wins where both devices changed the same thing since they last agreed;
 /// chosen on one device and carried to the other with the time it was chosen.
@@ -285,8 +305,6 @@ class MergeBase {
     _ => value,
   };
 
-  bool agrees(SyncedItems items) => _deep.equals(this.items, of(items).items);
-
   Map<String, Object?> toJson() => items;
 
   static MergeBase? fromJson(Object? json) {
@@ -324,10 +342,10 @@ MergedSettings mergeSettings({
   }
   final mine = _split(local), theirs = _split(remote);
   MergedSettings merged = (
-    items: _join({
+    items: SyncedKind.all.fold({
       for (final key in {...mine.keys, ...theirs.keys})
         key: ?_mergeItem(mine[key], theirs[key], base?.items[key], localWins),
-    }),
+    }, (items, kind) => kind.join(items)),
     replaced: const {},
   );
   for (final kind in SyncedKind.all) {
@@ -351,10 +369,10 @@ Map<String, Object?>? _mergeItem(
   bool localWins,
 ) {
   if (mine == null || theirs == null) {
-    final present = mine ?? theirs;
+    final present = (mine ?? theirs)!;
     // Gone from one side: kept only where the other changed it since, and
     // then only if that side wins.
-    if (present == null || agreed == null) return present;
+    if (agreed == null) return present;
     if (const MapEquality<String, String>().equals(
       MergeBase.fieldsOf(present),
       agreed,
@@ -386,15 +404,3 @@ Map<String, Object?>? _mergeItem(
   }
   return fields;
 }
-
-/// Whether [a] and [b] hold the same items, a null field being no field.
-bool sameItems(SyncedItems a, SyncedItems b) =>
-    _deep.equals(_filled(a), _filled(b));
-
-SyncedItems _filled(SyncedItems items) => {
-  for (final MapEntry(:key, :value) in items.entries)
-    key: {
-      for (final field in value.entries)
-        if (field.value != null) field.key: field.value,
-    },
-};

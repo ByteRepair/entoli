@@ -1,5 +1,5 @@
-// A `.skill` file is a zip of a skill directory — what skill-creator's
-// `package_skill.py` writes, and what the Skills settings page takes in.
+// A `.skill` file is a zip of a skill directory, as the Skills settings page
+// takes it in.
 import "dart:convert";
 import "dart:typed_data";
 

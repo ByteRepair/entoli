@@ -97,22 +97,59 @@ class DesktopUpdater implements AppUpdateHost {
     void Function(UpdateStatus status)? onStatus,
   }) async {
     if (!enabled) return logDetail(_tag, () => "off");
+    await _join(version: version, onStatus: onStatus);
+  }
+
+  @override
+  Future<UpdateOutcome> checkNow({
+    required String? version,
+    void Function(UpdateStatus status)? onStatus,
+  }) => _join(version: version, onStatus: onStatus);
+
+  /// The check running now, if one is. Every staging name below is this
+  /// process's, so a second check joins the one under way rather than
+  /// writing over it — Check Now pressed while the startup check is still
+  /// downloading joins that one, and answers what it came to.
+  Future<UpdateOutcome>? _inFlight;
+
+  Future<UpdateOutcome> _join({
+    required String? version,
+    void Function(UpdateStatus status)? onStatus,
+  }) {
+    final running = _inFlight;
+    if (running != null) return running;
+    return _inFlight = _run(
+      version: version,
+      onStatus: onStatus,
+    ).whenComplete(() => _inFlight = null);
+  }
+
+  /// The check both entry points share: the startup one ignores what it
+  /// answers and only the manual one says it.
+  Future<UpdateOutcome> _run({
+    required String? version,
+    void Function(UpdateStatus status)? onStatus,
+  }) async {
     // A debug or profile build has no release behind it to be newer than, and
     // a developer has better things than the build tree under them being
     // swapped.
     if (debug ?? (kDebugMode || kProfileMode)) {
-      return logDetail(_tag, () => "debug build; not checked");
+      logDetail(_tag, () => "debug build; not checked");
+      return UpdateOutcome.unavailable;
     }
     if (version == null) {
-      return logDetail(_tag, () => "the running version is unknown");
+      logDetail(_tag, () => "the running version is unknown");
+      return UpdateOutcome.unavailable;
     }
     // A trigger wake is a hidden session that exits when its turn is done,
     // not a launch to spend a download on.
     if (Platform.environment["ENTOLI_WAKE"] == "1") {
-      return logDetail(_tag, () => "a wake session; not checked");
+      logDetail(_tag, () => "a wake session; not checked");
+      return UpdateOutcome.unavailable;
     }
     if (!await _located()) {
-      return logDetail(_tag, () => "not running from a $flavourBuild");
+      logDetail(_tag, () => "not running from a $flavourBuild");
+      return UpdateOutcome.unavailable;
     }
     // Leftovers first, before anything of this run's: a check that was killed
     // mid-flight left its staging behind, and nothing of a day old in these
@@ -120,6 +157,8 @@ class DesktopUpdater implements AppUpdateHost {
     await _dropStale();
     final client = httpClient ?? tlsClient();
     String? staged;
+    var received = 0;
+    int? total;
     try {
       final tag = await latestReleaseTag(
         client,
@@ -127,7 +166,8 @@ class DesktopUpdater implements AppUpdateHost {
         timeout: _tagTimeout,
       );
       if (!versionIsNewer(version, tag)) {
-        return logDetail(_tag, () => "$version is current against $tag");
+        logDetail(_tag, () => "$version is current against $tag");
+        return UpdateOutcome.upToDate;
       }
       // Named here rather than inside the download, so a download that
       // stops short leaves the file the catch below knows to take back.
@@ -140,29 +180,31 @@ class DesktopUpdater implements AppUpdateHost {
         onStatus,
         const UpdateStatus(UpdateStage.downloading, progress: 0),
       );
-      // The bar only moves in whole percents, and every report redraws the
-      // notice: no point sending one per network chunk.
-      var lastPercent = -1;
-      var reportedUnknownLength = false;
+      // The bar and its label only move in whole percents — and in whole
+      // megabytes where there is no length to take a percent of — and every
+      // report redraws the notice: no point sending one per chunk.
+      var lastStep = -1;
       await _download(
         client,
         tag,
         staged,
-        onProgress: (received, total) {
-          final fraction = total == null || total <= 0
-              ? null
-              : (received / total).clamp(0.0, 1.0);
-          if (fraction == null) {
-            if (reportedUnknownLength) return;
-            reportedUnknownLength = true;
-          } else {
-            final percent = (fraction * 100).floor();
-            if (percent == lastPercent) return;
-            lastPercent = percent;
-          }
+        onProgress: (got, expected) {
+          received = got;
+          total = expected;
+          final length = expected != null && expected > 0 ? expected : null;
+          final step = length != null
+              ? updatePercent(got, length)
+              : updateMegabytes(got);
+          if (step == lastStep) return;
+          lastStep = step;
           _report(
             onStatus,
-            UpdateStatus(UpdateStage.downloading, progress: fraction),
+            UpdateStatus(
+              UpdateStage.downloading,
+              progress: length != null ? (got / length).clamp(0.0, 1.0) : null,
+              received: got,
+              total: expected,
+            ),
           );
         },
       );
@@ -171,14 +213,24 @@ class DesktopUpdater implements AppUpdateHost {
         UpdateFlavour.macos => _swapBundle(staged),
         UpdateFlavour.windows => _armInstaller(staged),
       };
-      _report(onStatus, const UpdateStatus(UpdateStage.done, progress: 1));
+      _report(
+        onStatus,
+        UpdateStatus(
+          UpdateStage.done,
+          progress: 1,
+          received: received,
+          total: total,
+        ),
+      );
       logDetail(_tag, () => "put $tag in place; the next start runs it");
+      return UpdateOutcome.updated;
     } catch (error) {
       // Nothing half-staged stays: a download that stopped short or a replace
       // that did not happen takes its own staging back.
       if (staged != null) await _discard(staged);
       _report(onStatus, const UpdateStatus(UpdateStage.failed));
       logFailure(_tag, "updating to the latest release failed", error);
+      return UpdateOutcome.failed;
     } finally {
       client.close();
     }

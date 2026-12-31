@@ -1,6 +1,7 @@
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/models.dart";
+import "package:entoli_core/model/settings/origin.dart";
 import "package:entoli_core/transcript/reader.dart" show WidgetReader;
 
 import "../../app/model_picker.dart" show ModelField;
@@ -21,6 +22,7 @@ class ModelPicker extends ConsumerWidget {
     required this.onChanged,
     required this.standsFor,
     required this.slot,
+    this.origin = SettingsOrigin.here,
     this.offLabel,
     this.helperOffText,
     this.title,
@@ -31,6 +33,9 @@ class ModelPicker extends ConsumerWidget {
   final ValueChanged<ModelChoice> onChanged;
 
   final ModelChoice standsFor;
+
+  /// The device whose providers it offers and whose names it reads.
+  final SettingsOrigin origin;
 
   /// What turning it off is called: "None" where nothing is left to answer,
   /// "Off" where a feature is optional; null where it inherits.
@@ -53,6 +58,7 @@ class ModelPicker extends ConsumerWidget {
       choice: choice,
       slot: slot,
       standsFor: standsFor,
+      origin: origin,
       offLabel: offLabel,
       unsetLabel: unsetLabel,
     );
@@ -79,6 +85,7 @@ class ModelPicker extends ConsumerWidget {
                       nullEntry: field.nullEntry,
                       offLabel: offLabel,
                       slot: slot,
+                      origin: origin,
                     ),
                   ),
                 );

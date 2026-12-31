@@ -17,7 +17,10 @@ the one above it:
   (`TurnDriver`/`HostedChat` for a chat, `ChatEdits` and `ProjectEdits` for
   what the sidebar lists). The model never calls one.
 
-The sidebar is `SidebarData` over four sources (`sidebar_sources.dart`). A
+The sidebar is `SidebarData` over five sources (`sidebar_sources.dart`). A
 chat's read model is `ChatData` over its conversation and paired-device
 sources, with the local host and the mirror driver as the commands; see
 `chat/AGENTS.md`.
+
+Settings has its models in `settings/AGENTS.md` — the scopes over the store
+and the parts Settings is a tree of.

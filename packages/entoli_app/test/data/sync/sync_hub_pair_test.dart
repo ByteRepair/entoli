@@ -6,6 +6,13 @@ import "dart:typed_data";
 
 import "package:file/file.dart" show File;
 import "package:file/local.dart";
+import "package:clock/clock.dart";
+import "package:entoli_core/model/app_data.dart";
+import "package:entoli_core/model/settings/address.dart";
+import "package:entoli_core/model/settings/keys.dart";
+import "package:entoli_core/model/settings/origin.dart";
+import "package:entoli_core/model/settings/setting.dart" show SettingsDocument;
+import "package:entoli_core/model/settings/settings_repo.dart";
 import "package:entoli_core/model/sub_agents.dart";
 import "package:entoli_core/model/config.dart";
 import "package:entoli_core/agent/memory/store.dart";
@@ -22,6 +29,8 @@ import "package:entoli_core/model/cards/mcp_setup.dart";
 import "package:entoli_core/model/chat_repository.dart";
 import "package:entoli_core/model/chat_store.dart";
 import "package:entoli_core/model/models.dart";
+import "package:entoli_core/model/permission.dart" show ApproveMode;
+import "package:entoli_core/model/profile.dart";
 import "package:entoli_core/model/project.dart" show ProjectRef;
 import "package:entoli_core/model/project_settings.dart";
 import "package:entoli_core/model/prompt_library.dart";
@@ -32,8 +41,11 @@ import "package:entoli_core/model/sync/identity.dart";
 import "package:entoli_core/model/sync/protocol.dart";
 import "package:entoli_core/model/sync/workspace_call.dart";
 import "package:entoli_core/model/workspace.dart" show WorkspaceText;
-import "package:entoli_app/providers.dart" show syncHubProvider;
+import "package:entoli_app/providers.dart"
+    show syncHubProvider, appSettingsProvider;
 import "package:entoli_app/app/chat/chat_providers.dart";
+import "package:entoli_app/app/settings_sync.dart"
+    show settingsSyncDriverProvider;
 import "package:archive/archive.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_test/flutter_test.dart";
@@ -126,6 +138,22 @@ void main() {
       links.$2,
       knownToHome: away.identity.id,
       knownToAway: home.identity.id,
+    );
+  }
+
+  /// Home chosen to win a settings conflict, once each side holds the pair
+  /// undecided and away has taken the choice: away ready before it is sent.
+  Future<void> chooseHome() async {
+    final homeId = home.identity.id;
+    final awayId = away.identity.id;
+    await waitForSync(
+      () =>
+          home.hub.settingsSync.undecided.value.contains(awayId) &&
+          away.hub.settingsSync.undecided.value.contains(homeId),
+    );
+    await home.hub.settingsSync.choose(awayId, homeId);
+    await waitForSync(
+      () => away.hub.settingsSync.precedences.value[homeId] != null,
     );
   }
 
@@ -250,11 +278,13 @@ void main() {
   /// FileChatStore, whose head, meta and log go through three separate store
   /// calls.
   test("a chat on a real store mirrors with its records", () async {
+    final disk = await AppConfig.load(
+      const LocalFileSystem(),
+      "${tempDir.path}/disk",
+    );
     final onDisk = await _Device.create(
       "${tempDir.path}/disk",
-      store: FileChatStore(
-        await AppConfig.load(const LocalFileSystem(), "${tempDir.path}/disk"),
-      ),
+      store: FileChatStore(disk),
     );
     addTearDown(onDisk.hub.dispose);
 
@@ -392,7 +422,11 @@ void main() {
     await pair(links.$1, links.$2);
 
     away.hub.followChat(state.id);
-    await waitForSync(() => away.hub.mirror(state.id) != null);
+    await waitForSync(
+      () =>
+          away.hub.mirror(state.id)?.records.length ==
+          (home.store as FakeChatStore).records(state.id).length,
+    );
 
     final mirror = away.hub.mirror(state.id)!;
     expect(
@@ -470,7 +504,11 @@ void main() {
     final links = loopbackPair();
     await pair(links.$1, links.$2);
     away.hub.followChat(state.id);
-    await waitForSync(() => away.hub.mirror(state.id) != null);
+    await waitForSync(
+      () =>
+          away.hub.mirror(state.id)?.records.length ==
+          (home.store as FakeChatStore).records(state.id).length,
+    );
 
     final mirror = away.hub.mirror(state.id)!;
     final homeRecords = (home.store as FakeChatStore).records(state.id);
@@ -576,6 +614,30 @@ void main() {
     );
   });
 
+  test("a retitle while a chat opens is not undone by its snapshot", () async {
+    final store = _HoldableStore();
+    await home.hub.dispose();
+    home = await _Device.create("${tempDir.path}/held", store: store);
+    final state = _seedChat(home);
+    final heldRecords = Completer<void>();
+    store.onRecordsHeld = heldRecords.complete;
+    final release = store.holdNextRecords();
+    final links = loopbackPair();
+    await pair(links.$1, links.$2);
+    away.hub.followChat(state.id);
+    // Home has read the state it will send and is held reading the log: the
+    // retitle reaches the mirror ahead of the snapshot answering that open.
+    await heldRecords.future;
+    await home.repo.retitle(state.id, "Renamed");
+    await waitForSync(
+      () => away.hub.mirror(state.id)?.state.title == "Renamed",
+    );
+
+    release();
+    await waitForSync(() => away.hub.mirror(state.id)?.isLoading == false);
+    expect(away.hub.mirror(state.id)?.state.title, "Renamed");
+  });
+
   test(
     "deleting the home chat drops the mirror but not the row's owner",
     () async {
@@ -626,7 +688,9 @@ void main() {
       await Directory(
         config.projectDir(project: project),
       ).create(recursive: true);
-      await (ProjectSettings()..omada = true).save(config, project: project);
+      await settingsIn(config).putAll({
+        SettingKeys.omada: true,
+      }, SettingAddress.project(SettingsOrigin.here, project: project));
     }
 
     await omadaOn(home.config, "work");
@@ -1185,7 +1249,11 @@ void main() {
       var links = loopbackPair();
       await pair(links.$1, links.$2);
       away.hub.followChat(state.id);
-      await waitForSync(() => away.hub.mirror(state.id) != null);
+      await waitForSync(
+        () =>
+            away.hub.mirror(state.id)?.records.length ==
+            (home.store as FakeChatStore).records(state.id).length,
+      );
       final heldBefore = away.hub.mirror(state.id)!.records.length;
 
       await links.$1.close();
@@ -1374,17 +1442,61 @@ void main() {
 
   test("revoking a device takes its mirrors and its row with it", () async {
     final state = _seedChat(home);
+    await home.data.update(
+      SettingAddress.app(SettingsOrigin.here),
+      change: (doc) => doc.setAll({SettingKeys.totalContext: 1000000}),
+    );
     final links = loopbackPair();
     await pair(links.$1, links.$2);
     away.hub.followChat(state.id);
-    await waitForSync(() => away.hub.mirror(state.id) != null);
+    final homeId = home.identity.id;
+    // The chat's settings are held here in memory, and the copy kept of the
+    // device's app settings is filed under `sync/<deviceId>/`; both go with
+    // the rest of it.
+    await waitForSync(
+      () =>
+          away.hub.mirror(state.id) != null &&
+          !away.data
+              .document(
+                SettingAddress.chat(SettingsOrigin.device(homeId), state.id),
+              )
+              .isEmpty,
+    );
+    // Home choosing sends its document, which is what away keeps a copy of.
+    await chooseHome();
+    final replica = "${away.config.syncDir}/$homeId";
+    int? contextAway() => SettingsRepo(away.data).resolve(
+      SettingKeys.totalContext,
+      SettingAddress.app(SettingsOrigin.device(homeId)),
+    );
+    await waitForSync(
+      () =>
+          away.config.fs.directory(replica).existsSync() &&
+          contextAway() == 1000000,
+    );
 
-    await away.hub.revoke(home.identity.id);
+    await away.hub.revoke(homeId);
 
     expect(away.hub.mirror(state.id), isNull);
     expect(away.hub.remotes.value, isEmpty);
     expect(away.hub.peers.value, isEmpty);
     expect(await away.registry.list(), isEmpty);
+    expect(away.config.fs.directory(replica).existsSync(), isFalse);
+    expect(
+      away.data
+          .document(SettingAddress.app(SettingsOrigin.device(homeId)))
+          .isEmpty,
+      isTrue,
+    );
+    expect(
+      away.data
+          .document(
+            SettingAddress.chat(SettingsOrigin.device(homeId), state.id),
+          )
+          .isEmpty,
+      isTrue,
+    );
+    expect(contextAway(), SettingKeys.defaultTotalContext);
   });
 
   /// Driving a chat from the other end: what a following device sends runs on
@@ -1618,7 +1730,7 @@ void main() {
       final state = await mirrored();
 
       await away.repo.saveMeta(state.id, ChatMeta(model: "m"));
-      expect((await home.store.loadMeta(state.id)).model, "m");
+      expect((await home.repo.loadMeta(state.id)).model, "m");
       expect((await away.repo.loadMeta(state.id)).model, "m");
 
       await away.repo.retitle(state.id, "Renamed");
@@ -1751,7 +1863,7 @@ void main() {
           ),
         );
 
-        expect((await home.store.loadMeta(state.id)).model, isNull);
+        expect((await home.repo.loadMeta(state.id)).model, isNull);
       },
     );
 
@@ -1776,7 +1888,7 @@ void main() {
           isTrue,
         );
         expect(await home.repo.listProjects(), contains("notes"));
-        expect(turns.projects["notes"]!.description, "jottings");
+        expect(home.repo.projectSettings("notes").description, "jottings");
         expect(
           away.hub.deviceProjects.value[home.identity.id],
           contains("notes"),
@@ -1809,23 +1921,28 @@ void main() {
         await home.repo.createProject("work");
         await mirrored();
         final ProjectRef work = (device: home.identity.id, project: "work");
+        // What the replica here holds of its settings, as the page reads them.
+        ProjectSettings theirs() => SettingsRepo(
+          away.data,
+        ).projectAt(SettingsOrigin.device(home.identity.id), project: "work");
 
         away.hub.followProject(work);
         await waitForSync(() => away.hub.remoteProject(work) != null);
         expect(home.hub.servedProjects.value, {"work"});
-        expect(away.hub.remoteProject(work)!.settings.omada, isFalse);
+        expect(theirs().omada, isFalse);
         expect(away.hub.remoteProject(work)!.sandboxed, isFalse);
 
-        await away.hub.writeRemoteProject(work, ProjectSettings(omada: true));
-        expect(turns.projects["work"]!.omada, isTrue);
-        expect(away.hub.remoteProject(work)!.settings.omada, isTrue);
+        await away.hub.writeRemoteProject(work, theirs().copy()..omada = true);
+        expect(home.repo.projectSettings("work").omada, isTrue);
+        await waitForSync(() => theirs().omada);
 
         // A change at home reaches whoever has it open.
-        turns.projects["work"] = ProjectSettings(description: "at home");
-        home.hub.publishProject("work");
-        await waitForSync(
-          () => away.hub.remoteProject(work)!.settings.description == "at home",
+        await home.repo.saveProjectSettings(
+          "work",
+          home.repo.projectSettings("work")..description = "at home",
         );
+        home.hub.publishProject("work");
+        await waitForSync(() => theirs().description == "at home");
 
         // So does a driver picked there that enforces the sandbox.
         turns.sandboxed = true;
@@ -1869,7 +1986,15 @@ void main() {
 
         // A settings write leaves the library as it was.
         await away.hub.writeRemoteProject(work, ProjectSettings(omada: true));
-        await Future<void>.delayed(const Duration(milliseconds: 50));
+        final replica = SettingAddress.project(
+          SettingsOrigin.device(home.identity.id),
+          project: "work",
+        );
+        await waitForSync(
+          () =>
+              SettingsRepo(away.data).resolve(SettingKeys.omada, replica) ==
+              true,
+        );
         expect(away.hub.remoteProject(work)!.library.all.length, 80);
 
         // A change at home reaches whoever has it open.
@@ -1911,12 +2036,22 @@ void main() {
 
         away.hub.followProject(nowhere);
         expect(
-          await away.hub.writeRemoteProject(nowhere, ProjectSettings()),
-          isFalse,
+          await away.hub.writeRemoteProject(
+            nowhere,
+            ProjectSettings(omada: true),
+          ),
+          contains("nowhere is not a project here"),
         );
 
         expect(away.hub.remoteProject(nowhere), isNull);
-        expect(turns.projects, isEmpty);
+        expect(
+          home.data
+              .document(
+                SettingAddress.project(SettingsOrigin.here, project: "nowhere"),
+              )
+              .isEmpty,
+          isTrue,
+        );
       },
     );
 
@@ -1934,7 +2069,11 @@ void main() {
       await waitForSync(() => !away.hub.isDeviceOnline(home.identity.id));
       expect(away.hub.remoteProject(base), isNotNull);
 
-      turns.projects[null] = ProjectSettings(description: "while away");
+      await home.repo.saveProjectSettings(
+        null,
+        ProjectSettings(description: "while away"),
+      );
+      home.hub.publishProject(null);
       links = loopbackPair();
       await pair(
         links.$1,
@@ -1944,7 +2083,13 @@ void main() {
       );
       await waitForSync(
         () =>
-            away.hub.remoteProject(base)!.settings.description == "while away",
+            SettingsRepo(away.data)
+                .projectAt(
+                  SettingsOrigin.device(home.identity.id),
+                  project: null,
+                )
+                .description ==
+            "while away",
       );
     });
 
@@ -1977,7 +2122,7 @@ void main() {
         ))?.chatId;
 
         expect(id, isNotNull);
-        expect((await home.store.loadMeta(id!)).memoryOff, isTrue);
+        expect((await home.repo.loadMeta(id!)).memoryOff, isTrue);
       },
     );
 
@@ -2084,6 +2229,394 @@ void main() {
       expect(container.read(provider).view.chat!.messages, hasLength(2));
     },
   );
+
+  group("settings", () {
+    AppData storeOf(_Device device) => device.data;
+
+    Future<void> setTotalContext(AppData data, int value, DateTime at) =>
+        withClock(
+          Clock.fixed(at),
+          () => data.update(
+            SettingAddress.app(SettingsOrigin.here),
+            change: (doc) => doc.setAll({SettingKeys.totalContext: value}),
+          ),
+        );
+
+    int? contextOf(AppData data, SettingsOrigin origin) => SettingsRepo(
+      data,
+    ).resolve(SettingKeys.totalContext, SettingAddress.app(origin));
+
+    /// Home holds 1M from [homeAt] and away 500k from [awayAt]; paired, with
+    /// home chosen, both end on [expected].
+    Future<void> converge({
+      required DateTime homeAt,
+      required DateTime awayAt,
+      required int expected,
+    }) async {
+      await setTotalContext(storeOf(home), 1000000, homeAt);
+      // Anything but the default, which a root document does not hold.
+      await setTotalContext(storeOf(away), 500000, awayAt);
+
+      final links = loopbackPair();
+      await pair(links.$1, links.$2);
+      await chooseHome();
+      await waitForSync(
+        () =>
+            contextOf(storeOf(home), SettingsOrigin.here) == expected &&
+            contextOf(storeOf(away), SettingsOrigin.here) == expected,
+      );
+    }
+
+    test("two devices converge on the later total context", () async {
+      await converge(
+        homeAt: DateTime.utc(2026, 1, 1),
+        awayAt: DateTime.utc(2026, 1, 2),
+        expected: 500000,
+      );
+      // The copy away keeps of the home device's settings says what home
+      // holds, not what away does.
+      expect(
+        contextOf(storeOf(away), SettingsOrigin.device(home.identity.id)),
+        500000,
+      );
+    });
+
+    test(
+      "on the same instant the chosen device's value wins",
+      () => converge(
+        homeAt: DateTime.utc(2026, 1, 3),
+        awayAt: DateTime.utc(2026, 1, 3),
+        expected: 1000000,
+      ),
+    );
+
+    test("two devices editing different profile fields keep both", () async {
+      // The real driver, over the device's own store, as the app binds it.
+      TestApp withDriver(_Device device) {
+        final app = TestApp.create(
+          hub: device.hub,
+          config: device.config,
+          data: device.data,
+        );
+        addTearDown(app.dispose);
+        app.container.read(settingsSyncDriverProvider);
+        return app;
+      }
+
+      final homeApp = withDriver(home);
+      final awayApp = withDriver(away);
+      Future<void> putProfile(TestApp app, Profile profile) => app.container
+          .read(appSettingsProvider.notifier)
+          .put(SettingKeys.profile, profile);
+      Profile? profileOf(TestApp app) =>
+          app.container.read(appSettingsProvider).profile;
+
+      const agreed = Profile(name: "Old name", profession: "Old trade");
+      await putProfile(homeApp, agreed);
+      // Not what home has, so both reaching [agreed] is an exchange that has
+      // landed rather than what each device already held.
+      await putProfile(
+        awayApp,
+        const Profile(name: "Old name", profession: "Old work"),
+      );
+
+      final links = loopbackPair();
+      await pair(links.$1, links.$2);
+      await chooseHome();
+      // Both hold what the pair last agreed on the profile before either edit:
+      // away takes it before replying, home once the reply is in.
+      await waitForSync(() => profileOf(awayApp) == agreed);
+      await waitForSync(
+        () async =>
+            (await home.hub.settingsSync.ledger.read(away.identity.id)).base !=
+            null,
+      );
+      await links.$1.close();
+      await links.$2.close();
+      await waitForSync(
+        () =>
+            away.hub.peers.value[home.identity.id]?.status ==
+            PeerStatus.offline,
+      );
+
+      // One edits the name, the other the profession, neither having heard
+      // of the other's edit.
+      await putProfile(
+        homeApp,
+        const Profile(name: "Ann", profession: "Old trade"),
+      );
+      await putProfile(
+        awayApp,
+        const Profile(name: "Old name", profession: "PhD student"),
+      );
+      await redial();
+      const both = Profile(name: "Ann", profession: "PhD student");
+      await waitForSync(
+        () => profileOf(homeApp) == both && profileOf(awayApp) == both,
+      );
+      expect(profileOf(homeApp), both);
+      expect(profileOf(awayApp), both);
+    });
+
+    test("a setting changed from a paired device lands on its owner", () async {
+      final links = loopbackPair();
+      await pair(links.$1, links.$2);
+      await chooseHome();
+      final homeId = home.identity.id;
+      final state = _seedChat(home);
+      await home.repo.saveMeta(
+        state.id,
+        ChatMeta(model: "m", provider: "test"),
+      );
+      home.backend.windowHolder["m"] = 2000000;
+      expect(
+        await home.repo.contextWindowOf(state.id),
+        SettingKeys.defaultTotalContext,
+      );
+
+      // As the home device's settings page does from away: Total Context to 1M.
+      final refused = await SettingsRepo(away.data).putAll({
+        SettingKeys.totalContext: 1000000,
+      }, SettingAddress.app(SettingsOrigin.device(homeId)));
+      expect(refused, isNull);
+      expect(contextOf(home.data, SettingsOrigin.here), 1000000);
+      // A chat on the owner runs at it.
+      expect(await home.repo.contextWindowOf(state.id), 1000000);
+      // The file the home device keeps its settings in holds it too.
+      final written = home.config.fs
+          .file(home.config.settingsFile)
+          .readAsStringSync();
+      expect(jsonDecode(written)["totalContext"], 1000000);
+      await waitForSync(
+        () => contextOf(away.data, SettingsOrigin.device(homeId)) == 1000000,
+      );
+    });
+
+    test(
+      "a chat setting its home device owns is refused from the mirror",
+      () async {
+        final state = await mirrored();
+
+        await expectLater(
+          away.repo.saveMeta(state.id, ChatMeta(approveMode: ApproveMode.ask)),
+          throwsA(
+            isA<RemoteWriteFailed>().having(
+              (e) => e.reason,
+              "reason",
+              contains("(${home.identity.id})'s own"),
+            ),
+          ),
+        );
+        expect((await home.repo.loadMeta(state.id)).approveMode, isNull);
+
+        // The shared keys of the same document still go.
+        await away.repo.saveMeta(state.id, ChatMeta(model: "m"));
+        expect((await home.repo.loadMeta(state.id)).model, "m");
+        await waitForSync(
+          () async => (await away.repo.loadMeta(state.id)).model == "m",
+        );
+      },
+    );
+
+    test(
+      "the window the home resolved travels with the chat's settings",
+      () async {
+        final state = await mirrored();
+        home.backend.windowHolder["m"] = 123000;
+
+        await home.repo.saveMeta(
+          state.id,
+          ChatMeta(model: "m", provider: "test"),
+        );
+
+        await waitForSync(
+          () async => await away.repo.contextWindowOf(state.id) == 123000,
+        );
+      },
+    );
+
+    test(
+      "a mirrored chat's page reads its home device's Total Context",
+      () async {
+        final homeId = home.identity.id;
+        await setTotalContext(home.data, 1000000, DateTime.utc(2026, 1, 1));
+        final state = await mirrored();
+        await chooseHome();
+
+        final repo = SettingsRepo(away.data);
+        // What the chat's settings page resolves for the chat at its home:
+        // the home device's Total Context, not a fallback.
+        final origin = SettingsOrigin.device(homeId);
+        await waitForSync(
+          () =>
+              repo.resolve(
+                SettingKeys.totalContext,
+                SettingAddress.chat(origin, state.id),
+              ) ==
+              1000000,
+        );
+        expect(
+          repo.resolve(
+            SettingKeys.totalContext,
+            SettingAddress.project(origin),
+          ),
+          1000000,
+        );
+      },
+    );
+
+    test(
+      "a mirror made before a change reads it at home, not this device's",
+      () async {
+        // A project is only served by a device that takes remote turns.
+        home.hub.remoteTurns = _Turns(home.repo, home.config)..hub = home.hub;
+        final state = await mirrored();
+        final ProjectRef base = (device: home.identity.id, project: null);
+        away.hub.followProject(base);
+        await waitForSync(() => away.hub.remoteProject(base) != null);
+        await away.repo.saveProjectSettings(
+          null,
+          ProjectSettings(turnMaxSteps: 20),
+        );
+        await home.repo.saveProjectSettings(
+          null,
+          ProjectSettings(turnMaxSteps: 40),
+        );
+        // As the app's remote turns do on a change to the project.
+        home.hub.publishProject(null);
+
+        final at = SettingAddress.chat(away.repo.originOf(state.id), state.id);
+        await waitForSync(
+          () =>
+              SettingsRepo(away.data).resolve(SettingKeys.turnMaxSteps, at) ==
+              40,
+        );
+        expect(away.repo.projectSettings(null).turnMaxSteps, 20);
+      },
+    );
+
+    /// What [away] holds of [chatId]'s settings at its home, filed under
+    /// [project].
+    SettingsDocument replicaOf(String chatId, {String? project}) =>
+        away.data.document(
+          SettingAddress.chat(
+            SettingsOrigin.device(home.identity.id),
+            chatId,
+            project: project,
+          ),
+        );
+
+    test("a chat deleted at home takes its settings replica with it", () async {
+      final state = await mirrored();
+      await home.repo.saveMeta(state.id, ChatMeta(model: "m"));
+      await waitForSync(() => !replicaOf(state.id).isEmpty);
+
+      await home.repo.deleteChat(state.id);
+
+      await waitForSync(() => away.hub.mirror(state.id) == null);
+      await waitForSync(() => replicaOf(state.id).isEmpty);
+    });
+
+    test(
+      "a chat moved to another project carries its settings replica there",
+      () async {
+        await home.repo.createProject("work");
+        final origin = SettingsOrigin.device(home.identity.id);
+        final state = await mirrored();
+        await home.repo.saveMeta(state.id, ChatMeta(model: "m"));
+        await waitForSync(() => !replicaOf(state.id).isEmpty);
+
+        await home.repo.moveChat(state.id, "work");
+
+        await waitForSync(
+          () => away.hub.mirror(state.id)?.state.project == "work",
+        );
+        // Its settings were filed under the project it left.
+        await waitForSync(() => replicaOf(state.id).isEmpty);
+        await home.repo.saveMeta(state.id, ChatMeta(model: "m"));
+        await waitForSync(
+          () =>
+              SettingsRepo(
+                away.data,
+              ).chatAt(origin, project: "work", chat: state.id).model ==
+              "m",
+        );
+      },
+    );
+
+    /// The chat its mirror holds in the default project moves to `work` in
+    /// the message [message] builds, and the settings replica filed under the
+    /// project it left goes with it.
+    ///
+    /// What the mirror holds came from the open it asked for; the home is
+    /// left alone after it, so nothing it shares names the old project behind
+    /// the move.
+    Future<void> movedBy(SyncMessage Function(ChatState moved) message) async {
+      await home.repo.createProject("work");
+      final state = await mirrored();
+      await waitForSync(() => !replicaOf(state.id).isEmpty);
+      await waitForSync(() => away.hub.mirror(state.id)?.isLoading == false);
+
+      await home.hub.sendToForTest(
+        away.identity.id,
+        message(state.copyWith(project: "work")),
+      );
+
+      await waitForSync(
+        () => away.hub.mirror(state.id)?.state.project == "work",
+      );
+      await waitForSync(() => replicaOf(state.id).isEmpty);
+      expect(replicaOf(state.id, project: "work").isEmpty, isTrue);
+    }
+
+    for (final (carrier, message)
+        in <(String, SyncMessage Function(ChatState))>[
+          (
+            "a snapshot",
+            (moved) => SyncMessage.chatSnapshot(
+              chatId: moved.id,
+              state: moved,
+              fromLine: 0,
+              totalLines: 2,
+            ),
+          ),
+          (
+            "a state diff",
+            (moved) => SyncMessage.stateDiff(chatId: moved.id, state: moved),
+          ),
+          (
+            "a copy index",
+            (moved) => SyncMessage.copyIndex(requestId: "copy-1", state: moved),
+          ),
+        ]) {
+      test(
+        "a move $carrier carries leaves the old project's settings behind",
+        () => movedBy(message),
+      );
+    }
+
+    test("a chat's settings sent for another project are refused", () async {
+      await home.repo.createProject("work");
+      await home.repo.createProject("other");
+      final state = await mirrored();
+      await home.repo.moveChat(state.id, "work");
+      await waitForSync(
+        () => away.hub.mirror(state.id)?.state.project == "work",
+      );
+
+      final refused = await SettingsRepo(away.data).writeAll(
+        ChatMeta(model: "m").doc,
+        SettingAddress.chat(
+          SettingsOrigin.device(home.identity.id),
+          state.id,
+          project: "other",
+        ),
+      );
+
+      expect(refused, contains("${state.id} is not in other here"));
+      expect((await home.repo.loadMeta(state.id)).model, isNull);
+    });
+  });
 }
 
 // ------------------------------------------------------------------ harness
@@ -2200,10 +2733,6 @@ class _Turns implements RemoteTurns {
   }) => repo.saveState(state, reanchor: reanchor);
 
   @override
-  Future<void> saveMeta(String chatId, ChatMeta meta) =>
-      repo.saveMeta(chatId, meta);
-
-  @override
   Future<void> retitle(String chatId, String title) async {
     await beforeRetitle?.call();
     await repo.retitle(chatId, title);
@@ -2215,7 +2744,6 @@ class _Turns implements RemoteTurns {
   /// Set once the hub exists, so a write is published the way the real
   /// one's listener does.
   SyncHub? hub;
-  final projects = <String?, ProjectSettings>{};
 
   @override
   AppSettings appSettings = AppSettings();
@@ -2223,13 +2751,12 @@ class _Turns implements RemoteTurns {
   @override
   bool sandboxed = false;
 
-  @override
-  ProjectSettings projectSettings(String? project) =>
-      projects[project] ?? ProjectSettings();
+  ProjectSettings _projectSettings(String? project) =>
+      repo.projectSettings(project);
 
   @override
   Future<void> writeProject(String? project, ProjectSettings settings) async {
-    projects[project] = settings;
+    await repo.saveProjectSettings(project, settings);
     hub?.publishProject(project);
   }
 
@@ -2259,7 +2786,7 @@ class _Turns implements RemoteTurns {
   @override
   Memories memories(String? project) {
     // The same store the real project resolves.
-    final owner = memoryOwner(project, projectSettings(project).memory);
+    final owner = memoryOwner(project, _projectSettings(project).memory);
     return MemoryStore(
       const LocalFileSystem(),
       config.memoryDir(project: owner),
@@ -2276,6 +2803,7 @@ class _Device {
     this.repo,
     this.config,
     this.backend,
+    this.data,
   );
 
   static Future<_Device> create(
@@ -2289,14 +2817,25 @@ class _Device {
     final registry = FakeDeviceRegistry();
     final chats = store ?? FakeChatStore();
     final backend = FakeBackend();
-    final repo = ChatRepository(chats, backend, AppSettings.new, config);
     final hub = await testSyncHub(
       devices: registry,
       cloudBoard: cloudBoard,
       createLink: createLink,
     );
+    final data = AppData(config, deviceId: hub.identity.id, remoteWriter: hub);
+    hub.settingsSync.data = data;
+    final repo = ChatRepository(chats, backend, data);
     if (attached) hub.attach(repo);
-    return _Device(hub.identity, hub, registry, chats, repo, config, backend);
+    return _Device(
+      hub.identity,
+      hub,
+      registry,
+      chats,
+      repo,
+      config,
+      backend,
+      data,
+    );
   }
 
   final FakeBackend backend;
@@ -2306,22 +2845,31 @@ class _Device {
   final ChatStore store;
   final ChatRepository repo;
   final AppConfig config;
+  final AppData data;
 }
 
 /// A store whose next look at a chat, or listing of them, can be held up.
 class _HoldableStore extends FakeChatStore with HeldStateReads {
-  Completer<void>? _heldList;
+  final _list = NextHold();
+  final _records = NextHold();
 
   /// Holds the next listing after reading it, so it answers with the chats
   /// there were before.
-  void Function() holdNextList() {
-    final held = _heldList = Completer();
-    void release() {
-      if (!held.isCompleted) held.complete();
-    }
+  void Function() holdNextList() => _list.arm();
 
-    addTearDown(release);
-    return release;
+  /// Told the moment a held read of a log begins, so a test can act while it
+  /// waits.
+  void Function()? onRecordsHeld;
+
+  /// Holds the next read of a chat's log until what this returns is called.
+  void Function() holdNextRecords() => _records.arm();
+
+  @override
+  Future<List<ChatRecord>> readRecords(String chatId) async {
+    final held = _records.take();
+    if (held != null) onRecordsHeld?.call();
+    await held;
+    return super.readRecords(chatId);
   }
 
   /// Listings being read now, and the most there were at once.
@@ -2330,12 +2878,11 @@ class _HoldableStore extends FakeChatStore with HeldStateReads {
 
   @override
   Future<List<ChatState>> list() async {
-    final held = _heldList;
-    _heldList = null;
+    final held = _list.take();
     mostReadAtOnce = max(mostReadAtOnce, ++reading);
     try {
       final chats = await super.list();
-      await held?.future;
+      await held;
       return chats;
     } finally {
       reading--;

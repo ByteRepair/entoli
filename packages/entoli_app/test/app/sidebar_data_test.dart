@@ -6,7 +6,6 @@ import "package:entoli_app/app/sidebar/sidebar_data.dart";
 import "package:entoli_app/app/sidebar/sidebar_sources.dart";
 import "package:entoli_app/data/sync/paired_chats.dart";
 import "package:entoli_core/model/agent_backend.dart" show ChatActivity;
-import "package:entoli_core/model/chat_meta.dart";
 import "package:entoli_core/model/chat_repository.dart";
 import "package:entoli_core/model/models.dart";
 import "package:flutter/foundation.dart";
@@ -45,7 +44,9 @@ class _FakePaired extends ChangeNotifier implements PairedChatsSource {
   }
 }
 
-class _FakeBusy extends ChangeNotifier implements BusyChatsSource {
+/// A set of chat ids the sidebar listens to: its busy chats, or its browser's
+/// open tabs.
+class _FakeSet extends ChangeNotifier implements ValueListenable<Set<String>> {
   Set<String> _value = const {};
 
   @override
@@ -105,19 +106,22 @@ void main() {
   ({
     _FakeLocal local,
     _FakePaired paired,
-    _FakeBusy busy,
+    _FakeSet busy,
+    _FakeSet browser,
     _FakeActivity activity,
     SidebarData data,
   })
   build([List<ChatState> chats = const []]) {
     final local = _FakeLocal(List.of(chats));
     final paired = _FakePaired();
-    final busy = _FakeBusy();
+    final busy = _FakeSet();
+    final browser = _FakeSet();
     final activity = _FakeActivity();
     final data = SidebarData(
       local: local,
       remotes: paired,
       busy: busy,
+      browser: browser,
       activity: activity,
     );
     addTearDown(data.dispose);
@@ -126,6 +130,7 @@ void main() {
       local: local,
       paired: paired,
       busy: busy,
+      browser: browser,
       activity: activity,
       data: data,
     );
@@ -150,11 +155,12 @@ void main() {
       () async {
         final local = _FakeLocal([state("a")])..loading = Completer<void>();
         final paired = _FakePaired();
-        final busy = _FakeBusy();
+        final busy = _FakeSet();
         final data = SidebarData(
           local: local,
           remotes: paired,
           busy: busy,
+          browser: _FakeSet(),
           activity: _FakeActivity(),
         );
         addTearDown(data.dispose);
@@ -225,7 +231,7 @@ void main() {
       t.data.addListener(() => notified++);
 
       t.local.send(const Appended("a", []));
-      t.local.send(MetaChanged("a", ChatMeta()));
+      t.local.send(const MetaChanged("a"));
       await pumpEventQueue();
       expect(notified, 0);
     });
@@ -233,11 +239,12 @@ void main() {
     test("a failed read is kept until a later event reads again", () async {
       final local = _FakeLocal([state("a")])..error = Exception("disk");
       final paired = _FakePaired();
-      final busy = _FakeBusy();
+      final busy = _FakeSet();
       final data = SidebarData(
         local: local,
         remotes: paired,
         busy: busy,
+        browser: _FakeSet(),
         activity: _FakeActivity(),
       );
       addTearDown(data.dispose);
@@ -361,6 +368,24 @@ void main() {
       expect(t.data.visible().single.meta.running, isFalse);
     });
 
+    test("a browser tab marks the chat's browser open", () async {
+      final t = build([state("a")]);
+      await pumpEventQueue();
+
+      t.busy.set({"a"});
+      t.browser.set({"a"});
+      await pumpEventQueue();
+      final chat = t.data.visible().single;
+      expect(chat.meta.running, isTrue);
+      expect(chat.meta.browser, isTrue);
+
+      t.busy.set({});
+      t.browser.set({});
+      await pumpEventQueue();
+      expect(t.data.visible().single.meta.running, isFalse);
+      expect(t.data.visible().single.meta.browser, isFalse);
+    });
+
     test(
       "a chat that finishes off screen is marked done until opened",
       () async {
@@ -385,11 +410,13 @@ void main() {
     test("nothing listens once disposed", () async {
       final local = _FakeLocal([state("a")]);
       final paired = _FakePaired();
-      final busy = _FakeBusy();
+      final busy = _FakeSet();
+      final browser = _FakeSet();
       final data = SidebarData(
         local: local,
         remotes: paired,
         busy: busy,
+        browser: browser,
         activity: _FakeActivity(),
       );
       addTearDown(local.events.close);
@@ -400,6 +427,7 @@ void main() {
       data.dispose();
       paired.set([remote(state("m"))]);
       busy.set({"a"});
+      browser.set({"a"});
       local.send(StateChanged(state("b")));
       await pumpEventQueue();
       expect(notified, 0);

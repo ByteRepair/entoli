@@ -90,7 +90,7 @@ class ExternalEntry {
 abstract class ExternalFilesIntegration extends Integration
     with NeedsSettings
     implements PicksFolders {
-  static const folders = Setting("folders", FolderListField.codec);
+  static const folders = Setting.local("folders", FolderListField.codec);
 
   @override
   IntegrationKind get kind => externalFilesKind;

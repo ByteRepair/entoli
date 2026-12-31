@@ -42,3 +42,7 @@ class Pcm16Reader {
     return samples;
   }
 }
+
+/// Everything sampled and generated at 16 kHz, which is what every recognition
+/// model here was trained on.
+const sampleRate = 16000;

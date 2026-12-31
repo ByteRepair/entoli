@@ -8,7 +8,7 @@ import "package:entoli_core/view/widgets/provider_logo.dart"
 import "package:entoli_shell/entoli_shell.dart"
     show TerminalEnvironment, builtInTerminals;
 import "package:entoli_voice/entoli_voice.dart"
-    show registerVoice, sherpaWorkers;
+    show registerVoice, voiceWorkers;
 import "package:flutter/widgets.dart";
 import "package:flutter_riverpod/misc.dart" show Override;
 import "package:http/http.dart" as http;
@@ -52,7 +52,7 @@ class EntoliApp {
   void runModelHost(List<String> arguments) => ModelHostServer.run(
     arguments,
     channels: [mlxChannel],
-    workers: sherpaWorkers,
+    workers: voiceWorkers,
   );
 
   Future<void> _start() async {

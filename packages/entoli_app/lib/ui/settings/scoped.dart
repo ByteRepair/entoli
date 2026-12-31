@@ -1,6 +1,7 @@
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/models.dart" show ModelChoice;
+import "package:entoli_core/model/settings/address.dart";
 import "package:entoli_core/model/settings/setting.dart";
 import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/busy.dart";
@@ -11,9 +12,9 @@ import "../../core/l10n/translation.dart";
 import "../../app/settings/model_roles.dart" show defaultRole;
 import "../../providers.dart"
     show
-        appSettingsProvider,
+        appSettingsAtProvider,
         automaticModelProvider,
-        deviceModelsProvider,
+        deviceModelsAtProvider,
         modelRoles,
         pickedModelProvider;
 import "../widgets/enabled_rows.dart";
@@ -32,11 +33,12 @@ export "scope_of.dart";
 /// reset would change anything (`SettingsScope.offersReset`).
 
 /// Whose setting a lower level follows.
-Owner whoseSetting(SettingsScope level) => switch (level) {
-  AppScope() => Owner.app,
-  ProjectScope(project: null) => Owner.defaultProject,
-  ProjectScope() => Owner.project,
-  ChatScope() => Owner.chat,
+Owner whoseSetting(SettingAddress level) => switch (level) {
+  SettingAddress(scope: SettingScope.app) => Owner.app,
+  SettingAddress(scope: SettingScope.project, project: null) =>
+    Owner.defaultProject,
+  SettingAddress(scope: SettingScope.project) => Owner.project,
+  SettingAddress(scope: SettingScope.chat) => Owner.chat,
 };
 
 /// The reset a control over one setting carries.
@@ -66,25 +68,29 @@ extension ScopedReset on SettingsScope {
 }
 
 /// [control] as an [AdvancedRow] where [value] is advanced at [scope]'s level;
-/// the declaration alone decides where a row hides.
+/// the declaration alone decides where a row hides. Greyed where a paired
+/// device's own value is read here, changed only there.
 Widget _filtered(
   AdvancedValue value, {
   required SettingsScope scope,
   required ScopeAddress at,
   required String title,
   required Widget control,
-}) => value.isAdvancedAt(scope.level)
-    ? AdvancedRow(
-        title: title,
-        values: [value],
-        at: at,
-        ownReset: true,
-        child: control,
-      )
-    : Filtered(
-        part: SettingsRow([value], at: at),
-        child: control,
-      );
+}) => EnabledRows(
+  enabled: value.settings.every(scope.writable),
+  child: value.isAdvancedAt(scope.level)
+      ? AdvancedRow(
+          title: title,
+          values: [value],
+          at: at,
+          ownReset: true,
+          child: control,
+        )
+      : Filtered(
+          part: SettingsRow([value], at: at),
+          child: control,
+        ),
+);
 
 /// A switch over [setting] at [at], three-way where the level inherits.
 class ScopedSwitch extends ConsumerWidget {
@@ -174,16 +180,18 @@ class ScopedChoice<T extends Object> extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final scope = scopeOf(ref, at);
+    // Read here, above the [EnabledRows] this control adds for its own key.
+    final live = EnabledRows.of(context) && scope.writable(setting);
     return _filtered(
       AdvancedSetting(setting),
       scope: scope,
       at: at,
       title: title,
-      control: _control(context, scope),
+      control: _control(context, scope, live),
     );
   }
 
-  Widget _control(BuildContext context, SettingsScope scope) {
+  Widget _control(BuildContext context, SettingsScope scope, bool live) {
     void set(T? value) => guarded(
       context,
       () => write?.call(value) ?? scope.write(setting, value),
@@ -219,9 +227,7 @@ class ScopedChoice<T extends Object> extends ConsumerWidget {
             ],
             selected: {?value},
             emptySelectionAllowed: value == null,
-            onSelectionChanged: EnabledRows.of(context)
-                ? (picked) => set(picked.first)
-                : null,
+            onSelectionChanged: live ? (picked) => set(picked.first) : null,
           ),
         ),
       );
@@ -435,7 +441,8 @@ class ScopedModel extends ConsumerWidget {
 
   /// A chat's own pick, resolved as its turns resolve it.
   ModelChoice _ownPick(WidgetRef ref, SettingsScope scope) {
-    final settings = ref.watch(appSettingsProvider);
+    final origin = scope.origin;
+    final settings = ref.watch(appSettingsAtProvider(origin));
     final provider = scope.own(keys.provider);
     final pick = (
       // A provider a sync replaced shows as the one turns run on.
@@ -443,22 +450,25 @@ class ScopedModel extends ConsumerWidget {
       modelId: scope.own(keys.model),
     );
     return ref
-        .watch(deviceModelsProvider)
+        .watch(deviceModelsAtProvider(origin))
         .here(modelRoles.slotOf(defaultRole), pick);
   }
 
   Widget _control(BuildContext context, WidgetRef ref, SettingsScope scope) {
     // A chat's own pick stands in for the app's.
+    final origin = scope.origin;
     final slot = modelRoles.slotOf(inherited == null ? keys : defaultRole);
+    final at = (keys: keys, origin: origin);
     return LabelledField(
       label: title,
       child: ModelPicker(
         title: title,
+        origin: origin,
         choice: inherited == null
-            ? ref.watch(pickedModelProvider(keys))
+            ? ref.watch(pickedModelProvider(at))
             : _ownPick(ref, scope),
         offLabel: offLabel,
-        standsFor: inherited ?? ref.watch(automaticModelProvider(keys)),
+        standsFor: inherited ?? ref.watch(automaticModelProvider(at)),
         slot: slot,
         helperOffText: description,
         onChanged: (choice) => guarded(
@@ -487,7 +497,8 @@ class ScopedEnvironment extends ConsumerWidget {
     final scope = scopeOf(ref, at);
     return EnvironmentRows(
       env: scope.own(setting) ?? const {},
-      onSaved: (entries) => scope.write(setting, entries),
+      onSaved: (entries) =>
+          guarded(context, () => scope.write(setting, entries)),
     );
   }
 }

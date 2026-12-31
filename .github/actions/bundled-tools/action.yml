@@ -1,8 +1,8 @@
 name: Bundled tools
 description: >
   Builds the tools Entoli ships inside the Android app — proot and its loader
-  for every ABI, llama.cpp's server for arm64, and the media libraries for
-  arm64 — and uploads them as the `bundled-tools` artifact, which
+  for every ABI, llama.cpp's server for arm64, the media libraries for arm64
+  and TinyASR for every ABI — and uploads them as the `bundled-tools` artifact, which
   android-build-setup stages on its own runner.
 
 outputs:
@@ -98,12 +98,20 @@ runs:
         path: build/media/android-arm64
         key: ${{ steps.media-cache.outputs.cache-primary-key }}
 
-    - name: Stage the media libraries beside the tools
+    - uses: ./.github/actions/tinyasr
+      with:
+        targets: android-arm64 android-arm android-x64
+
+    - name: Stage the media libraries and TinyASR beside the tools
       shell: bash
       run: |
         set -euo pipefail
         mkdir -p tool/android/dist/arm64-v8a
         cp -a build/media/android-arm64/*.so* tool/android/dist/arm64-v8a/
+        for pair in arm64-v8a:android-arm64 armeabi-v7a:android-arm x86_64:android-x64; do
+          mkdir -p "tool/android/dist/${pair%%:*}"
+          cp build/tinyasr/"${pair#*:}"/libtinyasr.so "tool/android/dist/${pair%%:*}/"
+        done
 
     - uses: actions/upload-artifact@v7.0.1
       with:

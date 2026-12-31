@@ -1,13 +1,21 @@
 /// Work done in turn under each key, and at once across them.
 class KeyedQueue {
-  final _tails = <String, Future<void>>{};
+  final _tails = <Object, Future<void>>{};
 
   int get length => _tails.length;
 
   Future<void> get done => Future.wait([..._tails.values]);
 
+  /// Waits for everything queued to finish, so a closing hub leaves no write
+  /// landing after its files are gone.
+  Future<void> settle() async {
+    do {
+      await done;
+    } while (length > 0);
+  }
+
   /// [work] after [key]'s earlier work, however that ended.
-  Future<T> run<T>(String key, Future<T> Function() work) {
+  Future<T> run<T>(Object key, Future<T> Function() work) {
     final earlier = _tails[key];
     // At once where there is none: a completed future made on a widget test's
     // fake clock waits for a pump.

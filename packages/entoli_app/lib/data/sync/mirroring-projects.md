@@ -41,16 +41,18 @@ a deletion's chats leave in that list rather than as a `chatDeleted` each.
 
 **Streamed, not cached.** `remoteProjectProvider(ref)` follows a project
 (`projectOpen`) while something watches it and closes it when the last watcher
-goes, taking what it read with it; the home device answers with a
-`projectSnapshot` — the project's `ProjectSettings` and the `AppSettings` they
-inherit from, whole, and whether its picked driver enforces the sandbox — and
-sends another on every change to any of them while it is followed
-(`RemoteTurnDriver` listens to the providers for `servedProjects`, the way it
-listens to controllers for `servedChats`). The sandbox answer is an optional
-field rather than a new arm, so it needs no protocol bump: an older build
-ignores it and sends none, and a project whose device said nothing keeps its
-sandbox controls, as before. A page waits on
-`Project.loaded` and draws a spinner until the first one lands, unless
+goes, taking what it read with it. The project's settings are its
+`projectSettings` document, which crosses as every document does, a
+`dataOffer` (`settings.md`), and is kept in this device's store at that
+device's origin, outliving the follow. Each time the home device offers it, on
+open and on every change, a `projectSnapshot` follows, carrying only what is
+not a settings document: whether its picked driver enforces the sandbox
+(`PairedProjects._send`). `RemoteTurnDriver` sends both again for
+`servedProjects` when the project's settings, the app settings or the sandbox
+answer change, the way it listens to controllers for `servedChats`; the
+follower's `PairedProjects` holds the answer in its `RemoteProject`; a project
+whose device said nothing keeps its sandbox controls. A page waits on
+`Project.loaded` and draws a spinner until the first snapshot lands, unless
 `Project.gone` says the device's listing no longer names the project:
 the listing is what answers for a project deleted there, open or not, so a
 refused `projectOpen` needs no reply of its own.
@@ -58,11 +60,12 @@ refused `projectOpen` needs no reply of its own.
 **The same page, either device.** `Project.settings` is
 `projectSettingsProvider` for this device's and
 `RemoteProjectSettingsNotifier` for a paired one's — the same setters, each
-sent as a `projectWrite` and waited on for its reply, the value put back where
-it was refused — and
-`Project.appSettings` is the inherited values the rows name, that device's.
-`ProjectSettingsNotifier.replace` is the home end of a write, re-anchoring the
-project's TTLs when that changed. The path, the workspace and the instructions
+written at that device's origin as a `dataWrite` and waited on for its reply;
+one refused or unanswered puts the value back and throws `RemoteWriteFailed`,
+which the page shows — and `Project.appSettings` is what the rows inherit
+from: that device's own app settings, read at its origin. How the home device
+lands a `dataWrite` is "The settings documents" in `settings.md`. The path,
+the workspace and the instructions
 are left off a paired device's page: they are files there, and nothing here
 reads them.
 
@@ -70,8 +73,8 @@ reads them.
 bodies included, follows the first snapshot as one `projectPrompts`, and is
 sent again only when the library changes: a settings write is a few hundred
 bytes, not the default project's hundred-odd kilobytes of skills. A peer's
-project sends go through one queue (`PairedProjects._inOrder`), so a write's reply goes out
-behind the snapshot it set off.
+project sends go through one queue (`PairedProjects._inOrder`), so a create's
+or delete's reply goes out behind the snapshot it set off.
 `Project.library` is
 `promptLibraryProvider` here and the followed project's library there, so the
 composer's `/` and `@` offer the paired device's set and only that; the field
@@ -94,7 +97,8 @@ welcome opens every followed project again rather than trusting what is held.
 A project gone from the device's list is dropped.
 
 **Starting a chat there.** `chatStart` asks the home device to make one in the
-project with the new-chat screen's settings (`meta`, its shared part) and take
+project with the new-chat screen's settings (`meta`, whole: the home device
+keeps the `everyDevice` keys and its own for the rest) and take
 the first prompt;
 it lists the new
 chat before its `reply`, and messages from one peer arrive in

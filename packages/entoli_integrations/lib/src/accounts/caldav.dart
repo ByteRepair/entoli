@@ -20,9 +20,9 @@ class CalDav implements IcalBooks {
   CalDav(this._settings, [http.Client? client])
     : _client = client ?? http.Client();
 
-  static const url = Setting("url", StringCodec());
-  static const user = Setting("user", StringCodec());
-  static const password = Setting("password", StringCodec());
+  static const url = Setting.local("url", StringCodec());
+  static const user = Setting.local("user", StringCodec());
+  static const password = Setting.local("password", StringCodec());
 
   final SettingsDocument Function() _settings;
   final http.Client _client;

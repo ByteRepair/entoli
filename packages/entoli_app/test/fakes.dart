@@ -4,9 +4,13 @@ import "dart:convert";
 import "dart:io";
 
 import "package:archive/archive.dart";
+import "package:entoli_core/transcript/reader.dart" show SettingReader;
+import "package:entoli_core/transcript/translation.dart";
 import "package:flutter/foundation.dart";
 import "package:flutter/widgets.dart";
-import "package:flutter_test/flutter_test.dart" show addTearDown;
+import "package:flutter_riverpod/misc.dart"
+    show ProviderListenable, ProviderOrFamily;
+import "package:flutter_test/flutter_test.dart" show Fake, addTearDown;
 import "package:path/path.dart" as p;
 import "package:entoli_core/agent/integrations/integration.dart";
 import "package:entoli_core/agent/integrations/location/location_integration.dart";
@@ -36,6 +40,7 @@ import "package:entoli_core/model/app_update.dart";
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/app_restart.dart";
 import "package:entoli_core/model/agent_backend.dart";
+import "package:entoli_core/model/agent_browser.dart";
 import "package:entoli_core/model/file_picker.dart";
 import "package:entoli_core/model/clipboard_files.dart";
 import "package:entoli_core/model/backup_handoff.dart";
@@ -45,8 +50,10 @@ import "package:entoli_core/model/turn_action.dart";
 import "package:entoli_core/model/sub_agents.dart";
 import "package:entoli_core/model/background_work.dart";
 import "package:entoli_core/model/chat_log.dart";
-import "package:entoli_core/model/chat_meta.dart";
 import "package:entoli_core/model/chat_store.dart";
+import "package:entoli_core/model/chat_repository.dart"
+    as repository
+    show RemoteChats;
 import "package:entoli_core/model/assistant_launch.dart";
 import "package:entoli_core/model/file_handoff.dart";
 import "package:entoli_core/model/link_launcher.dart";
@@ -279,12 +286,19 @@ class FakeAppMenus implements AppMenus {
 }
 
 /// The automatic update's platform half, as a test sees it: whether the
-/// settings page draws its row.
+/// settings page draws its row, and what a Check Now answers.
 class FakeAppUpdateHost implements AppUpdateHost {
-  FakeAppUpdateHost({this.available = false});
+  FakeAppUpdateHost({
+    this.available = false,
+    this.outcome = UpdateOutcome.upToDate,
+  });
 
   @override
   final bool available;
+
+  /// What [checkNow] answers, and how many times it was asked.
+  UpdateOutcome outcome;
+  int checks = 0;
 
   @override
   Future<void> check({
@@ -292,6 +306,15 @@ class FakeAppUpdateHost implements AppUpdateHost {
     required bool enabled,
     void Function(UpdateStatus status)? onStatus,
   }) async {}
+
+  @override
+  Future<UpdateOutcome> checkNow({
+    required String? version,
+    void Function(UpdateStatus status)? onStatus,
+  }) async {
+    checks++;
+    return outcome;
+  }
 }
 
 /// The platform's hold on the process, which a test has none of.
@@ -1226,7 +1249,6 @@ class FakeBackend implements AgentBackend {
 class FakeChatStore implements ChatStore {
   final Map<String, ChatState> _states = {};
   final Map<String, List<ChatRecord>> _logs = {};
-  final Map<String, ChatMeta> _metas = {};
   final Map<String, Map<String, Uint8List>> _resources = {};
   final Map<String, Map<String, Uint8List>> _draftResources = {};
 
@@ -1333,7 +1355,6 @@ class FakeChatStore implements ChatStore {
   Future<void> delete(String id) async {
     _states.remove(id);
     _logs.remove(id);
-    _metas.remove(id);
     _resources.remove(id);
     _draftResources.remove(id);
     _artifacts.remove(id);
@@ -1456,22 +1477,6 @@ class FakeChatStore implements ChatStore {
   /// Stages a skill package under the fake, the way the backend would.
   void stageSkillInstall(String chatId, String installId, Uint8List bytes) =>
       _skillInstalls.putIfAbsent(chatId, () => {})[installId] = bytes;
-
-  @override
-  Future<ChatMeta> loadMeta(String chatId) async =>
-      _metas[chatId] ?? ChatMeta();
-
-  /// Thrown by the next [saveMeta] instead of writing: a disk that refused.
-  Object? failSaveMeta;
-
-  @override
-  Future<void> saveMeta(String chatId, ChatMeta meta) async {
-    if (failSaveMeta case final error?) {
-      failSaveMeta = null;
-      throw error;
-    }
-    _metas[chatId] = meta;
-  }
 
   final Map<String, CardStates> cardStates = {};
 
@@ -1806,6 +1811,26 @@ class FakeVoiceSession implements VoiceSession {
   @override
   final ValueNotifier<double> level = ValueNotifier(0);
 
+  /// How far through what it was handed the audio is, 0 to 1, which is what the
+  /// read-aloud bar follows.
+  @override
+  final ValueNotifier<double> progress = ValueNotifier(0);
+
+  /// Whether [pause] holds what is playing. False is an engine with no pause,
+  /// which leaves the caller to say the rest again from a word.
+  @override
+  bool canPause = true;
+
+  /// What the engine answers [setRate] with: false is one whose rate reaches
+  /// only what comes next, leaving the caller to say the rest again.
+  var rateTakes = false;
+
+  /// What [setRate] was last asked for.
+  double? rate;
+
+  var pauses = 0;
+  var resumes = 0;
+
   @override
   Stream<VoiceEvent> get events => _events.stream;
 
@@ -1814,6 +1839,18 @@ class FakeVoiceSession implements VoiceSession {
 
   @override
   Future<void> stopSpeaking() async => hushed++;
+
+  @override
+  Future<bool> setRate(double value) async {
+    rate = value;
+    return rateTakes;
+  }
+
+  @override
+  Future<void> pause() async => pauses++;
+
+  @override
+  Future<void> resume() async => resumes++;
 
   @override
   Future<void> setListening(bool on, {bool finish = false}) async {
@@ -1829,6 +1866,7 @@ class FakeVoiceSession implements VoiceSession {
     disposed = true;
     await disposing?.future;
     await _events.close();
+    progress.dispose();
   }
 
   void hear(String text) => _events.add(VoiceHeard(text));
@@ -2131,6 +2169,12 @@ class FakeVoiceModelStore extends VoiceModelStore {
   @override
   Future<Set<String>> installed() async => {..._installed};
 
+  /// Described as the real store describes a download that predates records.
+  @override
+  List<VoiceModel> downloadedSync() => [
+    for (final id in _installed) ?catalogOrLegacyVoiceModel(id),
+  ];
+
   @override
   Future<String?> directoryOf(VoiceModel model) async =>
       _installed.contains(model.id) ? "/models/${model.id}" : null;
@@ -2204,6 +2248,19 @@ class FakeRemoteChats extends RemoteChats {
 
   /// What the hub says next: a device gone away or come back.
   void set(List<RemoteChatEntry> next) => state = next;
+}
+
+/// A chat told to run on [home], with no mirror of it here.
+class FakeRunsOn extends Fake implements repository.RemoteChats {
+  FakeRunsOn(this.home);
+
+  final String home;
+
+  @override
+  ChatState? stateOf(String chatId) => null;
+
+  @override
+  String? homeOf(String chatId) => home;
 }
 
 class FakeCopiesInProgress extends CopiesInProgress {
@@ -2835,4 +2892,30 @@ class FakeLocation extends LocationIntegration {
 
   @override
   Future<DeviceLocation> read() async => reading;
+}
+
+/// A [SettingReader] for laying a message out with no container behind it:
+/// it knows the language, which is all that is drawn, and nothing else.
+class NoSettings implements SettingReader {
+  @override
+  T watch<T>(ProviderListenable<T> provider) =>
+      identical(provider, translationProvider)
+      ? AppLanguage.english.translations as T
+      : throw UnsupportedError("NoSettings knows only the language");
+
+  @override
+  T read<T>(ProviderListenable<T> provider) =>
+      throw UnsupportedError("NoSettings knows only the language");
+
+  @override
+  void invalidate(ProviderOrFamily provider) =>
+      throw UnsupportedError("NoSettings knows only the language");
+}
+
+/// A browser that is only its set of open tabs.
+class FakeTabsBrowser extends UnavailableAgentBrowser {
+  FakeTabsBrowser(this.openTabs);
+
+  @override
+  final ValueNotifier<Set<String>> openTabs;
 }

@@ -47,8 +47,8 @@ class AppSecrets {
 
   /// Stores or clears one provider's key. Null removes the entry; a key that
   /// is already the stored value writes nothing, so toggling a dialog open and
-  /// shut saves nothing.
-  Future<void> setProviderKey(String providerId, String? key) =>
+  /// shut saves nothing. True where it changed the stored key.
+  Future<bool> setProviderKey(String providerId, String? key) =>
       _providers.setAll({providerId: key});
 
   /// Each of [providerIds]' stored keys, by id; one with none is left out.
@@ -125,15 +125,19 @@ class _SecretMap {
   };
 
   /// [changes] stored or, where null or empty, cleared, in one write; none
-  /// at all where nothing changed.
-  Future<void> setAll(Map<String, String?> changes) async {
+  /// at all where nothing changed, which answers false.
+  Future<bool> setAll(Map<String, String?> changes) async {
     final next = {..._values};
     for (final MapEntry(:key, :value) in changes.entries) {
       value == null || value.isEmpty ? next.remove(key) : next[key] = value;
     }
-    if (const MapEquality<String, String>().equals(next, _values)) return;
+    if (const MapEquality<String, String>().equals(next, _values)) return false;
     _values = next;
-    if (next.isEmpty) return _store.delete(_key);
-    await _store.write(_key, secretBytesOf(next));
+    if (next.isEmpty) {
+      await _store.delete(_key);
+    } else {
+      await _store.write(_key, secretBytesOf(next));
+    }
+    return true;
   }
 }

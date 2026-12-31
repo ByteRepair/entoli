@@ -2,7 +2,6 @@ import "package:entoli_app/app/l10n/language.dart";
 import "package:entoli_app/app_root.dart" show AgentChatApp;
 import "package:entoli_app/providers.dart";
 import "package:entoli_app/ui/settings/settings_category.dart";
-import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/l10n/app_language.dart";
 import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/transcript/translation.dart";
@@ -49,7 +48,7 @@ void main() {
     await tester.tap(find.text("Ελληνικά").last);
     await settleIo(tester);
 
-    expect(AppSettings.load(app.config).language, AppLanguage.greek);
+    expect(app.storedSettings.language, AppLanguage.greek);
   });
 
   testWidgets("picking one changes what is on screen", (tester) async {

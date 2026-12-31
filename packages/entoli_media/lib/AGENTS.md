@@ -7,10 +7,11 @@ AGPL obligations.
 
 ## Where the library is
 
-`NativeLibrary.locate` resolves the shim per platform: Android's native library
-directory (`BundledTools.nativeLibraryDir()`), `entoli_media.dll` beside the
-Windows exe, `lib/libentoli_media.so` beside the Linux executable, and
-`EntoliMedia.framework` beside the Apple executable. `ENTOLI_MEDIA_LIB` overrides
+`NativeLibrary.locate` resolves the shim through entoli_shell's
+`BundledLibrary`, the per-platform layout TinyASR is found by too:
+Android's native library directory, `entoli_media.dll` beside the Windows
+exe, `lib/libentoli_media.so` beside the Linux executable, and
+`EntoliMedia.framework` in the Apple app's Frameworks. `ENTOLI_MEDIA_LIB` overrides
 the path; `process` means the process itself. A missing library or symbol
 returns null, logged through `logFailure`, so the app runs with the tools not
 offered.

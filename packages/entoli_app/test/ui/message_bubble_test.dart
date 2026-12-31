@@ -11,8 +11,10 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:flutter_markdown_plus/flutter_markdown_plus.dart";
 
-import "package:entoli_core/transcript/message.dart" show MessageMoment;
-import "package:entoli_core/transcript/transcript.dart" show MessageActions;
+import "package:entoli_core/transcript/message.dart"
+    show MarkInsert, MessageInsert, MessageMoment;
+import "package:entoli_core/transcript/transcript.dart"
+    show MessageActions, PlanRow;
 import "package:entoli_core/model/agent_face.dart";
 import "package:entoli_core/model/ask.dart";
 import "package:entoli_core/model/chat_log.dart";
@@ -125,6 +127,7 @@ void main() {
     bool running = false,
     List<String> suggestions = const [],
     ValueChanged<String>? onReplyTo,
+    List<MessageInsert> inserts = const [],
   }) {
     final actions =
         [
@@ -172,6 +175,7 @@ void main() {
           onTapLink: onTapLink,
           onReply: onReply,
           reactions: reactions,
+          inserts: inserts,
         ),
       ),
       settle: !isWaiting,
@@ -195,6 +199,101 @@ void main() {
   }
 
   Finder findTextStarting(String prefix) => find.textContaining(prefix);
+
+  /// How far down the bubble the text holding [text] sits.
+  double dy(WidgetTester tester, String text) =>
+      tester.getTopLeft(find.textContaining(text, findRichText: true)).dy;
+
+  testWidgets(
+    "a change to the chat's work inside a reply is drawn where it happened, "
+    "and stays there as the reply grows",
+    (tester) async {
+      const mark = PlanMark(
+        afterMessageId: "m1",
+        change: PlanChange.activated,
+        title: "Ship it",
+        afterParts: 1,
+      );
+      const inserts = [MarkInsert(PlanRow(mark, key: "plan:m1:0"), after: 1)];
+
+      Message reply(List<MessagePart> after) =>
+          _message(MessageRole.assistant, [
+            const MessagePart.toolCall(
+              toolCall: ToolCall(id: "c1", name: "present_plan"),
+            ),
+            ...after,
+          ]);
+
+      // Held at the end of what the reply has said so far, under the call that
+      // accepted the plan.
+      await pump(tester, reply([]), inserts: inserts);
+      expect(
+        dy(tester, "Presenting the plan"),
+        lessThan(dy(tester, "Plan started: Ship it")),
+      );
+
+      // What the reply says next lands below it, and it stays above.
+      await pump(
+        tester,
+        reply([const TextPart(text: "Working on it.")]),
+        inserts: inserts,
+      );
+      expect(
+        dy(tester, "Presenting the plan"),
+        lessThan(dy(tester, "Plan started: Ship it")),
+      );
+      expect(
+        dy(tester, "Plan started: Ship it"),
+        lessThan(dy(tester, "Working on it.")),
+      );
+
+      await pump(
+        tester,
+        reply([
+          const TextPart(text: "Working on it."),
+          const TextPart(text: "More."),
+        ]),
+        inserts: inserts,
+      );
+      expect(
+        dy(tester, "Plan started: Ship it"),
+        lessThan(dy(tester, "Working on it.")),
+      );
+      expect(dy(tester, "Working on it."), lessThan(dy(tester, "More.")));
+    },
+  );
+
+  testWidgets("a bubble lays out again when only the chat's work changes", (
+    tester,
+  ) async {
+    final message = _message(MessageRole.assistant, const [
+      MessagePart.text(text: "Working on it."),
+    ]);
+    const mark = PlanMark(
+      afterMessageId: "m1",
+      change: PlanChange.activated,
+      title: "Ship it",
+      afterParts: 1,
+    );
+
+    await pump(tester, message);
+    expect(
+      find.textContaining("Plan started", findRichText: true),
+      findsNothing,
+    );
+
+    // The message is the same object; only the mark it carries is new.
+    await pump(
+      tester,
+      message,
+      inserts: const [MarkInsert(PlanRow(mark, key: "plan:m1:0"), after: 1)],
+    );
+    expect(
+      find.textContaining("Plan started: Ship it", findRichText: true),
+      findsOneWidget,
+    );
+    expect(dy(tester, "Working on it."), lessThan(dy(tester, "Plan started")));
+  });
 
   testWidgets("reactions stay in the action row while the actions hide, and "
       "the smiley adds one", (tester) async {

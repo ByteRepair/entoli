@@ -13,7 +13,7 @@ import "package:entoli_core/model/chat_meta.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/project.dart";
 import "package:entoli_core/model/project_settings.dart";
-import "package:entoli_core/model/shell.dart" show UnavailableShell;
+import "package:entoli_core/model/shell.dart" show Shell, UnavailableShell;
 import "package:entoli_core/model/temp_chat_ttl.dart";
 import "package:entoli_core/model/tristate.dart";
 import "package:entoli_core/model/work_folders.dart";
@@ -35,12 +35,20 @@ import "package:entoli_core/view/widgets/paper_slip.dart";
 import "package:entoli_shell/host_project_folders.dart";
 
 import "../data/builtin/builtin_fakes.dart" show FakeShell, ok;
+import "../fakes.dart";
 import "../harness.dart";
 
 void main() {
   late TestApp app;
+  final openTabs = ValueNotifier<Set<String>>({});
 
-  setUp(() => app = TestApp.create());
+  TestApp createApp({Shell? shell}) =>
+      TestApp.create(shell: shell, browser: (_) => FakeTabsBrowser(openTabs));
+
+  setUp(() {
+    openTabs.value = const {};
+    app = createApp();
+  });
   tearDown(() => app.dispose());
 
   /// The wide layout: the sidebar beside the chat pane, no drawer. [beside] is
@@ -394,6 +402,50 @@ void main() {
           matching: find.byIcon(Icons.question_mark),
         ),
         findsOneWidget,
+      );
+    });
+
+    testWidgets("an open browser tab puts a planet inside the spinner", (
+      tester,
+    ) async {
+      final chat = await io(tester, () => app.seedChat());
+      await pumpBeside(tester);
+
+      openTabs.value = {chat.state.id};
+      await tester.pump();
+
+      final indicator = indicatorOf("old chat");
+      expect(
+        find.descendant(
+          of: indicator,
+          matching: find.byType(CircularProgressIndicator),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: indicator, matching: find.text("🪐")),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets("background work outranks an open browser tab", (tester) async {
+      final chat = await io(tester, () => app.seedChat());
+      await pumpBeside(tester);
+
+      openTabs.value = {chat.state.id};
+      app.backend.chatActivities.value = {
+        chat.state.id: const ChatActivity(background: 1),
+      };
+      await tester.pump();
+
+      final indicator = indicatorOf("old chat");
+      expect(
+        find.descendant(of: indicator, matching: find.text("1")),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: indicator, matching: find.text("🪐")),
+        findsNothing,
       );
     });
 
@@ -978,7 +1030,7 @@ void main() {
       await io(tester, () async {});
       expect(app.container.read(selectedProjectProvider).project, "notes");
       expect(
-        ProjectSettings.load(app.config, project: "notes").description,
+        app.storedProjectSettings("notes").description,
         "What are we writing?",
       );
     });
@@ -999,10 +1051,7 @@ void main() {
 
       await io(tester, () async {});
       expect(app.container.read(selectedProjectProvider).project, "plain");
-      expect(
-        ProjectSettings.load(app.config, project: "plain").description,
-        isNull,
-      );
+      expect(app.storedProjectSettings("plain").description, isNull);
     });
 
     testWidgets(
@@ -1044,7 +1093,7 @@ void main() {
       await settleIo(tester, least: 20);
 
       await io(tester, () async {});
-      expect(ProjectSettings.load(app.config, project: "Team").omada, isTrue);
+      expect(app.storedProjectSettings("Team").omada, isTrue);
     });
 
     testWidgets("creating one with a project folder sets it", (tester) async {
@@ -1052,7 +1101,7 @@ void main() {
       addTearDown(() => outside.deleteSync(recursive: true));
       useWindow(tester, const Size(1000, 1400));
       app.dispose();
-      app = TestApp.create(
+      app = createApp(
         shell: FakeShell(
           (_) => ok(""),
           folders: const HostProjectFolders(
@@ -1081,10 +1130,7 @@ void main() {
       await settleIo(tester, least: 20);
 
       await io(tester, () async {});
-      expect(
-        ProjectSettings.load(app.config, project: "work").projectFolder,
-        outside.path,
-      );
+      expect(app.storedProjectSettings("work").projectFolder, outside.path);
     });
 
     testWidgets("a project folder the app cannot grant is refused", (
@@ -1092,7 +1138,7 @@ void main() {
     ) async {
       useWindow(tester, const Size(1000, 1400));
       app.dispose();
-      app = TestApp.create(
+      app = createApp(
         shell: FakeShell(
           (_) => ok(""),
           folders: const HostProjectFolders(
@@ -1439,9 +1485,10 @@ void main() {
       await seedWork(tester);
       await io(
         tester,
-        () => ProjectSettings(
-          memory: Tristate.on,
-        ).save(app.config, project: "work"),
+        () => app.seedProjectSettings(
+          ProjectSettings(memory: Tristate.on),
+          project: "work",
+        ),
       );
       await pumpBeside(tester);
       await tester.tap(find.byTooltip("Memories"));
@@ -1456,9 +1503,10 @@ void main() {
       await seedWork(tester);
       await io(
         tester,
-        () => ProjectSettings(
-          memory: Tristate.off,
-        ).save(app.config, project: "work"),
+        () => app.seedProjectSettings(
+          ProjectSettings(memory: Tristate.off),
+          project: "work",
+        ),
       );
       await pumpBeside(tester);
 

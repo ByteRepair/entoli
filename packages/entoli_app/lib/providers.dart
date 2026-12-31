@@ -6,12 +6,17 @@ import "package:clock/clock.dart";
 import "package:flutter/foundation.dart";
 import "package:flutter/services.dart" show rootBundle;
 import "package:flutter_riverpod/flutter_riverpod.dart";
-import "package:flutter_riverpod/misc.dart" show ProviderListenable;
+import "package:flutter_riverpod/misc.dart"
+    show ProviderFamily, ProviderListenable;
 import "package:http/http.dart" as http;
 import "package:uuid/uuid.dart";
+import "package:entoli_core/model/app_data.dart";
 import "package:entoli_core/model/config.dart";
+import "package:entoli_core/model/settings/address.dart";
 import "package:entoli_core/model/settings/keys.dart";
+import "package:entoli_core/model/settings/origin.dart";
 import "package:entoli_core/model/settings/setting.dart";
+import "package:entoli_core/model/settings/settings_repo.dart";
 import "package:entoli_core/model/chat_intents.dart";
 import "package:entoli_core/model/file_tools.dart" show resolveWorkspacePath;
 import "package:entoli_core/model/agent_face.dart";
@@ -49,12 +54,18 @@ import "package:entoli_core/model/model_registry.dart";
 import "package:entoli_core/model/local_llm.dart";
 import "package:entoli_core/model/local_model.dart";
 import "package:entoli_core/model/models.dart";
-import "package:entoli_core/model/offline_project.dart" show isOfflineProject;
+import "package:entoli_core/model/offline_project.dart"
+    show OfflineProject, isOfflineProject;
 import "package:entoli_core/model/profile.dart";
 import "package:entoli_core/model/project_settings.dart";
 import "package:entoli_core/model/provider_usage.dart";
 import "package:entoli_core/model/project.dart"
-    show ProjectRef, emptyChatQuestionFor, everyProject, omadaFor;
+    show
+        ProjectRef,
+        defaultProjectDir,
+        emptyChatQuestionFor,
+        everyProject,
+        omadaFor;
 import "package:entoli_core/model/prompt_library.dart";
 import "package:entoli_core/model/reminder_alarms.dart";
 import "package:entoli_core/model/trigger.dart";
@@ -73,6 +84,16 @@ import "package:entoli_core/model/tristate.dart";
 import "package:entoli_core/model/turn_keep_alive.dart";
 import "package:entoli_core/model/live_voice.dart";
 import "package:entoli_core/model/voice.dart";
+import "package:entoli_core/model/voice_model.dart"
+    show
+        TinyAsrModel,
+        TinyAsrPack,
+        VoiceEngine,
+        VoiceLanguage,
+        VoiceModel,
+        sherpaEngines,
+        tinyAsrModelId,
+        tinyAsrPacksInOrder;
 import "package:entoli_core/model/voice_model_store.dart";
 import "package:entoli_core/model/workspace.dart" show Workspace;
 export "package:entoli_core/transcript/handoff.dart";
@@ -156,6 +177,17 @@ final appRestartProvider = Provider<AppRestart>(
   (ref) => throw UnimplementedError(),
 );
 final voiceProvider = Provider<Voice>((ref) => throw UnimplementedError());
+
+/// [Voice.engines], asked once at startup: a file check, TinyASR's library
+/// loading only when a pack listens.
+final voiceEnginesProvider = Provider<Set<VoiceEngine>>((ref) => sherpaEngines);
+
+/// Whether this build can run a voice model: a system sentinel is the
+/// probe's to answer, a downloaded one needs its engine.
+final voiceModelRunsProvider = Provider<bool Function(VoiceModel)>((ref) {
+  final engines = ref.watch(voiceEnginesProvider);
+  return (m) => m.isNative || engines.contains(m.engine);
+});
 
 final liveDevicesProvider = Provider<LiveDevices>(
   (ref) => throw UnimplementedError(),
@@ -277,14 +309,33 @@ final launchFailuresProvider = Provider<List<Phrase>>((ref) => const []);
 
 /// This device's models, built once; it reads the settings and installed set
 /// when asked, so its client never goes stale.
-final onDeviceModelsProvider = Provider<OnDeviceProvider>(
-  (ref) => OnDeviceProvider(
+final onDeviceModelsProvider = Provider<OnDeviceProvider>((ref) {
+  // Rebuilt with what is installed, so `voices()` answers from one scan.
+  final installed = ref.watch(installedVoiceModelsProvider);
+  final runs = ref.watch(voiceModelRunsProvider);
+  final store = ref.watch(voiceModelStoreProvider);
+  final voices = [
+    for (final id in installed)
+      if (store.modelOf(id) case final m? when runs(m)) m,
+  ];
+  // A pack this build cannot run is installed only to be deleted: no default
+  // or picker may name it. TinyASR is one model built over whichever of its
+  // packs are installed; the packs themselves are never served, nor is the
+  // model's own tinylid record, which only says the shared file is there.
+  final packs = tinyAsrPacksInOrder(voices.whereType<TinyAsrPack>());
+  final served = [
+    for (final m in voices)
+      if (m is! TinyAsrPack && m is! TinyAsrModel) m,
+    if (packs.isNotEmpty)
+      TinyAsrModel(packs, hasLid: installed.contains(tinyAsrModelId)),
+  ];
+  return OnDeviceProvider(
     ref.watch(localEngineProvider),
     () => ref.read(appSettingsProvider),
     texts: () => ref.read(installedLocalModelsProvider),
-    voices: () => ref.read(installedVoiceModelsProvider),
-  ),
-);
+    voices: () => served,
+  );
+});
 
 /// What runs downloaded models here, or nothing where no build reached it;
 /// overridden in `main`, as readers are synchronous.
@@ -409,6 +460,7 @@ final deviceIntegrationsProvider = Provider<DeviceIntegrations>(
 final mcpServersProvider = Provider<McpServers>(
   (ref) => McpServers(
     config: ref.watch(appConfigProvider),
+    settings: ref.watch(settingsRepoProvider),
     transports: const NoMcpTransports(),
     client: const McpClientInfo(name: "Entoli", version: "0"),
     launcher: ref.watch(linkLauncherProvider),
@@ -492,7 +544,11 @@ class PromptLibraryNotifier extends Notifier<PromptLibrary> {
   /// for the `task` tool and its skills.
   Future<void> reload() async {
     final next = await PromptLibrary.from(
-      createPromptSources(ref.read(appConfigProvider), project: project),
+      createPromptSources(
+        ref.read(appConfigProvider),
+        project: project,
+        settings: ref.read(settingsRepoProvider),
+      ),
     );
     state = next;
     final backend = ref.read(agentBackendProvider);
@@ -518,21 +574,98 @@ Future<void> reloadAllPromptLibraries(
   );
 }
 
-class AppSettingsNotifier extends Notifier<AppSettings> {
+/// A notifier over one of this device's settings documents: its state is what
+/// that document says, and a write of its own is not read back under it.
+abstract class _DocumentNotifier<T> extends Notifier<T> {
+  @protected
+  SettingAddress get address;
+
+  @protected
+  T current(SettingsRepo repo);
+
+  @protected
+  Future<void> save(T next);
+
+  @override
+  T build() {
+    final repo = ref.watch(settingsRepoProvider);
+    // A scope's write and a peer's merge land in the one document this reads.
+    // Told rather than invalidated: invalidating would dispose this notifier
+    // and its listeners on its own write.
+    final at = address;
+    ref.onDispose(ref.watch(appDataProvider).watch(at, onChange: _reloaded));
+    return current(repo);
+  }
+
+  /// A commit of this notifier's on its way to the document: the document is
+  /// not read back under it, which would put the state before the write.
+  var _committing = 0;
+  var _missedReload = false;
+
+  void _reloaded() {
+    if (!ref.mounted) return;
+    if (_committing > 0) {
+      _missedReload = true;
+      return;
+    }
+    state = current(ref.read(settingsRepoProvider));
+  }
+
+  /// Publishes [next] and writes it, putting back what the document holds
+  /// where the write failed.
+  @protected
+  Future<void> commit(T next) async {
+    state = next;
+    _committing++;
+    try {
+      await save(next);
+    } catch (_) {
+      // The document put back what it held: so does this.
+      if (ref.mounted) state = current(ref.read(settingsRepoProvider));
+      rethrow;
+    } finally {
+      _committing--;
+      if (_committing == 0 && _missedReload) {
+        _missedReload = false;
+        _reloaded();
+      }
+    }
+  }
+}
+
+/// [loaded] with each provider's preset default models over the ones its entry
+/// stored, unsaved: the next save writes them. Every origin's settings are
+/// read as this, this device's and a paired device's alike.
+AppSettings _presetsOver(AppSettings loaded) {
+  if (loaded.llmProviders.isEmpty) return loaded;
+  return loaded
+    ..llmProviders = [
+      for (final p in loaded.llmProviders) withPresetDefaults(p),
+    ];
+}
+
+/// Calls [changed] whenever the model catalog changes, until [ref] is disposed.
+void _onCatalogChanged(Ref ref, void Function() changed) {
+  ModelCatalog.notifier.addListener(changed);
+  ref.onDispose(() => ModelCatalog.notifier.removeListener(changed));
+}
+
+class AppSettingsNotifier extends _DocumentNotifier<AppSettings> {
+  @override
+  SettingAddress get address => SettingAddress.app(SettingsOrigin.here);
+
   @override
   AppSettings build() {
-    final config = ref.watch(appConfigProvider);
-    final loaded = AppSettings.load(config);
-    void catalogChanged() => unawaited(_keepModelsListed());
-    ModelCatalog.notifier.addListener(catalogChanged);
-    ref.onDispose(() => ModelCatalog.notifier.removeListener(catalogChanged));
-    if (loaded.llmProviders.isEmpty) return loaded;
-    // The presets' current default models, unsaved: the next save writes them.
-    return loaded.copy()
-      ..llmProviders = [
-        for (final p in loaded.llmProviders) withPresetDefaults(p),
-      ];
+    _onCatalogChanged(ref, () => unawaited(_keepModelsListed()));
+    return super.build();
   }
+
+  @override
+  AppSettings current(SettingsRepo repo) => _presetsOver(repo.app.copy());
+
+  @override
+  Future<void> save(AppSettings next) =>
+      ref.read(settingsRepoProvider).writeAll(next.doc, address);
 
   Future<void> toggleFavourite(ModelRef model) => _update((s) {
     s.favouriteModels = s.favouriteModels.contains(model)
@@ -718,24 +851,36 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
     // The key first: the settings state change below is what rebuilds the
     // section drawing the row, and the row reads the store — so the key has
     // to be in it before that rebuild runs.
-    if (setKey != null) {
-      await ref
-          .read(appSecretsProvider)
-          .setProviderKey(provider.id, setKey.isEmpty ? null : setKey);
-    }
+    final keyMoved =
+        setKey != null &&
+        await ref.read(appSecretsProvider).setProviderKey(provider.id, setKey);
     final existing = state.llmProviders;
     final isNew = existing.every((p) => p.id != provider.id);
-    await _update((s) {
-      // An edited one keeps its place, which Automatic goes by.
-      s.llmProviders = List.unmodifiable([
-        for (final p in existing) p.id == provider.id ? provider : p,
-        if (isNew) provider,
-      ]);
-      if (adopt) {
-        assignRole(s, defaultRole, (providerId: provider.id, modelId: null));
+    // A key is kept outside the document: where the document did not move,
+    // the store's watch offers nothing and the sync is told here instead.
+    var written = false;
+    final unwatch = ref
+        .read(appDataProvider)
+        .watch(address, onChange: () => written = true);
+    try {
+      await _update((s) {
+        // An edited one keeps its place, which Automatic goes by.
+        s.llmProviders = List.unmodifiable([
+          for (final p in existing) p.id == provider.id ? provider : p,
+          if (isNew) provider,
+        ]);
+        if (adopt) {
+          assignRole(s, defaultRole, (providerId: provider.id, modelId: null));
+        }
+      });
+    } finally {
+      unwatch();
+      // A refused write leaves the key stored all the same.
+      if (ref.mounted) {
+        if (keyMoved && !written) ref.read(settingsSyncProvider)?.changed();
+        ref.invalidate(availableModelsProvider);
       }
-    });
-    ref.invalidate(availableModelsProvider);
+    }
   }
 
   /// Writes the endpoints as given, deleting a removed provider's stored key
@@ -838,12 +983,6 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
     change(next);
     return commit(next);
   }
-
-  @protected
-  Future<void> commit(AppSettings next) async {
-    state = next;
-    await next.save(ref.read(appConfigProvider));
-  }
 }
 
 /// The roles a device's own small model answers where it has one.
@@ -881,9 +1020,7 @@ final modelRoles = ModelRoles([
 /// What can run models here, which every model setting asks.
 final deviceModelsProvider = Provider<DeviceModels>((ref) {
   // Which hosted model can do what is the catalog's word, which lands late.
-  void catalogChanged() => ref.invalidateSelf();
-  ModelCatalog.notifier.addListener(catalogChanged);
-  ref.onDispose(() => ModelCatalog.notifier.removeListener(catalogChanged));
+  _onCatalogChanged(ref, ref.invalidateSelf);
   return DeviceModels(
     serving: ref.watch(modelProvidersProvider),
     cutsUtterances: ref.watch(voiceProvider).hasModelCatalog,
@@ -899,29 +1036,100 @@ final resolvedSettingsProvider = Provider<AppSettings>(
   ),
 );
 
-/// What the setting at these keys shows as picked, see [DeviceModels.here].
-final pickedModelProvider = Provider.family<ModelChoice, ModelRoleKeys>((
-  ref,
-  keys,
-) {
-  final slot = modelRoles.slotOf(keys);
-  return ref
-      .watch(deviceModelsProvider)
-      .here(slot, slot.of(ref.watch(appSettingsProvider)));
-});
+/// The device whose settings the page being built draws: this one's, unless
+/// a paired device's settings page overrides it.
+final pairedSettingsOriginProvider = Provider<SettingsOrigin>(
+  (ref) => SettingsOrigin.here,
+);
 
-/// What Automatic comes to for the setting at these keys.
-final automaticModelProvider = Provider.family<ModelChoice, ModelRoleKeys>(
-  (ref, keys) => modelRoles.automatic(
-    ref.watch(appSettingsProvider),
-    modelRoles.slotOf(keys),
-    ref.watch(deviceModelsProvider),
+typedef _ModelRoleAt = ({ModelRoleKeys keys, SettingsOrigin origin});
+
+/// The app settings at [origin]: this device's notifier, or a paired device's
+/// replica, rebuilt as that document changes — what its projects and chats
+/// inherit there.
+final appSettingsAtProvider = Provider.autoDispose
+    .family<AppSettings, SettingsOrigin>((ref, origin) {
+      if (origin.isHere) return ref.watch(appSettingsProvider);
+      ref.watch(documentChangedProvider(SettingAddress.app(origin)));
+      // A copy: the presets are written through the settings' own setters.
+      return _presetsOver(ref.watch(settingsRepoProvider).appAt(origin).copy());
+    });
+
+/// What can run models at [origin]: this device's own engines beside the
+/// catalog, or a paired device's configured providers read against this
+/// build's catalog.
+final deviceModelsAtProvider = Provider.autoDispose
+    .family<DeviceModels, SettingsOrigin>((ref, origin) {
+      if (origin.isHere) return ref.watch(deviceModelsProvider);
+      // The replica holds the providers the device last offered, which is
+      // what its model settings name; the catalog says what serves what.
+      _onCatalogChanged(ref, ref.invalidateSelf);
+      final settings = ref.watch(appSettingsAtProvider(origin));
+      return DeviceModels(
+        serving: [
+          for (final config in settings.llmProviders) providerOf(config),
+        ],
+        // Whether that device cuts utterances is its own microphone pipeline's
+        // to say, and it does not travel here; a transcription pick is that
+        // device's own, so its providers serve what they serve.
+        cutsUtterances: true,
+      );
+    });
+
+/// The settings of the device [origin] names, with every model resolved to
+/// what answers it there.
+final resolvedSettingsAtProvider = Provider.autoDispose
+    .family<AppSettings, SettingsOrigin>(
+      (ref, origin) => origin.isHere
+          ? ref.watch(resolvedSettingsProvider)
+          : modelRoles.resolve(
+              ref.watch(appSettingsAtProvider(origin)),
+              ref.watch(deviceModelsAtProvider(origin)),
+            ),
+    );
+
+/// What the setting at [_ModelRoleAt.keys] shows as picked at its device, see
+/// [DeviceModels.here].
+final pickedModelProvider = _choiceAtProvider(
+  (settings, slot, device) => device.here(slot, slot.of(settings)),
+);
+
+/// What Automatic comes to for the setting at [_ModelRoleAt.keys], there.
+final automaticModelProvider = _choiceAtProvider(modelRoles.automatic);
+
+/// What [choose] makes of the setting at [_ModelRoleAt.keys] and its device.
+ProviderFamily<ModelChoice, _ModelRoleAt> _choiceAtProvider(
+  ModelChoice Function(AppSettings, ModelSlot, DeviceModels) choose,
+) => Provider.autoDispose.family(
+  (ref, at) => choose(
+    ref.watch(appSettingsAtProvider(at.origin)),
+    modelRoles.slotOf(at.keys),
+    ref.watch(deviceModelsAtProvider(at.origin)),
   ),
 );
 
 final appSettingsProvider = NotifierProvider<AppSettingsNotifier, AppSettings>(
   AppSettingsNotifier.new,
 );
+
+final appDataProvider = Provider<AppData>((ref) {
+  return AppData(ref.watch(appConfigProvider));
+});
+
+final settingsRepoProvider = Provider<SettingsRepo>(
+  (ref) => SettingsRepo(ref.watch(appDataProvider)),
+);
+
+/// A token that changes whenever the document its address names does: what a
+/// scope at a paired device's origin watches, since no notifier holds it.
+/// Auto-disposed with its last watcher: a chat's address is one of its own.
+final documentChangedProvider = Provider.autoDispose
+    .family<Object, SettingAddress>((ref, at) {
+      final data = ref.watch(appDataProvider);
+      ref.onDispose(data.watch(at, onChange: ref.invalidateSelf));
+      // A fresh token each time, so a page is told whatever changed.
+      return Object();
+    });
 
 /// Whether Settings draws the advanced settings at their defaults too.
 final showAdvancedProvider = Provider<bool>(
@@ -939,6 +1147,10 @@ final showCommandChipsProvider = Provider<bool>(
 final appSecretsProvider = Provider<AppSecrets>(
   (ref) => throw UnimplementedError(),
 );
+
+/// The hub's [SettingsSync], where the app has a hub: `main` binds it, and
+/// a shell without one asks nothing.
+final settingsSyncProvider = Provider<SettingsSync?>((ref) => null);
 
 typedef KeyCheck =
     Future<bool> Function(LlmProviderConfig config, String apiKey);
@@ -1419,8 +1631,7 @@ final chatRepositoryProvider = Provider<ChatRepository>((ref) {
   final repo = ChatRepository(
     ref.watch(chatStoreProvider),
     ref.watch(agentBackendProvider),
-    () => ref.read(resolvedSettingsProvider),
-    ref.watch(appConfigProvider),
+    ref.read(appDataProvider),
     // The library is resolved per project at compose time: the message is
     // composed against the project's library, not an app-wide one — see
     // "Skills and agents" in `packages/entoli_core/lib/model/AGENTS.md`. Read fresh each time
@@ -1574,9 +1785,7 @@ final projectListProvider = FutureProvider(
 /// Whether a models.dev catalog is on hand, fetched this session or cached on
 /// disk.
 final modelCatalogFetchedProvider = Provider<bool>((ref) {
-  void changed() => ref.invalidateSelf();
-  ModelCatalog.notifier.addListener(changed);
-  ref.onDispose(() => ModelCatalog.notifier.removeListener(changed));
+  _onCatalogChanged(ref, ref.invalidateSelf);
   return ref.watch(modelCatalogRefresherProvider).hasCatalog;
 });
 
@@ -1607,12 +1816,9 @@ final modelCatalogRefresherProvider = Provider<ModelCatalogRefresher>((ref) {
 /// downloaded or deleted.
 final availableModelsProvider = FutureProvider<List<ModelOption>>((ref) {
   final listedFrom = ModelCatalog.current;
-  void catalogChanged() {
+  _onCatalogChanged(ref, () {
     if (!ModelCatalog.current.sameModelsDev(listedFrom)) ref.invalidateSelf();
-  }
-
-  ModelCatalog.notifier.addListener(catalogChanged);
-  ref.onDispose(() => ModelCatalog.notifier.removeListener(catalogChanged));
+  });
   ref.watch(installedLocalModelsProvider);
   return ref.watch(agentBackendProvider).models();
 });
@@ -1620,22 +1826,40 @@ final availableModelsProvider = FutureProvider<List<ModelOption>>((ref) {
 /// The window [chatId]'s model runs in, or [participant]'s preferred LLM's
 /// where one can run: held to the settings' Total Context and read from the
 /// chat's meta.
+///
+/// A paired device's chat reads the window its home published with the chat's
+/// settings, so what is watched there is the copies of the two documents.
 final contextWindowProvider = FutureProvider.autoDispose
     .family<int, ({String chatId, String? participant})>((ref, key) async {
       final repo = ref.watch(chatRepositoryProvider);
-      // Rebuilt for Total Context, which the window is held to.
-      ref.watch(resolvedSettingsProvider);
-      final sub = repo.changes.listen((event) {
-        if (event is MetaChanged && event.chatId == key.chatId) {
-          ref.invalidateSelf();
-        }
-      });
-      void catalogChanged() => ref.invalidateSelf();
-      ModelCatalog.notifier.addListener(catalogChanged);
-      ref.onDispose(() {
-        sub.cancel();
-        ModelCatalog.notifier.removeListener(catalogChanged);
-      });
+      final origin = repo.originOf(key.chatId);
+      if (origin.isHere) {
+        // Rebuilt for Total Context, which the window is held to.
+        ref.watch(resolvedSettingsProvider);
+        final sub = repo.changes.listen((event) {
+          if (event is MetaChanged && event.chatId == key.chatId) {
+            ref.invalidateSelf();
+          }
+        });
+        ref.onDispose(sub.cancel);
+        _onCatalogChanged(ref, ref.invalidateSelf);
+      } else {
+        final project = ref.watch(
+          remoteChatsProvider.select(
+            (chats) => chats
+                .where((chat) => chat.chatId == key.chatId)
+                .firstOrNull
+                ?.state
+                .project,
+          ),
+        );
+        ref.watch(documentChangedProvider(SettingAddress.app(origin)));
+        ref.watch(
+          documentChangedProvider(
+            SettingAddress.chat(origin, key.chatId, project: project),
+          ),
+        );
+      }
       return repo.contextWindowOf(key.chatId, participant: key.participant);
     });
 
@@ -1656,7 +1880,10 @@ final agentPictureProvider = FutureProvider.autoDispose
       return readAgentPicture(
         config,
         key.name,
-        promptTiers(project: key.project, config: config),
+        promptTiers(
+          project: key.project,
+          settings: ref.watch(settingsRepoProvider),
+        ),
       );
     });
 
@@ -1733,15 +1960,21 @@ final emptyChatQuestionProvider = Provider.family<String, String?>((
       "";
 });
 
-class ProjectSettingsNotifier extends Notifier<ProjectSettings> {
+class ProjectSettingsNotifier extends _DocumentNotifier<ProjectSettings> {
   ProjectSettingsNotifier(this.project);
 
   final String? project;
 
   @override
-  ProjectSettings build() {
-    return ProjectSettings.load(ref.watch(appConfigProvider), project: project);
-  }
+  SettingAddress get address =>
+      SettingAddress.project(SettingsOrigin.here, project: project);
+
+  @override
+  ProjectSettings current(SettingsRepo repo) => repo.project(project).copy();
+
+  @override
+  Future<void> save(ProjectSettings next) =>
+      ref.read(chatRepositoryProvider).saveProjectSettings(project, next);
 
   /// Sets [setting] here, null clearing it to inherit.
   Future<void> put<T extends Object>(Setting<T> setting, T? value) =>
@@ -1824,12 +2057,6 @@ class ProjectSettingsNotifier extends Notifier<ProjectSettings> {
     change(next);
     return commit(next);
   }
-
-  @protected
-  Future<void> commit(ProjectSettings next) async {
-    state = next;
-    await ref.read(chatRepositoryProvider).saveProjectSettings(project, next);
-  }
 }
 
 /// The same setters over a paired device's project, each change sent there and
@@ -1839,22 +2066,70 @@ class RemoteProjectSettingsNotifier extends ProjectSettingsNotifier {
 
   final ProjectRef at;
 
+  /// Where its settings are read: its device's replica here, or — with the
+  /// device away and a chat of its kept here — the copy's own project, which
+  /// is what the chat runs under until the device is back.
+  SettingAddress? _address;
+
+  /// [at] at the place its settings are read and written just now: the rows
+  /// of its page address the same document as this notifier.
   @override
-  ProjectSettings build() =>
-      ref.watch(remoteProjectProvider(at))?.settings.copy() ??
-      ProjectSettings();
+  SettingAddress get address => _address ?? _onDevice;
+
+  SettingAddress get _onDevice => SettingAddress.project(
+    SettingsOrigin.device(at.device!),
+    project: at.project,
+  );
+
+  /// The base's build, so an echo landing while a write is out is read
+  /// once the write is answered rather than under it.
+  @override
+  ProjectSettings build() {
+    _address = _where();
+    return super.build();
+  }
+
+  SettingAddress _where() {
+    final at = this.at;
+    final device = at.device!;
+    final online =
+        ref.watch(syncPeersProvider.select((p) => p[device]?.status)) ==
+        PeerStatus.online;
+    final kept = ref.watch(
+      remoteChatsProvider.select(
+        (chats) => chats.any(
+          (chat) =>
+              chat.kept &&
+              chat.deviceId == device &&
+              chat.state.project == at.project,
+        ),
+      ),
+    );
+    if (!online && kept) {
+      return SettingAddress.project(
+        SettingsOrigin.here,
+        project: OfflineProject(device, at.project ?? defaultProjectDir).name,
+      );
+    }
+    return _onDevice;
+  }
 
   // The home device re-anchors its own chats.
   @override
   Future<void> reanchor() async {}
 
+  /// What its device last said, which a refused write leaves on the page.
   @override
-  Future<void> commit(ProjectSettings next) async {
-    state = next;
-    // Refused or unanswered: back to what the device last said.
-    if (!await ref.read(syncHubProvider).writeRemoteProject(at, next) &&
-        ref.mounted) {
-      state = ref.read(remoteProjectProvider(at))?.settings.copy() ?? state;
+  ProjectSettings current(SettingsRepo repo) =>
+      repo.projectAt(address.origin, project: address.project).copy();
+
+  /// Refused or unanswered: the page is told why, and the commit puts back
+  /// what the device last said.
+  @override
+  Future<void> save(ProjectSettings next) async {
+    if (await ref.read(syncHubProvider).writeRemoteProject(at, next)
+        case final refused?) {
+      throw RemoteWriteFailed(refused);
     }
   }
 }

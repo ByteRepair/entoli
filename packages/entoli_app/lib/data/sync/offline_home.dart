@@ -8,7 +8,7 @@ import "package:entoli_core/model/keyed_queue.dart";
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/models.dart"
     show ChatState, ChatStateWithoutDraft;
-import "package:entoli_core/model/project_settings.dart";
+import "package:entoli_core/model/sync/data_merge.dart" show WireFields;
 import "package:entoli_core/model/sync/protocol.dart";
 import "package:entoli_core/store/chat_files.dart";
 import "package:file/file.dart" show FileSystemException;
@@ -144,9 +144,7 @@ class OfflineHome {
     }
     final none = SyncCopyIndex(requestId: request.requestId);
     if (await _repo.loadState(chatId) == null) return none;
-    if (request.settings case final settings?) {
-      await _mergeSettings(request.project, settings);
-    }
+    await _mergeSettings(request.project, request.settings);
     final folder = await _folder(chatId);
     final adds = request.addsSomething;
     if (!adds && !await _keeps(peerId, request, folder)) return none;
@@ -175,8 +173,8 @@ class OfflineHome {
     return SyncMessage.copyIndex(
       requestId: request.requestId,
       state: (await _repo.loadState(chatId))?.withoutDraft,
-      meta: await _repo.loadMeta(chatId),
-      settings: _repo.projectSettings(folder.project).shared,
+      meta: await _repo.metaFields(chatId),
+      settings: _repo.projectFields(folder.project),
       instructions: await _repo.projectInstructions(folder.project),
       records: log.skip(request.fromLine).toList(),
       files: files.map((path, file) => MapEntry(path, file.hash)),
@@ -204,11 +202,14 @@ class OfflineHome {
     return keeps;
   }
 
-  /// The project may be gone, or no longer the chat's.
-  Future<void> _mergeSettings(String? project, ProjectSettings theirs) async {
-    if (!await _repo.isProject(project)) return;
-    final ours = _repo.projectSettings(project);
-    if (ours.takeNewer(theirs)) await _link.writeProject(project, ours);
+  /// The project may be gone, or no longer the chat's. The copy's later
+  /// changes to its shared settings are the project's here; this device's
+  /// stand where neither changed.
+  Future<void> _mergeSettings(String? project, WireFields theirs) async {
+    if (theirs.isEmpty || !await _repo.isProject(project)) return;
+    if (await _repo.mergeProjectSettings(project, theirs, localWins: true)) {
+      await _link.writeProject(project, _repo.projectSettings(project));
+    }
   }
 
   /// The files this device has no way to write, or null where a turn is
@@ -239,9 +240,8 @@ class OfflineHome {
         ...request.records,
       ]);
     }
-    if (request.meta case final meta?) {
-      final ours = await _repo.loadMeta(chatId);
-      if (ours.takeNewer(meta)) await _repo.saveMeta(chatId, ours);
+    if (await _repo.mergeMeta(chatId, request.meta, localWins: true)) {
+      _repo.reportMeta(chatId);
     }
     if (request.title case final title?) await _repo.retitle(chatId, title);
     final state = await _repo.loadState(chatId);
@@ -303,7 +303,7 @@ extension on SyncCopyRequest {
       changes.isNotEmpty ||
       title != null ||
       pinned != null ||
-      meta != null;
+      meta.isNotEmpty;
 
   bool begins(List<ChatRecord> log) =>
       ChatFiles.logBegins(log, fromLine, sharedHash);

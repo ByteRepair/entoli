@@ -17,6 +17,9 @@ import "package:entoli_core/model/app_restart.dart";
 import "package:entoli_core/model/app_secrets.dart";
 import "package:entoli_core/model/chat_intents.dart" show ChatIntentAction;
 import "package:entoli_core/model/intent_action.dart" show IntentRegistry;
+import "package:entoli_core/model/app_data.dart" show AppData;
+import "package:entoli_core/model/settings/settings_repo.dart"
+    show SettingsRepo;
 import "package:entoli_core/model/app_settings.dart" show AppSettings;
 import "package:entoli_core/model/artifact.dart";
 import "package:entoli_core/model/trigger_manager.dart"
@@ -240,6 +243,11 @@ class AppSession {
     // release: the previous launch left these directories read-only.
     final projects = everyProject(await config.projectNames());
     await installBundledSkills(config, platform.readOnlyDirs);
+    // Every settings read below goes through this, and the container overrides
+    // the provider with the same store: the identity is stamped on it once it
+    // is loaded, further down.
+    final appData = AppData(config);
+    final repo = SettingsRepo(appData);
     // Read-only so a model running bash cannot write to a skill directory: the
     // bundled roots were locked by the install, and this covers every project's
     // user `skills/` and `agents/` beside them, which the app writes only
@@ -247,7 +255,7 @@ class AppSession {
     await Future.wait(
       {
         for (final project in projects)
-          ...promptDirsOf(config, project: project),
+          ...promptDirsOf(config, project: project, settings: repo),
       }.map(
         (dir) => platform.readOnlyDirs
             .of(dir.path, executable: dir.executable)
@@ -268,7 +276,11 @@ class AppSession {
           (project) async => MapEntry(
             project,
             await PromptLibrary.from(
-              platform.createPromptSources(config, project: project),
+              platform.createPromptSources(
+                config,
+                project: project,
+                settings: repo,
+              ),
             ),
           ),
         ),
@@ -303,7 +315,7 @@ class AppSession {
     // needs the answer.
     final toolset = await tools;
     final engine = await localEngine;
-    final browser = platform.createAgentBrowser(config, cache);
+    final browser = platform.createAgentBrowser(repo, cache);
     final media = await mediaFuture;
     final integrations = DeviceIntegrations(
       config,
@@ -333,8 +345,8 @@ class AppSession {
     await probing;
     final setup = TerminalSetup(
       config: config,
-      environment: () => AppSettings.load(config).environment,
-      rootfsId: () => AppSettings.load(config).rootfsId,
+      environment: () => repo.app.environment,
+      rootfsId: () => repo.app.rootfsId,
       rootfsStore: rootfs,
       tools: toolset,
       abi: await abi,
@@ -352,6 +364,7 @@ class AppSession {
     CliProvider.platformGuest = terminal.cliGuest;
     final mcp = McpServers(
       config: config,
+      settings: repo,
       transports: AppMcpTransports(
         secrets: secrets,
         signIn: mcpSignIn,
@@ -365,6 +378,7 @@ class AppSession {
       config,
       libraries,
       store,
+      settings: repo,
       shell: terminal.shell,
       secrets: secrets,
       triggerRegistry: (chatId, project) => triggerRegistry(chatId, project),
@@ -402,11 +416,13 @@ class AppSession {
       backend,
       engine,
       foreground,
-      config,
+      repo,
     );
-    // Both started before either is awaited: one is a disk scan and the other
-    // a channel round trip, and neither needs the other's answer.
+    // All started before any is awaited: a disk scan, a channel round trip and
+    // a file check (which also starts the Silero copy), and none needs
+    // another's answer.
     final scan = voiceModels.installed();
+    final runnable = voice.engines();
     final engines = await voice.systemEngines();
     // A sentinel the device can honour is usable on exactly the same terms as
     // a downloaded model, so it goes in the same set — see [InstalledVoiceModels].
@@ -440,6 +456,7 @@ class AppSession {
     // and the keyring probe must not be raced by a second first read.
     await secretsLoaded;
     final identity = await SyncIdentity.load(secretStore);
+    appData.deviceId = identity.id;
     final crypto = await SyncCrypto.load(await SodiumInit.init(), identity);
     final registry = FileDeviceRegistry(config, secretStore);
     // Assigned two statements down, and read only from a running app — the
@@ -511,6 +528,7 @@ class AppSession {
         appRestartProvider.overrideWithValue(relaunch),
         voiceModelStoreProvider.overrideWithValue(voiceModels),
         voiceProvider.overrideWithValue(voice),
+        voiceEnginesProvider.overrideWithValue(await runnable),
         liveDevicesProvider.overrideWithValue(platform.createLiveDevices()),
         installedVoiceModelsProvider.overrideWith(
           () => InstalledVoiceModels(installed, system: system),
@@ -560,9 +578,11 @@ class AppSession {
         ),
         syncHubProvider.overrideWithValue(syncHub),
         settingsSyncProvider.overrideWithValue(syncHub.settingsSync),
+        appDataProvider.overrideWithValue(appData),
       ]),
     );
     settingsHome = container;
+    container.read(appDataProvider).remoteWriter = syncHub;
     triggerRegistry = (chatId, project) =>
         ProviderTriggerOwner(container).registryFor(chatId, project);
     delegation =

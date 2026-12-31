@@ -2,13 +2,14 @@ import "dart:convert";
 import "dart:math";
 
 import "package:entoli_core/model/chat_log.dart";
-import "package:entoli_core/model/chat_meta.dart";
 import "package:entoli_core/model/config.dart";
 import "package:entoli_core/model/documents.dart";
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/models.dart" show ChatState;
 import "package:entoli_core/model/offline_project.dart";
 import "package:entoli_core/model/project.dart" show defaultProjectDir;
+import "package:entoli_core/model/sync/data_merge.dart"
+    show WireFields, sameFields;
 import "package:entoli_core/model/sync/protocol.dart";
 import "package:entoli_core/store/chat_files.dart";
 import "package:file/file.dart";
@@ -17,12 +18,12 @@ import "package:path/path.dart" as p;
 
 /// A paired device's chat kept on this one: what the two last agreed it was,
 /// and what has happened to it here since. Its files are an ordinary chat's,
-/// in an [OfflineProject].
+/// in an [OfflineProject]; its settings are this device's document for it,
+/// merged with its home device's by stamp.
 class OfflineCopy {
   OfflineCopy({
     required this.deviceId,
     required this.state,
-    required this.meta,
     Map<String, String>? files,
     Map<String, String>? refused,
     this.lines = 0,
@@ -33,10 +34,8 @@ class OfflineCopy {
 
   final String deviceId;
 
-  /// The chat's head and settings as its home device last gave them, the
-  /// project included.
+  /// The chat's head as its home device last gave it, the project included.
   ChatState state;
-  ChatMeta meta;
 
   String get project =>
       OfflineProject(deviceId, state.project ?? defaultProjectDir).name;
@@ -70,9 +69,8 @@ class OfflineCopy {
     if (to != null) _edited = to.copyWith(project: state.project);
   }
 
-  void agree(ChatState on, ChatMeta under) {
+  void agree(ChatState on) {
     state = on;
-    meta = under;
     _edited = null;
   }
 
@@ -88,7 +86,6 @@ class OfflineCopy {
 
   Map<String, Object?> toJson() => {
     "state": state.toJson(),
-    "meta": meta.toJson(),
     "files": files,
     "refused": refused,
     "lines": lines,
@@ -100,7 +97,6 @@ class OfflineCopy {
       OfflineCopy(
         deviceId: deviceId,
         state: ChatState.fromJson(json["state"] as Map<String, dynamic>),
-        meta: ChatMeta.fromJson(json["meta"] as Map<String, dynamic>),
         files: Map<String, String>.from(json["files"] as Map),
         refused: Map<String, String>.from(json["refused"] as Map? ?? {}),
         lines: json["lines"] as int? ?? 0,
@@ -111,12 +107,22 @@ class OfflineCopy {
 
 /// What [copy] held as it was sent to its home device, and what comes of it.
 class SentCopy {
-  SentCopy(this.copy, this.files, this.log)
-    : lines = min(copy.lines, log.length);
+  SentCopy(
+    this.copy,
+    this.files,
+    this.log, {
+    required this.meta,
+    required this.settings,
+  }) : lines = min(copy.lines, log.length);
 
   final OfflineCopy copy;
   final Map<String, String> files;
   final List<ChatRecord> log;
+
+  /// The copy's settings fields as they were when it was sent: its chat's and
+  /// its project's.
+  final WireFields meta;
+  final WireFields settings;
 
   /// How much of [log] the home device has already.
   final int lines;
@@ -124,6 +130,8 @@ class SentCopy {
   Iterable<ChatRecord> get shared => log.take(lines);
   Iterable<ChatRecord> get added => log.skip(lines);
 
+  /// Whether [answer] says what the copy already holds: nothing asked for and
+  /// nothing different in its settings.
   bool matches(SyncCopyIndex answer) =>
       !copy.changed &&
       answer.records.isEmpty &&
@@ -131,7 +139,8 @@ class SentCopy {
       mapEquals(copy.files, files) &&
       mapEquals(copy.files, answer.files) &&
       copy.state == answer.state &&
-      jsonEncode(copy.meta.toJson()) == jsonEncode(answer.meta?.toJson());
+      sameFields(meta, answer.meta) &&
+      sameFields(settings, answer.settings);
 
   void noteRefused(List<String> paths) {
     copy.refused.removeWhere((path, hash) => files[path] != hash);
@@ -144,7 +153,7 @@ class SentCopy {
   void noteMerged() {
     copy
       ..edits = 0
-      ..agree(copy.head, copy.meta);
+      ..agree(copy.head);
     copy.files
       ..clear()
       ..addAll(files)

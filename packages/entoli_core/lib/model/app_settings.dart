@@ -1,7 +1,5 @@
-import "dart:convert";
 import "dart:math" show min;
 
-import "config.dart";
 import "agent_browser.dart"
     show BrowserApproval, BrowserIdle, BrowserUploadPolicy;
 import "app_theme.dart";
@@ -578,16 +576,6 @@ class AppSettings {
   static const defaultKvCachePrompts = SettingKeys.defaultKvCachePrompts;
   static const defaultMadeUsingEntoli = SettingKeys.defaultMadeUsingEntoli;
 
-  static AppSettings load(AppConfig config) {
-    final text = config.documents.read(config.settingsFile);
-    if (text == null) return AppSettings();
-    try {
-      return AppSettings.fromJson(jsonDecode(text) as Map<String, dynamic>);
-    } catch (_) {
-      return AppSettings();
-    }
-  }
-
   factory AppSettings.fromJson(Map<String, dynamic> json) =>
       AppSettings.of(SettingsDocument(json: json, root: true));
 
@@ -595,9 +583,6 @@ class AppSettings {
   /// out a new object to be noticed. The values are mutable, so a caller
   /// changes them with a cascade.
   AppSettings copy() => AppSettings.of(doc.copy());
-
-  Future<void> save(AppConfig config) =>
-      config.documents.write(config.settingsFile, jsonEncode(toJson()));
 
   Map<String, dynamic> toJson() => doc.toJson();
 }

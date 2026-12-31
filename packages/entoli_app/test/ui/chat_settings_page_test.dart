@@ -9,13 +9,18 @@ import "package:entoli_core/model/confinement.dart";
 import "package:entoli_core/model/conversation_ref.dart";
 import "package:entoli_core/model/permission.dart";
 import "package:entoli_core/model/project_settings.dart";
+import "package:entoli_core/model/settings/keys.dart";
+import "package:entoli_core/model/settings/origin.dart";
 import "package:entoli_core/model/tristate.dart";
+import "package:entoli_app/providers.dart";
 import "package:entoli_app/ui/chat/chat_settings_page.dart";
 import "package:entoli_app/ui/chat/context_page.dart";
+import "package:entoli_app/ui/widgets/thinking_slider.dart";
 import "package:entoli_core/view/workspace/workspace_page.dart";
 
 import "../fakes.dart";
 import "../harness.dart";
+import "../tracked_disk.dart";
 
 void main() {
   late TestApp app;
@@ -107,9 +112,10 @@ void main() {
   ) async {
     await io(tester, () async {
       await app.repo.createProject("work");
-      await ProjectSettings(
-        memory: Tristate.off,
-      ).save(app.config, project: "work");
+      await app.seedProjectSettings(
+        ProjectSettings(memory: Tristate.off),
+        project: "work",
+      );
     });
     await open(tester, await seed(tester, project: "work"));
     expect(
@@ -368,19 +374,19 @@ void main() {
   testWidgets("a save that fails says so and leaves Save to try again", (
     tester,
   ) async {
-    final store = FakeChatStore();
-    app.dispose();
-    app = TestApp.create(store: store);
     final id = await seed(tester);
     await open(tester, id);
     await tester.tap(find.text("Project memory"));
     await tester.pump();
 
-    store.failSaveMeta = StateError("the disk is full");
+    TrackedDisk.refuseWriteTo = "meta.json";
+    addTearDown(() => TrackedDisk.refuseWriteTo = null);
     await save(tester);
     expect(find.textContaining("That did not work"), findsOneWidget);
     expect(find.byType(ChatSettingsPage), findsOneWidget);
     expect(enabled(tester, saveButton), isTrue);
+    // What did not land is not what the chat reads either.
+    expect((await saved(tester, id)).memoryOff, isNull);
 
     await save(tester);
     expect(find.text("Chat settings saved."), findsOneWidget);
@@ -398,6 +404,7 @@ void main() {
         context,
         initial: initial,
         project: null,
+        origin: SettingsOrigin.here,
         onSave: (meta) => kept = meta,
       ),
     );
@@ -412,5 +419,64 @@ void main() {
     expect(kept?.sandbox, isFalse);
     expect(initial.sandbox, isNull);
     expect(find.byType(NewChatSettingsPage), findsNothing);
+  });
+
+  testWidgets("a new chat on a paired device's project is that device's", (
+    tester,
+  ) async {
+    // That device thinks high, this one low.
+    await io(
+      tester,
+      () => app.container
+          .read(appSettingsProvider.notifier)
+          .setReasoningEffort(ReasoningEffort.low),
+    );
+    await io(
+      tester,
+      () => app.seedDeviceSettings("d1", {
+        SettingKeys.reasoningEffort: ReasoningEffort.high,
+      }),
+    );
+    ChatMeta? kept;
+    await host(
+      tester,
+      (context) => openNewChatSettings(
+        context,
+        initial: ChatMeta(),
+        project: null,
+        origin: SettingsOrigin.device("d1"),
+        onSave: (meta) => kept = meta,
+      ),
+    );
+
+    expect(
+      tester
+          .widget<ThinkingSlider<ReasoningEffort>>(
+            find.byType(ThinkingSlider<ReasoningEffort>),
+          )
+          .value,
+      ReasoningEffort.high,
+    );
+    // Running commands is that device's own: drawn, not changeable here.
+    await scrollTo(tester, find.text("Running commands"));
+    expect(
+      tester
+          .widget<DropdownButtonFormField<ApproveMode?>>(
+            find.byType(DropdownButtonFormField<ApproveMode?>),
+          )
+          .onChanged,
+      isNull,
+    );
+
+    // What the page changes is the meta the chat is made with there.
+    await scrollTo(tester, find.text("Project memory"));
+    await tester.tap(find.text("Project memory"));
+    await tester.pump();
+    await save(tester);
+    expect(kept?.memoryOff, isTrue);
+    expect(
+      app.container.read(appSettingsProvider).reasoningEffort,
+      ReasoningEffort.low,
+    );
   });
 }

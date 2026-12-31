@@ -1,6 +1,7 @@
 import "live_voice.dart";
 import "model_info.dart";
 import "voice.dart";
+import "voice_model.dart" show VoiceLanguageChoice;
 
 /// A model as a setting names it: the provider it is reached through and its id
 /// there, both halves always since two providers can serve the same id.
@@ -29,9 +30,8 @@ abstract interface class TranscriptionModel implements Model {
   /// where the model takes any.
   Hearing hearing({String? Function()? context});
 
-  /// The device's own engine, which is asked for a language rather than
-  /// being one.
-  bool get systemEngine;
+  /// Which languages the voice language setting offers for this model.
+  VoiceLanguageChoice get voiceLanguages;
 }
 
 abstract interface class StreamingTranscriptionModel implements Model {
@@ -45,9 +45,8 @@ abstract interface class StreamingTranscriptionModel implements Model {
 abstract interface class SynthesisModel implements Model {
   Speaking speaking({String? voice});
 
-  /// See [TranscriptionModel.systemEngine]. Its voice is the user's, set in
-  /// the OS.
-  bool get systemEngine;
+  /// See [TranscriptionModel.voiceLanguages].
+  VoiceLanguageChoice get voiceLanguages;
 
   /// Whether a voice is picked by the provider's name for one.
   bool get namesVoices;
@@ -56,9 +55,13 @@ abstract interface class SynthesisModel implements Model {
   /// with none picked.
   List<String> get voices;
 
-  /// How many voices it has to pick between by number, none where a voice is
-  /// named or the OS picks it.
+  /// How many voices it has to pick between, none where there is nothing to
+  /// pick: the OS takes the voice, or the provider names it in [voices].
   int get speakers;
+
+  /// What each of [speakers] is called, in order; empty where the model gives
+  /// them no names.
+  List<String> get speakerNames;
 }
 
 /// Speech in, speech out: holds a live conversation by itself.

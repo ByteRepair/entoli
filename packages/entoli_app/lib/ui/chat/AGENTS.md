@@ -104,6 +104,12 @@ tabs and `ShareChoices`, how a link's length is measured and `shareFit`, the
 share sheet, `ChatShares.import`, and `ImportedBar`.
 
 
+## Find in the conversation
+
+The bar's magnifier and Cmd/Ctrl+F, `FindBar` in the composer's slot, what is
+searched and the state a chat's find keeps are in `find.md` beside this file.
+
+
 ## The chat page
 
 See `chat-page.md` beside this file.

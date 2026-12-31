@@ -12,9 +12,11 @@ import "package:entoli_core/view/widgets/page_bar.dart";
 import "../../core/l10n/translation.dart";
 import "../../data/sync/sync_hub.dart";
 import "../../providers.dart";
+import "../widgets/opener_row.dart";
 import "../widgets/paired_device_row.dart";
 import "../widgets/peer_status.dart";
 import "../widgets/section_header.dart";
+import "settings_category.dart";
 import "settings_sync_choice.dart";
 
 /// This page's verbatim values render in the bundled mono, not the platform
@@ -182,6 +184,28 @@ class _PairedDevicePageState extends ConsumerState<PairedDevicePage> {
         subtitle: Text(
           describeFire(device.addedAt, DateTime.now(), context.tr),
         ),
+      ),
+      // The pair's app settings are shared, and so writable, only where it
+      // chose to sync them.
+      ValueListenableBuilder(
+        valueListenable: hub.settingsSync.precedences,
+        builder: (context, precedences, _) {
+          final syncs = precedences[widget.deviceId]?.syncs ?? false;
+          return OpenerRow(
+            icon: Icons.tune,
+            title: context.tr.common.settings,
+            subtitle: syncs
+                ? context.tr.devices.settingsOf(name: name)
+                : context.tr.devices.settingsNeedSync(name: name),
+            onTap: syncs
+                ? () => openPairedDeviceSettings(
+                    context,
+                    deviceId: widget.deviceId,
+                    name: name,
+                  )
+                : null,
+          );
+        },
       ),
       const Divider(),
       SectionHeader(

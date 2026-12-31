@@ -5,7 +5,10 @@ See `AGENTS.md` for the shared widgets a picker is drawn with.
 Every model picker is a field that opens `ModelCatalogPage`: a search over every
 model the configured providers offer, with what each costs and can do, under the
 entries that store less than a model — the null entry and each provider's
-Default. Under the search is a row of chips, one per `ModelTrait`
+Default. Both take a `SettingsOrigin` (this device's by default): on a paired
+device's settings page they list that device's providers and roles, and the
+catalog is read-only there — no Add, no star, no Manage. Under the search is a
+row of chips, one per `ModelTrait`
 (`app/model_trait.dart`, the Add provider page's too) that tells the listed
 models apart: one every model has, or none, filters nothing and is not drawn.
 What a picker is offered is its `ModelRole`'s: the chat LLM only models
@@ -45,7 +48,7 @@ limits, so compaction reads the Total Context setting and a reply the
 response length fallback. A launch with no copy asks again, so an offline
 one is a Skip each time until the network is back. A preset's Defaults are the
 preset's, not the entry's: an entry carries the ids it was added with, and
-the settings notifier's load puts the current preset's over them
+reading any origin's settings puts the current preset's over them
 (`withPresetDefaults`), so a release that changes one reaches providers
 connected before it.
 

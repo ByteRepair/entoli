@@ -9,6 +9,7 @@ import "package:entoli_core/transcript/reader.dart" show SettingReader;
 import "package:entoli_core/transcript/turn_driver.dart";
 
 import "../providers.dart";
+import "chat_find.dart";
 import "composer.dart";
 import "composer_draft.dart";
 import "devices/chat.dart";
@@ -29,6 +30,9 @@ class ChatSession {
 
   late final ComposerText text;
   late final ComposerModel composer;
+
+  /// The chat's find, kept with the session so it closes with the page.
+  final ChatFind find = ChatFind();
 
   late final _repo = _ref.read(chatRepositoryProvider);
 
@@ -118,6 +122,7 @@ class ChatSession {
   }
 
   void dispose() {
+    find.dispose();
     unawaited(_draft.close());
     composer.dispose();
     if (text case final ChangeNotifier field) field.dispose();

@@ -171,9 +171,10 @@ void main() {
       await seed(tester);
       await io(
         tester,
-        () => ProjectSettings(
-          memory: Tristate.on,
-        ).save(app.config, project: "work"),
+        () => app.seedProjectSettings(
+          ProjectSettings(memory: Tristate.on),
+          project: "work",
+        ),
       );
       await open(tester, project: "work");
       expect(titles(tester), ["own fact"]);

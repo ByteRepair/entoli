@@ -15,10 +15,10 @@ import "file_voice_model_store.dart";
 import "ios_voice.dart";
 import "linux_recorder.dart";
 import "macos_voice.dart";
-import "sherpa_voice.dart";
+import "on_device_voice.dart";
 
 export "live_call.dart" show PlatformLiveDevices;
-export "sherpa_voice.dart" show sherpaWorkers;
+export "on_device_voice.dart" show voiceWorkers;
 
 /// Once per process, before anything records: Silero's licence, and on Linux
 /// the recorder that falls back to pw-record, record's own being
@@ -49,5 +49,5 @@ Voice platformVoice(
   if (Platform.isAndroid) return AndroidVoice(store, cacheDir, process);
   if (Platform.isIOS) return const IosVoice();
   if (Platform.isMacOS) return MacosVoice(store, cacheDir, process);
-  return SherpaVoice(store, cacheDir, process);
+  return OnDeviceVoice(store, cacheDir, process);
 }

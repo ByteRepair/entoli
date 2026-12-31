@@ -12,6 +12,8 @@ the tools and the docs in `notes-index-platforms.md`.
   Model, Model sources, Commands
 - `packages/entoli_app/lib/app/chat/AGENTS.md` — A chat's model, sources and
   commands
+- `packages/entoli_app/lib/app/settings/AGENTS.md` — Scopes over the store,
+  Parts and filters
 - `packages/entoli_app/lib/core/platform/AGENTS.md` — Putting the update in
   place
 - `packages/entoli_app/lib/ui/AGENTS.md` — Opening a link, Links into Entoli,
@@ -22,7 +24,7 @@ the tools and the docs in `notes-index-platforms.md`.
   Sub-sessions, Pinned chats, A chat's row menu, A chat's pull requests
 - `packages/entoli_app/lib/ui/chat/AGENTS.md` — What the turn's extraction kept,
   A chat whose home device is elsewhere, The chats kept in memory, A shared
-  chat, The chat page
+  chat, Find in the conversation, The chat page
 - `packages/entoli_app/lib/ui/chat/widgets/AGENTS.md` — Replying to a passage, A
   command the user ran, The work, on screen, The task list on screen, What is
   running on screen, The agent's browser on screen
@@ -61,7 +63,9 @@ the tools and the docs in `notes-index-platforms.md`.
   What the Sync page can do about a peer
 - `packages/entoli_app/lib/data/sync/pairing.md` — The pairing flows as pages
 - `packages/entoli_app/lib/data/sync/settings.md` — Keeping the profile and
-  providers in step, Secrets at rest, Data dir layout
+  providers in step, The settings documents
+- `packages/entoli_app/lib/data/sync/storage.md` — Secrets at rest, Data dir
+  layout
 - `packages/entoli_app/lib/data/sync/cloud/AGENTS.md` — Meeting through iCloud
 - `packages/entoli_app/lib/data/sync/signaling/AGENTS.md` — The relay, The LAN
   dialler, The pairing secret is not a valid base64 length
@@ -101,4 +105,6 @@ the tools and the docs in `notes-index-platforms.md`.
 - `packages/entoli_menu/lib/AGENTS.md` — The menu bar on macOS and iPadOS
 - `packages/entoli_cloud/lib/AGENTS.md` — The user's iCloud
 - `packages/entoli_media/lib/AGENTS.md` — Where the library is, The call
+- `packages/entoli_tinyasr/lib/AGENTS.md` — TinyASR's binding: the version check,
+  finding the library, turns
 - `packages/entoli_paths/lib/AGENTS.md` — Where the app's data lives

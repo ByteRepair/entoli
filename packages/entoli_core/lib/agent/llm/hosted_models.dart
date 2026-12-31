@@ -4,6 +4,8 @@ import "../../model/live_voice.dart";
 import "../../model/model_capability.dart";
 import "../../model/model_info.dart";
 import "../../model/voice.dart";
+import "../../model/voice_model.dart"
+    show NoVoiceLanguages, VoiceLanguageChoice;
 import "composed_session.dart";
 import "llm_client.dart";
 
@@ -73,7 +75,7 @@ class HostedTranscriptionModel implements TranscriptionModel {
       HearThrough((wav) => _transcribe(wav, context: context?.call()));
 
   @override
-  bool get systemEngine => false;
+  VoiceLanguageChoice get voiceLanguages => const NoVoiceLanguages();
 }
 
 class HostedStreamingTranscriptionModel implements StreamingTranscriptionModel {
@@ -113,13 +115,16 @@ class HostedSynthesisModel implements SynthesisModel {
       SpeakThrough(_synthesizer(voice: voiceAmong(voices, voice)));
 
   @override
-  bool get systemEngine => false;
+  VoiceLanguageChoice get voiceLanguages => const NoVoiceLanguages();
 
   @override
   bool get namesVoices => true;
 
   @override
   int get speakers => 0;
+
+  @override
+  List<String> get speakerNames => const [];
 }
 
 class HostedSpeechToSpeechModel implements SpeechToSpeechModel {

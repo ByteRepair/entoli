@@ -543,7 +543,7 @@ void main() {
       final settings = app.container.read(appSettingsProvider);
       expect(settings.titleProviderId, firstProvider);
       expect(settings.titleModelId, "claude-haiku-3");
-      expect(AppSettings.load(app.config).titleModelId, "claude-haiku-3");
+      expect(app.storedSettings.titleModelId, "claude-haiku-3");
     });
 
     testWidgets("turning it off stores Off", (tester) async {
@@ -674,9 +674,7 @@ void main() {
       expect(app.container.read(appSettingsProvider).environment, {
         "ANTHROPIC_API_KEY": "sk-test",
       });
-      expect(AppSettings.load(app.config).environment, {
-        "ANTHROPIC_API_KEY": "sk-test",
-      });
+      expect(app.storedSettings.environment, {"ANTHROPIC_API_KEY": "sk-test"});
     });
 
     testWidgets("the value is masked, so settings can be shown to someone", (

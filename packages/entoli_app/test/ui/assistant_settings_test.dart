@@ -26,7 +26,7 @@ void main() {
 
   /// What a reload would read, rather than what the notifier holds: the setting
   /// only matters if it survives to the next launch.
-  AppSettings onDisk() => AppSettings.load(app.config);
+  AppSettings onDisk() => app.storedSettings;
 
   testWidgets("every project is offered", (tester) async {
     await io(tester, () => app.repo.createProject("research"));

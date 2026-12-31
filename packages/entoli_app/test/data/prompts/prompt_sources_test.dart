@@ -38,15 +38,19 @@ Future<void> install(AppConfig config) => installBundledSkills(
   ReadOnlyDirs((paths, {required writable, executable = false}) async {}),
 );
 
-/// A project directory with its `project.json` seeded through
-/// [ProjectSettings.save], which is `documents.write` underneath.
+/// A project directory with its `project.json` seeded through the settings
+/// store, which is `documents.write` underneath.
 Future<void> seedProject(
   AppConfig config,
   String project, {
   required bool omada,
 }) async {
   Directory(config.projectDir(project: project)).createSync(recursive: true);
-  await (ProjectSettings()..omada = omada).save(config, project: project);
+  await seedHereDoc(
+    config,
+    (ProjectSettings()..omada = omada).doc,
+    project: project,
+  );
 }
 
 void seedAgent(
@@ -546,13 +550,14 @@ void main() {
         await seedProject(config, "off-team", omada: false);
         seedAgent(config, "my-team", "scout", "the scout");
 
+        final settings = settingsIn(config);
         final on = await PromptLibrary.from([
-          BundledPrompts(project: "on-team"),
-          DirectoryPrompts(config, project: "on-team"),
+          BundledPrompts(project: "on-team", settings: settings),
+          DirectoryPrompts(config, project: "on-team", settings: settings),
         ]);
         final off = await PromptLibrary.from([
-          BundledPrompts(project: "off-team"),
-          DirectoryPrompts(config, project: "off-team"),
+          BundledPrompts(project: "off-team", settings: settings),
+          DirectoryPrompts(config, project: "off-team", settings: settings),
         ]);
 
         expect(
@@ -575,9 +580,10 @@ void main() {
       seedAgent(config, "my-team", "scout", "the base's");
       seedAgent(config, "team", "scout", "the team's");
 
+      final settings = settingsIn(config);
       final library = await PromptLibrary.from([
-        BundledPrompts(project: "team"),
-        DirectoryPrompts(config, project: "team"),
+        BundledPrompts(project: "team", settings: settings),
+        DirectoryPrompts(config, project: "team", settings: settings),
       ]);
 
       expect(
@@ -690,7 +696,7 @@ void main() {
       seedPicture(config, "default", "scout", [1]);
       seedPicture(config, "work", "scout", [2, 2]);
 
-      final tiers = promptTiers(project: "work", config: config);
+      final tiers = promptTiers(project: "work", settings: settingsIn(config));
       expect(tiers, ["default", "work"]);
 
       expect(await _bytes(readAgentPicture(config, "scout", tiers)), [
@@ -702,7 +708,7 @@ void main() {
           readAgentPicture(
             config,
             "scout",
-            promptTiers(project: null, config: config),
+            promptTiers(project: null, settings: settingsIn(config)),
           ),
         ),
         [1],
@@ -722,7 +728,7 @@ void main() {
           readAgentPicture(
             config,
             "scout",
-            promptTiers(project: "on-team", config: config),
+            promptTiers(project: "on-team", settings: settingsIn(config)),
           ),
         ),
         [7],
@@ -732,7 +738,7 @@ void main() {
           readAgentPicture(
             config,
             "scout",
-            promptTiers(project: "off-team", config: config),
+            promptTiers(project: "off-team", settings: settingsIn(config)),
           ),
         ),
         isNull,
@@ -744,7 +750,7 @@ void main() {
       () async {
         final config = tempConfig();
         await config.ensureDirs();
-        final tiers = promptTiers(project: null, config: config);
+        final tiers = promptTiers(project: null, settings: settingsIn(config));
 
         expect(await _bytes(readAgentPicture(config, "scout", tiers)), isNull);
         // A stray file with another extension is no picture — only the .png is.
@@ -763,7 +769,7 @@ void main() {
       "user gives them", () async {
     final config = tempConfig();
     await config.ensureDirs();
-    final tiers = promptTiers(project: "work", config: config);
+    final tiers = promptTiers(project: "work", settings: settingsIn(config));
 
     for (final (name, colour) in [
       ("athena", 0xf4f4f4),
@@ -788,7 +794,11 @@ void main() {
     await seedProject(config, "on-team", omada: true);
     await seedProject(config, "off-team", omada: false);
     List<String> agents(String project) => [
-      for (final dir in promptDirsOf(config, project: project))
+      for (final dir in promptDirsOf(
+        config,
+        project: project,
+        settings: settingsIn(config),
+      ))
         if (!dir.executable) dir.path,
     ];
 

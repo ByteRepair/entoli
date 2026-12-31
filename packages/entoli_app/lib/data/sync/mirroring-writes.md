@@ -14,11 +14,14 @@ them. The home device runs each write through its own repository, which is the
 one place TTLs are anchored and files written.
 
 **A write waits for its reply.** `ChatWrites` sends it with a request id and
-returns when the `SyncReply` carrying that id comes back, after the `stateDiff`,
-`metaPatch` or `chatDeleted` it caused, so a caller awaiting a save draws what
-the home device wrote rather than what was asked for — and the save button's
-spinner is the loading state. The id is what tells the answer from the state
-changes a running turn broadcasts, which carry no id. The home device answers
+returns when the `SyncReply` carrying that id comes back, after the `stateDiff`
+or `chatDeleted` it caused, so a caller awaiting a save draws what the home
+device wrote rather than what was asked for — and the save button's spinner is
+the loading state. A chat's settings are its document, so `saveMeta` writes them
+as `dataWrite`s at the chat's home origin (`SettingsRepo.writeAll`; how the
+home device lands one is "The settings documents" in `settings.md`). The id is
+what tells the answer from the state changes a running turn broadcasts, which
+carry no id. The home device answers
 a writer that does not follow the chat directly (`_answerWriter`), since those
 messages go to subscribers only. A home device gone ends the wait with nothing
 written, and a page reading a mirror whose device is away offers no writes at
@@ -65,13 +68,9 @@ does not overtake a save.
 These messages made the protocol 2; the project messages, the control lock's
 removal and splitting a message across frames made it 3; the LAN probe's
 proof and the hello's list of addresses made it 4; `disconnect` made it 10;
-`workspaceCall` made it 12; `chatStart`'s settings made it 15.
-A build before them
+`workspaceCall` made it 12; `chatStart`'s settings made it 15; `dataOffer`
+and `dataWrite` made it 18, which is also the minimum. A build before them
 drops the link on the first frame it cannot parse, or reads the first piece of
 a large message as a whole one, so **adding, removing or renaming a
-`SyncMessage` arm bumps `protocolVersion`**. The handshake agrees on the highest
-version both devices speak, and a build sends only what the agreed version
-carries; when a build can no longer speak an older version at all,
-`minProtocolVersion` goes up with it and a device still on the old one is
-refused with a mismatch.
-
+`SyncMessage` arm bumps `protocolVersion`**; how two devices agree on a version
+and when `minProtocolVersion` rises is "The handshake" in `protocol.md`.

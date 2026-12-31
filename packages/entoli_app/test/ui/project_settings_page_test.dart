@@ -47,8 +47,7 @@ void main() {
   Future<void> create(WidgetTester tester, String project) =>
       io(tester, () => app.repo.createProject(project));
 
-  ProjectSettings saved(String project) =>
-      ProjectSettings.load(app.config, project: project);
+  ProjectSettings saved(String project) => app.storedProjectSettings(project);
 
   /// Whether the round order's dropdown takes a pick, rather than drawn dead.
   bool roundOrderLive(WidgetTester tester) =>

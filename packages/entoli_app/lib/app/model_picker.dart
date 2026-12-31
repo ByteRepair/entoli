@@ -4,6 +4,7 @@ import "package:entoli_core/model/llm_provider.dart";
 import "package:entoli_core/model/model_capability.dart";
 import "package:entoli_core/model/model_registry.dart";
 import "package:entoli_core/model/models.dart";
+import "package:entoli_core/model/settings/origin.dart";
 import "package:entoli_core/transcript/reader.dart" show SettingReader;
 import "package:entoli_core/agent/llm/hosted_models.dart";
 import "package:entoli_core/agent/llm/providers/provider.dart"
@@ -13,7 +14,11 @@ import "package:entoli_core/transcript/translation.dart";
 
 import "../core/l10n/translation.dart";
 import "../providers.dart"
-    show appSettingsProvider, deviceModelsProvider, refOf, sortedModelsProvider;
+    show
+        appSettingsAtProvider,
+        deviceModelsAtProvider,
+        refOf,
+        sortedModelsProvider;
 import "model_role.dart";
 import "model_trait.dart";
 import "settings/model_roles.dart" show DeviceModels, ModelSlot;
@@ -255,22 +260,24 @@ class ModelField {
   /// [standsFor] is what storing nothing comes to: what Automatic picks where
   /// the setting can be turned off, [offLabel] naming that, else the level
   /// above's. [unsetLabel] names storing nothing where the caller has its own
-  /// name for it rather than Default or Automatic.
+  /// name for it rather than Default or Automatic. What is configured is
+  /// [origin]'s.
   factory ModelField.watch(
     SettingReader reader, {
     required ModelChoice choice,
     required ModelSlot slot,
     required ModelChoice standsFor,
+    required SettingsOrigin origin,
     String? offLabel,
     String? unsetLabel,
   }) {
     final tr = reader.tr;
     final providers = reader.watch(
-      appSettingsProvider.select((s) => s.llmProviders),
+      appSettingsAtProvider(origin).select((s) => s.llmProviders),
     );
     final models = reader.watch(sortedModelsProvider);
     final listed = models.value ?? const <ModelOption>[];
-    final device = reader.watch(deviceModelsProvider);
+    final device = reader.watch(deviceModelsAtProvider(origin));
     String said(ModelChoice choice, String nothing) => modelFieldLabel(
       choice: choice,
       slot: slot,

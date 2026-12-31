@@ -29,12 +29,11 @@ locally written skills and agents) and tagged per project, so the library the
 model reads cannot be poisoned from the skills directory and a project sees
 only what it is meant to.
 
-**The presets are the local skills; the fork's skills are the marketplace's.**
-Skills once bundled from `ByteRepair/skills` releases moved out: the
-marketplace repo carries the skills tree as a submodule pinned at a release
-tag and imports entries into `data/skills/` there (see the marketplace repo's
-notes). What a release ships is the fork's; the marketplace imports it, the app
-bundles none of it, the Skills tab serves those entries internally, and the
+**The presets are the local skills; ported upstream skills are the marketplace's.**
+Skills once bundled from a fork of `anthropics/skills` moved out to the
+marketplace repo, which carries them as local entries in `data/skills/` there
+(see the marketplace repo's notes), ported by hand and marked internal. The app
+bundles none of them, the Skills tab serves those entries internally, and the
 user installs what they want. A locally written skill's licence files in its own directory,
 registered per skill for the licence page (see "What the app is" in
 `packages/entoli_app/lib/ui/settings/AGENTS.md`). A non-text file (a font, an
@@ -48,8 +47,8 @@ from the embedded data at startup (a drifted file re-written by checksum, a
 stray deleted). It sits beside `skills/` so deleting one's own skill cannot
 reach the presets.
 
-`settings.json` holds the app-level model default, title model, classifier
-model, `approveMode`, `environment`, `appTheme` and `llmProviders` (whose
+`settings.json` is this device's app settings document: every app-scope key
+`keys.dart` declares, among them the model defaults and `llmProviders` (whose
 entries carry no key: provider API keys and the TURN password live in the
 secret store beside the sync identity, `AppSecrets`, out of a backup zip —
 see "Backing it all up" in `packages/entoli_app/lib/ui/settings/AGENTS.md`).
@@ -59,7 +58,9 @@ list (see "Triggers" in `triggers.md`); the boot receiver reads it with no engin
 hence the rename on write. `<dataDir>/instruction_files.json` holds the linked
 instruction files (see "Workspace instructions" in
 `packages/entoli_core/lib/agent/memory/AGENTS.md`); being this machine's paths, it is
-out of backups and sync. `<dataDir>/sync/offline/<device>/`
+out of backups and sync. `<dataDir>/sync/<deviceId>/` is the replica kept of a
+paired device's settings (see "Data dir layout" in
+`packages/entoli_app/lib/data/sync/storage.md`). `<dataDir>/sync/offline/<device>/`
 is a paired device's kept chats, laid out as `projects/` with a `copies/`
 ledger (see "A chat kept offline" in
 `packages/entoli_app/lib/data/sync/mirroring.md`). `<dataDir>/integrations.json`
@@ -100,12 +101,15 @@ each, held by `avoid_slow_async_io`; the one async exception is the profile
 page's linked-file check, which may sit on a stalled mount. Platform storage
 answers stay in `core/platform/`.
 
-`AppSettings.load` and `ProjectSettings.load` are synchronous and hot (the
-shell asks for the environment per command, the registry for providers per
-model call), so `Documents` keeps those two kinds of small JSON in memory:
-read on first ask, written through on save copy-first so the next line sees it
-while the rename lands. Nothing else is copied; the cost is that an external
-edit after first read is not seen until restart.
+The settings documents — `settings.json`, each project's `project.json`, each
+chat's `meta.json` — are read synchronously and hot (the shell asks for the
+environment per command, the registry for providers per model call), so
+`AppData` keeps each decoded once read, answering from it while a write's
+rename lands ("The store" in `settings/AGENTS.md`), and `Documents` holds the
+text. An external edit after first read is not seen until restart. A build
+from before the `{at, by}`
+stamps, downgraded to, drops them from `project.json` and `meta.json` on its
+next write, so a peer's value wins the first sync after.
 
 Writes go through a rename: `writeAsString` truncates then writes, so a read
 between finds an empty file — the title call renames a chat while a turn

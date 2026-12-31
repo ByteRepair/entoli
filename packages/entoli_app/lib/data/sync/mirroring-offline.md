@@ -50,11 +50,13 @@ bump; where it is missing, each file counts the same.
 - **The files** are `ChatFiles`: the chat's own, and its workspace less
   version control's directories. One changed on both sides is kept both ways,
   the copy's as `name (conflict <hash>)`. An execute bit does not cross.
-- **The settings**, the chat's and its project's, are each the later change's
-  (`SettingsDocument.takeNewer`), by the two devices' own clocks; with neither
-  changed, the home's stand. What commands may touch, and their environment,
-  stays each device's own, and a project's crosses without it. The project's
-  settings page writes the copy's while that device is away.
+- **The settings**, the chat's and its project's, cross as the `everyDevice`
+  fields of their documents, key by key with the stamp each last changed at
+  (`ChatRepository.metaFields`/`mergeMeta` and `projectFields`/
+  `mergeProjectSettings`): the later change wins and, on the same instant, the
+  home device's stands. A `thisDevice` key — what commands may touch, the
+  sandbox, the approval mode — is not offered, so it stays each device's own.
+  The project's settings page writes the copy's while that device is away.
 - **A project's instructions** are its home's, taken whole with each
   `copyIndex`: what a copy does to them is gone at the next.
 - **What else a project has** does not cross: its skills and agents, and its

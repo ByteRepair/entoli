@@ -13,6 +13,7 @@ import "package:entoli_core/model/chat_meta.dart";
 import "package:entoli_core/model/model_options.dart"
     show reasoningEffortLabels;
 import "package:entoli_core/model/settings/keys.dart";
+import "package:entoli_core/model/settings/origin.dart";
 import "package:entoli_core/model/tristate.dart";
 import "package:entoli_core/view/translation.dart";
 import "../../core/l10n/translation.dart";
@@ -48,16 +49,21 @@ Future<void> openChatSettings(BuildContext context, String chatId) =>
     openDrawer(context, (_) => ChatSettingsPage(chatId: chatId));
 
 /// The settings a chat not made yet will run under, [onSave] handed them on
-/// Save; backed out of, nothing is.
+/// Save; backed out of, nothing is. [origin] is the device it will be made on.
 Future<void> openNewChatSettings(
   BuildContext context, {
   required ChatMeta initial,
   required String? project,
+  required SettingsOrigin origin,
   required void Function(ChatMeta meta) onSave,
 }) => openDrawer(
   context,
-  (_) =>
-      NewChatSettingsPage(initial: initial, project: project, onSave: onSave),
+  (_) => NewChatSettingsPage(
+    initial: initial,
+    project: project,
+    origin: origin,
+    onSave: onSave,
+  ),
 );
 
 /// [chatId]'s settings, saved whole by Save; a mirrored chat's are its home
@@ -259,11 +265,15 @@ class NewChatSettingsPage extends StatefulWidget {
     super.key,
     required this.initial,
     required this.project,
+    required this.origin,
     required this.onSave,
   });
 
   final ChatMeta initial;
   final String? project;
+
+  /// The device the chat will be made on: its rows read and write there.
+  final SettingsOrigin origin;
   final void Function(ChatMeta meta) onSave;
 
   @override
@@ -274,6 +284,7 @@ class _NewChatSettingsPageState extends State<NewChatSettingsPage> {
   late final _draft = ChatSettingsDraft.newChat(
     widget.initial,
     project: widget.project,
+    origin: widget.origin,
   )..addListener(() => setState(() {}));
 
   @override
@@ -329,21 +340,18 @@ class ChatSettingsFields extends ConsumerWidget {
     final tr = context.tr;
     final at = draft.at;
     final scope = scopeOf(ref, at);
+    final origin = draft.origin;
     final memoryOff = scope.own(SettingKeys.memoryOff) == true;
     final keepsNone =
         builtinProjectOf(draft.project)?.memory == MemoryPolicy.off;
-    // Why the chat cannot keep memories whatever it says, if it cannot. A
-    // mirror's answer is its home device's, which this one cannot read.
+    final autoMemory = scope.root.resolve(SettingKeys.autoMemory)!;
+    final projectMemory = scope.parent?.own(SettingKeys.memory);
+    // Why the chat cannot keep memories whatever it says, if it cannot.
     final takenBy = keepsNone
         ? tr.shell.thisProjectKeepsNoMemories
-        : mirrored
-        ? null
-        : !ref.watch(appSettingsProvider.select((s) => s.autoMemory))
+        : !autoMemory
         ? tr.shell.keepMemoriesIsOffIn
-        : ref.watch(
-                projectSettingsProvider(draft.project).select((s) => s.memory),
-              ) ==
-              Tristate.off
+        : projectMemory == Tristate.off
         ? tr.chat.projectMemoryIsOffIn
         : null;
     return Column(
@@ -357,7 +365,7 @@ class ChatSettingsFields extends ConsumerWidget {
             title: tr.chat.llm,
             inherited: modelRoles
                 .slotOf(defaultRole)
-                .of(ref.watch(resolvedSettingsProvider)),
+                .of(ref.watch(resolvedSettingsAtProvider(origin))),
           ),
           ScopedLevels(
             setting: SettingKeys.reasoningEffort,
@@ -369,13 +377,8 @@ class ChatSettingsFields extends ConsumerWidget {
         ],
         SectionHeader(tr.chat.agent),
         ApproveModeChoice(at: at),
-        if (!mirrored) ...[
-          SandboxSettings(at: at),
-          PermissionRulesSection(
-            at: at,
-            description: tr.settings.standingRulesConsultedBeforeThe,
-          ),
-        ],
+        SandboxSettings(at: at),
+        PermissionRulesSection(at: at),
         const Divider(),
         SectionHeader(tr.catalog.memory),
         // On stores nothing, the chat following the project, and off stores
@@ -393,7 +396,7 @@ class ChatSettingsFields extends ConsumerWidget {
                     title: tr.shell.projectMemory,
                     // A project that keeps none has no "on" to go back to.
                     to: TheLevelAbove(
-                      whoseSetting(scope.above(SettingKeys.memoryOff)!),
+                      whoseSetting(scope.parent!.address),
                       keepsNone ? null : tr.shell.on,
                     ),
                     restore: () => scope.write(SettingKeys.memoryOff, null),
@@ -415,6 +418,7 @@ class ChatSettingsFields extends ConsumerWidget {
             label: tr.chat.deleteAfter,
             value: scope.own(SettingKeys.tempChatTtl),
             project: draft.project,
+            at: at,
             onChanged: (ttl) => scope.write(SettingKeys.tempChatTtl, ttl),
           ),
         ),

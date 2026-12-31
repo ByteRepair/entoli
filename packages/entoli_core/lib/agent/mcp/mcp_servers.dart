@@ -1,12 +1,11 @@
 import "dart:async";
 
 import "../../model/config.dart";
-import "../../model/app_settings.dart";
 import "../../model/link_launcher.dart";
 import "../../model/log.dart";
 import "../../model/mcp_server_config.dart";
-import "../../model/project_settings.dart";
 import "../../model/settings/keys.dart";
+import "../../model/settings/settings_repo.dart";
 import "mcp_server.dart";
 import "mcp_connection.dart";
 import "mcp_version_memory.dart";
@@ -17,12 +16,17 @@ import "protocol/mcp_session.dart";
 class McpServers {
   McpServers({
     required this.config,
+    required this.settings,
     required this.transports,
     required this.client,
     required this.launcher,
   });
 
   final AppConfig config;
+
+  /// Where the servers are configured: this device's app and project settings.
+  final SettingsRepo settings;
+
   final McpTransports transports;
   final McpClientInfo client;
 
@@ -39,7 +43,7 @@ class McpServers {
 
   /// What the app configures, for every project.
   List<McpServerConfig> get global =>
-      AppSettings.load(config).doc.of(SettingKeys.mcpServers);
+      settings.app.doc.of(SettingKeys.mcpServers);
 
   /// The servers a turn in [project] may reach: the app's, less those the
   /// project switched off and those its own replace by name, then its own;
@@ -52,13 +56,13 @@ class McpServers {
 
   /// [reachableFrom] with those switched off included.
   List<McpServerConfig> configuredFor(String? project) {
-    final settings = ProjectSettings.load(config, project: project).doc;
-    final own = settings.read(SettingKeys.mcpServers) ?? const [];
+    final projectDoc = settings.project(project).doc;
+    final own = projectDoc.read(SettingKeys.mcpServers) ?? const [];
     return [
       for (final (:server, :on) in inheritedRows(
         global,
         own: own,
-        off: settings.read(SettingKeys.mcpServersOff),
+        off: projectDoc.read(SettingKeys.mcpServersOff),
       ))
         if (on) server,
       ...own,

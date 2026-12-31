@@ -2,6 +2,7 @@ import "package:entoli_core/model/formatting.dart" show nonBlank;
 import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/agent/llm/providers/provider.dart" show LlmProvider;
 import "package:entoli_core/model/model_info.dart";
+import "package:entoli_core/model/settings/origin.dart";
 import "package:entoli_core/transcript/reader.dart";
 
 import "../core/l10n/translation.dart";
@@ -144,11 +145,15 @@ class CustomModelDraft {
 
 /// The providers a picker of [role] offers anything through
 /// ([DeviceModels.mayServe]), so none offers a Default entry or a model to
-/// add where it cannot answer.
-List<LlmProvider> pickerProviders(SettingReader ref, ModelRole role) {
-  final device = ref.read(deviceModelsProvider);
+/// add where it cannot answer. What is configured is [origin]'s.
+List<LlmProvider> pickerProviders(
+  SettingReader ref,
+  ModelRole role, {
+  SettingsOrigin origin = SettingsOrigin.here,
+}) {
+  final device = ref.read(deviceModelsAtProvider(origin));
   final configured = {
-    for (final p in ref.read(appSettingsProvider).llmProviders) p.id,
+    for (final p in ref.read(appSettingsAtProvider(origin)).llmProviders) p.id,
   };
   return [
     for (final provider in device.serving)

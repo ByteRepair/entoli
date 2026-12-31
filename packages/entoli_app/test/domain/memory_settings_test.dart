@@ -4,7 +4,6 @@ import "dart:io";
 import "package:file/local.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/model/config.dart";
-import "package:entoli_core/store/file_chat_store.dart";
 import "package:entoli_core/model/agent_backend.dart";
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/chat_meta.dart";
@@ -13,6 +12,7 @@ import "package:entoli_core/model/project_settings.dart";
 import "package:entoli_core/model/tristate.dart";
 
 import "../fakes.dart";
+import "../harness.dart";
 
 void main() {
   late Directory tmp;
@@ -20,7 +20,7 @@ void main() {
   late FakeBackend backend;
 
   ChatRepository repoWith(AppSettings settings) =>
-      ChatRepository(FileChatStore(config), backend, () => settings, config);
+      repoOver(config, backend, settings);
 
   setUp(() {
     tmp = Directory.systemTemp.createTempSync("memory_settings_test_");
@@ -42,10 +42,11 @@ void main() {
     // Defaults write nothing, so a settings.json from before the feature stays
     // as it was.
     test("defaults leave no trace", () async {
-      await AppSettings().save(config);
-      final json =
-          jsonDecode(File(config.settingsFile).readAsStringSync())
-              as Map<String, dynamic>;
+      await seedHereDoc(config, AppSettings().doc);
+      final file = File(config.settingsFile);
+      final json = file.existsSync()
+          ? jsonDecode(file.readAsStringSync()) as Map<String, dynamic>
+          : const <String, dynamic>{};
       for (final key in [
         "instructionImports",
         "nestedInstructions",
@@ -146,7 +147,11 @@ void main() {
 
     test("a project with its own toggle keeps its own store", () async {
       makeProject("proj");
-      await ProjectSettings(memory: Tristate.on).save(config, project: "proj");
+      await seedHereDoc(
+        config,
+        ProjectSettings(memory: Tristate.on).doc,
+        project: "proj",
+      );
       final repo = repoWith(AppSettings(autoMemory: true));
       final chat = await repo.createChat(project: "proj");
 
@@ -166,7 +171,11 @@ void main() {
 
     test("a project set to off has no memory", () async {
       makeProject("proj");
-      await ProjectSettings(memory: Tristate.off).save(config, project: "proj");
+      await seedHereDoc(
+        config,
+        ProjectSettings(memory: Tristate.off).doc,
+        project: "proj",
+      );
       final repo = repoWith(AppSettings(autoMemory: true));
       final chat = await repo.createChat(project: "proj");
 
@@ -185,9 +194,11 @@ void main() {
       "auto-memory off means no store even where the toggle is on",
       () async {
         makeProject("proj");
-        await ProjectSettings(
-          memory: Tristate.on,
-        ).save(config, project: "proj");
+        await seedHereDoc(
+          config,
+          ProjectSettings(memory: Tristate.on).doc,
+          project: "proj",
+        );
         final repo = repoWith(AppSettings(autoMemory: false));
         final chat = await repo.createChat(project: "proj");
 
@@ -304,7 +315,11 @@ void main() {
     // The chat's off cannot be argued out of by a project that has a store.
     test("the keep-out stands over a project's own store", () async {
       makeProject("proj");
-      await ProjectSettings(memory: Tristate.on).save(config, project: "proj");
+      await seedHereDoc(
+        config,
+        ProjectSettings(memory: Tristate.on).doc,
+        project: "proj",
+      );
       final repo = repoWith(AppSettings(autoMemory: true));
       final chat = await repo.createChat(
         project: "proj",

@@ -2,6 +2,7 @@ import "dart:async";
 import "server_prompts.dart";
 import "dart:typed_data";
 
+import "package:clock/clock.dart";
 import "package:file/file.dart" show FileSystemException;
 import "package:uuid/uuid.dart";
 
@@ -10,6 +11,7 @@ import "confined_workspace.dart";
 import "log.dart";
 import "agent_backend.dart";
 import "agent_definition.dart";
+import "app_data.dart";
 import "app_settings.dart";
 import "builtin_project.dart";
 import "chat_card_states.dart";
@@ -28,6 +30,11 @@ import "project.dart";
 import "wired_skill.dart";
 import "project_folder.dart";
 import "project_settings.dart";
+import "settings/address.dart";
+import "settings/origin.dart";
+import "settings/setting.dart";
+import "settings/settings_repo.dart";
+import "sync/data_merge.dart";
 import "sandbox_grant.dart";
 import "prompt_library.dart";
 import "reply_suggestions.dart";
@@ -52,7 +59,10 @@ abstract interface class RemoteChats {
   /// The mirror's head, or null where [chatId] is not a mirror.
   ChatState? stateOf(String chatId);
   Chat? chatOf(String chatId);
-  ChatMeta? metaOf(String chatId);
+
+  /// The device [chatId] runs on while this device mirrors it; null for this
+  /// device's own chats, and for a copy kept here while its home is away.
+  String? homeOf(String chatId);
   Future<ChatState> saveState(ChatState state, {required bool reanchor});
   Future<void> saveMeta(String chatId, ChatMeta meta);
   Future<void> retitle(String chatId, String title);
@@ -85,10 +95,9 @@ class StateChanged extends RepoEvent {
 }
 
 class MetaChanged extends RepoEvent {
-  const MetaChanged(this.chatId, this.meta);
+  const MetaChanged(this.chatId);
 
   final String chatId;
-  final ChatMeta meta;
 }
 
 /// A chat's dynamic cards moved: the whole `sm.json`.
@@ -132,8 +141,7 @@ class ChatRepository {
   ChatRepository(
     this._store,
     this._backend,
-    this._settings,
-    this._config, {
+    this._data, {
     PromptLibrary Function(String? project)? libraryFor,
     ProjectFolders Function(String? project)? projectFolders,
     this.serverPrompts = const NoServerPrompts(),
@@ -147,14 +155,12 @@ class ChatRepository {
   final ProjectFolders Function(String? project) _foldersOf;
   final AgentBackend _backend;
 
-  /// Read on use, not captured: the app default changes while this lives.
-  final AppSettings Function() _settings;
-
   /// Whether a chat's own pick names a model that is here; see [chatModelOf].
   final bool Function(ModelChoice pick) _modelHere;
 
-  /// Where project settings live. Read on use, like [_settings].
-  final AppConfig _config;
+  final AppData _data;
+
+  AppConfig get _config => _data.config;
 
   /// Resolves the library a message's references are composed against. See
   /// [composeUserPrompt].
@@ -165,6 +171,8 @@ class ChatRepository {
 
   late final _write = RenameWriter(_config.fs);
 
+  late final _repo = SettingsRepo(_data);
+
   /// Draft saves for one chat take turns, so one's cleanup cannot remove the
   /// files another just wrote.
   final _drafts = KeyedQueue();
@@ -172,6 +180,36 @@ class ChatRepository {
   /// A mirrored chat's draft, kept in memory while the app runs since a mirror
   /// has no state of its own on disk.
   final _mirrorDrafts = <String, Draft>{};
+
+  /// Chats whose directory is going: a settings write that lands after the
+  /// removal puts the file back into a directory that is being deleted.
+  /// Counted, since a chat's own delete and its project's can overlap.
+  final _deleting = <String, int>{};
+
+  /// Runs [delete] with [ids] counted as going from before its first await, so
+  /// a save queued from then on sees them going rather than writes them back.
+  Future<void> _whileDeleting(
+    Iterable<String> ids,
+    Future<void> Function() delete,
+  ) async {
+    for (final id in ids) {
+      _deleting.update(id, (n) => n + 1, ifAbsent: () => 1);
+    }
+    try {
+      await delete();
+    } finally {
+      // A write queued while the directory went runs out its turn first.
+      await _data.settle();
+      for (final id in ids) {
+        if (_deleting.update(id, (n) => n - 1) == 0) _deleting.remove(id);
+      }
+    }
+  }
+
+  /// A chat's or a project's settings writes take turns with its move and
+  /// its delete ([inDocumentTurn]), keyed `(chat: id)` or `(project: name)`:
+  /// a write checked against a directory that then went would make it again.
+  final _documentTurns = KeyedQueue();
 
   /// The skills and agents a turn in [project] can name.
   PromptLibrary libraryOf(String? project) => _libraryFor(project);
@@ -183,6 +221,14 @@ class ChatRepository {
   /// Whether [chatId] is a paired device's, and runs there.
   bool isMirrored(String chatId) => remote?.stateOf(chatId) != null;
 
+  /// The device [chatId] runs on: a mirror's home, this device for its own
+  /// chats and for a copy kept here while its home is away.
+  SettingsOrigin originOf(String chatId) =>
+      SettingsOrigin.of(remote?.homeOf(chatId));
+
+  ProjectSettings _projectAt(SettingsOrigin origin, String? project) =>
+      _repo.projectAt(origin, project: project);
+
   Stream<RepoEvent> get changes => _changes.stream;
 
   Future<List<ChatState>> listChats() => _store.list();
@@ -191,10 +237,7 @@ class ChatRepository {
   List<String> omadaProjects(Iterable<ChatState> chats) => [
     for (final project in {for (final c in chats) c.project})
       if (project != null &&
-          omadaFor(
-            project,
-            projectOmada: ProjectSettings.load(_config, project: project).omada,
-          ))
+          omadaFor(project, projectOmada: _repo.project(project).omada))
         project,
   ];
 
@@ -215,7 +258,7 @@ class ChatRepository {
     // default project whatever [project] says.
     if (meta != null && !meta.isEmpty) {
       await _store.saveState(chat.state);
-      await _store.saveMeta(chat.state.id, meta);
+      await saveMeta(chat.state.id, meta);
     }
     return chat.copyWith(state: await saveState(chat.state));
   }
@@ -273,14 +316,23 @@ class ChatRepository {
       for (final chat in await listChats())
         if (chat.project == name) chat.id,
     ];
-    for (final id in deleted) {
-      await _backend.disposeChat(id);
-    }
-    await _foldersOf(
-      name,
-    ).reap(under: _config.projectWorkspaceDir(project: name));
-    await _store.deleteProject(name);
-    _changes.add(ProjectsChanged(deleted: deleted));
+    await _whileDeleting(deleted, () async {
+      for (final id in deleted) {
+        await _backend.disposeChat(id);
+        // A chat's settings write already in its turn lands first.
+        await _documentTurns.run((chat: id), () async {});
+      }
+      await _foldersOf(
+        name,
+      ).reap(under: _config.projectWorkspaceDir(project: name));
+      await _documentTurns.run((project: name), () async {
+        await _data.remove(
+          SettingAddress.project(SettingsOrigin.here, project: name),
+        );
+        await _store.deleteProject(name);
+      });
+      _changes.add(ProjectsChanged(deleted: deleted));
+    });
   }
 
   /// File a chat under another project, ending a turn still running first: it
@@ -291,7 +343,9 @@ class ChatRepository {
       await abortChat(chatId);
       _backend.closeChatShell(chatId, project: from);
     }
-    await _store.moveChat(chatId, project);
+    await _documentTurns.run((
+      chat: chatId,
+    ), () => _store.moveChat(chatId, project));
     if (from != project) {
       await _foldersOf(
         project,
@@ -594,7 +648,7 @@ class ChatRepository {
   /// A name for a new chat from the first thing said in it; null when no title
   /// provider is configured, for a `!` message, and for a callback but `/goal`.
   Future<String?> suggestTitle(String text) async {
-    final settings = _settings();
+    final settings = _repo.app;
     final provider = settings.titleProviderId;
     final model = settings.titleModelId;
     if (provider == null || text.trim().isEmpty) return null;
@@ -621,21 +675,178 @@ class ChatRepository {
   /// What suggests replies under an answer, as the settings stand; null
   /// where that is off.
   ReplySuggester? get replySuggester =>
-      ReplySuggester.from(_settings(), _backend);
+      ReplySuggester.from(_repo.app, _backend);
 
-  Future<ChatMeta> loadMeta(String chatId) async =>
-      remote?.metaOf(chatId) ?? await _store.loadMeta(chatId);
+  Future<ChatMeta> loadMeta(String chatId) async => _repo
+      .chatAt(originOf(chatId), project: await projectOf(chatId), chat: chatId)
+      .copy();
 
   Future<void> saveMeta(String chatId, ChatMeta meta) async {
-    if (isMirrored(chatId)) return remote!.saveMeta(chatId, meta);
-    await _store.saveMeta(chatId, meta);
-    _changes.add(MetaChanged(chatId, meta));
+    if (!originOf(chatId).isHere) {
+      await remote!.saveMeta(chatId, meta);
+      _changes.add(MetaChanged(chatId));
+      return;
+    }
+    final saved = await _atChat(chatId, (at) async {
+      await _writeAll(meta.doc, at, "a change to $chatId's settings");
+      return true;
+    });
+    if (saved != null) _changes.add(MetaChanged(chatId));
+  }
+
+  /// [write] on [chatId]'s settings document here, where the chat is now, in
+  /// the chat's turn. Null where the chat is going or gone: it has nowhere to
+  /// keep its settings.
+  Future<T?> _atChat<T>(
+    String chatId,
+    Future<T> Function(SettingAddress at) write,
+  ) => _documentTurns.run((chat: chatId), () async {
+    if (_deleting.containsKey(chatId)) return null;
+    if (await _store.loadState(chatId) == null) return null;
+    final at = await _chatHere(chatId);
+    // A delete begun during the lookups waits on this turn; it wins.
+    if (_deleting.containsKey(chatId)) return null;
+    return write(at);
+  });
+
+  /// [write] on [project]'s settings document here, in the project's turn.
+  /// Null where it is not a project here, or was deleted on the way. An
+  /// offline copy's project counts while its directory does.
+  Future<T?> _atProject<T>(String? project, Future<T> Function() write) =>
+      _documentTurns.run((project: project), () async {
+        final here = isOfflineProject(project)
+            ? _config.fs
+                  .directory(_config.projectDir(project: project))
+                  .existsSync()
+            : await isProject(project);
+        return here ? write() : null;
+      });
+
+  /// [write] on the document [at] names here, in its chat's or its project's
+  /// turn, so a move or a delete cannot cross it: what a paired device's
+  /// write lands through. False where that chat or project is not here, or is
+  /// no longer at [at]; an offline copy's project is never a peer's to write.
+  Future<bool> inDocumentTurn(
+    SettingAddress at,
+    Future<void> Function() write,
+  ) async {
+    Future<bool> run() async {
+      await write();
+      return true;
+    }
+
+    return switch (at.scope) {
+      SettingScope.app => throw ArgumentError.value(at, "at", "not a turn's"),
+      SettingScope.project when isOfflineProject(at.project) => false,
+      SettingScope.project => await _atProject(at.project, run) ?? false,
+      SettingScope.chat =>
+        await _atChat(at.chat!, (here) async => here == at && await run()) ??
+            false,
+    };
+  }
+
+  /// Writes [doc] at [at] here, logging a refusal as [about].
+  Future<void> _writeAll(
+    SettingsDocument doc,
+    SettingAddress at,
+    String about,
+  ) async {
+    if (await _repo.writeAll(doc, at) case final refused?) {
+      logFailure("chat", "$about did not land: $refused");
+    }
+  }
+
+  /// Reports a chat's settings written here by a paired device, the way
+  /// [saveMeta] does, so everything following [changes] sees it.
+  void reportMeta(String chatId) => _changes.add(MetaChanged(chatId));
+
+  /// Reports a project's settings written here by a paired device, the way
+  /// [saveProjectSettings] does, so everything following [changes] sees it.
+  void reportProjectSettings(String? project) =>
+      _changes.add(ProjectSettingsChanged(project));
+
+  /// [chatId]'s settings as they cross to another device: this device's
+  /// document at the chat's origin, key by key with the stamp each last
+  /// changed at, less what does not sync. What a copy is told and tells.
+  Future<WireFields> metaFields(String chatId) async =>
+      everyDeviceFields(_data.document(await _chatHere(chatId)), app: _appDoc);
+
+  /// [chatId]'s settings document here, under the project it is in now.
+  Future<SettingAddress> _chatHere(String chatId) async => SettingAddress.chat(
+    SettingsOrigin.here,
+    chatId,
+    project: await _store.projectOf(chatId),
+  );
+
+  /// Merges [fields] — another device's answer for one of this device's
+  /// chats — into the chat's settings document here: the `everyDevice` keys
+  /// only, the later change's, with this device's winning a tie unless
+  /// [localWins] is false. Whether anything changed.
+  Future<bool> mergeMeta(
+    String chatId,
+    WireFields fields, {
+    required bool localWins,
+  }) async {
+    // Where the chat's files are, not where it runs: a kept copy's settings
+    // document is at the copy, even while its home device is online.
+    final changed = await _atChat(
+      chatId,
+      (at) => _mergeStored(at, fields, localWins: localWins),
+    );
+    return changed ?? false;
+  }
+
+  /// [project]'s settings as they cross, like [metaFields]; [draft]'s where
+  /// they were read from a document other than the one kept here.
+  WireFields projectFields(String? project, {ProjectSettings? draft}) =>
+      everyDeviceFields((draft ?? _repo.project(project)).doc, app: _appDoc);
+
+  /// Merges [fields] into [project]'s settings here, as [mergeMeta] does.
+  /// Whether anything changed; the caller reports it.
+  Future<bool> mergeProjectSettings(
+    String? project,
+    WireFields fields, {
+    required bool localWins,
+  }) async =>
+      await _atProject(
+        project,
+        () => _mergeStored(
+          SettingAddress.project(SettingsOrigin.here, project: project),
+          fields,
+          localWins: localWins,
+        ),
+      ) ??
+      false;
+
+  /// Merges [fields] into this device's document at [at]: the `everyDevice`
+  /// keys only, and persisted where any moved. Whether anything changed.
+  Future<bool> _mergeStored(
+    SettingAddress at,
+    WireFields fields, {
+    required bool localWins,
+  }) async {
+    var changed = false;
+    // In the document's turn, so it cannot land after the document went.
+    await _data.update(
+      at,
+      change: (doc) {
+        changed = mergeEveryDevice(
+          doc,
+          fields,
+          scope: at.scope,
+          app: _appDoc,
+          localWins: localWins,
+        );
+      },
+    );
+    return changed;
   }
 
   /// Make what this device holds of a paired device's chat what it was told,
   /// without reporting it as a change. The copy's draft is this device's, so
-  /// the home's never replaces it.
-  Future<void> saveCopy(ChatState state, ChatMeta meta) async {
+  /// the home's never replaces it. [meta] are the home device's settings
+  /// fields: the later change's win, the home's where neither changed.
+  Future<void> saveCopy(ChatState state, WireFields meta) async {
     final saved = await _store.loadState(state.id);
     await _store.saveState(
       state.copyWith(
@@ -643,10 +854,12 @@ class ChatRepository {
         draftFiles: saved?.draftFiles ?? const [],
       ),
     );
-    final local = await _store.loadMeta(state.id);
-    local.takeNewer(meta, yielding: true);
-    await _store.saveMeta(state.id, local);
+    await mergeMeta(state.id, meta, localWins: false);
   }
+
+  /// The app's settings document, which the gates on publishing read.
+  SettingsDocument get _appDoc =>
+      _data.document(SettingAddress.app(SettingsOrigin.here));
 
   Future<void> deleteCopies(String deviceId) async {
     for (final project in await _config.offlineProjects()) {
@@ -659,15 +872,42 @@ class ChatRepository {
   }
 
   ProjectSettings projectSettings(String? project) =>
-      ProjectSettings.load(_config, project: project);
+      _repo.project(project).copy();
 
   Future<void> saveProjectSettings(
     String? project,
     ProjectSettings settings,
   ) async {
-    await settings.save(_config, project: project);
+    final saved = await _atProject(project, () async {
+      await _writeAll(
+        settings.doc,
+        SettingAddress.project(SettingsOrigin.here, project: project),
+        "${project ?? "the default project"}'s settings",
+      );
+      return true;
+    });
+    if (saved == null) throw RemoteWriteFailed(_notHere(project));
     _changes.add(ProjectSettingsChanged(project));
   }
+
+  /// Sets [values] in [project]'s settings here in the project's turn, so a
+  /// delete cannot cross it and bring the project back. Answers a refusal,
+  /// null where they landed.
+  Future<String?> putProjectSettings(
+    String? project,
+    Map<Setting, Object?> values,
+  ) async {
+    final at = SettingAddress.project(SettingsOrigin.here, project: project);
+    final put = await _atProject(project, () async {
+      return (refused: await _repo.putAll(values, at));
+    });
+    if (put == null) return _notHere(project);
+    if (put.refused == null) _changes.add(ProjectSettingsChanged(project));
+    return put.refused;
+  }
+
+  static String _notHere(String? project) =>
+      "${project ?? "the default project"} is no longer a project here";
 
   Future<ChatState?> loadState(String chatId) => _store.loadState(chatId);
 
@@ -763,18 +1003,92 @@ class ChatRepository {
   /// The context chat [chatId]'s model reads, held to Total Context: the
   /// window of [participant]'s preferred LLM where it names one, else the
   /// chat's model's.
+  ///
+  /// On a paired device's chat this is what its home published with the chat's
+  /// settings, held to that device's Total Context: the model's window is a
+  /// fact about the catalog where the chat runs, which this device may not
+  /// have. Where the home has published none, the catalog here answers, as it
+  /// did before a window was published at all.
   Future<int> contextWindowOf(String chatId, {String? participant}) async {
-    final settings = _settings();
+    final origin = originOf(chatId);
+    final settings = _repo.appAt(origin);
     final meta = await loadMeta(chatId);
+    if (!origin.isHere) {
+      if (_publishedWindow(meta, participant) case final window?) {
+        return settings.contextWindow(window);
+      }
+    }
     final project = participant == null ? null : await projectOf(chatId);
     return settings.contextWindow(
-      _backend.contextWindowOf(
-        _modelFor(
-          meta: meta,
-          settings: settings,
-          project: project,
-          participant: participant,
-        ),
+      _windowOf(meta, settings, project: project, participant: participant),
+    );
+  }
+
+  /// The model window [participant]'s preferred LLM has where the catalog here
+  /// knows it, for [meta]'s chat in [project].
+  int? _windowOf(
+    ChatMeta meta,
+    AppSettings settings, {
+    required String? project,
+    required String? participant,
+  }) => _backend.contextWindowOf(
+    _modelFor(
+      meta: meta,
+      settings: settings,
+      project: project,
+      participant: participant,
+    ),
+  );
+
+  /// Puts the model windows [chatId]'s turns are measured against into its
+  /// settings document here, for a device mirroring it to read: the chat's
+  /// own model under [_ownWindow], and each of the project's agents that may
+  /// pick a model of its own under its name. A chat this device does not run
+  /// has none to publish.
+  Future<void> publishContextWindows(String chatId) async {
+    if (!originOf(chatId).isHere) return;
+    final state = await _store.loadState(chatId);
+    if (state == null) return;
+    final project = state.project;
+    final meta = await loadMeta(chatId);
+    final settings = _repo.app;
+    final windows = <String, int>{};
+    for (final participant in <String?>{
+      null,
+      for (final doc in libraryOf(project).entries(CompletionKind.agent))
+        if (AgentDefinition.mayPreferLlm(doc.name)) doc.name,
+    }) {
+      final window = _windowOf(
+        meta,
+        settings,
+        project: project,
+        participant: participant,
+      );
+      if (window != null) windows[participant ?? _ownWindow] = window;
+    }
+    // Through the document's turn, as a settings write is: the chat's
+    // settings page may be writing it at the same time. The same windows
+    // already there make no change, so nothing is written.
+    await _atChat(
+      chatId,
+      (at) => _data.update(
+        at,
+        change: (doc) {
+          final held = doc.rawOf(_windowsKey);
+          if (held is Map &&
+              held.length == windows.length &&
+              windows.entries.every((e) => held[e.key] == e.value)) {
+            return;
+          }
+          doc.putRaw(
+            _windowsKey,
+            windows,
+            stamp: Stamp(
+              at: clock.now().millisecondsSinceEpoch,
+              by: _data.deviceId,
+            ),
+          );
+        },
       ),
     );
   }
@@ -785,9 +1099,9 @@ class ChatRepository {
     int used, {
     String? participant,
   }) async {
-    final limit = _settings().compactsAt(
-      await contextWindowOf(chatId, participant: participant),
-    );
+    final limit = _repo
+        .appAt(originOf(chatId))
+        .compactsAt(await contextWindowOf(chatId, participant: participant));
     return limit != null && used >= limit;
   }
 
@@ -829,7 +1143,8 @@ class ChatRepository {
     GoalReader? goal,
     PlanReader? plan,
   }) async {
-    final settings = _settings();
+    final origin = originOf(chatId);
+    final settings = _repo.appAt(origin);
     // Hiding the composer is not the only way a turn starts: a resume, a
     // paired device or a trigger reaches here too.
     final state = await loadState(chatId);
@@ -847,7 +1162,7 @@ class ChatRepository {
         ..add(AgentCapability.ask)
         ..add(AgentCapability.task);
     }
-    final projectSettings = ProjectSettings.load(_config, project: project);
+    final projectSettings = _projectAt(origin, project);
     // The project's own, not inherited: another project's work is elsewhere.
     final folder = _foldersOf(project).of(projectSettings.projectFolder);
     // Whether Omada runs, resolved once by [omadaFor]: a built-in's answer is
@@ -938,15 +1253,16 @@ class ChatRepository {
     String chatId,
     ProjectFolder? folder,
   ) async {
-    final settings = _settings();
+    final origin = originOf(chatId);
+    final settings = _repo.appAt(origin);
     final meta = await loadMeta(chatId);
     final project = await projectOf(chatId);
-    final projectSettings = ProjectSettings.load(_config, project: project);
+    final projectSettings = _projectAt(origin, project);
     // The default project's rules and writable roots are the app tier: they
     // apply to every project before its own, invisibly.
     final defaultProjectSettings = project == null
         ? projectSettings
-        : ProjectSettings.load(_config);
+        : _projectAt(origin, null);
     return StandingPermissions(
       // Chat rules first, then the project's, then the default project's; a
       // later rule wins only by strength (deny over ask over allow), and the
@@ -1018,11 +1334,12 @@ class ChatRepository {
   Future<TempChatTtl> _resolveTempTtl(String chatId, {String? project}) async {
     final meta = await loadMeta(chatId);
     if (meta.tempChatTtl != null) return meta.tempChatTtl!;
+    final origin = originOf(chatId);
     final proj = project ?? await projectOf(chatId);
     return inheritedTempTtl(
       proj,
-      own: ProjectSettings.load(_config, project: proj).tempChatTtl,
-      app: _settings().tempChatTtl,
+      own: _projectAt(origin, proj).tempChatTtl,
+      app: _repo.appAt(origin).tempChatTtl,
     );
   }
 
@@ -1146,16 +1463,22 @@ class ChatRepository {
   }
 
   /// What this device holds of [id]: the chat, or the copy of a paired device's.
-  Future<void> deleteHere(String id) async {
+  Future<void> deleteHere(String id) => _whileDeleting([id], () async {
     cards.forget(id);
     await _backend.disposeChat(id);
-    final project = await _store.projectOf(id);
-    await _foldersOf(
-      project,
-    ).reap(under: _config.workspaceDir(id, project: project));
-    await _store.delete(id);
+    // In the chat's turn: a settings write already in it lands first.
+    await _documentTurns.run((chat: id), () async {
+      final project = await _store.projectOf(id);
+      await _data.remove(
+        SettingAddress.chat(SettingsOrigin.here, id, project: project),
+      );
+      await _foldersOf(
+        project,
+      ).reap(under: _config.workspaceDir(id, project: project));
+      await _store.delete(id);
+    });
     _changes.add(Deleted(id));
-  }
+  });
 
   Future<void> deleteAllChats() async {
     final chats = await listChats();
@@ -1222,50 +1545,68 @@ class ChatRepository {
   }) async {
     if (r == ApprovalResponse.alwaysAllowChat ||
         r == ApprovalResponse.alwaysAllowProject) {
-      final deniedDirs = approval?.deniedDirs ?? const [];
-      // A directory grant's "always" is the path: it becomes the tier's
-      // writable directory; never over the app's own data.
-      final dirs = [
-        for (final d in deniedDirs)
-          if (!pathsOverlap(_config.fs, d, _config.dataDir)) d,
-      ];
-      if (dirs.length < deniedDirs.length) {
-        logFailure("perms", "refused a persisted grant over the app's data");
-      }
-      final rule = deniedDirs.isEmpty ? ruleFromApproval(approval) : null;
-      if (rule != null || dirs.isNotEmpty) {
-        if (r == ApprovalResponse.alwaysAllowChat) {
-          // Read fresh: the running turn may have written the TTL since.
-          final meta = await _store.loadMeta(chatId);
-          final grant = _grant(meta.permissions, meta.writableDirs, rule, dirs);
-          if (grant != null) {
-            await _store.saveMeta(
-              chatId,
-              meta
-                ..permissions = grant.rules
-                ..writableDirs = grant.dirs,
-            );
-            _changes.add(MetaChanged(chatId, meta));
-          }
-        } else {
-          final project = await projectOf(chatId);
-          final settings = ProjectSettings.load(_config, project: project);
-          final grant = _grant(
-            settings.permissions,
-            settings.writableDirs,
-            rule,
-            dirs,
-          );
-          if (grant != null) {
-            await (settings
-                  ..permissions = grant.rules
-                  ..writableDirs = grant.dirs)
-                .save(_config, project: project);
-          }
-        }
+      // The chat or project can go mid-turn, or the disk refuse: the answer
+      // must still reach the turn waiting on it.
+      try {
+        await _keepGrant(chatId, r, approval);
+      } catch (error, stack) {
+        logFailure(
+          "perms",
+          "keeping an always-allow for $chatId",
+          error,
+          stack,
+        );
       }
     }
     await _backend.respondApproval(chatId, approvalId, r);
+  }
+
+  /// [approval]'s rule or directories written to the tier [r] names.
+  Future<void> _keepGrant(
+    String chatId,
+    ApprovalResponse r,
+    ToolApproval? approval,
+  ) async {
+    final deniedDirs = approval?.deniedDirs ?? const [];
+    // A directory grant's "always" is the path: it becomes the tier's
+    // writable directory; never over the app's own data.
+    final dirs = [
+      for (final d in deniedDirs)
+        if (!pathsOverlap(_config.fs, d, _config.dataDir)) d,
+    ];
+    if (dirs.length < deniedDirs.length) {
+      logFailure("perms", "refused a persisted grant over the app's data");
+    }
+    final rule = deniedDirs.isEmpty ? ruleFromApproval(approval) : null;
+    if (rule == null && dirs.isEmpty) return;
+    if (r == ApprovalResponse.alwaysAllowChat) {
+      // Read fresh: the running turn may have written the TTL since.
+      final meta = await loadMeta(chatId);
+      final grant = _grant(meta.permissions, meta.writableDirs, rule, dirs);
+      if (grant == null) return;
+      await saveMeta(
+        chatId,
+        meta
+          ..permissions = grant.rules
+          ..writableDirs = grant.dirs,
+      );
+    } else {
+      final project = await projectOf(chatId);
+      final settings = projectSettings(project);
+      final grant = _grant(
+        settings.permissions,
+        settings.writableDirs,
+        rule,
+        dirs,
+      );
+      if (grant == null) return;
+      await saveProjectSettings(
+        project,
+        settings
+          ..permissions = grant.rules
+          ..writableDirs = grant.dirs,
+      );
+    }
   }
 
   /// [rules] and [dirs] with [rule] and [newDirs] added, or null where they are
@@ -1337,3 +1678,18 @@ ModelChoice? preferredModelOf({
 }
 
 bool _everywhere(ModelChoice _) => true;
+
+/// The key a chat's settings document holds the windows its home device
+/// resolved under, by participant with [_ownWindow] for the chat's own model:
+/// a fact about the machine the chat runs on, not a setting.
+const _windowsKey = "contextWindows";
+const _ownWindow = "*";
+
+/// [meta]'s published window for [participant], or for the chat's own model
+/// where that user has none; null where none was published.
+int? _publishedWindow(ChatMeta meta, String? participant) {
+  final windows = meta.doc.rawOf(_windowsKey);
+  if (windows is! Map) return null;
+  final window = windows[participant ?? _ownWindow] ?? windows[_ownWindow];
+  return window is int ? window : null;
+}

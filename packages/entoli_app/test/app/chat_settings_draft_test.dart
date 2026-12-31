@@ -6,8 +6,8 @@ import "package:entoli_app/app/settings/scope.dart";
 import "package:entoli_core/transcript/reader.dart";
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/chat_meta.dart";
-import "package:entoli_core/model/permission.dart";
 import "package:entoli_core/model/settings/keys.dart";
+import "package:entoli_core/model/settings/origin.dart";
 import "package:entoli_core/model/temp_chat_ttl.dart";
 import "package:entoli_app/providers.dart";
 
@@ -65,16 +65,6 @@ void main() {
     expect((await app.savedMeta(draft.chatId!)).model, isNull);
   });
 
-  test("running commands inherits the app's until the chat sets it", () async {
-    final draft = await open();
-    expect(scope(draft).own(SettingKeys.approveMode), isNull);
-    expect(scope(draft).parent, isNotNull);
-
-    await scope(draft).write(SettingKeys.approveMode, ApproveMode.never);
-    await editor().save(draft);
-    expect((await app.savedMeta(draft.chatId!)).approveMode, ApproveMode.never);
-  });
-
   test("every change marks the draft edited, and Save clears it", () async {
     final draft = await open();
     var heard = 0;
@@ -97,15 +87,29 @@ void main() {
     expect(state.tempTtlExpiresAt, isNotNull);
   });
 
-  test("a new chat's draft is a copy of what it was handed", () {
+  test("a new chat's draft is a copy of what it was handed, on the device it "
+      "will be made on", () async {
+    await app.seedDeviceSettings("d1", {
+      SettingKeys.reasoningEffort: ReasoningEffort.high,
+    });
     final initial = ChatMeta();
-    final draft = ChatSettingsDraft.newChat(initial);
-    scopeAt(
-      ContainerReader(app.container),
-      draft.at,
-    ).write(SettingKeys.sandbox, false);
-    expect(draft.meta.sandbox, isFalse);
-    expect(initial.sandbox, isNull);
+    final draft = ChatSettingsDraft.newChat(
+      initial,
+      origin: SettingsOrigin.device("d1"),
+    );
+    final at = scopeAt(ContainerReader(app.container), draft.at);
+    expect(at.origin, SettingsOrigin.device("d1"));
+    expect(at.resolve(SettingKeys.reasoningEffort), ReasoningEffort.high);
+
+    // What the page changes is the meta that device is asked to make the
+    // chat with; nothing of this device's moves.
+    await at.write(SettingKeys.memoryOff, true);
+    expect(draft.meta.memoryOff, isTrue);
+    expect(initial.memoryOff, isNull);
+    expect(
+      app.container.read(appSettingsProvider).reasoningEffort,
+      ReasoningEffort.auto,
+    );
   });
 
   test("a chat with no state to read loads, and is deleted", () async {

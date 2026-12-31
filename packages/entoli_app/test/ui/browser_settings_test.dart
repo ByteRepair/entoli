@@ -6,7 +6,7 @@ import "package:flutter_test/flutter_test.dart";
 import "package:path/path.dart" as p;
 import "package:entoli_browser/entoli_browser.dart";
 import "package:entoli_core/model/agent_browser.dart";
-import "package:entoli_core/model/app_settings.dart";
+import "package:entoli_core/model/settings/origin.dart";
 import "package:entoli_app/providers.dart";
 import "package:entoli_app/ui/settings/settings_category.dart";
 
@@ -23,7 +23,8 @@ void main() {
       "browser", (tester) async {
     app = TestApp.create(
       browser: (config) => WebViewBrowser(
-        picked: () => AppSettings.load(config).agentBrowser,
+        picked: () =>
+            settingsIn(config).appAt(SettingsOrigin.here).agentBrowser,
         embedded: HeliumDownload(p.join(config.dataDir, "browser")),
         webViews: const MethodChannel("agent_chat/browser"),
       ),
@@ -44,12 +45,16 @@ void main() {
 
     await tester.tap(find.text("Let the agent use a browser"));
     await tester.pumpAndSettle();
+    // The switch is a write to the document; what reads the file sees it once
+    // it is saved.
+    await settleIo(tester);
     expect(browser.configured, isFalse);
     // Off is written, since unset is on.
     expect(app.container.read(appSettingsProvider).agentBrowser, browserOffId);
 
     await tester.tap(find.text("Let the agent use a browser"));
     await tester.pumpAndSettle();
+    await settleIo(tester);
     expect(browser.configured, isTrue);
   });
 
@@ -58,7 +63,8 @@ void main() {
       browser: (config) => DesktopBrowser(
         browserDir: p.join(config.dataDir, "browser"),
         picked: () => Platform.resolvedExecutable,
-        visible: () => AppSettings.load(config).agentBrowserVisible,
+        visible: () =>
+            settingsIn(config).appAt(SettingsOrigin.here).agentBrowserVisible,
         environment: () => const {},
         embedded: HeliumDownload(p.join(config.dataDir, "browser")),
       ),
@@ -76,6 +82,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text("30 minutes").last);
     await tester.pumpAndSettle();
+    // The pick is a write to the document; the notifier follows it once the
+    // file is saved.
+    await settleIo(tester);
     expect(
       app.container.read(appSettingsProvider).agentBrowserIdle,
       BrowserIdle.thirtyMinutes,

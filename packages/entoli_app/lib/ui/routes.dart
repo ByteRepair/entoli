@@ -1,5 +1,6 @@
 import "package:flutter/material.dart";
 
+import "settings/paired_device_settings_page.dart";
 import "settings/settings_category.dart";
 import "settings/settings_page.dart";
 import "settings/welcome_page.dart";
@@ -21,6 +22,13 @@ Route<void>? appRoute(RouteSettings settings) => switch (settings.name) {
   welcomeRoute => MaterialPageRoute(
     settings: settings,
     builder: (_) => const WelcomePage(replay: true),
+  ),
+  pairedDeviceSettingsRoute => MaterialPageRoute(
+    settings: settings,
+    builder: (_) {
+      final args = settings.arguments! as PairedDeviceSettingsArgs;
+      return PairedDeviceSettingsPage(deviceId: args.deviceId, name: args.name);
+    },
   ),
   _ => null,
 };

@@ -8,8 +8,8 @@ import "../../model/cards/skill_card.dart";
 import "../../model/builtin_project.dart" show omadaBaseProject;
 import "../../model/models.dart";
 import "../../model/project.dart" show defaultProjectDir, omadaFor;
-import "../../model/project_settings.dart";
 import "../../model/prompt_library.dart";
+import "../../model/settings/settings_repo.dart";
 import "../../model/skill_listing.dart";
 import "../../model/bundled_skill_data.dart";
 import "skill_validate.dart";
@@ -19,16 +19,17 @@ import "skill_validate.dart";
 /// order is the precedence.
 List<String> promptTiers({
   required String? project,
-  required AppConfig? config,
-}) => tiersFor(
-  project,
-  omada: omadaFor(
-    project,
-    projectOmada: config == null
-        ? false
-        : ProjectSettings.load(config, project: project).omada,
-  ),
-);
+  required SettingsRepo? settings,
+}) => [
+  defaultProjectDir,
+  if (omadaFor(
+        project,
+        projectOmada: settings?.project(project).omada ?? false,
+      ) &&
+      omadaBaseProject != project)
+    omadaBaseProject,
+  if (project != null && project != defaultProjectDir) project,
+];
 
 /// Where [project]'s prompts are read from on disk, every tier's. Nothing but
 /// the app writes them, so this is what launch locks read-only and what a
@@ -37,8 +38,9 @@ List<String> promptTiers({
 List<({String path, bool executable})> promptDirsOf(
   AppConfig config, {
   String? project,
+  required SettingsRepo settings,
 }) => [
-  for (final tier in promptTiers(project: project, config: config)) ...[
+  for (final tier in promptTiers(project: project, settings: settings)) ...[
     (path: config.bundledSkillsDir(project: tier), executable: true),
     (
       path: config.promptsDir(CompletionKind.skill, project: tier),
@@ -51,11 +53,23 @@ List<({String path, bool executable})> promptDirsOf(
   ],
 ];
 
-List<String> tiersFor(String? project, {required bool omada}) => [
-  defaultProjectDir,
-  if (omada && omadaBaseProject != project) omadaBaseProject,
-  if (project != null && project != defaultProjectDir) project,
-];
+/// A source layered over the default set, tier by tier.
+abstract class _TieredPrompts implements PromptSource {
+  _TieredPrompts({this.project, this.settings});
+
+  /// The project whose overrides are layered on top of the default set. Null is
+  /// the default project, the way it is everywhere else a project is named.
+  final String? project;
+
+  /// Where the project's Omada setting is read from; null reads it as off.
+  final SettingsRepo? settings;
+
+  /// The tiers this source serves, resolved once per source.
+  late final List<String> _tiers = promptTiers(
+    project: project,
+    settings: settings,
+  );
+}
 
 /// The presets, embedded in code at build time by `tool/gen_bundled_skills.dart`.
 /// The library reads from the const list, not the asset bundle; the disk copy
@@ -66,23 +80,13 @@ List<String> tiersFor(String? project, {required bool omada}) => [
 /// the base set every project inherits, and another project's override a
 /// same-named default one for that project alone. See "Skills and agents" in
 /// `packages/entoli_core/lib/model/AGENTS.md`.
-class BundledPrompts implements PromptSource {
+class BundledPrompts extends _TieredPrompts {
   // Not const: the tiers resolve off the config at first use.
-  BundledPrompts({this.config, this.project});
+  BundledPrompts({this.config, super.project, super.settings});
 
   /// Whose filesystem the bundled skills' base directories are written to.
   /// Null loads no skills: a test exercising the agent half alone.
   final AppConfig? config;
-
-  /// The project whose overrides are layered on top of the default set. Null is
-  /// the default project, the way it is everywhere else a project is named.
-  final String? project;
-
-  /// The tiers this source serves, resolved once per source.
-  late final List<String> _tiers = promptTiers(
-    project: project,
-    config: config,
-  );
 
   @override
   Future<List<PromptDocument>> load(CompletionKind kind) async {
@@ -161,22 +165,11 @@ class BundledPrompts implements PromptSource {
 
 /// Whatever the user has put in a project's `skills/` and `agents/`
 /// directories, layered over the default set.
-class DirectoryPrompts implements PromptSource {
+class DirectoryPrompts extends _TieredPrompts {
   // Not const, for the same reason [BundledPrompts] is not.
-  DirectoryPrompts(this.config, {this.project});
+  DirectoryPrompts(this.config, {super.project, super.settings});
 
   final AppConfig config;
-
-  /// The project whose overrides are layered on top of the default set. Null is
-  /// the default project, the way it is everywhere else a project is named.
-  final String? project;
-
-  /// The tiers this source serves, resolved once — see
-  /// [BundledPrompts._tiers].
-  late final List<String> _tiers = promptTiers(
-    project: project,
-    config: config,
-  );
 
   @override
   Future<List<PromptDocument>> load(CompletionKind kind) async {

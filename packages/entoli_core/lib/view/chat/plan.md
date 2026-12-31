@@ -15,7 +15,8 @@ to the file leaves what was presented as it was; the card's button opens
 `PlanPage` for the plan as it stands now. The bar carries a checklist button
 beside the running-turn spinner for as long as the chat has a plan, opening
 the same `PlanPage` (`plan_page.dart`), the same list (`PlanTaskList`) with a
-progress bar over it. It opens in a drawer over the chat, as the chat's
+progress bar over it; on a compact bar that button is a labelled item in the
+bar's menu instead. It opens in a drawer over the chat, as the chat's
 settings do, and as a page when narrow.
 
 The page and the bar button read `PLAN.md` off the chat's workspace through the

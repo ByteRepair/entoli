@@ -15,7 +15,7 @@ import "../harness.dart";
 
 /// The first entry in each catalog, named once so the assertions below read as
 /// being about a download rather than about which model it is.
-final tiny = recognitionModels.first;
+final tiny = tinyAsrPacks.first;
 final aVoice = speechModels.first;
 
 /// What both catalogs get from `Downloads`, asserted through each of them.
@@ -38,7 +38,7 @@ void main() {
       await settleIo(tester);
 
       expect(lastNotice()?.label, tiny.name);
-      expect(lastNotice()?.total, tiny.bytes);
+      expect(lastNotice()?.total, tiny.bytes + tinyAsrLid.bytes);
 
       // Where there are several, the count is in the catalog's own words,
       // and the total is the pair of them.
@@ -47,7 +47,28 @@ void main() {
       await settleIo(tester);
 
       expect(lastNotice()?.label, "2 models");
-      expect(lastNotice()?.total, tiny.bytes + aVoice.bytes);
+      expect(lastNotice()?.total, tiny.bytes + tinyAsrLid.bytes + aVoice.bytes);
+    });
+
+    testWidgets("the shared tinylid is fetched once, with the first pack", (
+      tester,
+    ) async {
+      app = TestApp.create();
+      await app.pump(tester, const SizedBox());
+      final downloads = app.container.read(modelDownloadsProvider.notifier);
+      final lid = tinyAsrLid.bytes;
+      expect(downloads.begin(voice(tiny))!.bytes, tiny.bytes + lid);
+
+      downloads.install(voice(tiny));
+      await settleIo(tester);
+      expect(
+        app.container.read(installedVoiceModelsProvider),
+        contains(tinyAsrModelId),
+      );
+
+      // The lid is on disk now: the next pack counts only itself.
+      final second = tinyAsrPacks[1];
+      expect(downloads.begin(voice(second))!.bytes, second.bytes);
     });
 
     testWidgets("says systems rather than models for the other catalog", (

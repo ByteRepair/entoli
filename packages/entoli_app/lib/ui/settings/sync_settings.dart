@@ -158,7 +158,7 @@ class _IcloudRow extends OneSettingRow<bool> {
 
   @override
   bool supported(SettingReader reader) =>
-      reader.watch(syncHubProvider).cloud != null;
+      super.supported(reader) && reader.watch(syncHubProvider).cloud != null;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => ScopedSwitch(
