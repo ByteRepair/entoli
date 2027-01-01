@@ -55,18 +55,20 @@ class TurnSurface extends StatefulWidget {
 }
 
 class _TurnSurfaceState extends State<TurnSurface> {
-  _Strip? _open = _Strip.waiting;
-
-  @override
-  void initState() {
-    super.initState();
-    if (widget.keyboardUp) _open = null;
-  }
+  late _Strip? _open = widget.keyboardUp ? null : _Strip.waiting;
 
   @override
   void didUpdateWidget(TurnSurface old) {
     super.didUpdateWidget(old);
-    if (widget.keyboardUp && !old.keyboardUp) _open = null;
+    if (widget.view.chat?.state.id != old.view.chat?.state.id) {
+      _open = widget.keyboardUp ? null : _Strip.waiting;
+    } else if (widget.keyboardUp && !old.keyboardUp) {
+      _open = null;
+    } else if (_open == _Strip.todo &&
+        (widget.view.chat?.todos?.isEmpty ?? true)) {
+      // The list it named went.
+      _open = null;
+    }
   }
 
   void _toggle(_Strip strip) =>
@@ -78,6 +80,7 @@ class _TurnSurfaceState extends State<TurnSurface> {
     final notifier = widget.notifier;
     final chat = view.chat;
     final surface = TurnSurfaceModel(view);
+    final todos = chat?.todos;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -119,7 +122,7 @@ class _TurnSurfaceState extends State<TurnSurface> {
           onRemove: notifier.removeSay,
         ),
         TodoStrip(
-          list: chat?.todos,
+          list: todos,
           open: _open == _Strip.todo,
           onToggle: () => _toggle(_Strip.todo),
         ),

@@ -67,7 +67,7 @@ class WaitingTray extends StatelessWidget {
       open: open,
       onToggle: onToggle,
       rowHeight: math.max(
-        ActionIcon.height,
+        _actionHeight(theme),
         stripLineHeight(context, theme.textTheme.bodyMedium),
       ),
       chevronLabel: open
@@ -90,16 +90,24 @@ class WaitingTray extends StatelessWidget {
         ],
         const SizedBox(width: 16),
       ],
-      body: (context) => Padding(
-        padding: const EdgeInsets.only(left: 12, bottom: 2),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [for (final group in groups) ...group.build(context)],
-        ),
+      bodyPadding: const EdgeInsets.only(left: 12, bottom: 2),
+      body: (context) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [for (final group in groups) ...group.build(context)],
       ),
     );
   }
+}
+
+/// The height an [ActionIcon] comes out at in a row: its own height, trimmed
+/// by the compact density, and floored by the platform's tap target.
+double _actionHeight(ThemeData theme) {
+  final target = theme.materialTapTargetSize == MaterialTapTargetSize.padded
+      ? kMinInteractiveDimension
+      : 0.0;
+  return math.max(ActionIcon.height, target) +
+      VisualDensity.compact.baseSizeAdjustment.dy;
 }
 
 /// One thing a row offers beside taking the say back or removing it.

@@ -93,6 +93,27 @@ void main() {
     expect(find.text("Task 19").hitTestable(), findsOneWidget);
   });
 
+  testWidgets("six tasks fit without scrolling", (tester) async {
+    final app = TestApp.create();
+    addTearDown(app.dispose);
+    final six = TodoList([
+      for (var i = 0; i < stripBodyRows; i++)
+        TodoItem("Task $i", TodoStatus.pending),
+    ]);
+    await app.pump(tester, _TodoHost(six));
+    await tester.tap(find.byIcon(Icons.expand_more));
+    await tester.pumpAndSettle();
+
+    final scrollable = tester.state<ScrollableState>(
+      find.descendant(
+        of: find.byType(TodoStrip),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    expect(scrollable.position.maxScrollExtent, 0);
+    expect(find.text("Task 5").hitTestable(), findsOneWidget);
+  });
+
   testWidgets("no list draws nothing", (tester) async {
     final app = TestApp.create();
     addTearDown(app.dispose);

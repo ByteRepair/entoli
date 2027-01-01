@@ -67,10 +67,8 @@ class TodoStrip extends StatelessWidget {
           ),
         ),
       ],
-      body: (_) => Padding(
-        padding: const EdgeInsets.only(bottom: 6),
-        child: _TodoChecklist(list: list),
-      ),
+      bodyPadding: const EdgeInsets.only(bottom: 6),
+      body: (_) => _TodoChecklist(list: list),
     );
   }
 }

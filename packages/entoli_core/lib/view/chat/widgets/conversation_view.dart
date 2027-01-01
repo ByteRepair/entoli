@@ -31,9 +31,8 @@ import "transcript_row.dart";
 /// column stays centred. Where it has less, [narrowSide] is laid over the
 /// column instead.
 ///
-/// [bottom] takes at most all but [minConversationShare] of the height, the
-/// conversation keeping the rest however tall what stands above the composer
-/// grows.
+/// [bottom] is held to at most the height of the column, so what scrolls inside
+/// it has a ceiling to measure against.
 class ReadableColumn extends StatelessWidget {
   const ReadableColumn({
     super.key,
@@ -55,9 +54,6 @@ class ReadableColumn extends StatelessWidget {
   /// Between the column's edge and [side].
   static const _sideGap = 16.0;
 
-  /// The share of the height the conversation keeps for itself.
-  static const minConversationShare = 0.25;
-
   @override
   Widget build(BuildContext context) => Column(
     children: [
@@ -73,8 +69,7 @@ class ReadableColumn extends StatelessWidget {
                     Expanded(child: child),
                     ConstrainedBox(
                       constraints: BoxConstraints(
-                        maxHeight:
-                            constraints.maxHeight * (1 - minConversationShare),
+                        maxHeight: constraints.maxHeight,
                       ),
                       child: bottom,
                     ),

@@ -15,6 +15,7 @@ import "../../app/voice/voice_models.dart" show speechReadyProvider;
 import "package:entoli_core/view/fonts.dart";
 import "package:entoli_core/view/theme.dart";
 import "../selection.dart";
+import "../focus_follows_keyboard.dart";
 import "../voice/read_aloud.dart";
 import "../widgets/app_mark.dart";
 import "../widgets/chip_row.dart";
@@ -46,6 +47,7 @@ import "package:entoli_core/transcript/find.dart";
 import "package:entoli_core/transcript/transcript.dart";
 import "package:entoli_core/model/formatting.dart" show formatRemaining;
 import "widgets/composer.dart";
+import "widgets/composer_column.dart";
 import "widgets/turn_surface.dart";
 import "widgets/composer_controller.dart";
 import "widgets/find_bar.dart";
@@ -532,10 +534,6 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
 
   final _railDrawer = EdgeDrawerController();
 
-  /// The strips above the composer, scrolled as one when they outgrow
-  /// `ReadableColumn`'s cap.
-  final _surfaceScroll = ScrollController();
-
   /// The chat already asked about, so a rebuild does not prompt again.
   String? _expiryChecked;
 
@@ -570,7 +568,6 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
   @override
   void dispose() {
     _railDrawer.dispose();
-    _surfaceScroll.dispose();
     _memoryNotes?.cancel();
     super.dispose();
   }
@@ -875,34 +872,17 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
 
   /// What the turn is doing, above whatever stands in the composer's slot: an
   /// approval, a waiting question or what is running stays in reach there.
-  /// The strips scroll as one when they and [below] outgrow the height
-  /// `ReadableColumn` allows them, [below] staying pinned under them.
-  Widget _over(ChatViewState view, TurnDriver driver, Widget below) {
-    // Read above the Scaffold, which takes the bottom inset out of what it
-    // lays out.
-    final keyboardUp = MediaQuery.viewInsetsOf(context).bottom > 0;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Flexible(
-          child: Scrollbar(
-            controller: _surfaceScroll,
-            child: SingleChildScrollView(
-              controller: _surfaceScroll,
-              primary: false,
-              child: TurnSurface(
-                view: view,
-                notifier: driver,
-                onWithdrawn: _model.restore,
-                keyboardUp: keyboardUp,
-              ),
-            ),
-          ),
+  Widget _over(ChatViewState view, TurnDriver driver, Widget below) =>
+      ComposerColumn(
+        key: ValueKey(view.chat?.state.id),
+        surface: TurnSurface(
+          view: view,
+          notifier: driver,
+          onWithdrawn: _model.restore,
+          keyboardUp: KeyboardUp.of(context),
         ),
-        below,
-      ],
-    );
-  }
+        composer: below,
+      );
 
   /// The find bar in the composer's slot, with the turn's surface over it
   /// where the composer would have had one.

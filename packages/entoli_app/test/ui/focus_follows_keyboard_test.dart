@@ -1,5 +1,6 @@
 import "package:flutter/material.dart";
 import "package:flutter_test/flutter_test.dart";
+import "package:entoli_app/ui/focus_follows_keyboard.dart";
 
 import "../harness.dart";
 
@@ -30,6 +31,26 @@ void main() {
 
     expect(holdsCaret(tester, field), isFalse);
     expect(tester.testTextInput.isVisible, isFalse);
+  });
+
+  testWidgets("a page under a Scaffold is told when the keyboard is up", (
+    tester,
+  ) async {
+    await app.pump(
+      tester,
+      Scaffold(
+        body: Builder(
+          builder: (context) => Text("keyboard ${KeyboardUp.of(context)}"),
+        ),
+      ),
+    );
+    expect(find.text("keyboard false"), findsOneWidget);
+
+    await softKeyboard(tester, up: true);
+    expect(find.text("keyboard true"), findsOneWidget);
+
+    await softKeyboard(tester, up: false);
+    expect(find.text("keyboard false"), findsOneWidget);
   });
 
   testWidgets("a field the keyboard was never up for is left alone", (

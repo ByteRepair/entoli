@@ -8,11 +8,18 @@ import "package:entoli_core/model/room/room_state.dart";
 import "package:entoli_core/model/todo.dart" show todoToolName;
 import "package:entoli_core/transcript/turn_driver.dart";
 import "package:entoli_core/view/chat/widgets/conversation_view.dart";
-import "package:entoli_app/ui/chat/chat_page.dart";
+import "package:entoli_app/ui/chat/widgets/capped_scroll.dart";
+import "package:entoli_app/ui/chat/widgets/composer_column.dart";
 import "package:entoli_app/ui/chat/widgets/turn_surface.dart";
 
 import "../fakes.dart";
 import "../harness.dart";
+
+const _todos = [
+  {"content": "Read the parser", "status": "completed"},
+  {"content": "Fix the header", "status": "in_progress"},
+  {"content": "Run the tests", "status": "pending"},
+];
 
 class _Driver implements TurnDriver {
   @override
@@ -31,13 +38,7 @@ Message _todoReply() => Message(
       toolCall: ToolCall(
         id: "c-todo",
         name: todoToolName,
-        argumentsJson: jsonEncode({
-          "todos": [
-            {"content": "Read the parser", "status": "completed"},
-            {"content": "Fix the header", "status": "in_progress"},
-            {"content": "Run the tests", "status": "pending"},
-          ],
-        }),
+        argumentsJson: jsonEncode({"todos": _todos}),
       ),
     ),
     const ToolResultPart(
@@ -142,13 +143,7 @@ void main() {
         ToolCall(
           id: "c-todo",
           name: todoToolName,
-          argumentsJson: jsonEncode({
-            "todos": [
-              {"content": "Read the parser", "status": "completed"},
-              {"content": "Fix the header", "status": "in_progress"},
-              {"content": "Run the tests", "status": "pending"},
-            ],
-          }),
+          argumentsJson: jsonEncode({"todos": _todos}),
         ),
       ),
       until: find.text("1/3  "),
@@ -167,7 +162,7 @@ void main() {
     expect(find.text("Read the parser"), findsNothing);
   });
 
-  testWidgets("the bottom takes at most all but a quarter of the height", (
+  testWidgets("the bottom leaves a quarter for the conversation", (
     tester,
   ) async {
     useWindow(tester, const Size(400, 500));
@@ -175,18 +170,9 @@ void main() {
       MaterialApp(
         home: Scaffold(
           body: ReadableColumn(
-            bottom: Column(
-              key: const Key("bottom"),
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Flexible(
-                  child: SingleChildScrollView(
-                    primary: false,
-                    child: SizedBox(height: 2000, child: Text("strips")),
-                  ),
-                ),
-                const SizedBox(height: 100, child: Text("composer")),
-              ],
+            bottom: const ComposerColumn(
+              surface: SizedBox(height: 2000, child: Text("strips")),
+              composer: SizedBox(height: 100, child: Text("composer")),
             ),
             child: const SizedBox.expand(key: Key("conversation")),
           ),
@@ -197,12 +183,43 @@ void main() {
     final height = tester.getSize(find.byType(ReadableColumn)).height;
     expect(
       tester.getSize(find.byKey(const Key("conversation"))).height,
-      closeTo(height * ReadableColumn.minConversationShare, 0.5),
+      closeTo(height * ComposerColumn.conversationShare, 0.5),
     );
     expect(
-      tester.getSize(find.byKey(const Key("bottom"))).height,
-      closeTo(height * (1 - ReadableColumn.minConversationShare), 0.5),
+      tester.getSize(find.byType(ComposerColumn)).height,
+      closeTo(height * (1 - ComposerColumn.conversationShare), 0.5),
     );
     expect(find.text("composer"), findsOneWidget);
   });
+
+  testWidgets(
+    "a composer taller than the share still fits, the strips scroll",
+    (tester) async {
+      useWindow(tester, const Size(400, 500));
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ReadableColumn(
+              bottom: const ComposerColumn(
+                surface: SizedBox(height: 2000, child: Text("strips")),
+                composer: SizedBox(height: 450, child: Text("composer")),
+              ),
+              child: const SizedBox.expand(key: Key("conversation")),
+            ),
+          ),
+        ),
+      );
+
+      expect(tester.takeException(), isNull);
+      expect(
+        tester.getSize(find.byType(CappedScroll)).height,
+        closeTo(50, 0.5),
+      );
+      expect(
+        tester.getSize(find.byKey(const Key("conversation"))).height,
+        closeTo(0, 0.5),
+      );
+      expect(find.text("composer"), findsOneWidget);
+    },
+  );
 }

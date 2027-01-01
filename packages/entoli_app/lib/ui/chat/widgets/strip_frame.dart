@@ -1,6 +1,7 @@
 import "package:entoli_core/view/widgets/unfold.dart";
 import "package:flutter/material.dart";
 
+import "capped_scroll.dart";
 import "strip_surface.dart";
 
 /// How many rows an unfolded strip's body shows before scrolling the rest.
@@ -20,6 +21,7 @@ class StripFrame extends StatelessWidget {
     required this.body,
     required this.chevronLabel,
     required this.rowHeight,
+    this.bodyPadding = EdgeInsets.zero,
   });
 
   final bool open;
@@ -36,6 +38,9 @@ class StripFrame extends StatelessWidget {
 
   /// How tall one row of the body stands, text scaling included.
   final double rowHeight;
+
+  /// The margin around the body, outside the rows the cap counts.
+  final EdgeInsets bodyPadding;
 
   @override
   Widget build(BuildContext context) {
@@ -66,9 +71,12 @@ class StripFrame extends StatelessWidget {
           ),
           Unfold(
             open: open,
-            builder: (context) => _StripBody(
-              maxHeight: rowHeight * stripBodyRows,
-              child: body(context),
+            builder: (context) => Padding(
+              padding: bodyPadding,
+              child: CappedScroll(
+                maxHeight: rowHeight * stripBodyRows,
+                child: body(context),
+              ),
             ),
           ),
         ],
@@ -89,39 +97,4 @@ double stripLineHeight(BuildContext context, TextStyle? style) {
   final height = painter.height;
   painter.dispose();
   return height;
-}
-
-/// A strip's unfolded body, held to [maxHeight] so what does not fit scrolls
-/// in place.
-class _StripBody extends StatefulWidget {
-  const _StripBody({required this.maxHeight, required this.child});
-
-  final double maxHeight;
-  final Widget child;
-
-  @override
-  State<_StripBody> createState() => _StripBodyState();
-}
-
-class _StripBodyState extends State<_StripBody> {
-  final _scroll = ScrollController();
-
-  @override
-  void dispose() {
-    _scroll.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => ConstrainedBox(
-    constraints: BoxConstraints(maxHeight: widget.maxHeight),
-    child: Scrollbar(
-      controller: _scroll,
-      child: SingleChildScrollView(
-        controller: _scroll,
-        primary: false,
-        child: widget.child,
-      ),
-    ),
-  );
 }

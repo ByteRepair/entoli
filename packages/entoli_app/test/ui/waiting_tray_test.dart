@@ -3,7 +3,6 @@ import "package:flutter_test/flutter_test.dart";
 import "package:entoli_app/ui/chat/widgets/strip_frame.dart";
 import "package:entoli_app/ui/chat/widgets/waiting_tray.dart";
 import "package:entoli_core/model/models.dart";
-import "package:entoli_core/view/widgets/action_icon.dart";
 
 import "../fakes.dart";
 
@@ -109,9 +108,13 @@ void main() {
       of: find.byType(WaitingTray),
       matching: find.byType(SingleChildScrollView),
     );
+    final row = find
+        .ancestor(of: find.text("say 0"), matching: find.byType(Row))
+        .first;
+    final rowHeight = tester.getSize(row).height;
     expect(
       tester.getSize(body).height,
-      closeTo(stripBodyRows * ActionIcon.height, 0.5),
+      closeTo(stripBodyRows * rowHeight, 0.5),
     );
     expect(find.text("say 11").hitTestable(), findsNothing);
 
