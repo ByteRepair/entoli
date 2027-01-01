@@ -1,11 +1,17 @@
 import "package:entoli_core/view/widgets/unfold.dart";
 import "package:flutter/material.dart";
 
+import "capped_scroll.dart";
 import "strip_surface.dart";
 
+/// How many rows an unfolded strip's body shows before scrolling the rest.
+const stripBodyRows = 6;
+
 /// The frame the strips above the composer share: a header row whose chevron
-/// turns as its body unfolds beneath it ([Unfold]), on a [StripSurface]. See
-/// "The task list, on screen" in `packages/entoli_app/lib/ui/chat/AGENTS.md`.
+/// turns as its body unfolds beneath it ([Unfold]), on a [StripSurface]. The
+/// body shows at most [stripBodyRows] rows of [rowHeight] and scrolls the rest,
+/// so a long list cannot climb the window. See "The task list, on screen" in
+/// `packages/entoli_app/lib/ui/chat/widgets/AGENTS.md`.
 class StripFrame extends StatelessWidget {
   const StripFrame({
     super.key,
@@ -14,6 +20,8 @@ class StripFrame extends StatelessWidget {
     required this.header,
     required this.body,
     required this.chevronLabel,
+    required this.rowHeight,
+    this.bodyPadding = EdgeInsets.zero,
   });
 
   final bool open;
@@ -27,6 +35,12 @@ class StripFrame extends StatelessWidget {
 
   /// Names the chevron for a screen reader, saying what a tap does.
   final String chevronLabel;
+
+  /// How tall one row of the body stands, text scaling included.
+  final double rowHeight;
+
+  /// The margin around the body, outside the rows the cap counts.
+  final EdgeInsets bodyPadding;
 
   @override
   Widget build(BuildContext context) {
@@ -55,9 +69,32 @@ class StripFrame extends StatelessWidget {
               ),
             ),
           ),
-          Unfold(open: open, builder: body),
+          Unfold(
+            open: open,
+            builder: (context) => Padding(
+              padding: bodyPadding,
+              child: CappedScroll(
+                maxHeight: rowHeight * stripBodyRows,
+                child: body(context),
+              ),
+            ),
+          ),
         ],
       ),
     );
   }
+}
+
+/// How tall one line of [style] stands in [context], at the reader's text
+/// size.
+double stripLineHeight(BuildContext context, TextStyle? style) {
+  final painter = TextPainter(
+    text: TextSpan(text: "Ag", style: style),
+    textScaler: MediaQuery.textScalerOf(context),
+    textDirection: Directionality.of(context),
+    maxLines: 1,
+  )..layout();
+  final height = painter.height;
+  painter.dispose();
+  return height;
 }

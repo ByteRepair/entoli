@@ -15,6 +15,7 @@ import "../../app/voice/voice_models.dart" show speechReadyProvider;
 import "package:entoli_core/view/fonts.dart";
 import "package:entoli_core/view/theme.dart";
 import "../selection.dart";
+import "../focus_follows_keyboard.dart";
 import "../voice/read_aloud.dart";
 import "../widgets/app_mark.dart";
 import "../widgets/chip_row.dart";
@@ -46,6 +47,7 @@ import "package:entoli_core/transcript/find.dart";
 import "package:entoli_core/transcript/transcript.dart";
 import "package:entoli_core/model/formatting.dart" show formatRemaining;
 import "widgets/composer.dart";
+import "widgets/composer_column.dart";
 import "widgets/turn_surface.dart";
 import "widgets/composer_controller.dart";
 import "widgets/find_bar.dart";
@@ -870,13 +872,17 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
 
   /// What the turn is doing, above whatever stands in the composer's slot: an
   /// approval, a waiting question or what is running stays in reach there.
-  Widget _over(ChatViewState view, TurnDriver driver, Widget below) => Column(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      TurnSurface(view: view, notifier: driver, onWithdrawn: _model.restore),
-      below,
-    ],
-  );
+  Widget _over(ChatViewState view, TurnDriver driver, Widget below) =>
+      ComposerColumn(
+        key: ValueKey(view.chat?.state.id),
+        surface: TurnSurface(
+          view: view,
+          notifier: driver,
+          onWithdrawn: _model.restore,
+          keyboardUp: KeyboardUp.of(context),
+        ),
+        composer: below,
+      );
 
   /// The find bar in the composer's slot, with the turn's surface over it
   /// where the composer would have had one.

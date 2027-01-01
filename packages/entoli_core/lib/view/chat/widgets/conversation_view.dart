@@ -30,6 +30,9 @@ import "transcript_row.dart";
 /// only where the margin has that much room: it is laid over the margin so the
 /// column stays centred. Where it has less, [narrowSide] is laid over the
 /// column instead.
+///
+/// [bottom] is held to at most the height of the column, so what scrolls inside
+/// it has a ceiling to measure against.
 class ReadableColumn extends StatelessWidget {
   const ReadableColumn({
     super.key,
@@ -64,7 +67,12 @@ class ReadableColumn extends StatelessWidget {
                 child: Column(
                   children: [
                     Expanded(child: child),
-                    bottom,
+                    ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxHeight: constraints.maxHeight,
+                      ),
+                      child: bottom,
+                    ),
                   ],
                 ),
               ),

@@ -88,8 +88,14 @@ away with their message.
 The chat's newest `todo` list shows above the composer beside the goal's row —
 `TodoStrip` — done over total and the core's `TodoWords.headline`, unfolding
 in place to every task. `TodoStrip` and `WaitingTray` draw in `StripFrame`: a
-header row whose chevron turns as its body unfolds (`Unfold`). It stays the
-chat's across turns (`ChatTodos.todos` over
+header row whose chevron turns as its body unfolds (`Unfold`), the body showing
+at most `stripBodyRows` (six) rows before scrolling the rest, its own padding
+outside that count. `TurnSurface` keeps at most one strip's body open: opening
+one folds the other, and the soft keyboard folds whichever is open to its
+header, leaving it folded when it goes. `ComposerColumn` holds the strips above
+the composer: the strips scroll as one when they do not fit, the composer stays
+pinned, and a quarter of the height stays with the conversation. The task list
+stays the chat's across turns (`ChatTodos.todos` over
 `TodoList.latestIn`; see "The task list (the `todo` tool)" in
 `packages/entoli_core/lib/agent/tools/AGENTS.md`): a new prompt leaves it up, as does
 a say queued behind a running turn; it disappears when the list is replaced or

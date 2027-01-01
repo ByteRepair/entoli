@@ -19,16 +19,26 @@ import "todo_strip.dart";
 import "waiting_tray.dart";
 import "work_strip.dart";
 
+/// Which of the strips above the composer has its body unfolded.
+enum _Strip { waiting, todo }
+
 /// Everything a turn puts on screen above whatever is used to answer it. The
 /// question panel is [TurnQuestions], beside this rather than in it: the chat
 /// page draws it in the composer's place, there being nothing useful to type
 /// until it is answered.
-class TurnSurface extends StatelessWidget {
+///
+/// At most one of the strips whose bodies unfold in place is open at a time,
+/// and the soft keyboard folds whichever is open to its header: [keyboardUp] is
+/// read above the `Scaffold`, which removes the bottom inset from what it lays
+/// out. It stays folded when the keyboard goes away; opening it again is the
+/// reader's to do.
+class TurnSurface extends StatefulWidget {
   const TurnSurface({
     super.key,
     required this.view,
     required this.notifier,
     required this.onWithdrawn,
+    required this.keyboardUp,
   });
 
   final ChatViewState view;
@@ -37,10 +47,40 @@ class TurnSurface extends StatelessWidget {
   /// Where a say taken back from the turn goes: the composer it was typed in.
   final ValueChanged<Draft> onWithdrawn;
 
+  /// Whether the soft keyboard is revealed.
+  final bool keyboardUp;
+
+  @override
+  State<TurnSurface> createState() => _TurnSurfaceState();
+}
+
+class _TurnSurfaceState extends State<TurnSurface> {
+  late _Strip? _open = widget.keyboardUp ? null : _Strip.waiting;
+
+  @override
+  void didUpdateWidget(TurnSurface old) {
+    super.didUpdateWidget(old);
+    if (widget.view.chat?.state.id != old.view.chat?.state.id) {
+      _open = widget.keyboardUp ? null : _Strip.waiting;
+    } else if (widget.keyboardUp && !old.keyboardUp) {
+      _open = null;
+    } else if (_open == _Strip.todo &&
+        (widget.view.chat?.todos?.isEmpty ?? true)) {
+      // The list it named went.
+      _open = null;
+    }
+  }
+
+  void _toggle(_Strip strip) =>
+      setState(() => _open = _open == strip ? null : strip);
+
   @override
   Widget build(BuildContext context) {
+    final view = widget.view;
+    final notifier = widget.notifier;
     final chat = view.chat;
     final surface = TurnSurfaceModel(view);
+    final todos = chat?.todos;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -62,6 +102,8 @@ class TurnSurface extends StatelessWidget {
         WaitingTray(
           steering: view.steering,
           queued: view.queued,
+          open: _open == _Strip.waiting,
+          onToggle: () => _toggle(_Strip.waiting),
           onQueue: notifier.queueSteer,
           onSteer: notifier.steerQueued,
           onSteerNow: notifier.steerNow,
@@ -75,11 +117,15 @@ class TurnSurface extends StatelessWidget {
           canEdit: notifier.waitingEditable,
           onWithdraw: (id) async {
             final said = await notifier.withdrawSay(id);
-            if (said != null) onWithdrawn(said);
+            if (said != null) widget.onWithdrawn(said);
           },
           onRemove: notifier.removeSay,
         ),
-        TodoStrip(list: chat?.todos),
+        TodoStrip(
+          list: todos,
+          open: _open == _Strip.todo,
+          onToggle: () => _toggle(_Strip.todo),
+        ),
         if (chat != null) _WorkStrip(chat: chat, onCommand: notifier.send),
       ],
     );

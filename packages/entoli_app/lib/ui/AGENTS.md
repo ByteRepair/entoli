@@ -71,6 +71,11 @@ mechanism that existed only to undo the focus requests going away. It was not:
 the insets are the only report of the keyboard closing there is, and the caret
 came back with them.
 
+Being above every `Scaffold` is why it also publishes the keyboard's state as
+`KeyboardUp`: a page under a `Scaffold` cannot read the inset for itself, so
+what needs it — the strips above the composer folding to make room — reads
+this instead.
+
 What it remembers is a node, rather than asking what holds focus once the insets
 have fallen, because by then focus may have moved — to a pushed route's scope
 when the `+` menu opens, or to a reply's `SelectableText`, which is a read-only
