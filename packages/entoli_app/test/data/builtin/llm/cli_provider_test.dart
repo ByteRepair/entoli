@@ -9,6 +9,7 @@ import "package:entoli_core/agent/llm/llm_client.dart";
 import "package:entoli_app/data/builtin/llm/mcp_tool_bridge.dart";
 import "package:entoli_app/data/builtin/llm/providers/cli_sign_in.dart";
 import "package:entoli_app/data/builtin/llm/providers/presets.dart";
+import "package:entoli_core/model/default_models.dart";
 import "package:entoli_core/model/llm_provider.dart";
 import "package:entoli_core/model/shell.dart" show guestHome, guestPath;
 import "package:entoli_core/model/model_registry.dart";
@@ -1055,6 +1056,91 @@ void main() {
         ),
       );
     });
+
+    /// Answers the handshake and the `model/list` that follows it.
+    Future<Map<String, dynamic>> listed(
+      _FakeProcess process, {
+      required Map<String, dynamic> answer,
+    }) async {
+      final init = await request(process, "initialize");
+      process.say({"id": init["id"], "result": {}});
+      await request(process, "initialized");
+      final list = await request(process, "model/list");
+      process.say({"id": list["id"], "result": answer});
+      return list;
+    }
+
+    test("reads the plan's models and default from model/list", () async {
+      final listing = provider.describeModels(null);
+      final ask = provider.askDefaultModels(null);
+      final process = await launch.started.next;
+      final list = await listed(
+        process,
+        answer: {
+          "data": [
+            _codexModel("gpt-6-luna", "GPT-6-Luna", isDefault: true),
+            _codexModel("gpt-5.6-luna", "GPT-5.6-Luna"),
+          ],
+        },
+      );
+
+      expect(list["params"], containsPair("includeHidden", false));
+      // One app-server between the listing and the default asked beside it.
+      expect(launch.calls, 1);
+      expect((await listing).map((m) => m.id), ["gpt-6-luna", "gpt-5.6-luna"]);
+      expect(await ask, const ModelDefaults(chat: "gpt-6-luna"));
+      await process.inputClosed;
+    });
+
+    test(
+      "follows the cursor to the last page, leaving out hidden ones",
+      () async {
+        final listing = provider.describeModels(null);
+        final process = await launch.started.next;
+        await listed(
+          process,
+          answer: {
+            "data": [
+              _codexModel("gpt-6.2-sol", "GPT-6.2-Sol"),
+              _codexModel("gpt-6-luna", "GPT-6-Luna", hidden: true),
+            ],
+            "nextCursor": "c1",
+          },
+        );
+        final more = await request(process, "model/list");
+        expect(more["params"], containsPair("cursor", "c1"));
+        process.say({
+          "id": more["id"],
+          "result": {
+            "data": [_codexModel("gpt-6.2-astra", "GPT-6.2-Astra")],
+          },
+        });
+
+        expect((await listing).map((m) => m.id), [
+          "gpt-6.2-sol",
+          "gpt-6.2-astra",
+        ]);
+        await process.inputClosed;
+      },
+    );
+
+    test(
+      "an app-server that will not list leaves the preset's default",
+      () async {
+        final ask = provider.askDefaultModels(null);
+        final process = await launch.started.next;
+        final init = await request(process, "initialize");
+        process.say({"id": init["id"], "result": {}});
+        await request(process, "initialized");
+        final list = await request(process, "model/list");
+        process.say({
+          "id": list["id"],
+          "error": {"code": -32600, "message": "not signed in"},
+        });
+
+        expect(await ask, isNull);
+      },
+    );
 
     test("names the MCP servers a config declares, each once", () {
       expect(
@@ -2267,3 +2353,23 @@ class _Guest extends LinuxCliGuest {
     );
   }
 }
+
+/// A model as `model/list` describes one.
+Map<String, dynamic> _codexModel(
+  String id,
+  String name, {
+  bool isDefault = false,
+  bool hidden = false,
+}) => {
+  "id": id,
+  "model": id,
+  "displayName": name,
+  "description": "",
+  "hidden": hidden,
+  "isDefault": isDefault,
+  "defaultReasoningEffort": "medium",
+  "supportedReasoningEfforts": [
+    {"reasoningEffort": "medium", "description": ""},
+  ],
+  "inputModalities": ["text", "image"],
+};
