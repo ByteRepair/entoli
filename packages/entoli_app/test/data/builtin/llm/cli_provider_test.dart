@@ -1580,7 +1580,11 @@ void main() {
       );
       final ids = [for (final m in provider.models(ModelCatalog.current)) m.id];
       expect(ids.first, "claude-opus-5");
-      expect(ids, containsAll(["opus", "sonnet", "haiku"]));
+      expect(ids, containsAll(["default", "opus", "sonnet", "haiku"]));
+
+      // A new chat runs the CLI's own alias, so the plan decides the model:
+      // Opus on Pro, Max and Team.
+      expect(ClaudeCliProvider.preset.defaultModelId, "default");
 
       // A CLI entry synced onto an Android build with no proot has no
       // program to run there.
