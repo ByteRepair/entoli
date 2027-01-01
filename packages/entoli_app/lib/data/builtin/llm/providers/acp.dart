@@ -2,8 +2,11 @@ import "dart:async";
 import "dart:convert";
 
 import "package:entoli_core/model/log.dart";
+import "package:http/http.dart" as http;
 import "package:entoli_core/agent/llm/llm_client.dart";
 import "package:entoli_core/agent/llm/openai_client.dart" show inlineText;
+import "package:entoli_core/model/default_models.dart";
+import "package:entoli_core/model/server_model.dart";
 
 import "../../../random_token.dart";
 import "../mcp_tool_bridge.dart";
@@ -45,6 +48,46 @@ abstract class AcpProvider extends CliProvider {
   /// so [signedIn] asks over the protocol instead.
   @override
   List<String> get statusArguments => const [];
+
+  /// One session opened for the models and the default asked together, so
+  /// one program answers both.
+  static final _asking = <String, Future<List<AcpOffer>?>>{};
+
+  Future<List<AcpOffer>?> _offers() =>
+      _asking[id] ??= AcpSession.offers(this).whenComplete(() {
+        // Not `=> _asking.remove(id)`: that hands back this same future.
+        _asking.remove(id);
+      });
+
+  /// What the account's plan may pick, by `session/new`; the subclass's
+  /// `knownModels` where the program names none.
+  @override
+  Future<List<ServerModel>> describeModels(
+    String? apiKey, {
+    http.Client? httpClient,
+  }) async {
+    final offers = await _offers();
+    if (offers == null || offers.isEmpty) {
+      return super.describeModels(apiKey, httpClient: httpClient);
+    }
+    return [
+      for (final offer in offers)
+        ServerModel(offer.id, name: offer.name, talks: true),
+    ];
+  }
+
+  /// The model the session starts on, which is the one the plan gets by
+  /// default. Null, keeping the preset's, where the program names none.
+  @override
+  Future<ModelDefaults?> askDefaultModels(
+    String? apiKey, {
+    http.Client? httpClient,
+  }) async {
+    for (final offer in await _offers() ?? const <AcpOffer>[]) {
+      if (offer.isCurrent) return ModelDefaults(chat: offer.id);
+    }
+    return null;
+  }
 
   /// Whether a session opens: an agent that is not signed in refuses
   /// `session/new` with `auth_required`.
@@ -117,6 +160,16 @@ class AcpRefused extends LlmException {
   bool get unauthorized => code == _authRequired;
 }
 
+/// A model an ACP agent offers in `session/new`, and whether the session
+/// starts on it — the plan's default.
+class AcpOffer {
+  const AcpOffer(this.id, {this.name, this.isCurrent = false});
+
+  final String id;
+  final String? name;
+  final bool isCurrent;
+}
+
 /// One ACP agent and the one session it holds.
 ///
 /// A prompt turn runs from `session/prompt` to its response, and a reply ends
@@ -183,6 +236,82 @@ class AcpSession extends CliProcessSession {
       await session._initialize();
       await session._open(provider, cwd);
     });
+  }
+
+  /// What `session/new` says the account may pick, asked of a bare session
+  /// closed once it has answered: each model, and the one it starts on. Null
+  /// where the program opens no session, which is signed out or offline.
+  static Future<List<AcpOffer>?> offers(AcpProvider provider) async {
+    final session = AcpSession._(bare, provider.config.displayName);
+    try {
+      provider.executable();
+      final cwd = await provider.workDirectory();
+      await provider.prepare();
+      await session.run(
+        provider,
+        provider.acpArguments(bare),
+        environment: provider.acpEnvironment(bare),
+      );
+      await session._initialize();
+      final opened = await session._request("session/new", {
+        "cwd": cwd,
+        "mcpServers": const <Object>[],
+      });
+      return offersOf(opened);
+    } catch (e) {
+      logFailure(
+        "llm",
+        "asking ${provider.config.displayName} its models failed",
+        e,
+      );
+      return null;
+    } finally {
+      await session.close();
+    }
+  }
+
+  /// [opened], `session/new`'s answer, as the models it offers: the `model`
+  /// config option where the agent has one, else the older `models`. Empty
+  /// where it names none.
+  static List<AcpOffer> offersOf(Object? opened) {
+    if (opened is! Map) return const [];
+    final options = opened["configOptions"];
+    if (options is List) {
+      final option = options
+          .whereType<Map<dynamic, dynamic>>()
+          .where((o) => o["category"] == "model")
+          .firstOrNull;
+      if (option != null) {
+        final current = option["currentValue"];
+        return [
+          for (final o
+              in (option["options"] as List? ?? const [])
+                  .whereType<Map<dynamic, dynamic>>())
+            if (o["value"] is String)
+              AcpOffer(
+                "${o["value"]}",
+                name: o["name"] is String ? o["name"] as String : null,
+                isCurrent: o["value"] == current,
+              ),
+        ];
+      }
+    }
+    final models = opened["models"];
+    if (models is Map) {
+      final current = models["currentModelId"];
+      final available = models["availableModels"];
+      return [
+        if (available is List)
+          for (final m in available.whereType<Map<dynamic, dynamic>>())
+            if (m["modelId"] is String)
+              AcpOffer(
+                "${m["modelId"]}",
+                name: m["name"] is String ? m["name"] as String : null,
+                isCurrent: m["modelId"] == current,
+              ),
+      ];
+    }
+    return const [];
   }
 
   /// Signs [provider]'s program out by the protocol, where it offers that:

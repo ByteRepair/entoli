@@ -1263,6 +1263,79 @@ void main() {
     LlmMessage result(String id, String text) =>
         LlmMessage(role: LlmRole.tool, toolCallId: id, text: text);
 
+    test(
+      "asks the agent what the plan may pick and which it starts on",
+      () async {
+        final listing = provider.describeModels(null);
+        final ask = provider.askDefaultModels(null);
+        final process = await launch.started.next;
+        answer(process, await request(process, "initialize"), capabilities);
+        final created = await request(process, "session/new");
+        expect((created["params"] as Map)["mcpServers"], isEmpty);
+        answer(process, created, {
+          "sessionId": "s1",
+          "configOptions": [
+            {
+              "id": "model",
+              "name": "Model",
+              "category": "model",
+              "type": "select",
+              "currentValue": "gemini-helium",
+              "options": [
+                {"value": "gemini-helium", "name": "Gemini Helium"},
+                {"value": "gemini-4-hydrogen", "name": "Gemini 4 Hydrogen"},
+              ],
+            },
+          ],
+        });
+
+        // One program between the listing and the default asked beside it.
+        expect(launch.calls, 1);
+        expect((await listing).map((m) => m.id), [
+          "gemini-helium",
+          "gemini-4-hydrogen",
+        ]);
+        expect(await ask, const ModelDefaults(chat: "gemini-helium"));
+        await process.inputClosed;
+      },
+    );
+
+    test(
+      "reads the older models list where the agent has no model option",
+      () async {
+        final ask = provider.askDefaultModels(null);
+        final process = await launch.started.next;
+        answer(process, await request(process, "initialize"), capabilities);
+        answer(process, await request(process, "session/new"), {
+          "sessionId": "s1",
+          "models": {
+            "currentModelId": "gemini-4-neon-high",
+            "availableModels": [
+              {"modelId": "gemini-4-neon-high", "name": "Gemini 4 Neon (high)"},
+              {"modelId": "gemini-4-hydrogen-low", "name": "Gemini 4 Hydrogen"},
+            ],
+          },
+        });
+
+        expect(await ask, const ModelDefaults(chat: "gemini-4-neon-high"));
+      },
+    );
+
+    test("an agent that names no models leaves the preset's default", () async {
+      final listing = provider.describeModels(null);
+      final ask = provider.askDefaultModels(null);
+      final process = await launch.started.next;
+      answer(process, await request(process, "initialize"), capabilities);
+      // Copilot names its models only when its plan allows one, and picks it
+      // by `COPILOT_MODEL` where nothing else is offered.
+      answer(process, await request(process, "session/new"), {
+        "sessionId": "s1",
+      });
+
+      expect(await ask, isNull);
+      expect((await listing).map((m) => m.id), contains("claude-sonnet-4.5"));
+    });
+
     test("is started with its own tools denied and Entoli's allowed", () async {
       final client = provider.client(null);
       unawaited(
