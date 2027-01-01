@@ -401,8 +401,8 @@ void main() {
           .read(appSettingsProvider)
           .llmProviders
           .firstWhere((p) => p.catalogId == "anthropic");
-      expect(provider.defaultModelId, "claude-sonnet-5");
-      expect(provider.defaultLightModelId, "claude-haiku-4-5");
+      expect(provider.defaultModelId, "claude-opus-5-6");
+      expect(provider.defaultLightModelId, "claude-haiku-5-5");
     });
   });
 

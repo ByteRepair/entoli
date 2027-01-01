@@ -14,8 +14,8 @@ class OpenAiProvider extends OpenAiCompatibleProvider {
     api: LlmApi.openai,
     baseUrl: "https://api.openai.com/v1",
     apiKeyEnv: "OPENAI_API_KEY",
-    defaultModelId: "gpt-5.6-terra",
-    defaultLightModelId: "gpt-5.6-luna",
+    defaultModelId: "gpt-6.2-sol",
+    defaultLightModelId: "gpt-6-luna",
   );
 
   static const _terms = PresetTerms(

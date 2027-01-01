@@ -42,8 +42,9 @@ class AnthropicProvider extends AnthropicCompatibleProvider {
     api: LlmApi.anthropic,
     baseUrl: "https://api.anthropic.com/v1",
     apiKeyEnv: "ANTHROPIC_API_KEY",
-    defaultModelId: "claude-sonnet-5",
-    defaultLightModelId: "claude-haiku-4-5",
+    // Anthropic's own default for the API is Opus.
+    defaultModelId: "claude-opus-5-6",
+    defaultLightModelId: "claude-haiku-5-5",
   );
 
   static const _terms = PresetTerms(
