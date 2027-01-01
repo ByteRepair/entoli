@@ -1990,7 +1990,7 @@ void main() {
       expect(await provider.signedIn(), isTrue);
     });
 
-    test("installs the unified feed's build for this machine", () async {
+    test("resolves the unified feed's build for this machine", () async {
       final digest = "ab" * 32;
       GrokBuildCliProvider on(Abi abi) => GrokBuildCliProvider.over(
         GrokBuildCliProvider.preset,

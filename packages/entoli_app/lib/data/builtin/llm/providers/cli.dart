@@ -330,17 +330,16 @@ abstract class CliProvider extends LlmProvider with KeyFree {
     ...config.env,
   };
 
-  /// The program, started on [arguments] in [directory] (its work folder by
-  /// default), with [environment] below its own and [overrides] above it.
+  /// The program, started on [arguments], with [environment] below its own and
+  /// [overrides] above it.
   Future<CliProcess> run(
     List<String> arguments, {
     Map<String, String> environment = const {},
     Map<String, String> overrides = const {},
-    String? directory,
     bool terminal = false,
   }) async => _start(
     [executable(), ...arguments],
-    cwd: directory ?? await workDirectory(),
+    cwd: await workDirectory(),
     terminal: terminal,
     environment: {...environment, ...this.environment, ...overrides},
   );
@@ -661,7 +660,7 @@ abstract class CliProcessSession extends CliSession {
 
 /// [session], made ready by [open]. A failure on the way closes it and is an
 /// [LlmException] saying the program would not start.
-Future<S> opened<S extends CliProcessSession>(
+Future<S> opened<S extends CliSession>(
   CliProvider provider,
   S session,
   Future<void> Function() open,

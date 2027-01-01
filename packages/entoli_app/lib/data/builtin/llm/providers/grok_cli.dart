@@ -90,30 +90,62 @@ class GrokBuildCliProvider extends CliProvider with OfferedByName {
   /// A host API key or another Grok's settings would answer for this entry.
   @override
   bool inherits(String name, Map<String, String> inherited) =>
-      !name.startsWith("GROK_") && name != "XAI_API_KEY";
+      !name.startsWith("GROK_") && !name.startsWith("XAI_");
 
   @override
   GrokBuildCliProvider withConfig(LlmProviderConfig config) =>
       GrokBuildCliProvider.over(config, guest: guest, bindBridge: bindBridge);
 
+  /// xAI publishes no musl build, and Android and iSH run in musl Linux.
+  @override
+  bool get supported => guest != null && platformOf(abi, musl: musl) != null;
+
+  /// Where the CLI keeps this entry's sign-in: `GROK_AUTH_PATH` from the
+  /// entry's own environment, else `GROK_HOME/auth.json`, else the entry's
+  /// data folder.
+  String get authPath {
+    final env = config.env;
+    final explicit = env["GROK_AUTH_PATH"]?.trim();
+    if (explicit != null && explicit.isNotEmpty) return explicit;
+    final home = env["GROK_HOME"]?.trim();
+    return p.join(
+      home == null || home.isEmpty ? dataDirectory : home,
+      "auth.json",
+    );
+  }
+
   /// Grok has no auth-status subcommand (`grok models` exits 0 signed out), so
-  /// the sign-in it stores in its own folder is the answer. A token it can
-  /// refresh is refreshed by the CLI when used; Sign in again removes it.
+  /// the sign-in it stores is the answer. A token it can refresh is refreshed
+  /// by the CLI when used; Sign out removes the file too.
   @override
   Future<bool> signedIn() async {
-    final file = File(p.join(dataDirectory, "auth.json"));
     try {
-      if (!file.existsSync()) return false;
-      final text = await file.readAsString();
+      final text = await File(authPath).readAsString();
       if (text.trim().isEmpty) return false;
       final json = jsonDecode(text);
       return json is Map && json.isNotEmpty;
-    } on FormatException catch (e) {
-      logFailure("cli", "Grok Build's auth file would not parse", e);
+    } on PathNotFoundException {
+      return false;
+    } on FormatException {
+      // The parse error quotes the file's contents, which hold the token.
+      logFailure("cli", "Grok Build's auth file would not parse");
       return false;
     } on FileSystemException catch (e) {
       logFailure("cli", "reading Grok Build's auth file failed", e);
       return false;
+    }
+  }
+
+  @override
+  Future<void> signOut() async {
+    await super.signOut();
+    final file = File(authPath);
+    try {
+      await file.delete();
+    } on PathNotFoundException {
+      // Already gone.
+    } on FileSystemException catch (e) {
+      logFailure("cli", "removing Grok Build's auth file failed", e);
     }
   }
 
@@ -126,7 +158,7 @@ class GrokBuildCliProvider extends CliProvider with OfferedByName {
 
   @override
   Future<CliRelease?> latestRelease(http.Client client) async {
-    final platform = platformOf(abi);
+    final platform = platformOf(abi, musl: musl);
     if (platform == null) return null;
     final windows = platform.startsWith("windows");
     final version = (await LlmProvider.getText(
@@ -157,17 +189,20 @@ class GrokBuildCliProvider extends CliProvider with OfferedByName {
     );
   }
 
-  /// The feed's name for [abi]'s build; null where it builds none, Android's
-  /// musl Linux among them.
-  static String? platformOf(Abi abi) => switch (abi) {
-    Abi.macosArm64 => "macos-aarch64",
-    Abi.macosX64 => "macos-x86_64",
-    Abi.linuxX64 => "linux-x86_64",
-    Abi.linuxArm64 => "linux-aarch64",
-    Abi.windowsX64 => "windows-x86_64",
-    Abi.windowsArm64 => "windows-aarch64",
-    _ => null,
-  };
+  /// The feed's name for [abi]'s build; null where it builds none, musl Linux
+  /// among them.
+  static String? platformOf(Abi abi, {bool musl = false}) {
+    if (musl) return null;
+    return switch (abi) {
+      Abi.macosArm64 => "macos-aarch64",
+      Abi.macosX64 => "macos-x86_64",
+      Abi.linuxX64 => "linux-x86_64",
+      Abi.linuxArm64 => "linux-aarch64",
+      Abi.windowsX64 => "windows-x86_64",
+      Abi.windowsArm64 => "windows-aarch64",
+      _ => null,
+    };
+  }
 
   @override
   List<ModelInfo> get knownModels => _known;
@@ -181,7 +216,7 @@ class GrokBuildCliProvider extends CliProvider with OfferedByName {
       ModelInfo(
         id: id,
         name: name,
-        readsImages: true,
+        readsImages: false,
         reasoning: true,
         toolCall: true,
         context: context,
@@ -219,10 +254,11 @@ class GrokCliSession extends CliSession {
   StreamController<LlmChunk>? _current;
   var _alive = true;
   var _closed = false;
-  var _fresh = true;
-  var _turns = 0;
+  var _started = false;
   var _turnOpen = false;
+  var _handOutPending = false;
   var _nextCall = 0;
+  Future<void>? _closing;
 
   final _text = StringBuffer();
   final _reasoning = StringBuffer();
@@ -249,48 +285,38 @@ class GrokCliSession extends CliSession {
       provider,
       await sessions.createTemp(),
     );
-    try {
+    return opened(provider, session, () async {
       final tools = spec.tools;
       final bridge = tools.isEmpty
           ? null
           : await provider.bindBridge(tools, session._held);
       session._bridge = bridge;
-      await session._writeConfig(bridge);
-      return session;
-    } catch (e) {
-      await session.close();
-      if (e is LlmException) rethrow;
-      throw LlmException("Could not start ${provider.command}: $e");
-    }
+      if (bridge != null) await session._writeConfig(bridge);
+    });
   }
 
   /// The provider's own config for this session, with Entoli's server at the
   /// top level where no folder trust gates it.
-  Future<void> _writeConfig(ToolBridge? bridge) async {
+  Future<void> _writeConfig(ToolBridge bridge) async {
     final out = StringBuffer();
-    if (bridge != null) {
-      final server = bridge.config;
-      final headers = switch (server["headers"]) {
-        final Map<dynamic, dynamic> map => map,
-        _ => const <String, String>{},
-      };
-      out.writeln("[mcp_servers.${McpToolRoutes.serverName}]");
-      out.writeln("url = ${jsonEncode("${server["url"]}")}");
-      if (headers.isNotEmpty) {
-        final fields = [
-          for (final MapEntry(:key, :value) in headers.entries)
-            "${jsonEncode("$key")} = ${jsonEncode("$value")}",
-        ];
-        out.writeln("headers = { ${fields.join(", ")} }");
-      }
+    final server = bridge.config;
+    final headers = server["headers"] as Map? ?? const {};
+    out.writeln("[mcp_servers.${McpToolRoutes.serverName}]");
+    out.writeln("url = ${jsonEncode("${server["url"]}")}");
+    if (headers.isNotEmpty) {
+      final fields = [
+        for (final MapEntry(:key, :value) in headers.entries)
+          "${jsonEncode("$key")} = ${jsonEncode("$value")}",
+      ];
+      out.writeln("headers = { ${fields.join(", ")} }");
     }
     await File(p.join(_home.path, "config.toml")).writeAsString(out.toString());
   }
 
   /// The session's own folders and sign-in, over the provider's defaults.
   Map<String, String> _environment() => {
-    "GROK_HOME": _home.path,
-    "GROK_AUTH_PATH": p.join(_provider.dataDirectory, "auth.json"),
+    ..._provider.homeEnvironment(_home.path),
+    "GROK_AUTH_PATH": _provider.authPath,
     // Keeps the user's `~/.claude.json` and `.cursor/mcp.json` out of the
     // compatibility servers Grok reads.
     "HOME": _home.path,
@@ -304,7 +330,7 @@ class GrokCliSession extends CliSession {
   @override
   bool accepts(List<LlmMessage> rest) {
     if (!_alive || _current != null || rest.isEmpty) return false;
-    if (_fresh) return true;
+    if (!_started) return true;
     final ids = [..._reported.keys];
     return ids.isNotEmpty ? answersAll(rest, ids) : rest.every(fromUser);
   }
@@ -319,7 +345,6 @@ class GrokCliSession extends CliSession {
       return out.stream;
     }
     _current = out;
-    _fresh = false;
     for (final chunk in _late) {
       out.add(chunk);
     }
@@ -336,19 +361,15 @@ class GrokCliSession extends CliSession {
   }
 
   String _promptOf(List<LlmMessage> rest) {
-    if (_turns > 0) {
+    if (_started) {
       return [for (final message in rest) _messageText(message)].join("\n\n");
     }
     final (:history, :tail) = splitTail(rest);
-    final out = StringBuffer();
-    if (history.isNotEmpty) {
-      out.writeln(transcriptOf(history));
-      out.writeln();
-    }
     final parts = [for (final message in tail) _messageText(message)];
-    if (parts.isEmpty) parts.add(carryOn);
-    out.write(parts.join("\n\n"));
-    return out.toString();
+    return [
+      if (history.isNotEmpty) transcriptOf(history),
+      if (parts.isEmpty) carryOn else parts.join("\n\n"),
+    ].join("\n\n");
   }
 
   static String _messageText(LlmMessage message) {
@@ -357,44 +378,39 @@ class GrokCliSession extends CliSession {
         if (file.isBlock) "(attached: ${file.filename}, ${file.mimeType})",
     ];
     final text = inlineText(message);
-    if (blocks.isEmpty) return text;
     return [if (text.isNotEmpty) text, ...blocks].join("\n");
   }
 
-  List<String> _arguments(String prompt) => [
+  List<String> _arguments(String prompt, {required bool first}) => [
     "--no-auto-update",
     "--output-format",
     "streaming-json",
     "--prompt-file",
     prompt,
     // The first turn makes the session; later turns add to it.
-    if (_turns == 0) ...["-s", _id] else ...["-r", _id],
+    if (first) ...["-s", _id] else ...["-r", _id],
     if (spec.model.isNotEmpty) ...["--model", spec.model],
     if (effortOf(spec.reasoningEffort) case final effort?) ...[
       "--effort",
       effort,
     ],
+    // The CLI has no file form for the system prompt; the user prompt goes by
+    // file so it does not meet argv limits.
     if (spec.system.isNotEmpty) ...["--system-prompt-override", spec.system],
     // Only the MCP meta-tools stay; deny the built-ins in case a later
     // release renames them and the allowlist keeps the full set.
     "--tools",
     "search_tool,use_tool",
-    "--deny",
-    "Read",
-    "--deny",
-    "Edit",
-    "--deny",
-    "Write",
-    "--deny",
-    "Grep",
-    "--deny",
-    "Glob",
-    "--deny",
-    "Bash",
-    "--deny",
-    "WebFetch",
-    "--deny",
-    "WebSearch",
+    for (final name in const [
+      "Read",
+      "Edit",
+      "Write",
+      "Grep",
+      "Glob",
+      "Bash",
+      "WebFetch",
+      "WebSearch",
+    ]) ...["--deny", name],
     "--always-approve",
     "--no-plan",
     "--no-subagents",
@@ -404,32 +420,43 @@ class GrokCliSession extends CliSession {
 
   Future<void> _startTurn(List<LlmMessage> rest) async {
     try {
-      final prompt = File(p.join(_home.path, "prompt-${_turns + 1}.txt"));
+      // A turn's process should have gone after its end; one that lingers
+      // would otherwise share this session's UUID and folder with the next.
+      final previous = _process;
+      _process = null;
+      if (previous != null) {
+        await stopProcess(previous, _provider.config.displayName);
+      }
+      final prompt = File(p.join(_home.path, "prompt.txt"));
       await prompt.writeAsString(_promptOf(rest));
-      final arguments = _arguments(prompt.path);
-      _turns++;
+      final arguments = _arguments(prompt.path, first: !_started);
       final process = await _provider.run(arguments, overrides: _environment());
       if (_closed) {
         await stopProcess(process, _provider.config.displayName);
         return;
       }
+      _started = true;
       _process = process;
       _turnOpen = true;
       final tail = StderrTail();
-      process.lines.listen(_line);
-      process.errors.listen(tail.add);
+      process.lines.listen(
+        (line) => _line(process, line),
+        onError: (Object e) => _fail(process, LlmException("$e")),
+      );
+      process.errors.listen(tail.add, onError: (Object _) {});
       unawaited(
         process.exitCode.then(
           (code) => Timer.run(() => _exited(process, code, tail)),
         ),
       );
     } catch (e) {
-      _fail(e);
+      _fail(null, e);
     }
   }
 
-  void _line(String text) {
-    if (text.trim().isEmpty) return;
+  void _line(CliProcess process, String text) {
+    if (!identical(_process, process) || !_turnOpen) return;
+    if (text.isEmpty) return;
     final Object? event;
     try {
       event = jsonDecode(text);
@@ -453,12 +480,19 @@ class GrokCliSession extends CliSession {
       case "end":
         _endTurn(event);
       case "error":
-        _fail(LlmException("${event["message"] ?? "Grok Build stopped"}"));
+        _fail(
+          process,
+          LlmException("${event["message"] ?? "Grok Build stopped"}"),
+        );
     }
   }
 
   static LlmUsage _usageOf(Map usage) {
-    int n(String key) => (usage[key] as num?)?.toInt() ?? 0;
+    int n(String key) {
+      final value = usage[key];
+      return value is num ? value.toInt() : 0;
+    }
+
     return LlmUsage(
       inputTokens: n("input_tokens"),
       outputTokens: n("output_tokens"),
@@ -468,17 +502,32 @@ class GrokCliSession extends CliSession {
   }
 
   void _say(StringBuffer said, String delta, LlmChunk Function(String) chunk) {
-    said.write(delta);
     final out = _current;
     if (out != null) {
+      said.write(delta);
       out.add(chunk(delta));
     } else if (_turnOpen && _reported.isNotEmpty) {
+      said.write(delta);
       _late.add(chunk(delta));
+    } else {
+      // Output with nowhere to go: the program went on without Entoli's loop.
+      _alive = false;
+      _turnOpen = false;
+      _dropHeld();
+      _finish();
     }
   }
 
   void _endTurn(Map<String, dynamic> event) {
     _turnOpen = false;
+    final process = _process;
+    if (process != null) {
+      unawaited(
+        process.closeInput().catchError((Object e) {
+          logFailure("llm", "closing Grok Build's input failed", e);
+        }),
+      );
+    }
     final stop = switch (event["stopReason"]) {
       "max_tokens" => LlmStop.truncated,
       "refusal" => LlmStop.refused,
@@ -501,7 +550,8 @@ class GrokCliSession extends CliSession {
   );
 
   void _exited(CliProcess process, int code, StderrTail tail) {
-    if (identical(_process, process)) _process = null;
+    if (!identical(_process, process)) return;
+    _process = null;
     if (_closed) return;
     if (_turnOpen) {
       _alive = false;
@@ -518,11 +568,16 @@ class GrokCliSession extends CliSession {
     }
   }
 
-  void _fail(Object error) {
+  void _fail(CliProcess? process, Object error) {
+    if (process != null && !identical(_process, process)) return;
     _alive = false;
     _turnOpen = false;
     _dropHeld();
-    _finish(error: error);
+    _finish(
+      error: error is LlmException
+          ? error
+          : LlmException("Grok Build failed: $error"),
+    );
   }
 
   /// Ends the exchange in progress, with [last] or [error], and clears what
@@ -553,9 +608,12 @@ class GrokCliSession extends CliSession {
   /// Hands out calls that arrived together as one reply, after the chunks
   /// that came with them are read.
   void _handOutSoon() {
-    if (_current == null || _queued.isEmpty) return;
+    final out = _current;
+    if (out == null || _queued.isEmpty || _handOutPending) return;
+    _handOutPending = true;
     Timer.run(() {
-      if (_current == null || _queued.isEmpty) return;
+      _handOutPending = false;
+      if (!identical(_current, out) || _queued.isEmpty) return;
       final calls = {..._queued};
       _queued.clear();
       _reported.addAll(calls);
@@ -579,7 +637,10 @@ class GrokCliSession extends CliSession {
   }
 
   void _dropHeld() {
-    for (final call in [..._queued.values, ..._reported.values]) {
+    for (final call in _queued.values) {
+      call.fail(HeldToolCall.stopped);
+    }
+    for (final call in _reported.values) {
       call.fail(HeldToolCall.stopped);
     }
     _queued.clear();
@@ -587,25 +648,23 @@ class GrokCliSession extends CliSession {
   }
 
   @override
-  Future<void> close() async {
-    if (_closed) return;
+  Future<void> close() => _closing ??= _close();
+
+  Future<void> _close() async {
     _closed = true;
     _alive = false;
     _turnOpen = false;
     _dropHeld();
-    final out = _current;
-    _current = null;
-    if (out != null) {
-      unawaited(out.close());
-    }
-    _late.clear();
+    _finish();
     final process = _process;
     _process = null;
     if (process != null) {
       await stopProcess(process, _provider.config.displayName);
     }
     try {
-      if (_home.existsSync()) await _home.delete(recursive: true);
+      await _home.delete(recursive: true);
+    } on PathNotFoundException {
+      // Already gone.
     } on FileSystemException catch (e) {
       logFailure("llm", "removing a Grok session's folder failed", e);
     }
