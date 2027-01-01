@@ -1,5 +1,6 @@
 import "dart:convert";
 
+import "../../model/default_models.dart";
 import "../../model/log.dart";
 import "../../model/llm_provider.dart";
 import "../../model/model_capability.dart";
@@ -94,7 +95,14 @@ class LlmRegistry {
   /// cannot answer contributes nothing, and what it says goes to the catalog.
   Future<List<ModelOption>> models() async {
     final configured = endpoints();
-    final lists = await Future.wait(configured.map(_listFrom));
+    final (lists, defaults) = await (
+      Future.wait(configured.map(_listFrom)),
+      Future.wait(configured.map(_defaultsFrom)),
+    ).wait;
+    // Before the listing's own record, so the one repaint it fires covers both.
+    DefaultModelsStore.record({
+      for (final (i, provider) in configured.indexed) provider.id: defaults[i],
+    });
     ModelCatalog.recordServed({
       for (final (i, provider) in configured.indexed) provider.id: lists[i],
     });
@@ -119,6 +127,19 @@ class LlmRegistry {
           .timeout(const Duration(seconds: 10));
     } catch (e) {
       logFailure("llm", "listing ${provider.id}'s models failed", e);
+      return null;
+    }
+  }
+
+  /// Bounded like [_listFrom]; null keeps what the provider answered last
+  /// time, and the preset's where it never answered.
+  Future<ModelDefaults?> _defaultsFrom(LlmProvider provider) async {
+    try {
+      return await provider
+          .askDefaultModels(resolveKeyFor(provider.config))
+          .timeout(const Duration(seconds: 10));
+    } catch (e) {
+      logFailure("llm", "asking ${provider.id}'s default models failed", e);
       return null;
     }
   }

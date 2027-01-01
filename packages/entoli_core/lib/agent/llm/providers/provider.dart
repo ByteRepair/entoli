@@ -2,6 +2,7 @@ import "dart:convert";
 
 import "package:http/http.dart" as http;
 
+import "../../../model/default_models.dart";
 import "../../../model/l10n/translation.dart";
 import "../../../model/llm_provider.dart";
 import "../../../model/model_capability.dart";
@@ -71,10 +72,26 @@ abstract class LlmProvider {
   /// `file` part, so off unless the provider is known to take one.
   bool get takesPdfs => false;
 
+  /// What this provider offers where a role's choice is Default: its preset's
+  /// models, with what its account answered laid over them.
+  ModelDefaults get defaultModels => ModelDefaults(
+    chat: config.defaultModelId,
+    light: config.defaultLightModelId,
+  ).over(DefaultModelsStore.of(id) ?? const ModelDefaults());
+
   /// What its Default resolves to for new chats, and for short asks and
   /// background work, which want a lighter one; null where it has none.
-  String? get chatModel => config.defaultModelId;
-  String? get lightModel => config.defaultLightModelId;
+  String? get chatModel => defaultModels.chat;
+  String? get lightModel => defaultModels.light;
+
+  /// What this account's plan gets by default, where the provider has
+  /// somewhere to ask — Codex's `model/list`, Ollama Cloud's balance, Claude
+  /// CLI's own choice. Null where it cannot be asked, which keeps the preset's.
+  /// Asked by `LlmRegistry.models` beside the model list.
+  Future<ModelDefaults?> askDefaultModels(
+    String? apiKey, {
+    http.Client? httpClient,
+  }) async => null;
 
   /// [chatModel] and [lightModel] as what a role's Default entry resolves to,
   /// named once so the pickers and the backend read the same two rules.
