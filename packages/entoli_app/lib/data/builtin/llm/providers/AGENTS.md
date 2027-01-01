@@ -120,6 +120,25 @@ is the ChatGPT app's copy. The models offered are what a ChatGPT account
 was offered when this was written, and depend on the plan; the user adds
 any other as the provider's own.
 
+## Grok Build CLI
+
+`GrokBuildCliProvider`'s session is headless `grok --prompt-file … --output-format
+streaming-json`, one process per chat turn and one Grok session UUID resumed
+with `-r` after the first `-s`. It runs `--system-prompt-override` (Grok's own
+prompt replaced, not appended), `--tools search_tool,use_tool` so only the MCP
+meta-tools remain, plus `--deny` on the built-ins in case a release renames
+them, `--always-approve` for Entoli's tools, and `--no-auto-update`. Each
+session gets its own `GROK_HOME` under `grok-cli/sessions/<id>/` holding its
+`config.toml` (`[mcp_servers.entoli]`), while `GROK_AUTH_PATH` points at the
+entry's shared `auth.json` so sign-in stays one per provider; `HOME` and
+`USERPROFILE` move there too, keeping the user's Claude and Cursor MCP files
+from Grok's compatibility readers. Tool calls arrive over the MCP bridge, as
+with ACP, and the process stays alive across the turn's tool steps. Its install
+is xAI's unified feed (`https://x.ai/cli/unified`): `latest`/`latest-windows`
+names the version, `agent-host-<version>-<platform>[.exe]` is downloaded beside
+its `.sha256` and saved as `grok`/`grok.exe`; Android's musl Linux has no build.
+Grok has no auth-status subcommand, so `signedIn` reads `auth.json`.
+
 ## Copilot CLI and Antigravity CLI
 
 How both are driven over ACP, their sign-in, and each program's flags, home

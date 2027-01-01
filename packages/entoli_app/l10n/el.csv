@@ -1114,6 +1114,7 @@ devices.signInWithYourGitHub,"Συνδεθείτε με τον λογαριασ�
 devices.signInWithYourChatGPT,"Συνδεθείτε με τον λογαριασμό σας στο ChatGPT."
 devices.signInWithYourGoogle,"Συνδεθείτε με τον λογαριασμό σας Google."
 devices.signInWithYourClaude,"Συνδεθείτε με τον λογαριασμό σας στο Claude. Απαιτείται πλάνο επί πληρωμή."
+devices.signInWithYourGrok,"Συνδεθείτε με τον λογαριασμό σας στο Grok."
 devices.onThisDevice,"Σε αυτήν τη συσκευή"
 devices.moreOptions,"Περισσότερες επιλογές"
 devices.downloadAFreeModelPrivate,"Κατεβάστε ένα δωρεάν μοντέλο. Ιδιωτικό, λειτουργεί εκτός σύνδεσης, χωρίς λογαριασμό."

@@ -10,6 +10,7 @@ import "package:entoli_app/data/builtin/llm/mcp_tool_bridge.dart";
 import "package:entoli_app/data/builtin/llm/providers/cli_sign_in.dart";
 import "package:entoli_app/data/builtin/llm/providers/presets.dart";
 import "package:entoli_core/model/llm_provider.dart";
+import "package:entoli_core/model/provider_logo.dart";
 import "package:entoli_core/model/shell.dart" show guestHome, guestPath;
 import "package:entoli_core/model/model_registry.dart";
 import "package:entoli_core/model/provider_usage.dart";
@@ -288,6 +289,16 @@ class _FakeBridge implements ToolBridge {
     routes.failHeld();
     if (!_closed.isCompleted) _closed.complete();
   }
+}
+
+/// The bridge as Grok's headless config sees it: a URL and a bearer token.
+class _GrokBridge extends _FakeBridge {
+  @override
+  Map<String, dynamic> get config => const {
+    "type": "http",
+    "url": "http://bridge.test/mcp",
+    "headers": {"Authorization": "Bearer tok"},
+  };
 }
 
 /// What arrived, taken in order: [next] is the oldest not yet taken, or the
@@ -1906,6 +1917,332 @@ void main() {
       expect(agy.installed, isTrue);
       expect(p.basename(agy.ownCopy), "agy");
       expect(File(agy.ownCopy).readAsStringSync(), "#!/bin/sh");
+    });
+  });
+
+  group("Grok Build CLI", () {
+    late Directory dir;
+    late _FakeLaunch launch;
+    late _GrokBridge bridge;
+    late GrokBuildCliProvider provider;
+
+    setUp(() {
+      dir = Directory.systemTemp.createTempSync("grok-cli-");
+      CliProvider.cacheRoot = p.join(dir.path, "cache");
+      final exe = _executable(File(p.join(dir.path, "grok"))..createSync());
+      launch = _FakeLaunch();
+      bridge = _GrokBridge();
+      provider = GrokBuildCliProvider.over(
+        LlmProviderConfig(
+          id: "g",
+          api: LlmApi.grokCli,
+          baseUrl: "",
+          command: exe.path,
+        ),
+        guest: HostCliGuest(launch: launch.call),
+        bindBridge: bridge.bind,
+      );
+    });
+
+    tearDown(() {
+      CliProvider.cacheRoot = null;
+      dir.deleteSync(recursive: true);
+    });
+
+    const tool = LlmTool(name: "echo", description: "says it", schema: {});
+    const ask = _useEcho;
+
+    Future<LlmCompletion> step(LlmClient client, List<LlmMessage> messages) =>
+        _step(client, messages, model: "grok-4.7", tool: tool);
+
+    LlmMessage result(String id, String text) =>
+        LlmMessage(role: LlmRole.tool, toolCallId: id, text: text);
+
+    String argument(_FakeProcess process, String flag) =>
+        process.arguments[process.arguments.indexOf(flag) + 1];
+
+    test("is its own provider and drops a host API key", () {
+      expect(GrokBuildCliProvider.preset.name, "Grok Build CLI");
+      expect(provider.logo, ProviderLogo.grok);
+      expect(provider.maker, "xAI");
+      expect(provider.planName, "Grok");
+      expect(provider.serviceName, "Grok");
+      expect(provider.defaultCommand, "grok");
+      expect(GrokBuildCliProvider.preset.defaultModelId, "grok-4.7");
+      expect(provider.knownModels.map((m) => m.id), contains("grok-4.7"));
+      expect(provider.inherits("XAI_API_KEY", const {}), isFalse);
+      expect(provider.inherits("GROK_HOME", const {}), isFalse);
+      expect(provider.inherits("PATH", const {}), isTrue);
+      expect(provider.homeEnvironment("/h"), {"GROK_HOME": "/h"});
+    });
+
+    test("is signed in when its own folder holds credentials", () async {
+      final auth = File(p.join(provider.dataDirectory, "auth.json"));
+      expect(await provider.signedIn(), isFalse);
+      auth.parent.createSync(recursive: true);
+      auth.writeAsStringSync("{");
+      expect(await provider.signedIn(), isFalse);
+      auth.writeAsStringSync(
+        jsonEncode({
+          "scope": {"access_token": "t"},
+        }),
+      );
+      expect(await provider.signedIn(), isTrue);
+    });
+
+    test("installs the unified feed's build for this machine", () async {
+      final digest = "ab" * 32;
+      GrokBuildCliProvider on(Abi abi) => GrokBuildCliProvider.over(
+        GrokBuildCliProvider.preset,
+        guest: HostCliGuest(abi: abi),
+      );
+      final client = MockClient((request) async {
+        final path = request.url.path;
+        if (path.endsWith("/latest") || path.endsWith("/latest-windows")) {
+          return http.Response("1.2.3", 200);
+        }
+        if (path.endsWith(".sha256")) {
+          return http.Response("$digest  ${p.basename(path)}", 200);
+        }
+        return http.Response("", 404);
+      });
+      final linux = await on(Abi.linuxX64).latestRelease(client);
+      expect(linux!.files.single.name, "grok");
+      expect(
+        linux.files.single.url,
+        Uri.parse("https://x.ai/cli/unified/agent-host-1.2.3-linux-x86_64"),
+      );
+      expect(linux.files.single.checksum.hex, digest);
+      expect(linux.files.single.packing, isA<BareProgram>());
+
+      expect(
+        (await on(
+          Abi.macosArm64,
+        ).latestRelease(client))!.files.single.url.pathSegments.last,
+        "agent-host-1.2.3-macos-aarch64",
+      );
+      expect(
+        (await on(
+          Abi.macosX64,
+        ).latestRelease(client))!.files.single.url.pathSegments.last,
+        "agent-host-1.2.3-macos-x86_64",
+      );
+      expect(
+        (await on(
+          Abi.linuxArm64,
+        ).latestRelease(client))!.files.single.url.pathSegments.last,
+        "agent-host-1.2.3-linux-aarch64",
+      );
+      final windows = await on(Abi.windowsArm64).latestRelease(client);
+      expect(windows!.files.single.name, "grok.exe");
+      expect(
+        windows.files.single.url.pathSegments.last,
+        "agent-host-1.2.3-windows-aarch64.exe",
+      );
+      expect(
+        (await on(
+          Abi.windowsX64,
+        ).latestRelease(client))!.files.single.url.pathSegments.last,
+        "agent-host-1.2.3-windows-x86_64.exe",
+      );
+      expect(await on(Abi.androidArm64).latestRelease(client), isNull);
+
+      final badVersion = MockClient((_) async => http.Response("nope", 200));
+      await expectLater(
+        on(Abi.linuxX64).latestRelease(badVersion),
+        throwsFormatException,
+      );
+      final badHash = MockClient((request) async {
+        if (request.url.path.endsWith("/latest")) {
+          return http.Response("1.2.3", 200);
+        }
+        return http.Response("not-a-hash", 200);
+      });
+      await expectLater(
+        on(Abi.linuxX64).latestRelease(badHash),
+        throwsFormatException,
+      );
+    });
+
+    test(
+      "runs a turn over the bridge and resumes the session for the next",
+      () async {
+        final client = provider.client(null);
+        final firstStep = step(client, [_system, ask]);
+        final first = await launch.started.next;
+        final home = first.environment["GROK_HOME"]!;
+        expect(
+          first.environment["GROK_AUTH_PATH"],
+          p.join(provider.dataDirectory, "auth.json"),
+        );
+        expect(first.environment["HOME"], home);
+        expect(first.environment["USERPROFILE"], home);
+        expect(first.environment["GROK_DISABLE_AUTOUPDATER"], "1");
+
+        final config = File(p.join(home, "config.toml")).readAsStringSync();
+        expect(config, contains("[mcp_servers.entoli]"));
+        expect(config, contains('url = "http://bridge.test/mcp"'));
+        expect(config, contains('"Authorization" = "Bearer tok"'));
+
+        expect(first.arguments, isNot(contains("-p")));
+        expect(
+          first.arguments,
+          containsAll([
+            "--no-auto-update",
+            "--output-format",
+            "streaming-json",
+            "--prompt-file",
+            "--system-prompt-override",
+            "be brief",
+            "--model",
+            "grok-4.7",
+            "--effort",
+            "low",
+            "--tools",
+            "search_tool,use_tool",
+            "--always-approve",
+            "--no-plan",
+            "--no-subagents",
+            "--no-memory",
+            "--disable-web-search",
+          ]),
+        );
+        expect(first.arguments.where((a) => a == "--deny"), hasLength(8));
+        final sessionId = argument(first, "-s");
+        expect(sessionId, matches(RegExp(r"^[0-9a-f-]{36}$")));
+        expect(
+          File(argument(first, "--prompt-file")).readAsStringSync(),
+          "use echo",
+        );
+
+        first.say({"type": "text", "data": "calling"});
+        first.say({"type": "thought", "data": "thinking"});
+        first.say({
+          "type": "usage",
+          "usage": {
+            "input_tokens": 10,
+            "output_tokens": 2,
+            "cache_read_input_tokens": 3,
+          },
+        });
+        final held = bridge.routes.answer({
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "tools/call",
+          "params": {
+            "name": "echo",
+            "arguments": {"text": "a"},
+          },
+        });
+        final calls = await firstStep;
+        expect(calls.stop, LlmStop.toolUse);
+        expect(calls.message.text, "calling");
+        expect(calls.message.reasoning, "thinking");
+        expect(calls.usage?.inputTokens, 10);
+        expect(calls.usage?.cacheReadTokens, 3);
+        final call = calls.message.toolCalls.single;
+        expect(call.name, "echo");
+        expect(call.argumentsJson, '{"text":"a"}');
+        expect(call.id, matches(RegExp(r"^grok_[A-Za-z0-9_-]{8}_1$")));
+
+        final secondStep = step(client, [
+          _system,
+          ask,
+          calls.message,
+          result(call.id, "one"),
+        ]);
+        expect((await held)!["result"]["content"][0]["text"], "one");
+        first.say({"type": "text", "data": "echo said one"});
+        first.say({"type": "end", "stopReason": "end_turn"});
+        first.exit(0);
+        final done = await secondStep;
+        expect(done.stop, LlmStop.answered);
+        expect(done.message.text, "echo said one");
+
+        const again = LlmMessage(role: LlmRole.user, text: "again");
+        final thirdStep = step(client, [
+          _system,
+          ask,
+          calls.message,
+          result(call.id, "one"),
+          done.message,
+          again,
+        ]);
+        final second = await launch.started.next;
+        expect(second.arguments, containsAll(["-r", sessionId]));
+        expect(second.arguments, isNot(contains("-s")));
+        expect(
+          File(argument(second, "--prompt-file")).readAsStringSync(),
+          "again",
+        );
+        second.say({"type": "text", "data": "ok"});
+        second.say({"type": "end", "stopReason": "end_turn"});
+        second.exit(0);
+        expect((await thirdStep).message.text, "ok");
+        expect(launch.calls, 2);
+
+        client.close();
+        await bridge.closed;
+        expect(Directory(home).existsSync(), isFalse);
+      },
+    );
+
+    test("a fresh session is told the past as a transcript", () async {
+      final client = provider.client(null);
+      const earlier = LlmMessage(role: LlmRole.assistant, text: "earlier work");
+      const next = LlmMessage(role: LlmRole.user, text: "now");
+      final pending = step(client, [_system, ask, earlier, next]);
+      final process = await launch.started.next;
+      final prompt = File(
+        argument(process, "--prompt-file"),
+      ).readAsStringSync();
+      expect(prompt, contains("<conversation>"));
+      expect(prompt, contains("Assistant: earlier work"));
+      expect(prompt, endsWith("now"));
+      process.say({"type": "end", "stopReason": "end_turn"});
+      process.exit(0);
+      expect((await pending).stop, LlmStop.answered);
+      client.close();
+    });
+
+    test("an error event ends the turn with its message", () async {
+      final client = provider.client(null);
+      final pending = step(client, [_system, ask]);
+      final process = await launch.started.next;
+      process.say({"type": "error", "message": "rate limited"});
+      await expectLater(
+        pending,
+        throwsA(
+          isA<LlmException>().having(
+            (e) => e.message,
+            "message",
+            contains("rate limited"),
+          ),
+        ),
+      );
+      client.close();
+      await bridge.closed;
+    });
+
+    test("a process that exits before its end says so", () async {
+      final client = provider.client(null);
+      final pending = step(client, [_system, ask]);
+      final process = await launch.started.next;
+      process.stderr.add("boom");
+      await process.stderr.close();
+      process.exit(1);
+      await expectLater(
+        pending,
+        throwsA(
+          isA<LlmException>().having(
+            (e) => e.message,
+            "message",
+            allOf(contains("exited (1)"), contains("boom")),
+          ),
+        ),
+      );
+      client.close();
+      await bridge.closed;
     });
   });
 

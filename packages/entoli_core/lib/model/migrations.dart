@@ -351,7 +351,13 @@ Future<void> _arm64Linux(FileSystem fs, String dataDir, DeleteTree _) async {
 String _x86Programs(String dataDir) => p.join(dataDir, "cli-cache-x86");
 
 bool _withoutCliProviders(Map<String, dynamic> json) {
-  const clis = {"claudeCli", "codexCli", "copilotCli", "antigravityCli"};
+  const clis = {
+    "claudeCli",
+    "codexCli",
+    "copilotCli",
+    "antigravityCli",
+    "grokCli",
+  };
   final gone = <Object?>{};
   final left = <Map<String, dynamic>>[];
   if (json["llmProviders"] case final List<dynamic> entries) {

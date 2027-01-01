@@ -21,12 +21,14 @@ import "claude_cli.dart";
 import "cli.dart";
 import "codex_cli.dart";
 import "copilot_cli.dart";
+import "grok_cli.dart";
 export "acp.dart";
 export "antigravity_cli.dart";
 export "claude_cli.dart";
 export "cli.dart";
 export "codex_cli.dart";
 export "copilot_cli.dart";
+export "grok_cli.dart";
 
 /// Each preset's class, read with a config. The one list a new provider is
 /// added to: the presets and [providerOf] are built from it.
@@ -54,6 +56,7 @@ final _cliKinds = <LlmApi, CliProvider Function([LlmProviderConfig])>{
   LlmApi.codexCli: CodexCliProvider.new,
   LlmApi.copilotCli: CopilotCliProvider.new,
   LlmApi.antigravityCli: AntigravityCliProvider.new,
+  LlmApi.grokCli: GrokBuildCliProvider.new,
 };
 
 /// The programs that can answer in a model's place, offered on a desktop.
@@ -67,6 +70,7 @@ final welcomeProviders = <OfferedByName>[
   ClaudeCliProvider(),
   AntigravityCliProvider(),
   CopilotCliProvider(),
+  GrokBuildCliProvider(),
   OllamaCloudProvider(),
   MistralProvider(),
 ];

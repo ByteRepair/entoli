@@ -330,17 +330,19 @@ abstract class CliProvider extends LlmProvider with KeyFree {
     ...config.env,
   };
 
-  /// The program, started on [arguments] in its work folder, with
-  /// [environment] below its own.
+  /// The program, started on [arguments] in [directory] (its work folder by
+  /// default), with [environment] below its own and [overrides] above it.
   Future<CliProcess> run(
     List<String> arguments, {
     Map<String, String> environment = const {},
+    Map<String, String> overrides = const {},
+    String? directory,
     bool terminal = false,
   }) async => _start(
     [executable(), ...arguments],
-    cwd: await workDirectory(),
+    cwd: directory ?? await workDirectory(),
     terminal: terminal,
-    environment: {...environment, ...this.environment},
+    environment: {...environment, ...this.environment, ...overrides},
   );
 
   /// [argv] started from [cwd] with [environment] by its [guest], the

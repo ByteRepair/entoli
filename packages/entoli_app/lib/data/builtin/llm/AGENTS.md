@@ -7,8 +7,9 @@ The clients, `LlmProvider` and the registry are the core's: see
 
 `CliProvider` (`providers/cli.dart`) is the third kind beside the two wire
 formats: another harness's command-line program — Claude CLI, Codex CLI,
-Copilot CLI and Antigravity CLI — answering Entoli's turns under the user's
-own sign-in. Its config is the program's `LlmApi` with a `command` (a path,
+Copilot CLI, Antigravity CLI and Grok Build CLI — answering Entoli's turns
+under the user's own sign-in. Its config is the program's `LlmApi` with a
+`command` (a path,
 or a bare name looked up on `PATH`, null for the subclass's `defaultCommand`)
 and an `env` laid over the app's own environment; `baseUrl` is empty and no key
 is asked for (`KeyFree`). `providerOf` reads it by API before anything else, so

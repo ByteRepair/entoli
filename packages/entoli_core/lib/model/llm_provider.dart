@@ -26,7 +26,8 @@ enum LlmApi {
   claudeCli(isCli: true),
   codexCli(isCli: true),
   copilotCli(isCli: true),
-  antigravityCli(isCli: true);
+  antigravityCli(isCli: true),
+  grokCli(isCli: true);
 
   const LlmApi({this.isCli = false});
 
