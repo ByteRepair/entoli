@@ -1,7 +1,9 @@
 import "package:flutter/material.dart";
 import "package:flutter_test/flutter_test.dart";
+import "package:entoli_app/ui/chat/widgets/strip_frame.dart";
 import "package:entoli_app/ui/chat/widgets/waiting_tray.dart";
 import "package:entoli_core/model/models.dart";
+import "package:entoli_core/view/widgets/action_icon.dart";
 
 import "../fakes.dart";
 
@@ -18,20 +20,25 @@ void main() {
     bool canEdit = true,
   }) async {
     final asked = <String>[];
+    var open = true;
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: WaitingTray(
-            steering: steering,
-            queued: waiting,
-            onQueue: (id) => asked.add("queue $id"),
-            onSteer: (id) => asked.add("steer $id"),
-            onSteerNow: (id) => asked.add("sendNow $id"),
-            canSteer: (say) => steerable,
-            canSteerNow: (say) => canSendNow,
-            canEdit: canEdit,
-            onWithdraw: (id) => asked.add("withdraw $id"),
-            onRemove: (id) => asked.add("remove $id"),
+          body: StatefulBuilder(
+            builder: (context, setState) => WaitingTray(
+              steering: steering,
+              queued: waiting,
+              open: open,
+              onToggle: () => setState(() => open = !open),
+              onQueue: (id) => asked.add("queue $id"),
+              onSteer: (id) => asked.add("steer $id"),
+              onSteerNow: (id) => asked.add("sendNow $id"),
+              canSteer: (say) => steerable,
+              canSteerNow: (say) => canSendNow,
+              canEdit: canEdit,
+              onWithdraw: (id) => asked.add("withdraw $id"),
+              onRemove: (id) => asked.add("remove $id"),
+            ),
           ),
         ),
       ),
@@ -91,6 +98,26 @@ void main() {
     await tester.tap(find.byIcon(Icons.expand_more));
     await tester.pumpAndSettle();
     expect(find.text("run the code-review skill"), findsOneWidget);
+  });
+
+  testWidgets("a long tray shows six rows and scrolls the rest", (
+    tester,
+  ) async {
+    final says = [for (var i = 0; i < 12; i++) userMessage("say $i")];
+    await pump(tester, waiting: says);
+    final body = find.descendant(
+      of: find.byType(WaitingTray),
+      matching: find.byType(SingleChildScrollView),
+    );
+    expect(
+      tester.getSize(body).height,
+      closeTo(stripBodyRows * ActionIcon.height, 0.5),
+    );
+    expect(find.text("say 11").hitTestable(), findsNothing);
+
+    await tester.drag(body, const Offset(0, -400));
+    await tester.pumpAndSettle();
+    expect(find.text("say 11").hitTestable(), findsOneWidget);
   });
 
   testWidgets("a queued say no running turn would read is not offered at the "

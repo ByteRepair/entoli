@@ -1,3 +1,5 @@
+import "dart:math" as math;
+
 import "package:flutter/material.dart";
 import "package:entoli_core/transcript/activities/todo.dart" show TodoWords;
 import "package:entoli_core/model/todo.dart";
@@ -10,31 +12,37 @@ import "strip_frame.dart";
 /// The chat's task list, in the stack above the composer while it has one.
 /// See "The task list, on screen" in
 /// `packages/entoli_app/lib/ui/chat/widgets/AGENTS.md`.
-class TodoStrip extends StatefulWidget {
-  const TodoStrip({super.key, required this.list});
+class TodoStrip extends StatelessWidget {
+  const TodoStrip({
+    super.key,
+    required this.list,
+    required this.open,
+    required this.onToggle,
+  });
 
   /// The chat's newest list; null or empty draws nothing.
   final TodoList? list;
 
-  @override
-  State<TodoStrip> createState() => _TodoStripState();
-}
-
-class _TodoStripState extends State<TodoStrip> {
-  var _open = false;
+  /// Whether its body is unfolded. [TurnSurface] keeps at most one strip open.
+  final bool open;
+  final VoidCallback onToggle;
 
   @override
   Widget build(BuildContext context) {
-    final list = widget.list;
+    final list = this.list;
     if (list == null || list.isEmpty) return const SizedBox.shrink();
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final total = list.items.length;
     final finished = list.allDone;
+    final rowHeight =
+        math.max(16.0, stripLineHeight(context, theme.textTheme.bodyMedium)) +
+        6;
     return StripFrame(
-      open: _open,
-      onToggle: () => setState(() => _open = !_open),
-      chevronLabel: _open
+      open: open,
+      onToggle: onToggle,
+      rowHeight: rowHeight,
+      chevronLabel: open
           ? context.tr.chat.hideTheTasks
           : context.tr.chat.showTheTasks,
       header: [

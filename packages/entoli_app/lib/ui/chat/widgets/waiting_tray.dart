@@ -1,3 +1,5 @@
+import "dart:math" as math;
+
 import "package:flutter/material.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/view/translation.dart";
@@ -8,11 +10,13 @@ import "strip_frame.dart";
 
 /// What the user has said that no turn has yet, above the composer: what the
 /// running turn reads at its next step, then what waits for a turn after it.
-class WaitingTray extends StatefulWidget {
+class WaitingTray extends StatelessWidget {
   const WaitingTray({
     super.key,
     required this.steering,
     required this.queued,
+    required this.open,
+    required this.onToggle,
     required this.onQueue,
     required this.onSteer,
     required this.onSteerNow,
@@ -25,6 +29,10 @@ class WaitingTray extends StatefulWidget {
 
   final List<Message> steering;
   final List<Message> queued;
+
+  /// Whether its body is unfolded. [TurnSurface] keeps at most one strip open.
+  final bool open;
+  final VoidCallback onToggle;
 
   /// A steering say, sent after the turn instead.
   final ValueChanged<String> onQueue;
@@ -51,21 +59,18 @@ class WaitingTray extends StatefulWidget {
   final ValueChanged<String> onRemove;
 
   @override
-  State<WaitingTray> createState() => _WaitingTrayState();
-}
-
-class _WaitingTrayState extends State<WaitingTray> {
-  var _open = true;
-
-  @override
   Widget build(BuildContext context) {
-    final groups = _Group.of(widget, context);
+    final groups = _Group.of(this, context);
     if (groups.isEmpty) return const SizedBox.shrink();
     final theme = Theme.of(context);
     return StripFrame(
-      open: _open,
-      onToggle: () => setState(() => _open = !_open),
-      chevronLabel: _open
+      open: open,
+      onToggle: onToggle,
+      rowHeight: math.max(
+        ActionIcon.height,
+        stripLineHeight(context, theme.textTheme.bodyMedium),
+      ),
+      chevronLabel: open
           ? context.tr.chat.hideWhatIsWaiting
           : context.tr.chat.showWhatIsWaiting,
       header: [
