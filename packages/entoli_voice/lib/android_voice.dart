@@ -218,7 +218,11 @@ class NativeTextToSpeech implements Speaker {
   final _progress = SpeechProgress();
 
   final _queue = <(int, String)>[];
-  int _generation = 0;
+
+  /// Counted across every speaker: the synthesiser is one per process and
+  /// reports a let-go speaker's utterances cancelled after the next has begun.
+  static var _generations = 0;
+  int _generation = ++_generations;
 
   /// What the engine still has — the first of which is being said. The engine
   /// says only when an utterance ends, so how far into the one being said is
@@ -411,7 +415,7 @@ class NativeTextToSpeech implements Speaker {
 
   @override
   Future<void> stop() async {
-    _generation++;
+    _generation = ++_generations;
     _failures.spoke();
     _queue.clear();
     _clearProgress();

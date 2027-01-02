@@ -4,7 +4,8 @@ import "dart:typed_data";
 
 import "package:audioplayers_platform_interface/audioplayers_platform_interface.dart";
 import "package:entoli_voice/remote_speaker.dart";
-import "package:entoli_voice/voice_strategies.dart" show SpeechSilent;
+import "package:entoli_voice/voice_strategies.dart"
+    show SpeechSignal, SpeechSilent;
 import "package:flutter_test/flutter_test.dart";
 
 /// The platform under `audioplayers`, stood in for. Its players are as broken
@@ -74,17 +75,23 @@ class _Players extends AudioplayersPlatformInterface {
     );
   }
 
+  /// Whether a clip plays until [end] rather than ending at once.
+  var endsOnCue = false;
+  String? _playing;
+
   @override
   Future<void> resume(String playerId) async {
     final clip = _clipOf[playerId];
     if (clip == null) return;
     heard.add(clip);
-    Timer.run(
-      () => _streams[playerId]?.add(
-        const AudioEvent(eventType: AudioEventType.complete),
-      ),
-    );
+    _playing = playerId;
+    if (!endsOnCue) Timer.run(end);
   }
+
+  /// The clip playing reaches its end.
+  void end() => _streams[_playing]?.add(
+    const AudioEvent(eventType: AudioEventType.complete),
+  );
 
   @override
   Stream<AudioEvent> getEventStream(String playerId) =>
@@ -178,4 +185,40 @@ void main() {
     await speaker.dispose();
     expect(players.heard, hasLength(1));
   });
+
+  test(
+    "a clip ending while the next is being written is not the end",
+    () async {
+      final players = _Players()..endsOnCue = true;
+      AudioplayersPlatformInterface.instance = players;
+      GlobalAudioplayersPlatformInterface.instance = _Global();
+      final second = Completer<Uint8List>();
+      final speaker = RemoteSpeaker(
+        (text) async =>
+            text == "One." ? Uint8List.fromList([1, 2, 3]) : second.future,
+      );
+      final signals = <SpeechSignal>[];
+      speaker.signals.listen(signals.add);
+
+      await speaker.speak("One.");
+      await speaker.speak("Two.");
+      while (players.heard.isEmpty) {
+        await Future<void>.delayed(const Duration(milliseconds: 1));
+      }
+      second.complete(Uint8List.fromList([4, 5, 6]));
+      // The first clip ends while the second's file is still being written.
+      await Future<void>.delayed(Duration.zero);
+      players.end();
+      await Future<void>.delayed(Duration.zero);
+      expect(signals, isEmpty);
+
+      while (players.heard.length < 2) {
+        await Future<void>.delayed(const Duration(milliseconds: 1));
+      }
+      players.end();
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      expect(signals.whereType<SpeechSilent>(), hasLength(1));
+      await speaker.dispose();
+    },
+  );
 }

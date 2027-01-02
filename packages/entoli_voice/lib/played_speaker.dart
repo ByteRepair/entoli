@@ -74,6 +74,10 @@ abstract class PlayingSpeaker implements Speaker {
   /// them it is for is the order they were asked in.
   final _awaiting = <int>[];
 
+  /// Clips of this batch generated and still being written to a file: out of
+  /// [_awaiting] and not yet in [_queue], but still to be heard.
+  var _writing = 0;
+
   /// Characters of the clip playing.
   var _chars = 0;
 
@@ -103,7 +107,8 @@ abstract class PlayingSpeaker implements Speaker {
 
   /// Nothing generating, queued or playing — what there is to report as
   /// silence, and what the controller puts the microphone back on.
-  bool get _silent => _awaiting.isEmpty && _queue.isEmpty && !_playing;
+  bool get _silent =>
+      _awaiting.isEmpty && _writing == 0 && _queue.isEmpty && !_playing;
 
   /// A player for one clip, heard to the end.
   AudioPlayer _newPlayer() {
@@ -233,6 +238,7 @@ abstract class PlayingSpeaker implements Speaker {
     if (!usable) return;
     _failed = true;
     _awaiting.clear();
+    _writing = 0;
     _clearQueue();
     _clearProgress();
     _letGo();
@@ -259,6 +265,7 @@ abstract class PlayingSpeaker implements Speaker {
       _speechDir,
       "${DateTime.now().microsecondsSinceEpoch}.wav",
     );
+    _writing++;
     // The directory is deleted and remade on the way in, so a clip written
     // before that lands is one the delete takes with it.
     try {
@@ -267,6 +274,7 @@ abstract class PlayingSpeaker implements Speaker {
     } catch (e) {
       logFailure("voice", "a spoken clip was not written", e);
       if (_current(batch)) {
+        _writing--;
         // The sentence stays counted until here, and is handed back with the
         // others: it is not in [_awaiting] any more.
         _progress.untaken(chars);
@@ -281,6 +289,7 @@ abstract class PlayingSpeaker implements Speaker {
       await _discard(path);
       return;
     }
+    _writing--;
     _queue.add((path: path, chars: chars));
     if (!_playing && !_paused) await _playNext();
   }
@@ -360,7 +369,7 @@ abstract class PlayingSpeaker implements Speaker {
     _report();
     if (_queue.isEmpty) {
       unawaited(_discardPlayed());
-      if (_awaiting.isEmpty) _signals.add(const SpeechSilent());
+      if (_silent) _signals.add(const SpeechSilent());
       return;
     }
     await _playNext();
@@ -421,6 +430,7 @@ abstract class PlayingSpeaker implements Speaker {
     _failures.spoke();
     _clearQueue();
     _awaiting.clear();
+    _writing = 0;
     _paused = false;
     _clearProgress();
     // A clip cut off mid-teardown leaves the same mess as one that ended. Both
