@@ -3,7 +3,7 @@ import "dart:math" as math;
 import "package:entoli_core/model/formatting.dart";
 import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/live_voice.dart";
-import "package:entoli_core/model/local_model.dart" show kvBudgetBytes;
+import "package:entoli_core/model/model_budget.dart";
 import "package:entoli_core/model/voice.dart";
 import "package:entoli_core/model/voice_model.dart";
 
@@ -25,7 +25,8 @@ class VoiceMemory {
   /// What the loaded text models hold.
   int get _held => _engine.running.value.fold<int>(0, (sum, state) {
     final model = _engine.store.downloadedOfSync(state.modelId);
-    return sum + (model == null ? 0 : model.bytes + kvBudgetBytes);
+    return sum +
+        (model == null ? 0 : ModelBudget.footprintOfBytes(model.bytes));
   });
 
   /// Throws a [LiveFailure] naming [models] where they do not fit beside the

@@ -131,8 +131,7 @@ class OnDeviceVoice extends Voice {
   /// sherpa's does: settings offer no field for it, so a language saved for
   /// another engine is not forced on it.
   Future<WorkerListener> _mlxListener(RecognitionModel model) async {
-    final mlx =
-        _mlx ?? (throw StateError("No on-device worker runs ${model.engine}."));
+    final mlx = _mlxFor(model);
     final dir = await _directoryOf(model);
     final vad = await _vadPath();
     final recorder = await openMicrophone();
@@ -208,6 +207,9 @@ class OnDeviceVoice extends Voice {
     ];
   }
 
+  MlxVoiceModels _mlxFor(VoiceModel model) =>
+      _mlx ?? (throw StateError("No on-device worker runs ${model.engine}."));
+
   Future<String> _directoryOf(VoiceModel model) async =>
       await _store.directoryOf(model) ??
       (throw LiveFailure(
@@ -218,9 +220,7 @@ class OnDeviceVoice extends Voice {
   /// engine is, sherpa's otherwise. `AndroidVoice` uses it too.
   Future<Speaker> downloadedSpeaker(SpeechModel speech, int speaker) async {
     if (mlxEngines.contains(speech.engine)) {
-      final mlx =
-          _mlx ??
-          (throw StateError("No on-device worker runs ${speech.engine}."));
+      final mlx = _mlxFor(speech);
       await mlx.load(speech, await _directoryOf(speech));
       return MlxSpeaker(mlx, speech);
     }

@@ -38,8 +38,10 @@ class ModelBudget {
 
   /// What [model] holds while it is loaded: its weights, and the KV cache each
   /// loaded model is allowed ([kvBudgetBytes]).
-  static int footprintOf(LocalModel model) =>
-      (model.bytes ?? 0) + kvBudgetBytes;
+  static int footprintOf(LocalModel model) => footprintOfBytes(model.bytes);
+
+  /// [footprintOf] for weights of [bytes].
+  static int footprintOfBytes(int? bytes) => (bytes ?? 0) + kvBudgetBytes;
 
   /// Whether [model] runs here: a model whose size is not known is offered,
   /// since there is nothing to hold it to.
