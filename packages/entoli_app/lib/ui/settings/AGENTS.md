@@ -86,7 +86,7 @@ The categories and their pages:
   editing a category's page, the settings list or the trigger editor.
 - `packages/entoli_app/lib/ui/settings/welcome.md` — the welcome tour, the
   first-run gate and `SetupPage`'s setup plan; read when touching
-  `WelcomePage`, `SetupPage`, a setup step or `CliSignInDialog`.
+  `WelcomePage`, `SetupPage`, a setup step or `SignInDialog`.
 - `packages/entoli_app/lib/ui/settings/providers.md` — the Providers category,
   the provider picker, the providers editor and the `ProviderPage`s; read when
   editing provider settings or the editor.

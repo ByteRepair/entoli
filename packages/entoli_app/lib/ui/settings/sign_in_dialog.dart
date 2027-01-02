@@ -7,19 +7,20 @@ import "package:entoli_core/model/log.dart";
 import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/dialogs.dart" show copyToClipboard;
 
-import "../../app/settings/cli_account.dart";
+import "../../app/settings/provider_account.dart";
 import "../../core/l10n/translation.dart";
+import "../../data/builtin/llm/providers/account.dart" show SignInPage;
 import "../../providers.dart";
 import "../widgets/disclosure.dart";
 
-/// [CliSignInDialog] over an account of [config]'s own, which goes with the
-/// dialog. True once the program says it is signed in.
-Future<bool> showCliSignIn(
+/// [SignInDialog] over an account of [config]'s own, which goes with the
+/// dialog. True once the provider says it is signed in.
+Future<bool> showSignIn(
   BuildContext context,
   LlmProviderConfig config, {
   bool again = false,
 }) async {
-  final account = CliAccount(
+  final account = ProviderAccount(
     ProviderScope.containerOf(context, listen: false),
     config,
   );
@@ -27,7 +28,7 @@ Future<bool> showCliSignIn(
     return await showDialog<bool>(
           context: context,
           barrierDismissible: false,
-          builder: (_) => CliSignInDialog(account: account, again: again),
+          builder: (_) => SignInDialog(account: account, again: again),
         ) ??
         false;
   } finally {
@@ -35,20 +36,20 @@ Future<bool> showCliSignIn(
   }
 }
 
-/// Installs [account]'s program where Entoli has no copy of it, asks it
-/// whether it is signed in, and where it is not, runs its sign-in — out of
-/// its account first where [again].
-class CliSignInDialog extends ConsumerStatefulWidget {
-  const CliSignInDialog({super.key, required this.account, this.again = false});
+/// Installs a CLI's program where Entoli has no copy of it, asks
+/// [account] whether it is signed in, and where it is not, runs its
+/// sign-in — out of its account first where [again].
+class SignInDialog extends ConsumerStatefulWidget {
+  const SignInDialog({super.key, required this.account, this.again = false});
 
-  final CliAccount account;
+  final ProviderAccount account;
   final bool again;
 
   @override
-  ConsumerState<CliSignInDialog> createState() => _CliSignInDialogState();
+  ConsumerState<SignInDialog> createState() => _SignInDialogState();
 }
 
-class _CliSignInDialogState extends ConsumerState<CliSignInDialog> {
+class _SignInDialogState extends ConsumerState<SignInDialog> {
   final _code = TextEditingController();
 
   /// Whether the app has opened the page, and whether nothing took it.
@@ -57,7 +58,7 @@ class _CliSignInDialogState extends ConsumerState<CliSignInDialog> {
   var _trouble = false;
   late final AppLifecycleListener _lifecycle;
 
-  CliAccount get _account => widget.account;
+  ProviderAccount get _account => widget.account;
   String get _title => context.tr.models.signInToPlan(plan: _account.plan);
 
   @override
@@ -92,13 +93,13 @@ class _CliSignInDialogState extends ConsumerState<CliSignInDialog> {
     Navigator.pop(context, false);
   }
 
-  /// The page opened the first time one is named, where the program cannot.
+  /// The page opened the first time one is named, where the sign-in cannot.
   /// Not while the app is off screen, where Android drops it without a word:
   /// coming back opens it.
   void _openOnce() {
     if (_opened ||
-        _account.cli.opensSignInPage ||
-        _account.stage is! CliWaiting) {
+        _account.provider.opensSignInPage ||
+        _account.stage is! AccountWaiting) {
       return;
     }
     final state = WidgetsBinding.instance.lifecycleState;
@@ -107,12 +108,12 @@ class _CliSignInDialogState extends ConsumerState<CliSignInDialog> {
 
   Future<void> _open() async {
     final stage = _account.stage;
-    if (stage is! CliWaiting) return;
+    if (stage is! AccountWaiting) return;
     setState(() {
       _opened = true;
       _refused = false;
       // A page only printed may end in a code.
-      if (!stage.page.asked) _trouble = true;
+      if (!stage.page.asked && stage.page.code == null) _trouble = true;
     });
     var opened = false;
     try {
@@ -120,7 +121,7 @@ class _CliSignInDialogState extends ConsumerState<CliSignInDialog> {
           .read(linkOpenerProvider)
           .openSignIn(context, stage.page.url, title: _title);
     } catch (e) {
-      logFailure("cli", "opening the sign-in page", e);
+      logFailure("account", "opening the sign-in page", e);
     }
     // The link to copy is what is left.
     if (!opened && mounted) setState(() => _refused = _trouble = true);
@@ -134,17 +135,17 @@ class _CliSignInDialogState extends ConsumerState<CliSignInDialog> {
       content: SizedBox(
         width: 420,
         child: switch (_account.stage) {
-          CliInstalling(:final progress) => _Busy(
+          AccountInstalling(:final progress) => _Busy(
             context.tr.models.installingName(
-              name: _account.cli.config.displayName,
+              name: _account.provider.config.displayName,
             ),
             value: progress?.bar,
           ),
-          CliWaiting(:final page)
-              when _opened || _account.cli.opensSignInPage =>
+          AccountWaiting(:final page)
+              when _opened || _account.provider.opensSignInPage =>
             _SignInPage(
-              page: page.url,
-              needsCode: _account.cli.signInNeedsCode,
+              page: page,
+              needsCode: _account.provider.signInNeedsCode,
               refused: _refused,
               trouble: _trouble,
               code: _code,
@@ -152,21 +153,21 @@ class _CliSignInDialogState extends ConsumerState<CliSignInDialog> {
               onTrouble: () => setState(() => _trouble = !_trouble),
               onCode: () => _account.answer(_code.text),
             ),
-          CliStarting() ||
-          CliWaiting() => _Busy(context.tr.models.startingTheSignIn),
-          CliFinishing() => _Busy(context.tr.models.finishingTheSignIn),
-          CliFailed(:final reason) => Text(
+          AccountStarting() ||
+          AccountWaiting() => _Busy(context.tr.models.startingTheSignIn),
+          AccountFinishing() => _Busy(context.tr.models.finishingTheSignIn),
+          AccountFailed(:final reason) => Text(
             reason ?? context.tr.models.theSignInDidNot,
             style: TextStyle(color: Theme.of(context).colorScheme.error),
           ),
-          CliChecking() || CliSignedIn() || CliSignedOut() => _Busy(
+          AccountChecking() || AccountSignedIn() || AccountSignedOut() => _Busy(
             context.tr.models.checkingWhetherYouAreSigned,
           ),
         },
       ),
       actions: [
         TextButton(onPressed: _cancel, child: Text(context.tr.common.cancel)),
-        if (_account.stage is CliFailed)
+        if (_account.stage is AccountFailed)
           FilledButton(
             onPressed: () => unawaited(_run()),
             child: Text(context.tr.common.tryAgain),
@@ -195,8 +196,9 @@ class _Busy extends StatelessWidget {
 }
 
 /// Copying its link and pasting a code are folded under "Having trouble?",
-/// but for a program that [needsCode] every time, whose field is in plain
-/// sight.
+/// but for a sign-in that [needsCode] every time, whose field is in plain
+/// sight. A device sign-in's code, there to check against the page, is in
+/// plain sight too.
 class _SignInPage extends StatelessWidget {
   const _SignInPage({
     required this.page,
@@ -209,7 +211,7 @@ class _SignInPage extends StatelessWidget {
     required this.onCode,
   });
 
-  final Uri page;
+  final SignInPage page;
   final bool needsCode;
 
   /// Whether nothing on this device opened it.
@@ -223,6 +225,9 @@ class _SignInPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tr = context.tr.models;
+    final shown = page.code;
+    // A device sign-in takes nothing back: its code goes the other way.
+    final pastes = shown == null;
     final field = TextField(
       controller: code,
       decoration: InputDecoration(
@@ -247,6 +252,15 @@ class _SignInPage extends StatelessWidget {
                 ? tr.signInThenPasteTheCode
                 : tr.finishSigningInInYour,
           ),
+          if (shown != null) ...[
+            const SizedBox(height: 16),
+            Text(tr.checkThePageShowsThis),
+            const SizedBox(height: 8),
+            SelectableText(
+              shown,
+              style: Theme.of(context).textTheme.headlineSmall,
+            ),
+          ],
           if (needsCode) ...[const SizedBox(height: 16), field],
           const SizedBox(height: 16),
           OutlinedButton(onPressed: onOpen, child: Text(tr.openItAgain)),
@@ -264,11 +278,11 @@ class _SignInPage extends StatelessWidget {
                   label: Text(tr.copyTheLink),
                   onPressed: () => copyToClipboard(
                     context,
-                    "$page",
+                    "${page.url}",
                     said: context.tr.chat.copiedLink,
                   ),
                 ),
-                if (!needsCode) ...[
+                if (!needsCode && pastes) ...[
                   const SizedBox(height: 8),
                   Text(tr.ifThePageShowsA),
                   const SizedBox(height: 8),
@@ -283,21 +297,21 @@ class _SignInPage extends StatelessWidget {
   }
 }
 
-/// The sign-in of [config]'s program where a provider on it is set up:
-/// whether the account in the entry's own folder is signed in, as the
-/// program says itself, and the way to sign it in — [CliSignInDialog], the
-/// one the welcome tour opens — or, signed in, out and into another.
-class CliAccountSection extends ConsumerStatefulWidget {
-  const CliAccountSection({super.key, required this.config});
+/// The sign-in of [config]'s account where a provider on it is set up:
+/// whether it is signed in, as the provider says itself, and the way to sign
+/// it in — [SignInDialog], the one the welcome tour opens — or, signed in,
+/// out and into another.
+class AccountSection extends ConsumerStatefulWidget {
+  const AccountSection({super.key, required this.config});
 
   final LlmProviderConfig config;
 
   @override
-  ConsumerState<CliAccountSection> createState() => _CliAccountSectionState();
+  ConsumerState<AccountSection> createState() => _AccountSectionState();
 }
 
-class _CliAccountSectionState extends ConsumerState<CliAccountSection> {
-  late final _account = CliAccount(
+class _AccountSectionState extends ConsumerState<AccountSection> {
+  late final _account = ProviderAccount(
     ProviderScope.containerOf(context, listen: false),
     widget.config,
   );
@@ -317,7 +331,7 @@ class _CliAccountSectionState extends ConsumerState<CliAccountSection> {
   Future<void> _signIn({bool again = false}) => showDialog<bool>(
     context: context,
     barrierDismissible: false,
-    builder: (_) => CliSignInDialog(account: _account, again: again),
+    builder: (_) => SignInDialog(account: _account, again: again),
   );
 
   @override
@@ -326,7 +340,7 @@ class _CliAccountSectionState extends ConsumerState<CliAccountSection> {
     return ListenableBuilder(
       listenable: _account,
       builder: (context, _) => switch (_account.stage) {
-        CliSignedIn() => Row(
+        AccountSignedIn() => Row(
           children: [
             Icon(Icons.check_circle, color: scheme.primary),
             const SizedBox(width: 12),
@@ -341,7 +355,7 @@ class _CliAccountSectionState extends ConsumerState<CliAccountSection> {
             ),
           ],
         ),
-        CliSignedOut() => Row(
+        AccountSignedOut() => Row(
           children: [
             Icon(Icons.account_circle_outlined, color: scheme.onSurfaceVariant),
             const SizedBox(width: 12),

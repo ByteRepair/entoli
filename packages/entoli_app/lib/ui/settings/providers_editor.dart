@@ -14,7 +14,7 @@ import "package:entoli_core/view/widgets/paper_slip.dart";
 import "package:entoli_core/view/widgets/side_panel_bars.dart";
 import "package:entoli_core/view/widgets/side_panel_frame.dart";
 
-import "../../app/settings/cli_account.dart" show forgetCliEntry;
+import "../../app/settings/provider_account.dart" show forgetNewEntry;
 import "../../app/settings/provider_edit.dart";
 import "../../core/l10n/translation.dart";
 import "../../data/builtin/llm/providers/presets.dart";
@@ -77,7 +77,11 @@ Future<bool> connectProvider(BuildContext context, LlmProvider preset) async {
   );
   final saved = _isSaved(container, edit.id);
   if (!saved) {
-    await forgetCliEntry(container.read(cliProgramsProvider), edit.id);
+    await forgetNewEntry(
+      container.read(cliProgramsProvider),
+      edit.id,
+      preset: edit.preset,
+    );
   }
   edit.dispose();
   return saved;
@@ -95,7 +99,7 @@ Future<bool> removeProvider(
   final sure = await confirm(
     context,
     title: tr.settings.removeNameQuestion(name: provider.displayName),
-    message: provider.api.isCli
+    message: hasAccount(provider)
         ? tr.models.itsSignInOnThis
         : providerOf(provider).needsKey
         ? tr.models.itsSavedKeyGoesWith
@@ -192,7 +196,13 @@ class _ProvidersEditorPageState extends ConsumerState<ProvidersEditorPage> {
   /// sign-in with it.
   void _drop(ProviderEdit edit) {
     if (edit.adding && !_isSaved(_container, edit.id)) {
-      unawaited(forgetCliEntry(_container.read(cliProgramsProvider), edit.id));
+      unawaited(
+        forgetNewEntry(
+          _container.read(cliProgramsProvider),
+          edit.id,
+          preset: edit.preset,
+        ),
+      );
     }
     edit.dispose();
   }

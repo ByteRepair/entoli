@@ -7,7 +7,6 @@ import "package:entoli_app/core/l10n/translation.dart";
 import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/agent/llm/llm_client.dart";
 import "package:entoli_app/data/builtin/llm/mcp_tool_bridge.dart";
-import "package:entoli_app/data/builtin/llm/providers/cli_sign_in.dart";
 import "package:entoli_app/data/builtin/llm/providers/presets.dart";
 import "package:entoli_core/model/llm_provider.dart";
 import "package:entoli_core/model/shell.dart" show guestHome, guestPath;
@@ -1944,7 +1943,7 @@ void main() {
     // carriage return.
     test("a code is typed on the terminal and entered", () async {
       final (:cli, :login) = signingIn(signedIn: true);
-      final signIn = await CliSignIn.start(cli);
+      final signIn = await cli.startSignIn();
       signIn.answer(" abc#def ");
       expect(login.written, ["abc#def\r"]);
       login.exit(0);
@@ -1953,7 +1952,7 @@ void main() {
 
     test("finds the page in a line it prints, and ends signed in", () async {
       final (:cli, :login) = signingIn(signedIn: true);
-      final signIn = await CliSignIn.start(cli);
+      final signIn = await cli.startSignIn();
       login._stdout.add(
         "Starting local login server on http://localhost:1455.",
       );
@@ -1983,7 +1982,7 @@ void main() {
       test("the page the program asked to open wins "
           "(${openedFirst ? "before" : "after"} the link it prints)", () async {
         final (:cli, :login) = signingIn(signedIn: true);
-        final signIn = await CliSignIn.start(cli);
+        final signIn = await cli.startSignIn();
         const opened = "https://claude.com/cai/oauth/authorize?redirect_uri=x";
         const printed = "https://claude.com/cai/oauth/authorize?code=true";
         final lines = [
@@ -1994,7 +1993,11 @@ void main() {
           login._stdout.add(line);
         }
         await pumpEventQueue();
-        expect(signIn.page.value, (url: Uri.parse(opened), asked: true));
+        expect(signIn.page.value, (
+          url: Uri.parse(opened),
+          asked: true,
+          code: null,
+        ));
         login.exit(0);
         expect(await signIn.result, isTrue);
       });
@@ -2002,19 +2005,19 @@ void main() {
 
     test("exited 0 is not signed in until the program says so", () async {
       final (:cli, :login) = signingIn(signedIn: false);
-      final signIn = await CliSignIn.start(cli);
+      final signIn = await cli.startSignIn();
       login.exit(0);
-      expect(await signIn.exited, isTrue);
+      expect(await signIn.pageDone, isTrue);
       expect(await signIn.result, isFalse);
       expect(signIn.page.value, isNull);
     });
 
     test("a cancelled sign-in has not exited of itself", () async {
       final (:cli, :login) = signingIn(signedIn: true);
-      final signIn = await CliSignIn.start(cli);
+      final signIn = await cli.startSignIn();
       unawaited(signIn.cancel());
       login.exit(0);
-      expect(await signIn.exited, isFalse);
+      expect(await signIn.pageDone, isFalse);
       expect(await signIn.result, isFalse);
     });
   });

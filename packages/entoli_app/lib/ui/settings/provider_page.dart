@@ -12,7 +12,7 @@ import "../../data/builtin/llm/providers/presets.dart";
 import "../../providers.dart";
 import "../widgets/disclosure.dart";
 import "../widgets/environment_section.dart";
-import "cli_sign_in_dialog.dart" show CliAccountSection;
+import "sign_in_dialog.dart" show AccountSection;
 
 /// One endpoint the agent can call. A typed key is put to the provider on
 /// Save; one it refuses is said on the key, and Save turns into Save anyway.
@@ -39,6 +39,7 @@ abstract class ProviderPage extends ConsumerWidget {
     final page = switch (edit.preset) {
       CliProvider() => CliProviderPage.new,
       null when program => CliProviderPage.new,
+      AccountProvider() => AccountProviderPage.new,
       LocalServerProvider() => LocalServerPage.new,
       LlmProvider(terms: _?) => KeyedProviderPage.new,
       _ => CustomProviderPage.new,
@@ -208,6 +209,28 @@ class CliProviderPage extends ProviderPage {
   @override
   List<Widget> fields(BuildContext context, WidgetRef ref) => [
     _CliFields(edit),
+  ];
+}
+
+/// A service Entoli signs in to itself: its account in place of a key.
+class AccountProviderPage extends ProviderPage {
+  const AccountProviderPage(
+    super.edit, {
+    super.key,
+    required super.onSave,
+    super.leading,
+    super.onBack,
+  });
+
+  @override
+  List<Widget> fields(BuildContext context, WidgetRef ref) => [
+    Text(
+      (edit.preset! as AccountProvider).about(context.tr),
+      style: Theme.of(context).textTheme.bodySmall,
+    ),
+    const SizedBox(height: 16),
+    // Signed in under the id the entry is saved with.
+    AccountSection(config: edit.draft.config),
   ];
 }
 
@@ -467,7 +490,7 @@ class _CliFields extends ConsumerWidget {
         const SizedBox(height: 16),
         // Keyed by the program, so switching the API asks the other one.
         // Signed in under the id the entry is saved with.
-        CliAccountSection(key: ValueKey(edit.api), config: edit.draft.config),
+        AccountSection(key: ValueKey(edit.api), config: edit.draft.config),
         const SizedBox(height: 16),
         _Field(
           label: context.tr.models.executable,

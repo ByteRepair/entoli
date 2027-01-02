@@ -15,6 +15,7 @@ import "../../core/l10n/translation.dart";
 import "../../data/builtin/llm/providers/presets.dart";
 import "../../providers.dart";
 import "../widgets/catalog.dart" show InfoTag, InfoTone;
+
 import "package:entoli_core/view/widgets/busy.dart" show guarded;
 import "package:entoli_core/view/widgets/empty_pane.dart";
 
@@ -285,8 +286,11 @@ class ProviderCard extends StatelessWidget {
         if (offer.tags.contains(tag))
           InfoTag(tag.icon, tag.label.said(context.tr), tone: tag.tone),
       ?_caveat(context, offer.terms?.prompts),
-      if (offer case final CliProvider cli)
-        InfoTag(Icons.account_circle_outlined, cli.account(context.tr)),
+      if (offer case final AccountProvider account)
+        InfoTag(
+          Icons.account_circle_outlined,
+          context.tr.models.usesYourPlanAccount(plan: account.planName),
+        ),
       for (final trait in ModelTrait.values)
         if (traits.contains(trait))
           InfoTag(trait.icon, trait.label.said(context.tr)),

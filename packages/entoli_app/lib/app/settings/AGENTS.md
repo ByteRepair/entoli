@@ -47,6 +47,6 @@ shown or changed.
 The rest of this directory is the logic a page calls: `advanced.dart` (what a
 row stands for and whether it is changed), `model_roles.dart` (a role resolved
 to a model and provider), `mcp_servers.dart`/`mcp_server_draft.dart`,
-`provider_edit.dart`/`provider_filter.dart`/`cli_account.dart`,
+`provider_edit.dart`/`provider_filter.dart`/`provider_account.dart`,
 `permission_rules.dart`, `triggers.dart`, `pairing.dart`, `integrations.dart`,
 `confinement.dart` and `on_device.dart`.

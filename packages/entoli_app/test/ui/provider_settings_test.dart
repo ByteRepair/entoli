@@ -6,7 +6,7 @@ import "package:entoli_app/data/builtin/llm/providers/presets.dart"
 import "package:entoli_core/model/llm_provider.dart";
 import "package:entoli_shell/entoli_shell.dart" show cliOpenMarker;
 import "package:entoli_app/providers.dart";
-import "package:entoli_app/ui/settings/cli_sign_in_dialog.dart";
+import "package:entoli_app/ui/settings/sign_in_dialog.dart";
 import "package:entoli_app/ui/settings/providers_editor.dart"
     show ProvidersEditorPage;
 import "package:entoli_app/ui/settings/settings_category.dart";
@@ -255,7 +255,7 @@ void main() {
       Builder(
         builder: (context) => TextButton(
           onPressed: () async => results.add(
-            await showCliSignIn(
+            await showSignIn(
               context,
               CodexCliProvider.preset.copyWith(id: "codex-1"),
             ),
@@ -300,7 +300,7 @@ void main() {
         tester,
         Builder(
           builder: (context) => TextButton(
-            onPressed: () => showCliSignIn(
+            onPressed: () => showSignIn(
               context,
               ClaudeCliProvider.preset.copyWith(id: "claude-1"),
             ),

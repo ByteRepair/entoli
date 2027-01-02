@@ -19,19 +19,22 @@ class AppSecrets {
   AppSecrets(this._store)
     : _providers = _SecretMap(_store, providerKeysKey),
       _integrations = _SecretMap(_store, integrationSecretsKey),
-      _mcp = _SecretMap(_store, mcpSecretsKey);
+      _mcp = _SecretMap(_store, mcpSecretsKey),
+      _accounts = _SecretMap(_store, accountTokensKey);
 
   final SecretStore _store;
   final _SecretMap _providers;
   final _SecretMap _integrations;
   final _SecretMap _mcp;
+  final _SecretMap _accounts;
   String? _turnPassword;
 
   Future<void> load() async {
-    final (_, _, _, turn) = await (
+    final (_, _, _, _, turn) = await (
       _providers.load(),
       _integrations.load(),
       _mcp.load(),
+      _accounts.load(),
       _store.read(turnPasswordKey),
     ).wait;
     _turnPassword = turn == null || turn.isEmpty ? null : utf8.decode(turn);
@@ -84,6 +87,13 @@ class AppSecrets {
   /// [secrets] stored or, where null, cleared, in one write of the store.
   Future<void> setMcpSecrets(Map<String, String?> secrets) =>
       _mcp.setAll(secrets);
+
+  /// What signing in to provider [providerId]'s account left, or null.
+  String? accountTokens(String providerId) => _accounts[providerId];
+
+  /// Stores or, where null, clears provider [providerId]'s account tokens.
+  Future<void> setAccountTokens(String providerId, String? tokens) =>
+      _accounts.setAll({providerId: tokens});
 
   /// The TURN credential, or null for none. Sync, like the provider keys.
   String? get turnPassword => _turnPassword;

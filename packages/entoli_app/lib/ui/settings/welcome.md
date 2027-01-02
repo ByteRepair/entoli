@@ -58,23 +58,24 @@ its rows are the services a plan someone pays for answers through
 (`welcomeProviders`), grouped by how they are reached — sign-in, API key, or
 the local rows, On This Device and More Options — each service carrying its
 `ProviderLogoMark` and a tick where a provider answering it is already
-configured. A service is connected as its kind is — a CLI by
-`connectCli`, installed if Entoli has no copy of it, which is the one place a
-program is installed (no first-run step does it ahead of time), and signed in if
-it is not (`showCliSignIn`: a `CliSignInDialog` over a `CliAccount` of its own,
-the program's own sign-in run; see "The sign-in dialog") — `connectCli` itself
-lives in `app/settings/cli_account.dart` and is handed the sign-in to run, so it
-is tested with no dialog — an API on its preset's provider page, alone
+configured. A service is connected as its kind is — an `AccountProvider` (a
+CLI, or a service Entoli signs in to itself) by `connectAccount`, a CLI
+installed if Entoli has no copy of it, which is the one place a program is
+installed (no first-run step does it ahead of time), and signed in if it is not
+(`showSignIn`: a `SignInDialog` over a `ProviderAccount` of its own, the
+provider's own sign-in run; see "The sign-in dialog") — `connectAccount` itself
+lives in `app/settings/provider_account.dart` and is handed the sign-in to run,
+so it is tested with no dialog — an API on its preset's provider page, alone
 (`connectProvider`) — and adopted, answering new chats at its own default, which
 the settings on Automatic follow; connecting one already configured adopts that
 entry rather than adding a second. A downloaded model answers where no provider
 does, so On This Device needs no picking either. The provider page is the way to
-sign in outside the tour: a CLI's page shows `CliAccountSection`: whether the
-account in the entry's own folder is signed in, Sign in where it is not, and
-Sign in again where it is, which signs the program out first so the sign-in is a
-new one, perhaps another account. The steps are `CliAccount`, which every place
-that signs a program in draws through `CliSignInDialog`, which keeps the app
-alive while it is open and closes when the program exits.
+sign in outside the tour: an account provider's page shows `AccountSection`:
+whether the entry's own account is signed in, Sign in where it is not, and
+Sign in again where it is, which signs out first so the sign-in is a new one,
+perhaps another account. The steps are `ProviderAccount`, which every place
+that signs in draws through `SignInDialog`, which keeps the app alive while it
+is open and closes when the sign-in ends.
 
 **The sign-in dialog** says one thing once the page is up: finish signing in
 there. The page opens without a button for it, since the service was just

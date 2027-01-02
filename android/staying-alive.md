@@ -56,7 +56,7 @@ broken data directory, so there is nothing a Stop could safely do.
 `SignInService` holds a CLI's sign-in while its page is open in a Custom
 Tab: Android freezes a backgrounded process within seconds, and a frozen
 proot leaves the program's `localhost` callback unanswered, the page
-loading forever. `CliAccount` holds it from the program's start to its
+loading forever. `ProviderAccount` holds it from the program's start to its
 exit, and its Stop cancels the sign-in.
 
 **A swiped notification is put back.** Since Android 14 the user can dismiss

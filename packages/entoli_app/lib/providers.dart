@@ -113,7 +113,12 @@ import "../core/platform/platform.dart"
 import "core/platform/mcp_redirect_server.dart";
 import "data/builtin/llm/on_device_provider.dart" show OnDeviceProvider;
 import "data/builtin/llm/providers/presets.dart"
-    show CliProvider, cliProviderPresets, providerOf, withPresetDefaults;
+    show
+        AccountProvider,
+        CliProvider,
+        cliProviderPresets,
+        providerOf,
+        withPresetDefaults;
 import "data/local/apple_fm.dart" show AppleFm;
 import "data/local/local_engine.dart";
 import "data/local/file_trigger_store.dart";
@@ -884,7 +889,7 @@ class AppSettingsNotifier extends _DocumentNotifier<AppSettings> {
   }
 
   /// Writes the endpoints as given, deleting a removed provider's stored key
-  /// and CLI folders; [replacedBy] names what stands in for a removed id.
+  /// and account; [replacedBy] names what stands in for a removed id.
   Future<void> setProviders(
     List<LlmProviderConfig> providers, {
     Map<String, String> replacedBy = const {},
@@ -900,7 +905,7 @@ class AppSettingsNotifier extends _DocumentNotifier<AppSettings> {
     final programs = ref.read(cliProgramsProvider);
     for (final provider in removed) {
       await secrets.setProviderKey(provider.id, null);
-      if (provider.api.isCli) await cliProgramOf(programs, provider).forget();
+      if (hasAccount(provider)) await accountOf(programs, provider).forget();
     }
     final gone = {for (final p in removed) p.id};
     await _update((s) {
@@ -1163,6 +1168,19 @@ CliProvider cliProgramOf(
   List<CliProvider> programs,
   LlmProviderConfig config,
 ) => programs.firstWhere((c) => c.config.api == config.api).withConfig(config);
+
+/// The account [config] answers from: its program for a CLI, else the
+/// provider itself. Asked only of an entry [hasAccount] says has one.
+AccountProvider accountOf(
+  List<CliProvider> programs,
+  LlmProviderConfig config,
+) => config.api.isCli
+    ? cliProgramOf(programs, config)
+    : providerOf(config) as AccountProvider;
+
+/// Whether [config] answers from an account signed in to, not a key.
+bool hasAccount(LlmProviderConfig config) =>
+    config.api.isCli || providerOf(config) is AccountProvider;
 
 final keyCheckProvider = Provider<KeyCheck>(
   (ref) =>

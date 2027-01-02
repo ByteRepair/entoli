@@ -9,12 +9,12 @@ import "package:entoli_core/view/widgets/desk.dart";
 import "package:entoli_core/view/widgets/provider_logo.dart";
 
 import "../../app/first_run.dart";
-import "../../app/settings/cli_account.dart" show connectCli;
+import "../../app/settings/provider_account.dart" show connectAccount;
 import "../../core/l10n/translation.dart";
 import "../../data/builtin/llm/providers/presets.dart";
 import "../../providers.dart";
 import "advanced_row.dart" show AdvancedShown;
-import "cli_sign_in_dialog.dart" show showCliSignIn;
+import "sign_in_dialog.dart" show showSignIn;
 import "llm_settings.dart" show newChatModelField, titleModelField;
 import "providers_editor.dart" show connectProvider;
 import "settings_category.dart";
@@ -94,7 +94,7 @@ class ModelSlide extends ConsumerWidget {
         connected: _answers(service, cliApis, connected),
         open: (context) => _connect(context, ref, service),
       );
-      (service is CliProvider ? signIn : withKey).add(row);
+      (service is AccountProvider ? signIn : withKey).add(row);
     }
     return Slide(
       title: tr.devices.connectAModel,
@@ -142,8 +142,8 @@ class ModelSlide extends ConsumerWidget {
       ? apis.contains(service.config.api)
       : kinds.contains(service.runtimeType);
 
-  /// [service], connected as its kind is: a program installed and signed
-  /// in, an API through its preset's dialog.
+  /// [service], connected as its kind is: an account signed in to, an API
+  /// through its preset's dialog.
   static Future<void> _connect(
     BuildContext context,
     WidgetRef ref,
@@ -151,10 +151,10 @@ class ModelSlide extends ConsumerWidget {
   ) => guarded(
     context,
     () => switch (service) {
-      final CliProvider cli => connectCli(
+      final AccountProvider account => connectAccount(
         ref.read,
-        cli,
-        signIn: (config) => showCliSignIn(context, config),
+        account,
+        signIn: (config) => showSignIn(context, config),
       ),
       _ => connectProvider(context, service),
     },

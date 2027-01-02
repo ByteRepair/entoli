@@ -21,6 +21,11 @@ const integrationSecretsKey = "integration-secrets";
 /// the user set and what each sign-in left.
 const mcpSecretsKey = "mcp-secrets";
 
+/// Map of provider id → what signing in to its account left, for a provider
+/// Entoli signs in to itself. This device's alone: neither synced nor backed
+/// up, since two devices renewing one refresh token sign each other out.
+const accountTokensKey = "account-tokens";
+
 /// The TURN relay's credential, held beside the username that names it in
 /// `settings.json` — the username is not a secret.
 const turnPasswordKey = "turn-password";

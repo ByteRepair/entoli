@@ -4,20 +4,26 @@ import "package:flutter/foundation.dart" show ValueListenable, ValueNotifier;
 import "package:entoli_core/model/log.dart";
 import "package:entoli_shell/entoli_shell.dart" show CliProcess, cliOpenMarker;
 
-import "cli.dart";
-
-/// A page to sign in on, and whether the program [asked] for it to be opened,
-/// so its callback finishes the sign-in, rather than only printed its link.
-typedef SignInPage = ({Uri url, bool asked});
+import "account.dart";
 
 /// One sign-in of a CLI's program, run the way the program runs its own: it
 /// prints a page to sign in on, waits while the user does, stores what the
 /// page gave it — where every later session of it finds it — and exits 0.
 ///
-/// Apart from [CliProvider] rather than a method on it, since this holds a
+/// Apart from `CliProvider` rather than a method on it, since this holds a
 /// process for as long as the user takes, and the provider is a value.
-class CliSignIn {
-  CliSignIn._(this._provider, this._process) {
+class CliSignIn implements AccountSignIn {
+  /// [process] is the program started on its sign-in on a terminal: one that
+  /// asks for a code reads it as keys from one, and takes nothing written to
+  /// a pipe. [signedIn] asks the program's own status, and [stop] ends it.
+  /// Where [waitsForAsk], a link only printed waits out [askGrace] for the
+  /// page the program may yet ask to open.
+  CliSignIn(
+    this._process, {
+    required Future<bool> Function() signedIn,
+    required this._stop,
+    required this._waitsForAsk,
+  }) {
     _subs = [
       _process.lines.listen(_scan),
       // Error output comes in chunks rather than lines, so it is read a
@@ -34,28 +40,21 @@ class CliSignIn {
       }
       return (code: code, said: said);
     });
-    exited = ended.then((e) => e.code == 0 && !_cancelled);
+    pageDone = ended.then((e) => e.code == 0 && !_cancelled);
     result = ended.then((e) async {
-      final signedIn = await exited && await _provider.signedIn();
-      if (!signedIn) {
+      final done = await pageDone && await signedIn();
+      if (!done) {
         _failure =
             "sign-in exited ${e.code}${e.said.isEmpty ? "" : ":\n${e.said}"}";
         logFailure("cli", _failure!);
       }
-      return signedIn;
+      return done;
     });
   }
 
-  /// [provider]'s program, started on its [CliProvider.signInArguments] on a
-  /// terminal: a program that asks for a code reads it as keys from one,
-  /// and takes nothing written to a pipe.
-  static Future<CliSignIn> start(CliProvider provider) async => CliSignIn._(
-    provider,
-    await provider.run(provider.signInArguments, terminal: true),
-  );
-
-  final CliProvider _provider;
   final CliProcess _process;
+  final Future<void> Function() _stop;
+  final bool _waitsForAsk;
   late final List<StreamSubscription<String>> _subs;
   final _errors = _Lines();
   final _page = ValueNotifier<SignInPage?>(null);
@@ -68,52 +67,55 @@ class CliSignIn {
 
   var _cancelled = false;
 
-  /// What the program said on its error output as it ended, for a failed
-  /// sign-in to explain itself; null once it succeeded.
   String? _failure;
 
+  /// What the program said on its error output as it ended, for a failed
+  /// sign-in to explain itself; null once it succeeded.
+  @override
   String? get failure => _failure;
 
-  /// The page to sign in on, null until the program names one: the page it
-  /// asked to open, where its browser is the app's ([cliOpenMarker]), since
-  /// that page's callback finishes the sign-in with no code to paste; else
-  /// the first link it prints. Either may come first, so a printed link
-  /// waits out [askGrace], and one asked for even later replaces it.
+  /// The page it asked to open, where its browser is the app's
+  /// ([cliOpenMarker]), since that page's callback finishes the sign-in with
+  /// no code to paste; else the first link it prints. Either may come first,
+  /// so a printed link waits out [askGrace], and one asked for even later
+  /// replaces it.
+  @override
   ValueListenable<SignInPage?> get page => _page;
 
   /// Whether the program exited 0 of itself: the page's callback reached
   /// it and it stored what it was given. Its own status, which [result]
   /// waits on, is seconds more under an emulator.
-  late final Future<bool> exited;
+  @override
+  late final Future<bool> pageDone;
 
-  /// Whether it ended signed in: the program exited 0, and its own status
-  /// says so.
+  /// Whether the program exited 0, and its own status says it is signed in.
+  @override
   late final Future<bool> result;
 
-  /// A code the page showed, for a program that asks for one to be pasted.
+  @override
   void answer(String code) => _process.writeLine(code.trim());
 
-  /// Stops waiting: the program is ended, and [result] is false.
+  @override
   Future<void> cancel() {
     _cancelled = true;
-    return stopProcess(_process, _provider.config.displayName);
+    return _stop();
   }
 
   void _scan(String text) {
     final asked = _asked.firstMatch(text)?[1];
     if (asked != null) {
       _grace?.cancel();
-      _page.value = (url: Uri.parse(asked), asked: true);
+      _page.value = (url: Uri.parse(asked), asked: true, code: null);
       return;
     }
     if (_page.value != null || _grace != null) return;
     final link = _link.firstMatch(text)?[0];
     if (link == null) return;
-    final printed = (url: Uri.parse(link), asked: false);
-    if (_provider.opensSignInPage || _provider.signInNeedsCode) {
-      _page.value = printed;
-    } else {
+    final printed = (url: Uri.parse(link), asked: false, code: null);
+    if (_waitsForAsk) {
       _grace = Timer(askGrace, () => _page.value = printed);
+    } else {
+      _page.value = printed;
     }
   }
 

@@ -25,7 +25,10 @@ import "../../../download.dart";
 import "package:entoli_shell/entoli_shell.dart"
     show CliGuest, CliProcess, ExecutableOnPath, HostCliGuest;
 
+import "account.dart";
 import "cli_release.dart";
+import "cli_sign_in.dart";
+export "account.dart";
 export "cli_release.dart";
 
 /// Another harness's command-line program — Claude CLI, Codex — answering in
@@ -38,7 +41,9 @@ export "cli_release.dart";
 /// one harness process carries a conversation across the steps of a turn.
 /// What a session *is* — a process per call, a long-lived one fed over stdin,
 /// a server it talks to — is the subclass's, through [start].
-abstract class CliProvider extends LlmProvider with KeyFree {
+abstract class CliProvider extends LlmProvider
+    with KeyFree
+    implements AccountProvider {
   /// [guest] is where its program runs, [platformGuest] unless a test names
   /// one.
   const CliProvider(super.config, {CliGuest? guest})
@@ -68,13 +73,9 @@ abstract class CliProvider extends LlmProvider with KeyFree {
   /// `PATH`.
   String get defaultCommand;
 
-  /// What it is, in the words the provider list and dialog show.
+  @override
   String about(Translations tr) =>
       tr.models.runsNameOnThisComputer(name: config.displayName);
-
-  /// Whose plan answers through it, by the name its user pays for: "Claude",
-  /// "ChatGPT".
-  String get planName;
 
   /// A plan someone pays for, which trains on what it is sent until the
   /// account's settings say not to.
@@ -83,10 +84,6 @@ abstract class CliProvider extends LlmProvider with KeyFree {
     ProviderTag.optOutCollection,
     ProviderTag.paid,
   };
-
-  /// Whose account its prompts go to, for the provider list's tag.
-  String account(Translations tr) =>
-      tr.models.usesYourPlanAccount(plan: planName);
 
   /// The folder of [cacheRoot] that is this program's: `bin/` the program
   /// itself, shared by every provider on it, and per provider `data/<id>/`
@@ -123,7 +120,8 @@ abstract class CliProvider extends LlmProvider with KeyFree {
   }
 
   /// Takes this provider's [dataDirectory] and work folder away, its sign-in
-  /// with them, for a provider that is removed.
+  /// with them.
+  @override
   Future<void> forget() async {
     for (final path in [dataDirectory, workPath]) {
       final dir = Directory(path);
@@ -133,6 +131,7 @@ abstract class CliProvider extends LlmProvider with KeyFree {
 
   /// This program for [config], the same ports kept: the way a provider
   /// read from one entry is had for another — its folders are by id.
+  @override
   CliProvider withConfig(LlmProviderConfig config);
 
   /// The models the program takes by name, offered beside the user's own.
@@ -170,13 +169,25 @@ abstract class CliProvider extends LlmProvider with KeyFree {
   /// the sign-in there, stores what it was given, and exits 0.
   List<String> get signInArguments;
 
-  /// Whether the page a sign-in names always ends in a code to paste back,
-  /// rather than finishing the sign-in itself.
+  @override
   bool get signInNeedsCode => false;
 
   /// Whether the program opens its sign-in page itself, the page whose
   /// callback finishes it; the link it prints may be another.
+  @override
   bool get opensSignInPage => _runsIn.opensBrowser;
+
+  /// The program started on its [signInArguments].
+  @override
+  Future<AccountSignIn> startSignIn() async {
+    final process = await run(signInArguments, terminal: true);
+    return CliSignIn(
+      process,
+      signedIn: signedIn,
+      stop: () => stopProcess(process, config.displayName),
+      waitsForAsk: !opensSignInPage && !signInNeedsCode,
+    );
+  }
 
   /// What signs the program out of the account in [dataDirectory].
   List<String> get signOutArguments;
@@ -283,11 +294,12 @@ abstract class CliProvider extends LlmProvider with KeyFree {
   }
 
   /// Whether the program is signed in, by its own [statusArguments].
+  @override
   Future<bool> signedIn() async =>
       (await _exitOf(await run(statusArguments))).code == 0;
 
-  /// Signs the program out, by its own [signOutArguments]; whether it was
-  /// signed in or not, it is not after.
+  /// Signs the program out, by its own [signOutArguments].
+  @override
   Future<void> signOut() async {
     final (:code, said: _) = await _exitOf(await run(signOutArguments));
     if (code != 0) {
