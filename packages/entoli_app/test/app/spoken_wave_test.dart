@@ -13,13 +13,14 @@ void main() {
   test("stretches passed between two reports take the later loudness", () {
     final wave = SpokenWave(marks: 80)
       ..hear(0, 0.5)
-      ..hear(0.05, 0.9);
-    expect(wave.heights.sublist(1, 5), everyElement(0.9));
+      ..hear(0.5, 0.9);
+    expect(wave.heights.sublist(1, 41), everyElement(0.9));
   });
 
   test("a seek leaves what it skipped unheard", () {
     final wave = SpokenWave(marks: 10)
       ..hear(0, 0.5)
+      ..jumped()
       ..hear(0.85, 0.9);
     expect(wave.heights.sublist(1, 8), everyElement(isNull));
     expect(wave.heights[8], 0.9);

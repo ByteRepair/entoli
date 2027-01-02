@@ -1,4 +1,5 @@
 import "dart:async";
+import "dart:math" as math;
 
 import "package:entoli_core/model/formatting.dart" show nonBlank;
 import "package:entoli_core/model/l10n/translation.dart";
@@ -372,7 +373,11 @@ class NativeTextToSpeech implements Speaker {
     _progress.report(
       current: said.length,
       within: within,
-      loudness: _loudnessOf(said, within.floor()),
+      // Held to the last character: a voice slower than the guess is still
+      // talking past it.
+      loudness: said.isEmpty
+          ? 0
+          : _loudnessOf(said, math.min(within.floor(), said.length - 1)),
     );
   }
 

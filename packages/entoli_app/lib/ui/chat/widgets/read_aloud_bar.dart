@@ -104,7 +104,8 @@ class _ReadingState extends State<_Reading> {
                 painter: ReadAloudWavePainter(
                   progress: _dragged ?? playback.progress,
                   heard: playback.heard,
-                  loudness: playback.loudness,
+                  // The bar under a dragging finger is not what is playing.
+                  loudness: _dragged == null ? playback.loudness : 0,
                   played: scheme.primary,
                   // `outlineVariant` is all but the strip's own wash.
                   pending: scheme.outline,
@@ -217,7 +218,7 @@ class ReadAloudWavePainter extends CustomPainter {
     final step = count == 1 ? 0.0 : (size.width - _bar) / (count - 1);
     final edge = progress * size.width;
     // The bar reading is on: the last whose centre it has passed.
-    final now = step == 0 ? 0 : ((edge - _bar / 2) / step).floor();
+    final now = step == 0 ? 0 : math.max(0, ((edge - _bar / 2) / step).floor());
     final middle = size.height / 2;
     for (var i = 0; i < count; i++) {
       final x = _bar / 2 + step * i;

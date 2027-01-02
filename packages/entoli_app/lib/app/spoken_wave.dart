@@ -11,20 +11,18 @@ class SpokenWave {
   late final _sum = Float64List(marks);
   late final _count = Int32List(marks);
 
-  /// The stretch last heard in, null after a jump: what lies between it and
-  /// the next was skipped, not heard.
+  /// The stretch last heard in, null after a [jumped]: what lies between it
+  /// and the next was skipped, not heard.
   int? _at;
-
-  /// Reports come a few times a second, so a short message crosses several
-  /// stretches between two of them; further than this is a seek.
-  int get _stride => marks ~/ 8;
 
   /// [loudness] was heard at [share] of the message.
   void hear(double share, double loudness) {
     final at = (share * marks).floor().clamp(0, marks - 1);
     final from = _at;
     if (from != at) {
-      final crossed = from != null && from < at && at - from <= _stride;
+      // Reports come a few times a second, so a short message crosses several
+      // stretches between two of them.
+      final crossed = from != null && from < at;
       for (var i = crossed ? from + 1 : at; i <= at; i++) {
         _sum[i] = 0;
         _count[i] = 0;

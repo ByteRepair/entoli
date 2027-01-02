@@ -43,6 +43,14 @@ void main() {
             (_) {},
           );
 
+  /// The generation the last sentence was handed over under: speakers share
+  /// one count across the process, so no test can know it in advance.
+  int generation() =>
+      invoked
+              .lastWhere((call) => call.method == "speak")
+              .arguments["generation"]
+          as int;
+
   Future<(NativeSpeechRecognizer, List<VoiceEvent>)> listening(
     WidgetTester tester,
   ) async {
@@ -186,7 +194,11 @@ void main() {
     await tester.pump();
 
     final speak = invoked.lastWhere((call) => call.method == "speak");
-    expect(speak.arguments, {"text": "held", "generation": 0, "rate": 1.0});
+    expect(speak.arguments, {
+      "text": "held",
+      "generation": generation(),
+      "rate": 1.0,
+    });
   });
 
   testWidgets("a second sentence does not rewind the one being said", (
@@ -236,10 +248,10 @@ void main() {
     await tts.speak("two");
     await tester.pump();
 
-    await incoming("speechDone", 0);
+    await incoming("speechDone", generation());
     expect(signals, isEmpty, reason: "the queue still holds a sentence");
 
-    await incoming("speechDone", 0);
+    await incoming("speechDone", generation());
     await tester.pump();
     expect(signals, [const SpeechSilent()]);
   });
@@ -253,15 +265,17 @@ void main() {
 
     await incoming("speechReady");
     await tts.speak("interrupted mid-word");
+    final stopped = generation();
     await tts.stop();
     await tester.pump();
 
-    await incoming("speechDone", 0);
+    await incoming("speechDone", stopped);
     await tester.pump();
     expect(signals, isEmpty);
 
     await tts.speak("after");
-    await incoming("speechDone", 1);
+    expect(generation(), isNot(stopped));
+    await incoming("speechDone", generation());
     await tester.pump();
     expect(signals, [const SpeechSilent()]);
   });
@@ -289,7 +303,8 @@ void main() {
 
     await incoming("speechReady");
     await tts.speak("flaky");
-    await incoming("speechUtteranceError", 0);
+    final batch = generation();
+    await incoming("speechUtteranceError", batch);
     await tester.pump();
     expect(signals, [
       const SpeechSilent(),
@@ -297,9 +312,9 @@ void main() {
 
     // A success clears the count, so failures straddling one are tolerated.
     await tts.speak("fine");
-    await incoming("speechDone", 0);
+    await incoming("speechDone", batch);
     await tts.speak("flaky again");
-    await incoming("speechUtteranceError", 0);
+    await incoming("speechUtteranceError", batch);
     await tester.pump();
     expect(signals.whereType<SpeechFailed>(), isEmpty);
 
@@ -308,7 +323,7 @@ void main() {
     await tts.speak("two");
     await tts.speak("three");
     for (var i = 0; i < 3; i++) {
-      await incoming("speechUtteranceError", 0);
+      await incoming("speechUtteranceError", batch);
     }
     await tester.pump();
 

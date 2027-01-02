@@ -108,7 +108,6 @@ class VoiceChannel: NSObject {
       synthesizer.stopSpeaking(at: .immediate)
       result(nil)
     case "disposeSpeech":
-      pendingUtterances.removeAll()
       synthesizer.stopSpeaking(at: .immediate)
       result(nil)
     default:
