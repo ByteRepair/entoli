@@ -897,6 +897,10 @@ abstract class ToolCard with _$ToolCard {
 
     /// And its Lua script where it is dynamic, for the same reason.
     String? script,
+
+    /// Its images, each `<img>` `src` as filled in to the resource it was
+    /// copied to: chat attachments, so the log carries names, not bytes.
+    Map<String, String>? images,
   }) = _ToolCard;
 
   factory ToolCard.fromJson(Map<String, dynamic> json) =>

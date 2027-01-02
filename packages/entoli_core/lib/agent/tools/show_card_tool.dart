@@ -1,9 +1,13 @@
 import "dart:convert";
+import "dart:typed_data";
+
+import "package:path/path.dart" as p;
 
 import "../../model/agent_backend.dart";
+import "../../model/cards/card_image.dart";
 import "../../model/cards/layout.dart";
 import "../../model/cards/skill_card.dart";
-import "../../model/models.dart" show ToolCard;
+import "../../model/models.dart" show ToolCard, ToolResult;
 import "../../model/prompt_library.dart";
 import "../../model/shell.dart";
 import "../../model/tool_arg.dart";
@@ -106,16 +110,78 @@ class ShowCardTool extends AgentTool {
       json = outcome.result!.output;
       decision = outcome.decision;
     }
-    final (result, card) = _fill(
+    var (result, card) = _fill(
       json,
       from: file ?? "The data",
       skill: skillName,
       card: cardName,
       shown: shown,
     );
+    if (card != null && turn.savesResources) {
+      final copied = _CopiedImages();
+      yield* _copyImages(call, turn, shown, card, copied);
+      if (copied.failed case final failed?) {
+        yield ToolResultEvent(failed);
+        return;
+      }
+      decision ??= copied.decision;
+      if (copied.names.isNotEmpty) card = card.copyWith(images: copied.names);
+    }
     yield ToolResultEvent(
       toolRan(call, result, decision: decision, card: card),
     );
+  }
+
+  /// Each image [card] draws, copied into the chat's `resources/` and named
+  /// in [into]: [shown]'s own where the skill has the file, otherwise a file
+  /// the turn may read, gated like the data's `file`. Nothing is saved until
+  /// every one has been read and checked.
+  Stream<AgentEvent> _copyImages(
+    LlmToolCall call,
+    Turn turn,
+    SkillCard shown,
+    ToolCard card,
+    _CopiedImages into,
+  ) async* {
+    final read = <String, Uint8List>{};
+    final granted = (await turn.gate.permissions()).writableDirs;
+    for (final src in CardLayout.parse(shown.layout).imageSources(card.data)) {
+      if (shown.images[src] case final bytes?) {
+        read[src] = bytes;
+        continue;
+      }
+      final outcome = GateOutcome();
+      final path = turn.resolvePath(src);
+      yield* turn.gate.path(
+        call,
+        path,
+        name,
+        () async {
+          final file = turn.fs.file(path);
+          if (!file.existsSync()) {
+            return ShellResult.failed("The card's image $src is not a file.");
+          }
+          final bytes = await file.readAsBytes();
+          if (cardImageType(bytes) == null) {
+            return ShellResult.failed(
+              "The card's image $src is not a PNG, GIF, JPEG or WebP image.",
+            );
+          }
+          read[src] = bytes;
+          return const ShellResult(returnCode: 0, output: "");
+        },
+        outcome,
+        granted: granted,
+      );
+      if (outcome.result!.returnCode != 0) {
+        into.failed = outcome.resultOf(call);
+        return;
+      }
+      into.decision ??= outcome.decision;
+    }
+    for (final MapEntry(key: src, value: bytes) in read.entries) {
+      into.names[src] = await turn.storeResource(p.basename(src), bytes);
+    }
   }
 
   Future<ShellResult> _read(Turn turn, String path, String file) async {
@@ -178,4 +244,12 @@ class ShowCardTool extends AgentTool {
     return "There is no card `$card` in the skill `$skill`. The cards are "
         "${known.join(", ")}.";
   }
+}
+
+/// What copying a card's images came to: the resources by `src`, the
+/// decision a gated read took, or the result a refused one ends the call on.
+class _CopiedImages {
+  final names = <String, String>{};
+  Decision? decision;
+  ToolResult? failed;
 }
