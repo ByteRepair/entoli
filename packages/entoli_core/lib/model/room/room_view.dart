@@ -105,12 +105,28 @@ final class RoomView {
     );
   }
 
-  /// What the turn is doing, for the row the spinner is on; null clears it.
+  /// What the room is doing, for the row the spinner is on; null clears it.
   void status(String? label) => show(
     label == null
         ? _state.copyWith(clearStatus: true)
         : _state.copyWith(status: label),
   );
+
+  /// Whether the floor is held: see [ChatViewState.holding].
+  void held(bool on) => show(_state.copyWith(holding: on));
+
+  static final _compactingLabel =
+      englishWords.transcript.compactingTheConversation;
+
+  /// A compaction is under way, said on the spinner's row of the turn that
+  /// runs it, `/compact`'s.
+  void compactingStarted() => status(_compactingLabel);
+
+  /// Cleared only while still its own, so a turn that opened meanwhile keeps
+  /// what it said.
+  void compactingEnded() {
+    if (_state.status == _compactingLabel) status(null);
+  }
 
   /// A compaction did not land, with why; null clears what was said.
   void compactionFailed(CompactionFailure? failure) {

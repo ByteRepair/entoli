@@ -5,7 +5,7 @@ import "package:entoli_core/model/l10n/translation.dart"
     show Verbatim, englishWords;
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/room/room_state.dart"
-    show CompactionFailed, CompactionRefused;
+    show ChatViewState, CompactionFailed, CompactionRefused;
 import "package:entoli_core/transcript/activity.dart" show TranscriptHandOff;
 import "package:entoli_core/transcript/message.dart"
     show CompactionInsert, MessageInsert;
@@ -83,7 +83,9 @@ void main() {
     final entries = Transcript.of(
       "c1",
       Chat(state: makeState("c1")),
-      compactFailure: const CompactionFailed(Verbatim(reason)),
+      view: ChatViewState(
+        compactFailure: const CompactionFailed(Verbatim(reason)),
+      ),
     ).rows;
     final handOff = _RecordingHandOff();
     await pumpTranscriptRow(tester, entries.last, handOff: handOff);
@@ -101,8 +103,10 @@ void main() {
     final entries = Transcript.of(
       "c1",
       Chat(state: makeState("c1")),
-      compactFailure: const CompactionFailed(Verbatim(reason)),
-      running: true,
+      view: ChatViewState(
+        compactFailure: const CompactionFailed(Verbatim(reason)),
+        isRunning: true,
+      ),
     ).rows;
     await pumpTranscriptRow(tester, entries.last);
 
@@ -166,7 +170,9 @@ void main() {
     final entries = Transcript.of(
       "c1",
       Chat(state: makeState("c1")),
-      compactFailure: const CompactionRefused(Verbatim(reason)),
+      view: ChatViewState(
+        compactFailure: const CompactionRefused(Verbatim(reason)),
+      ),
     ).rows;
     await pumpTranscriptRow(tester, entries.last);
 

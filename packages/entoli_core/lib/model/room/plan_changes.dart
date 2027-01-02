@@ -46,10 +46,11 @@ final class PlanChanges
   );
 
   @override
-  Future<void> writeAnswered(PlanState? live) => write(PlanChange.answered, (
-    detail: live?.title,
-    reason: PlanState.answerOf(live),
-  ));
+  Future<void> writeAnswered(PlanState? live, {String? after}) => write(
+    PlanChange.answered,
+    (detail: live?.title, reason: PlanState.answerOf(live)),
+    after: after,
+  );
 
   /// A turn moved the plan — Go activated it, or its last task was ticked:
   /// recorded after the reply [after], after [afterParts] of its parts where

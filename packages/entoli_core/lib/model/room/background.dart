@@ -25,6 +25,7 @@ final class Background {
     required this._loading,
     required this._note,
     required this._wake,
+    required this._held,
   }) : _jobs = _conversation.isChat ? repo.jobsOf(_conversation.chatId) : null,
        _inbox = repo.inboxOf(_conversation) {
     _jobs?.jobs.addListener(list);
@@ -58,8 +59,48 @@ final class Background {
   /// Say [notification] to the room as the app's, starting a turn.
   final Future<void> Function(String notification) _wake;
 
+  /// Whether the room's floor is held (`Floor.isHeld`): a wake then waits for
+  /// it to be let go rather than sit unseen in the schedule, where a stop
+  /// would drop it told.
+  final bool Function() _held;
+
   /// A report waits to wake the agent: the room has to stay open to hear it.
   bool get owesAWake => _nextWake != null;
+
+  /// Reports a stop left unheard: no wake talks over a stop, so they wait for
+  /// the next turn's notes and no longer keep the room open.
+  final _waived = <BackgroundReport>{};
+  var _stopping = 0;
+  var _opened = 0;
+
+  /// How many turns have opened: [waiveSince] is given it from before a stop.
+  int get opened => _opened;
+
+  /// The room was stopped: what is unheard now wakes nobody, unless a turn
+  /// opened since [opened] was read, which reads it.
+  void waiveSince(int opened) {
+    if (_opened == opened) _waived.addAll(_inbox.unheard);
+  }
+
+  /// Runs a stop's [windDown] with no wake meanwhile, then waives what is
+  /// unheard, a report landing as the turns wound down too.
+  Future<void> stopWhile(Future<void> Function() windDown) async {
+    final since = _opened;
+    _stopping++;
+    try {
+      await windDown();
+    } finally {
+      _stopping--;
+      waiveSince(since);
+    }
+  }
+
+  /// A turn opened and reads what is unheard at its next call; what it never
+  /// reads may wake the room once it ends.
+  void turnOpened() {
+    _opened++;
+    _waived.clear();
+  }
 
   void list() {
     if (_view.isClosed) return;
@@ -81,7 +122,7 @@ final class Background {
   /// Wake the agent for the first report it has not heard, now the room is
   /// quiet; the rest wait for the end of that turn.
   void wakeIfQuiet() {
-    if (_view.isRunning || _view.isClosed) return;
+    if (_view.isRunning || _held() || _stopping > 0 || _view.isClosed) return;
     final report = _nextWake;
     if (report == null) return;
     _inbox.told(report);
@@ -113,7 +154,9 @@ final class Background {
           (_view.chat?.cutOff ?? false) ||
           _wakesSinceUser >= maxWakesInARow
       ? null
-      : _inbox.unheard.firstWhereOrNull((r) => r.notification != null);
+      : _inbox.unheard.firstWhereOrNull(
+          (r) => r.notification != null && !_waived.contains(r),
+        );
 
   /// The wakes since anyone else last said something, read off the log so a
   /// reopened room counts on.

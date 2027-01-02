@@ -124,8 +124,8 @@ the marker where the cut fell, or, where none lands, the turn ending `error`
 with the reason on the reply.
 
 See `packages/entoli_core/lib/view/chat/compaction.md` — "A compact turn, and
-its divider". Read it for the send's dispatch and why a running turn refuses
-it ("Callbacks, and the wired skill" in
+its divider". Read it for the send's dispatch and why it queues behind a
+running turn ("Callbacks, and the wired skill" in
 `packages/entoli_core/lib/model/goals.md`), the marker as a
 `ConversationSeparator` (`CompactionDivider`, `CompactionRow`,
 `CompactionBlock`) with the summary behind its caption, auto-compact, and a

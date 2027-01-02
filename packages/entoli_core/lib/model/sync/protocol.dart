@@ -165,6 +165,10 @@ sealed class SyncMessage with _$SyncMessage {
     /// blocking jobs, which no log carries: the mirror's card offers Stop and
     /// Run in the background for each.
     @Default(<String>[]) List<String> calls,
+
+    /// The room's floor is held (`ChatViewState.holding`): a compaction runs
+    /// and what is said waits for it. An older home device sends none.
+    @Default(false) bool holding,
   }) = SyncTurnState;
 
   /// Answered by a [SyncReply].

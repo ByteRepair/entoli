@@ -43,10 +43,11 @@ final class GoalChanges
   );
 
   @override
-  Future<void> writeAnswered(ChatGoal? goal) => write(GoalChange.answered, (
-    detail: ChatGoal.answerOf(goal),
-    reason: null,
-  ));
+  Future<void> writeAnswered(ChatGoal? goal, {String? after}) => write(
+    GoalChange.answered,
+    (detail: ChatGoal.answerOf(goal), reason: null),
+    after: after,
+  );
 
   /// A turn's review moved the goal: recorded after the reply [after], after
   /// [afterParts] of its parts where it landed mid-reply.

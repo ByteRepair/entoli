@@ -141,6 +141,7 @@ class RemoteTurnDriver implements RemoteTurns {
     ];
     final signature = [
       view.isRunning,
+      view.holding,
       view.status,
       view.retry,
       [for (final a in approvals) a.id],
@@ -154,6 +155,7 @@ class RemoteTurnDriver implements RemoteTurns {
     _hub.publishTurn(
       chatId,
       running: view.isRunning,
+      holding: view.holding,
       approvals: approvals,
       asks: [
         for (final asked in asks)

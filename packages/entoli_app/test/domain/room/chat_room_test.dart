@@ -1539,6 +1539,195 @@ void main() {
       );
       await waitFor(() => !reopened.state.isRunning, what: "the woken turn");
     });
+
+    test("while the floor is held wakes once it is let go", () async {
+      final (room, host) = await openRoom();
+      await room.send("look for the parser");
+      await waitFor(() => host.settled == 1, what: "the settle");
+      final inbox = app.backend.inboxOf(room.conversation);
+      final release = Completer<void>();
+      final held = room.holdFloor(() => release.future);
+
+      final posted = report();
+      inbox.post(posted);
+      await pumpEventQueue();
+      expect(app.backend.prompts, hasLength(1));
+      expect(inbox.unheard, [posted], reason: "not told while held");
+
+      release.complete();
+      await held;
+      await waitFor(() => app.backend.prompts.length == 2, what: "the wake");
+      expect(inbox.unheard, isEmpty);
+      await waitFor(() => !room.state.isRunning, what: "the woken turn");
+    });
+
+    test("while the floor is held, then stopped, stays unheard", () async {
+      final (room, host) = await openRoom();
+      await room.send("look for the parser");
+      await waitFor(() => host.settled == 1, what: "the settle");
+      final inbox = app.backend.inboxOf(room.conversation);
+      final release = Completer<void>();
+      final held = room.holdFloor(() => release.future);
+
+      final posted = report();
+      inbox.post(posted);
+      await pumpEventQueue();
+      await room.abort();
+      release.complete();
+      await held;
+      await pumpEventQueue();
+
+      expect(app.backend.prompts, hasLength(1));
+      expect(inbox.unheard, [posted], reason: "left for the next turn");
+      expect(room.owesAWake, isFalse, reason: "the stop waived it");
+    });
+
+    test(
+      "posted after a stop, while the floor stays held, stays unheard",
+      () async {
+        final (room, host) = await openRoom();
+        await room.send("look for the parser");
+        await waitFor(() => host.settled == 1, what: "the settle");
+        final inbox = app.backend.inboxOf(room.conversation);
+        final release = Completer<void>();
+        final held = room.holdFloor(() => release.future);
+
+        await room.abort();
+        final posted = report();
+        inbox.post(posted);
+        await pumpEventQueue();
+        release.complete();
+        await held;
+        await pumpEventQueue();
+
+        expect(app.backend.prompts, hasLength(1));
+        expect(inbox.unheard, [posted], reason: "left for the next turn");
+        expect(room.owesAWake, isFalse, reason: "the stop waived it");
+      },
+    );
+
+    test("posted after a stop, while the floor stays held, wakes after a turn "
+        "its release seats", () async {
+      final (room, host) = await openRoom();
+      await room.send("look for the parser");
+      await waitFor(() => host.settled == 1, what: "the settle");
+      final inbox = app.backend.inboxOf(room.conversation);
+      final release = Completer<void>();
+      final held = room.holdFloor(() => release.future);
+
+      await room.abort();
+      inbox.post(report());
+      await room.send("go on");
+      await pumpEventQueue();
+      release.complete();
+      await held;
+
+      // That turn never reads its notes, so the report wakes after it.
+      await waitFor(() => app.backend.prompts.length == 3, what: "the wake");
+      expect(app.backend.prompts[1].prompt.plainText, "go on");
+      expect(app.backend.prompts.last.prompt.plainText, contains("found"));
+      await waitFor(() => !room.state.isRunning, what: "the woken turn");
+    });
+
+    test(
+      "during a turn that is stopped stays unheard, until the next",
+      () async {
+        final (room, _) = await openRoom();
+        final hold = app.backend.hold = Completer<void>();
+        app.backend.scriptedEvents = const [];
+        unawaited(room.send("look for the parser"));
+        await waitFor(() => app.backend.prompts.length == 1, what: "the turn");
+        final inbox = app.backend.inboxOf(room.conversation);
+
+        final posted = report();
+        inbox.post(posted);
+        await pumpEventQueue();
+        await room.abort();
+        app.backend
+          ..hold = null
+          ..scriptedEvents = const [DoneEvent()];
+        hold.complete();
+        await waitFor(() => !room.state.isRunning, what: "the stop");
+        await pumpEventQueue();
+
+        expect(app.backend.prompts, hasLength(1));
+        expect(inbox.unheard, [posted], reason: "left for the next turn");
+        expect(room.owesAWake, isFalse, reason: "the stop waived it");
+
+        // A turn that never reads its notes leaves the report to wake on.
+        await room.send("go on");
+        await waitFor(() => app.backend.prompts.length == 3, what: "the wake");
+        expect(app.backend.prompts.last.prompt.plainText, contains("found"));
+        await waitFor(() => !room.state.isRunning, what: "the woken turn");
+      },
+    );
+  });
+
+  test("only a shown hold of the floor is published", () async {
+    final (room, host) = await openRoom();
+    await waitFor(() => room.state.chat != null, what: "the room's load");
+    final release = Completer<void>();
+    final unshown = room.holdFloor(() => release.future);
+    await pumpEventQueue();
+    expect(host.states.where((s) => s.holding), isEmpty);
+
+    final shown = room.holdFloor(() => release.future, shown: true);
+    await pumpEventQueue();
+    expect(room.state.holding, isTrue);
+
+    release.complete();
+    await Future.wait([unshown, shown]);
+    expect(room.state.holding, isFalse);
+  });
+
+  group("answering again while the floor is held", () {
+    test("waits for it to be let go, then runs", () async {
+      final (room, host) = await openRoom();
+      await room.send("one");
+      await waitFor(() => host.settled == 1, what: "the first turn");
+      final prompt = room.state.chat!.messages.first;
+      final release = Completer<void>();
+      final held = room.holdFloor(() => release.future);
+
+      final regenerating = room.regenerate(prompt.id);
+      await pumpEventQueue();
+      expect(app.backend.prompts, hasLength(1));
+
+      release.complete();
+      await held;
+      await regenerating;
+      await waitFor(() => host.settled == 2, what: "the regenerated turn");
+      expect(
+        [for (final p in app.backend.prompts) p.prompt.plainText],
+        ["one", "one"],
+      );
+    });
+
+    test("is refused where a say queued meanwhile went first", () async {
+      final (room, host) = await openRoom();
+      await room.send("one");
+      await waitFor(() => host.settled == 1, what: "the first turn");
+      final prompt = room.state.chat!.messages.first;
+      final release = Completer<void>();
+      final held = room.holdFloor(() => release.future);
+      await room.send("two");
+
+      final turn = app.backend.hold = Completer<void>();
+      final regenerating = room.regenerate(prompt.id);
+      release.complete();
+      await held;
+      await regenerating;
+      expect(room.state.isRunning, isTrue);
+
+      app.backend.hold = null;
+      turn.complete();
+      await waitFor(() => host.settled == 2, what: "the queued say's turn");
+      expect(
+        [for (final p in app.backend.prompts) p.prompt.plainText],
+        ["one", "two"],
+      );
+      expect(room.state.chat!.branches, isEmpty);
+    });
   });
 
   test("a job goes from running to ended with no step between, the end "

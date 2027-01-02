@@ -12,7 +12,7 @@ import "../model/integration_request.dart" show integrationAnswers;
 import "../model/reaction.dart";
 import "../model/reply_suggestions.dart";
 import "../model/room/room_state.dart"
-    show ChatViewState, CompactionFailed, CompactionFailure, CompactionRefused;
+    show ChatViewState, CompactionFailed, CompactionRefused;
 import "reader.dart" show SettingReader;
 import "turn_driver.dart";
 import "activity.dart";
@@ -42,13 +42,11 @@ class Transcript {
   /// landed in a reply while it was being written; every other is said after
   /// the message its record names. A reply that ended with `end_turn` is not a
   /// row: it is on the log, not the page. Nor is a reaction: it shows on the
-  /// message it answers.
-  factory Transcript.of(
-    String chatId,
-    Chat chat, {
-    CompactionFailure? compactFailure,
-    bool running = false,
-  }) {
+  /// message it answers. A floor held with no turn running to say why ends the
+  /// rows as a [CompactingRow]; [view] is the room's state, none for a
+  /// transcript read with no room.
+  factory Transcript.of(String chatId, Chat chat, {ChatViewState? view}) {
+    final room = view ?? ChatViewState();
     final rows = <TranscriptRow>[];
     var on = false;
     final byBoundary = {for (final c in chat.compactions) c.upToMessageId: c};
@@ -103,19 +101,22 @@ class Transcript {
         }
       }
     }
-    if (compactFailure case final failure?) {
+    if (room.compactFailure case final failure?) {
       rows.add(
         CompactionFailedRow(
           failure.reason,
           onRetry: switch (failure) {
-            // A running turn is not asked to compact: Retry comes back with
-            // the turn's end, as a reply's does.
+            // Not while a turn runs or the floor is held: Retry comes back
+            // once it is free.
             CompactionFailed() =>
-              running ? null : (handOff) => handOff.retryCompaction(chatId),
+              room.busy ? null : (handOff) => handOff.retryCompaction(chatId),
             CompactionRefused() => null,
           },
         ),
       );
+    }
+    if (room.holding && !room.isRunning) {
+      rows.add(const CompactingRow());
     }
     return Transcript(chatId, rows);
   }
@@ -238,7 +239,7 @@ final class MessageRow extends TranscriptRow {
     notice: view.retry,
     shellOutput: view.shellOutput[message.id],
     // MessageActions.canRegenerate, without building a row's actions per token.
-    canRetry: driver != null && !view.isRunning,
+    canRetry: driver != null && !view.busy,
     answers: answers,
     cardStates: cardStates,
     writeCard: driver?.setCardState,
@@ -315,6 +316,17 @@ final class CompactionFailedRow extends TranscriptRow {
 
   @override
   String get key => "compaction-failed";
+}
+
+/// A compaction with no turn to say it on, spinner and all; what is said
+/// meanwhile waits behind it.
+final class CompactingRow extends TranscriptRow {
+  const CompactingRow();
+
+  String line(Translations tr) => tr.transcript.compactingTheConversation;
+
+  @override
+  String get key => "compacting";
 }
 
 /// A change to the chat's goal, where the log says it happened: one label
@@ -488,6 +500,7 @@ class MessageActions {
     required this.driver,
     required this.running,
     required this.last,
+    required this.busy,
     this.threads,
     this.suggested,
     this.conversation = const [],
@@ -498,6 +511,7 @@ class MessageActions {
     : driver = null,
       running = false,
       last = false,
+      busy = false,
       threads = null,
       suggested = null,
       conversation = const [];
@@ -506,6 +520,11 @@ class MessageActions {
   final TurnDriver? driver;
   final bool running;
   final bool last;
+
+  /// [ChatViewState.busy]: a turn opened now would wait behind what runs or
+  /// holds the floor and the says queued meanwhile, so nothing rewrites the
+  /// thread either.
+  final bool busy;
 
   /// The threads written where this message is, oldest first and including
   /// it; null where nothing was branched here.
@@ -519,8 +538,9 @@ class MessageActions {
 
   List<String> get suggestions => suggested?.replies ?? const [];
 
-  /// While a turn runs, the controller refuses every edit.
-  bool get _mutable => driver != null && !running;
+  /// While a turn runs or the floor is held, the controller refuses every
+  /// edit.
+  bool get _mutable => driver != null && !busy;
 
   int get threadCount => threads?.length ?? 1;
   int get thread => threads?.indexOf(message.id) ?? 0;
@@ -612,6 +632,7 @@ class MessageActions {
     message: row.message,
     driver: driver,
     running: view.isRunning,
+    busy: view.busy,
     last: row.last,
     threads: driver == null ? null : view.chat?.branches[row.message.id],
     suggested: switch (view.chat) {

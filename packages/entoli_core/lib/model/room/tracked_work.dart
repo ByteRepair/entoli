@@ -4,6 +4,7 @@ import "package:flutter/foundation.dart" show protected;
 
 import "../chat_log.dart";
 import "../models.dart";
+import "../wired_skill.dart";
 import "../work.dart";
 import "room_command.dart";
 import "room_log.dart";
@@ -41,7 +42,7 @@ abstract class TrackedWork<
   @protected
   final RoomLog log;
 
-  /// Say [text] to the room, starting the turn that answers it.
+  /// Say [text] to the room as its own turn: now, or queued behind what runs.
   @protected
   final Future<void> Function(String text) say;
 
@@ -82,9 +83,18 @@ abstract class TrackedWork<
   });
 
   /// Writes the row a command that changed nothing leaves, saying what [work]
-  /// as it stands found.
+  /// as it stands found, after [after] or the last message.
   @protected
-  Future<void> writeAnswered(S? work);
+  Future<void> writeAnswered(S? work, {String? after});
+
+  /// Whether a goal or plan command waits its turn: the two kinds hand over
+  /// to each other, so one sent now goes behind it either way.
+  bool get _workWaits => view.state.queued.any(
+    (say) => switch (wiredSkillFromText(say.plainText)?.skill) {
+      WiredSkill.goal || WiredSkill.plan => true,
+      _ => false,
+    },
+  );
 
   /// The clear mark this work leaves after [after] — what its clear command
   /// records, with [reason] in place of the command's — or null where no work
@@ -106,31 +116,48 @@ abstract class TrackedWork<
   }
 
   /// What the user's command at [arguments] does: the command itself says.
+  /// Behind a command still waiting its turn, every one waits too, so they
+  /// apply in the order sent.
   @override
   Future<void> sent(String arguments) async {
     final command = commandOf(arguments);
+    if (_workWaits) return say(command.text);
     final work = current;
     switch (command.onWork(work)) {
       case WorkAnswers():
         await answer(command.text, work);
       case WorkMoves(:final change, :final entry):
         await write(change, entry);
-      case WorkStarts(:final tooEarly):
-        await start(command.text, tooEarly: tooEarly);
+      case WorkStarts():
+        await say(command.text);
     }
   }
 
-  /// A command that opens a turn writes its mark once the prompt is on the
-  /// log, so the row stands after what the user said.
+  /// Decided again against the work as it stands when the turn opens, the
+  /// command having waited: one that starts work writes its mark after the
+  /// prompt and goes to the model; one that no longer does is the turn.
   @override
   bool opened(Turn turn, Message prompt, String arguments) {
-    if (commandOf(arguments).onWork(current) case WorkStarts(
-      :final change,
-      :final entry,
-    )) {
+    final work = current;
+    final step = commandOf(arguments).onWork(work);
+    if (step case WorkStarts(:final change, :final entry)) {
       unawaited(write(change, entry, after: prompt.id));
+      return false;
     }
-    return false;
+    unawaited(
+      turn.runInstead(() async {
+        await switch (step) {
+          WorkMoves(:final change, :final entry) => write(
+            change,
+            entry,
+            after: prompt.id,
+          ),
+          _ => writeAnswered(work, after: prompt.id),
+        };
+        return null;
+      }),
+    );
+    return true;
   }
 
   /// Writes [change] with [entry] after [after], or after the last message
@@ -171,15 +198,6 @@ abstract class TrackedWork<
   Future<void> answer(String command, S? work) async {
     if (view.chat?.messages.isEmpty ?? false) await note(command);
     await writeAnswered(work);
-  }
-
-  /// Runs [command] as a turn while the room is idle; [tooEarly] is the status
-  /// line where a turn is running.
-  @protected
-  Future<void> start(String command, {required String tooEarly}) async {
-    if (view.chat == null) return;
-    if (view.isRunning) return view.status(tooEarly);
-    await say(command);
   }
 }
 

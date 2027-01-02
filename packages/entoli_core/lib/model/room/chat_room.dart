@@ -75,6 +75,7 @@ class ChatRoom {
       loading: _loading,
       note: _notes.event,
       wake: (notification) => _prompt(notification, sender: MessageSender.app),
+      held: () => _floor.isHeld,
     );
     // Not from the constructor itself: the holder is still building on this
     // call.
@@ -113,7 +114,7 @@ class ChatRoom {
   late final TrackedWorks _work = TrackedWorks(
     _view,
     _log,
-    say: _prompt,
+    say: _sayCommand,
     note: _note,
   );
   late final Compactions _compactions = Compactions(
@@ -123,7 +124,8 @@ class ChatRoom {
     _rewrites,
     _loading,
     lead: (chat) => _settings.rosterOf(chat).lead,
-    open: _openTurn,
+    say: _sayCommand,
+    hold: holdFloor,
   );
 
   final Turns _turns = Turns();
@@ -259,6 +261,28 @@ class ChatRoom {
     List<Attachment> attachments = const [],
     bool queue = false,
     bool spoken = false,
+  }) => _send(text, attachments: attachments, queue: queue, spoken: spoken);
+
+  /// [send] [text], and the wait for the answer to the say it made, once the
+  /// room has it; as with [ask], the first turn to end answers it. Null for a
+  /// command, which makes no say of its own to answer, and where nothing was
+  /// said: then this completes once nothing holds the floor, so a turn it
+  /// queued behind a compaction has opened.
+  Future<Future<Answer>?> sendAnswered(String text) async {
+    Future<Answer>? answer;
+    await _send(text, composed: (say) => answer = _answers.awaiting(say.id));
+    if (answer == null) await _floor.free;
+    return answer;
+  }
+
+  /// [composed] hears the say before it is said, so its answer is awaited
+  /// before a turn can end with it.
+  Future<void> _send(
+    String text, {
+    List<Attachment> attachments = const [],
+    bool queue = false,
+    bool spoken = false,
+    void Function(Message say)? composed,
   }) async {
     await _loading.done;
     if (state.chat == null) return;
@@ -269,18 +293,17 @@ class ChatRoom {
     final prompt = await _repo.serverPrompts.sentBy(text, project: project);
     final files = await _repo.saveAttachments(chatId, attachments);
     final chat = state.chat;
-    if (chat == null) return;
-    await _say(
+    // Disposed meanwhile: nothing would answer a wait [composed] makes.
+    if (chat == null || _disposed) return;
+    final say = _compose(
       chat,
-      _compose(
-        chat,
-        text,
-        [...files, ?prompt],
-        spoken: spoken,
-        voiceContext: spoken && _view.isRunning ? _exchanges.take() : const [],
-      ),
-      steer: !queue,
+      text,
+      [...files, ?prompt],
+      spoken: spoken,
+      voiceContext: spoken && _view.isRunning ? _exchanges.take() : const [],
     );
+    composed?.call(say);
+    await _say(chat, say, steer: !queue);
   }
 
   /// Says [say], steering the running turn it addresses where [steer] asks and
@@ -367,9 +390,9 @@ class ChatRoom {
   /// already there.
   Future<void> resume() async {
     await _loading.done;
+    if (!await _mayRewrite("resume")) return;
     final chat = state.chat;
-    if (chat == null || _disposed) return;
-    if (_view.isRunning || !chat.unfinished) return;
+    if (chat == null || !chat.unfinished) return;
     // What a turn can be carried on from is a reply; a command's turn is
     // ruled out by its prompt.
     final at = chat.messages.lastIndexWhere(
@@ -403,8 +426,9 @@ class ChatRoom {
   /// and branching leaves the message they belong to where it is.
   Future<void> editAndResend(String messageId, String text) async {
     await _loading.done;
+    if (!await _mayRewrite("edit")) return;
     final chat = state.chat;
-    if (chat == null || _view.isRunning) return;
+    if (chat == null) return;
     final prompt = chat.promptOf(messageId);
     // A reaction is not text to edit: rebuilt from text it would be lost.
     if (prompt == null || prompt.reaction != null) return;
@@ -415,11 +439,23 @@ class ChatRoom {
   /// the prompt is not written a second time.
   Future<void> regenerate(String messageId) async {
     await _loading.done;
+    if (!await _mayRewrite("regenerate")) return;
     final chat = state.chat;
-    if (chat == null || _view.isRunning) return;
+    if (chat == null) return;
     final prompt = chat.promptOf(messageId);
     if (prompt == null) return;
     await _openTurn(prompt, replacing: chat.replyOf(messageId));
+  }
+
+  /// Whether the thread may be answered again: once the floor is free and
+  /// nothing runs. Waits out a compaction, and refuses where a say queued
+  /// behind it went first — a paired device's tap, made before it saw either.
+  Future<bool> _mayRewrite(String verb) async {
+    await _floor.free;
+    if (_disposed) return false;
+    if (!_view.isRunning) return true;
+    logFailure("chat", "$verb refused in $conversation: a turn is running");
+    return false;
   }
 
   /// Read the thread beside the one [messageId] is on. [step] is -1 or 1.
@@ -434,6 +470,28 @@ class ChatRoom {
 
   /// See [Compactions.retry].
   Future<void> retryCompact() => _compactions.retry();
+
+  /// [Floor.holdWhile]: what is said while [work] runs is queued in view. Then
+  /// the wake a report waited with meanwhile, unless the room was stopped
+  /// while it held: no wake talks over a stop. A turn the release seats reads
+  /// the reports instead. No turn opens while the floor is held, so one
+  /// opened since the hold began is that one.
+  Future<T> holdFloor<T>(
+    Future<T> Function() work, {
+    bool shown = false,
+  }) async {
+    final sitting = _floor.sitting;
+    final opened = _background.opened;
+    try {
+      return await _floor.holdWhile(work, shown: shown);
+    } finally {
+      if (sitting.isStopped) {
+        _background.waiveSince(opened);
+      } else {
+        _background.wakeIfQuiet();
+      }
+    }
+  }
 
   // Stopping.
 
@@ -468,22 +526,25 @@ class ChatRoom {
   }
 
   /// The room stops whole: its sitting is stopped before the agent is
-  /// cancelled, then each turn is finished.
+  /// cancelled, then each turn is finished, and what reported meanwhile wakes
+  /// nobody.
   /// Post: none of the turns it found is in flight.
   Future<void> _stopAll(Stop how) async {
     final turns = _turns.all;
     // With no turn too: one just off the table may be about to hand off.
     _floor.stop(how);
-    if (turns.isEmpty) return;
     Future<void> cancel() => _repo.abort(conversation);
-    try {
-      await (how == Stop.interrupt
-          ? _subAgents.interrupting(cancel)
-          : cancel());
-    } finally {
-      // Where the cancel threw too, or the turns stay seated.
-      await Future.wait([for (final turn in turns) turn.finish()]);
-    }
+    await _background.stopWhile(() async {
+      if (turns.isEmpty) return;
+      try {
+        await (how == Stop.interrupt
+            ? _subAgents.interrupting(cancel)
+            : cancel());
+      } finally {
+        // Where the cancel threw too, or the turns stay seated.
+        await Future.wait([for (final turn in turns) turn.finish()]);
+      }
+    });
   }
 
   // What a turn waits on.
@@ -516,6 +577,14 @@ class ChatRoom {
     final say = _compose(chat, text, files, sender: sender);
     if (replacing != null) return _openTurn(say, replacing: replacing);
     await _floor.sayNow(chat, say);
+  }
+
+  /// Says a command's [text] as its own turn: now, or queued behind what runs
+  /// or holds the floor, as any say that does not steer.
+  Future<void> _sayCommand(String text) async {
+    final chat = state.chat;
+    if (chat == null) return;
+    await _say(chat, _compose(chat, text, const []), steer: false);
   }
 
   /// Puts [text] on the log as said, with no turn to answer it.
@@ -572,6 +641,7 @@ class ChatRoom {
       generation: generation,
     );
     _turns.seat(turn);
+    _background.turnOpened();
     return turn;
   }
 

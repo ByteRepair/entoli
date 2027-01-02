@@ -150,6 +150,7 @@ void main() {
               onSend: onReplyTo,
             ),
             running: running,
+            busy: running,
             last: true,
             threads: threads,
             suggested: SuggestedReplies(message.id, suggestions),

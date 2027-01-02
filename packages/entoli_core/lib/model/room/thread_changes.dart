@@ -16,9 +16,12 @@ final class ThreadChanges {
   final Loading _loading;
 
   /// The conversation a change can be worked out from, or null where none
-  /// may be made now.
+  /// may be made now. Not during a compaction: its marker is worked out from
+  /// the thread as it stood, and a paired device's tap can arrive meanwhile.
   Chat? get _changeable =>
-      _view.isRunning || _rewrites.inFlight ? null : _view.chat;
+      _view.isRunning || _view.state.holding || _rewrites.inFlight
+      ? null
+      : _view.chat;
 
   /// Read the thread beside the one [messageId] is on. [step] is -1 or 1.
   Future<void> step(String messageId, int step) async {

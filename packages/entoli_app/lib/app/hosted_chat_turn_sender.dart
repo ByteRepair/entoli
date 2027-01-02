@@ -35,7 +35,13 @@ class HostedChatTurnSender implements TurnSender {
       // covers a fan-out, the way the runner's own completion does.
       final running = hosted.turnDone;
       if (running != null) await running;
-      await hosted.send(prompt);
+      // Its own say's answer: queued behind a compaction, other says may open
+      // their turns first.
+      final answer = await hosted.sendAnswered(prompt);
+      if (answer != null) {
+        final said = await answer;
+        return (outcome: TurnOutcome.of(said.end), snippet: said.said);
+      }
       final outcome = TurnOutcome.of(await hosted.turnDone);
       return (outcome: outcome, snippet: hosted.replyText);
     } finally {

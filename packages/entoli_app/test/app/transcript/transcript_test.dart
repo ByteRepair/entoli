@@ -1,6 +1,7 @@
 import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/reaction.dart";
+import "package:entoli_core/model/room/room_state.dart" show ChatViewState;
 import "package:entoli_core/model/system_notification.dart";
 import "package:entoli_core/transcript/activities/records.dart";
 import "package:entoli_core/transcript/activity.dart";
@@ -35,6 +36,24 @@ void main() {
     expect(rows.map((e) => e.message.id), ["u", "r"]);
     expect(rows.last.last, isTrue);
     expect(rows.last.reactions, ["🔥"]);
+  });
+
+  // A turn's own waiting row says it while one runs; with none, nothing would.
+  test("a compaction with no turn running ends the rows, and only then", () {
+    final chat = Chat(
+      state: makeState("c"),
+      messages: [said("u", MessageRole.user, "Go.")],
+    );
+    TranscriptRow tail({required bool holding, bool running = false}) =>
+        Transcript.of(
+          "c",
+          chat,
+          view: ChatViewState(chat: chat, holding: holding, isRunning: running),
+        ).rows.last;
+
+    expect(tail(holding: true), isA<CompactingRow>());
+    expect(tail(holding: true, running: true), isA<MessageRow>());
+    expect(tail(holding: false), isA<MessageRow>());
   });
 
   test("a request's answer reaches its row, said the way the card says it", () {

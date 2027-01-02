@@ -37,6 +37,7 @@ import "reaction_button.dart";
 import "retry_button.dart";
 import "said_text.dart";
 import "shell_run.dart";
+import "status_spinner.dart";
 
 /// Renders a single message as the core lays it out (`MessageLayout`). The bubble holds what the model said; thinking
 /// and tool runs sit above it as labels, in the order they happened.
@@ -544,7 +545,7 @@ class _MessageBubbleState extends ConsumerState<MessageBubble> {
   Widget _trailing(BuildContext context, Trailing trailing) {
     final theme = Theme.of(context);
     return switch (trailing) {
-      WaitingTrailing() => _Spinner(
+      WaitingTrailing() => StatusSpinner(
         color: theme.colorScheme.onSurfaceVariant,
         line: trailing.line(context.tr),
         isError: trailing.notice != null,
@@ -592,46 +593,6 @@ class _MessageBubbleState extends ConsumerState<MessageBubble> {
           borderRadius: BorderRadius.circular(Corners.bubble),
         ),
         child: content,
-      ),
-    );
-  }
-}
-
-/// Stands in for the reply until the first text arrives, beside the line the
-/// core picked for it; trouble shows in the error colour.
-class _Spinner extends StatelessWidget {
-  const _Spinner({required this.color, this.line, this.isError = false});
-  final Color color;
-  final String? line;
-  final bool isError;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final said = line;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: 16,
-            height: 16,
-            child: CircularProgressIndicator(strokeWidth: 2, color: color),
-          ),
-          if (said != null) ...[
-            const SizedBox(width: 8),
-            Flexible(
-              child: Text(
-                said,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: isError ? theme.colorScheme.error : color,
-                ),
-              ),
-            ),
-          ],
-        ],
       ),
     );
   }
