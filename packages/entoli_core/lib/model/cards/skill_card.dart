@@ -40,9 +40,7 @@ final class SkillCard {
 
   String? _imageProblem(String src) => switch (images[src]) {
     null => "src=\"$src\" is not a file in the skill",
-    final bytes when cardImageType(bytes) == null =>
-      "src=\"$src\" is not a PNG, GIF, JPEG or WebP image",
-    _ => null,
+    final bytes => cardImageProblem('src="$src"', bytes),
   };
 
   Map<String, dynamic> toJson() => {"layout": layout, "script": ?script};

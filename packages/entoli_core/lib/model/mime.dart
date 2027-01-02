@@ -37,6 +37,9 @@ Attachment pastedAttachment(Uint8List bytes, {String? name, String? declared}) {
   );
 }
 
+/// The raster images the app draws and hands to a model as themselves.
+const rasterImageTypes = {"image/png", "image/gif", "image/jpeg", "image/webp"};
+
 /// What [bytes] are by their magic number, then by [name]'s extension; null
 /// where neither says.
 String? sniffMime(Uint8List bytes, {String name = ""}) => lookupMimeType(

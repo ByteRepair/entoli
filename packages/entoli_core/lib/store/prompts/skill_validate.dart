@@ -208,11 +208,11 @@ class SkillCards {
     required Uint8List? Function(String src) bytes,
   }) {
     final layout = inlineSvgFiles(xml, text);
-    final Set<String> sources;
+    Set<String> sources;
     try {
       sources = CardLayout.parse(layout).skillImages;
     } on LayoutError {
-      return SkillCard(layout, script: script);
+      sources = const {};
     }
     return SkillCard(
       layout,

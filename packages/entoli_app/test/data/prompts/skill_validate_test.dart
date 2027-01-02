@@ -187,18 +187,19 @@ void main() {
   });
 
   test("an image's type is read from its signature", () {
-    Uint8List b(List<int> x) => Uint8List.fromList(x);
+    String? problem(List<int> x) =>
+        cardImageProblem("a", Uint8List.fromList(x));
+    expect(problem([0x89, 0x50, 0x4E, 0x47, 13, 10, 26, 10]), isNull);
+    expect(problem("GIF89a".codeUnits), isNull);
+    expect(problem([0xFF, 0xD8, 0xFF, 0xE0]), isNull);
     expect(
-      cardImageType(b([0x89, 0x50, 0x4E, 0x47, 13, 10, 26, 10])),
-      "image/png",
+      problem([..."RIFF".codeUnits, 0, 0, 0, 0, ..."WEBP".codeUnits]),
+      isNull,
     );
-    expect(cardImageType(b("GIF89a".codeUnits)), "image/gif");
-    expect(cardImageType(b([0xFF, 0xD8, 0xFF, 0xE0])), "image/jpeg");
     expect(
-      cardImageType(b([..."RIFF".codeUnits, 0, 0, 0, 0, ..."WEBP".codeUnits])),
-      "image/webp",
+      problem("<svg/>".codeUnits),
+      "a is not a PNG, GIF, JPEG or WebP image",
     );
-    expect(cardImageType(b("<svg/>".codeUnits)), isNull);
-    expect(cardImageType(b([])), isNull);
+    expect(problem([]), isNotNull);
   });
 }

@@ -181,10 +181,8 @@ class ShowCardTool extends AgentTool {
             return ShellResult.failed("The card's image $src is not a file.");
           }
           final bytes = await file.readAsBytes();
-          if (cardImageType(bytes) == null) {
-            return ShellResult.failed(
-              "The card's image $src is not a PNG, GIF, JPEG or WebP image.",
-            );
+          if (cardImageProblem(src, bytes) case final problem?) {
+            return ShellResult.failed("The card's image $problem.");
           }
           read[src] = bytes;
           return const ShellResult(returnCode: 0, output: "");

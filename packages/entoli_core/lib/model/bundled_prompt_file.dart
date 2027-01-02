@@ -9,6 +9,7 @@
 // to — `default` is the base set every project inherits, another project's
 // entries override a same-named default one for that project alone.
 import "dart:convert";
+import "dart:typed_data";
 
 import "package:collection/collection.dart";
 
@@ -33,7 +34,7 @@ class BundledPromptFile {
   final String content;
   final bool binary;
 
-  List<int> get bytes => binary ? base64Decode(content) : utf8.encode(content);
+  Uint8List get bytes => binary ? base64Decode(content) : utf8.encode(content);
 }
 
 /// Every entry of [files] tagged [name] for [project] — a skill's files

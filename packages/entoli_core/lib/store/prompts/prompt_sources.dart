@@ -1,5 +1,3 @@
-import "dart:typed_data";
-
 import "package:file/file.dart";
 import "package:path/path.dart" as p;
 
@@ -141,7 +139,8 @@ class BundledPrompts extends _TieredPrompts {
             bundled: true,
             cards: SkillCards.ofBytes([
               for (final file in entry.value)
-                (file.relativePath, Uint8List.fromList(file.bytes)),
+                if (file.relativePath.startsWith("${SkillCards.dir}/"))
+                  (file.relativePath, file.bytes),
             ]).byName,
           );
           final problems = skillDocumentProblems(document, skillName);
