@@ -24,6 +24,15 @@ public struct MlxLimits: Sendable {
     self.context = context
     self.prefillStep = prefillStep
   }
+
+  /// A voice model's: a budget and nothing more, holding no conversation and
+  /// keeping nothing in the cache.
+  init(budget: Int) {
+    self.budget = budget
+    cache = 0
+    context = 0
+    prefillStep = 0
+  }
 }
 
 /// MLX's share of this process: the sum of the loaded models' budgets, which

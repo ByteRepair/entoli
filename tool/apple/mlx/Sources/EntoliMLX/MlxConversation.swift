@@ -201,6 +201,15 @@ actor MlxConversation {
           case .chunk(let chunk):
             chunks += 1
             say(thinking.feed(chunk))
+          case .reasoning(let text):
+            // A family with its own reasoning channel, split by the library
+            // before any markers could be.
+            chunks += 1
+            emit(.reasoning(text))
+          case .steering:
+            // Only answers steering submitted to a chat session, which
+            // nothing here does.
+            break
           case .toolCall(let call):
             let made = MlxToolCall(
               id: "c_\(UUID().uuidString)", name: call.function.name,

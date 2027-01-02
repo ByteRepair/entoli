@@ -38,12 +38,16 @@ nothing; the packages' resource bundles sit in the framework's resource
 directory, where their accessors look. It links nothing of FoundationModels:
 the system model is the app's, through `LanguageModelSession` directly.
 
-It pins mlx-swift-lm 3.32.3 (`MLXLLM` — which
+It pins mlx-swift-lm 3.33.0 (`MLXLLM` — which
 registers the architectures; without it a load fails with
 `noModelFactoryAvailable` — `MLXLMCommon` and `MLXHuggingFace`), mlx-swift
-0.32.3 (named so its buffer cache can be emptied when a model is let go) and
+0.33.1 (named so its buffer cache can be emptied when a model is let go),
 swift-transformers 1.3.0 (`Tokenizers`, which the tokenizer macro expands
-to), and needs Xcode 27 with the Metal Toolchain component
+to) and mlx-audio-swift 0.2.0 (`MLXAudioSTT`, `MLXAudioTTS`: the voice
+models, `MlxSpeech`). Blaizzy's repository, not the Neywa-Labs fork its
+README names. Every mlx-audio-swift release needs mlx-swift 0.33, which is
+what moved mlx-swift-lm; 0.2.1 on also want swift-transformers 1.4 and
+swift-huggingface 1.0, a bump of their own. It needs Xcode 27 with the Metal Toolchain component
 (`xcodebuild -downloadComponent MetalToolchain`): with an older SDK the
 adapter compiles out, so `EntoliMLX` is an `#error` there rather than an
 empty framework that silently hides the MLX section — and both release jobs
@@ -54,4 +58,5 @@ Xcode 27 runs on no Intel Mac to want one. The macOS Runner compiles `AppleFmCha
 `GenerationChannel.swift` by reference, the
 way iOS compiles `RemindersShared.swift`.
 
-Still owed: the licences MLX and swift-transformers ship, on the About page.
+Still owed: the licences MLX, swift-transformers, mlx-audio-swift (MIT) and
+zstd (BSD) ship, on the About page.
