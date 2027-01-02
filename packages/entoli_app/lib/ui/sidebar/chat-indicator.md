@@ -13,8 +13,8 @@ the home device's turn state. What it draws, in order of precedence:
   with their count in its centre. `ChatActivity.background` is the chat's
   non-blocking jobs plus the sub-agent turns running for it; one waiting for a
   slot is not counted;
-- the chat's browser tab is open here: a spinner with a planet emoji in its
-  centre (`SidebarChatMeta.browser`);
+- the chat's browser tab is open here: a spinner with a globe in its centre
+  (`SidebarChatMeta.browser`);
 - a turn is running: a plain spinner;
 - the chat finished its last piece of work since it was last opened: a green
   ball (`SidebarChatMeta.done`);

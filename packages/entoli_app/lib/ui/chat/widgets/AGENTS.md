@@ -148,7 +148,7 @@ offers Stop and Run in the background.
 
 ## The agent's browser, on screen
 
-The sidebar's spinner draws a planet inside it for `SidebarChatMeta.browser` and
+The sidebar's spinner draws a globe inside it for `SidebarChatMeta.browser` and
 a plain one for `running`, which `SidebarData` sets from `busyChatsProvider` (a
 turn running *or* a tab open) and for a mirror from `RemoteChatEntry.running`.
 The project palette's chat rows draw the same `SidebarChatIndicator`, and its
