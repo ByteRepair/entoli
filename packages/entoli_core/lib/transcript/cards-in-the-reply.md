@@ -58,6 +58,16 @@ ships or a skill's, which carries the layout it is drawn from.
   does not parse. The format is `docs/cards/elements.md`. A skill's cards
   are `SkillCard`s (`model/cards/skill_card.dart`): a layout, and a script
   where it is dynamic.
+- **A card's `<img>`s** are copied by `show_card` into the chat's
+  `resources/` (`Turn.storeResource`), and `ToolCard.images` maps each filled
+  `src` to its resource. The bytes stay out of `conv.jsonl` so the log stays
+  small, and out of the message's `FilePart`s because the model never reads a
+  card. Being attachments, they sync, back up and share with the chat and
+  take its limits; there is no size constant of their own. The view reads
+  them through `TranscriptHost.resource` (`ChatCardImages`,
+  `view/chat/cards/card_images.dart`) and decodes at the card's width, so a
+  large picture costs the card's size in memory. A skill's page draws from
+  the skill's own files (`SkillCardImages`, `SkillCard.images`).
 - **A dynamic card** also carries its script (`ToolCard.script`, the skill's
   `ui/<name>.lua`). A `<button>` press runs `update(data, event)` in the view
   (`CardScript`, `model/cards/card_script.dart`, over the pure-Dart `lua`
