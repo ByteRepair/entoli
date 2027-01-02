@@ -413,7 +413,12 @@ VoiceMemory? createVoiceMemory(LocalEngine engine) =>
     Platform.isIOS ? VoiceMemory(engine) : null;
 
 Voice createVoice(VoiceModelStore store, String cacheDir, VoiceMemory? memory) {
-  final voice = platformVoice(store, cacheDir, _modelProcess);
+  final voice = platformVoice(
+    store,
+    cacheDir,
+    _modelProcess,
+    mlx: () async => (await _appleProbe())?.mlx ?? false,
+  );
   return memory == null ? voice : MemoryCheckedVoice(voice, memory);
 }
 

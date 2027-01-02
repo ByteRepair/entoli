@@ -17,6 +17,7 @@ import "package:entoli_core/model/voice_model_store.dart";
 import "package:entoli_tinyasr/entoli_tinyasr.dart" show TinyAsrLibrary;
 
 import "ios_audio_session.dart";
+import "mlx_voice.dart";
 import "pcm.dart";
 import "remote_speaker.dart";
 import "sherpa_workers.dart";
@@ -36,9 +37,13 @@ class OnDeviceVoice extends Voice {
     this._cacheDir,
     this._process, {
     this._locateTinyAsr = TinyAsrLibrary.locate,
+    this._mlx,
   });
 
   final VoiceModelStore _store;
+
+  /// iOS's MLX voice models; null on a platform that has none.
+  final MlxVoiceModels? _mlx;
 
   /// Where the library is, without loading it: the worker opens it and says
   /// why where it will not. Injected so a test does not depend on
@@ -64,6 +69,7 @@ class OnDeviceVoice extends Voice {
     return {
       ...sherpaEngines,
       if (await _locateTinyAsr() != null) VoiceEngine.tinyasr,
+      if (await _mlx?.available() ?? false) ...mlxEngines,
     };
   }
 
@@ -77,7 +83,7 @@ class OnDeviceVoice extends Voice {
     hearing == null ? null : await listener(hearing, language: language),
     switch (speaking) {
       null => Future.value(),
-      SpeakOnDevice(:final model) => sherpaSpeaker(model, speaker),
+      SpeakOnDevice(:final model) => downloadedSpeaker(model, speaker),
       SpeakThrough(:final synthesize) => Future.value(
         RemoteSpeaker(synthesize),
       ),
@@ -91,6 +97,11 @@ class OnDeviceVoice extends Voice {
   /// that can refuse runs before the worker is spawned, which would otherwise
   /// load a hundred megabytes only to free them.
   Future<WorkerListener> listener(Hearing hearing, {String? language}) async {
+    if (hearing case HearOnDevice(
+      :final model,
+    ) when mlxEngines.contains(model.engine)) {
+      return _mlxListener(model, language);
+    }
     final (kind, arguments) = switch (hearing) {
       HearOnDevice(:final model) => switch (model.engine) {
         VoiceEngine.tinyasr => (
@@ -112,6 +123,39 @@ class OnDeviceVoice extends Voice {
       worker,
       transcribe: hearing is HearThrough ? hearing.transcribe : null,
     );
+  }
+
+  /// Silero cuts the utterances, as for a provider's model, and MLX hears
+  /// each one. The model is loaded last, after everything that can refuse,
+  /// and unloaded with the listener.
+  Future<WorkerListener> _mlxListener(
+    RecognitionModel model,
+    String? language,
+  ) async {
+    final mlx =
+        _mlx ?? (throw StateError("No on-device worker runs ${model.engine}."));
+    final dir = await _directoryOf(model);
+    final vad = await _vadPath();
+    final recorder = await openMicrophone();
+    try {
+      await mlx.load(model, dir);
+    } catch (_) {
+      recorder.dispose();
+      rethrow;
+    }
+    try {
+      final worker = await _process.spawn(listenWorker, [vad]);
+      return WorkerListener(
+        recorder,
+        worker,
+        transcribe: (wav) => mlx.transcribe(model, wav, language),
+        release: () => mlx.evict(model),
+      );
+    } catch (_) {
+      recorder.dispose();
+      await mlx.evict(model);
+      rethrow;
+    }
   }
 
   Future<List<Object?>> _sherpaArguments(RecognitionModel model) async {
@@ -171,9 +215,16 @@ class OnDeviceVoice extends Voice {
         Phrase((tr) => tr.model.nameIsNotDownloaded(name: model.name)),
       ));
 
-  /// The sherpa speaking half for one speech model; `AndroidVoice` uses it
-  /// too.
-  Future<SherpaSpeaker> sherpaSpeaker(SpeechModel speech, int speaker) async {
+  /// The speaking half for one downloaded speech model: MLX's where its
+  /// engine is, sherpa's otherwise. `AndroidVoice` uses it too.
+  Future<Speaker> downloadedSpeaker(SpeechModel speech, int speaker) async {
+    if (mlxEngines.contains(speech.engine)) {
+      final mlx =
+          _mlx ??
+          (throw StateError("No on-device worker runs ${speech.engine}."));
+      await mlx.load(speech, await _directoryOf(speech));
+      return MlxSpeaker(mlx, speech);
+    }
     final worker = await _process.spawn(speakWorker, [
       speech.toJson(),
       await _directoryOf(speech),
@@ -234,8 +285,12 @@ class OnDeviceVoice extends Voice {
 /// whether it is a voice, not whose, so this feeds the gate one [decibels]
 /// reading per window.
 class WorkerListener extends MicrophoneListener {
-  WorkerListener(this._recorder, this._worker, {this._transcribe})
-    : super(LoudnessGate()) {
+  WorkerListener(
+    this._recorder,
+    this._worker, {
+    this._transcribe,
+    this._release,
+  }) : super(LoudnessGate()) {
     // An error is the worker ended under it — its process gone, or it never
     // started — which is a listener as broken as one whose model would not
     // load.
@@ -250,6 +305,9 @@ class WorkerListener extends MicrophoneListener {
 
   /// Where the worker holds no recognizer and sends utterances back whole.
   final Transcribe? _transcribe;
+
+  /// What else the listener holds, let go when it is: an MLX recognizer.
+  final Future<void> Function()? _release;
 
   /// The last utterance sent off, so the next waits for it: one at a time is
   /// what keeps them in the order they were said.
@@ -381,6 +439,9 @@ class WorkerListener extends MicrophoneListener {
     _recorder.dispose();
     _worker.close();
     disposeParts();
+    // Behind the last utterance, which may still be with the model.
+    await _sent;
+    await _release?.call();
   }
 
   /// Silero's window, and so the size of every frame handed to the worker.

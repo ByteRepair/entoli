@@ -516,6 +516,7 @@ model.theMicrophoneWasRefused,"Δεν επιτράπηκε στο Entoli η χρ
 model.nameIsNotDownloaded,"Δεν έχει γίνει λήψη του {name}."
 model.voiceModelsNeedMoreMemory,"Τα {models} χρειάζονται περίπου {need} μνήμης και είναι ελεύθερα {free}. Σταματήστε το τοπικό μοντέλο κειμένου ή επιλέξτε μικρότερα μοντέλα φωνής."
 model.tinyAsrNotInThisBuild,"Αυτή η έκδοση δεν έχει TinyASR, οπότε το {name} δεν μπορεί να ακούσει. Επιλέξτε άλλο μοντέλο αναγνώρισης."
+model.nameCouldNotLoad,"Δεν ήταν δυνατή η φόρτωση του {name}: {error}"
 model.voiceCaptureNeeds,"Η εγγραφή φωνής χρειάζεται το parecord (pulseaudio-utils) ή το pw-record (pipewire-utils) στο PATH."
 model.recognitionFailed,"Η αναγνώριση απέτυχε."
 model.noVoiceRecognitionHere,"Η αναγνώριση φωνής δεν είναι διαθέσιμη σε αυτή την πλατφόρμα."

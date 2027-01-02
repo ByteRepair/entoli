@@ -11,6 +11,7 @@ import "package:entoli_core/model/voice.dart";
 import "package:entoli_core/model/voice_model.dart";
 import "package:entoli_core/model/voice_model_store.dart";
 
+import "mlx_voice.dart";
 import "remote_speaker.dart";
 import "on_device_voice.dart";
 import "voice_strategies.dart";
@@ -19,8 +20,12 @@ import "voice_strategies.dart";
 /// what was picked, and [OnDeviceVoice] where a downloaded model was; see "The
 /// system engines" in AGENTS.md.
 class AndroidVoice extends Voice {
-  AndroidVoice(VoiceModelStore store, String cacheDir, ModelProcess process)
-    : _downloaded = OnDeviceVoice(store, cacheDir, process);
+  AndroidVoice(
+    VoiceModelStore store,
+    String cacheDir,
+    ModelProcess process, {
+    MlxVoiceModels? mlx,
+  }) : _downloaded = OnDeviceVoice(store, cacheDir, process, mlx: mlx);
 
   /// Used where a pick names a downloaded model.
   final OnDeviceVoice _downloaded;
@@ -66,7 +71,10 @@ class AndroidVoice extends Voice {
       SpeakOnDevice(:final model) when model.isNative => Future.value(
         NativeTextToSpeech(language: language),
       ),
-      SpeakOnDevice(:final model) => _downloaded.sherpaSpeaker(model, speaker),
+      SpeakOnDevice(:final model) => _downloaded.downloadedSpeaker(
+        model,
+        speaker,
+      ),
       SpeakThrough(:final synthesize) => Future.value(
         RemoteSpeaker(synthesize),
       ),
