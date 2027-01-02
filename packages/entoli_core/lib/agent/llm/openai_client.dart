@@ -340,15 +340,7 @@ class OpenAiClient implements LlmClient {
                       ? prompt
                       : [
                           {"type": "text", "text": prompt},
-                          for (final image in references)
-                            {
-                              "type": "image_url",
-                              "image_url": {
-                                "url":
-                                    "data:${image.mimeType};base64,"
-                                    "${base64Encode(image.bytes)}",
-                              },
-                            },
+                          ...references.map(_block),
                         ],
                 },
               ],

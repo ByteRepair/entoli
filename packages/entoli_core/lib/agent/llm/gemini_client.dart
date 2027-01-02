@@ -90,7 +90,7 @@ class GeminiClient extends OpenAiClient {
               {
                 "inlineData": {
                   "mimeType": image.mimeType,
-                  "data": base64Encode(image.bytes),
+                  "data": image.base64,
                 },
               },
           ],
