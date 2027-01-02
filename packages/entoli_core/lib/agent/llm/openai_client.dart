@@ -5,6 +5,7 @@ import "dart:typed_data";
 
 import "package:flutter/foundation.dart" show protected;
 import "package:http/http.dart" as http;
+import "package:http_parser/http_parser.dart" show MediaType;
 
 import "../../model/live_voice.dart";
 import "../../model/log.dart";
@@ -293,15 +294,26 @@ class OpenAiClient implements LlmClient {
     );
   }
 
-  /// One image from [prompt]: OpenAI's own image models answer only the Images
-  /// API, and everything else that makes images through this shape answers
-  /// `/chat/completions` asked for the image modality.
+  /// One image from [prompt], drawn after [references] where given: OpenAI's
+  /// own image models answer only the Images API (`images/edits` for a
+  /// reference), and everything else that makes images through this shape
+  /// answers `/chat/completions` asked for the image modality.
   Future<List<LlmAttachment>> generateImage(
     String prompt, {
     required String model,
     String? quality,
+    List<LlmAttachment> references = const [],
   }) async {
     final dallE = model.startsWith("dall-e");
+    if (dallE && references.isNotEmpty) {
+      throw UnsupportedError(
+        "$model takes no reference image; pick a gpt-image model in "
+        "Settings > Image Generation, or leave references out.",
+      );
+    }
+    if (model.startsWith("gpt-image") && references.isNotEmpty) {
+      return _edit(prompt, model: model, quality: quality, images: references);
+    }
     final imagesApi = model.startsWith("gpt-image") || dallE;
     final json = await postJson(
       _http,
@@ -322,29 +334,75 @@ class OpenAiClient implements LlmClient {
           : {
               "model": model,
               "messages": [
-                {"role": "user", "content": prompt},
+                {
+                  "role": "user",
+                  "content": references.isEmpty
+                      ? prompt
+                      : [
+                          {"type": "text", "text": prompt},
+                          for (final image in references)
+                            {
+                              "type": "image_url",
+                              "image_url": {
+                                "url":
+                                    "data:${image.mimeType};base64,"
+                                    "${base64Encode(image.bytes)}",
+                              },
+                            },
+                        ],
+                },
               ],
               "modalities": ["image", "text"],
             },
     );
     if (json is! Map<String, dynamic>) return const [];
-    if (imagesApi) {
-      final data = json["data"];
-      return [
-        if (data is List)
-          for (final (i, item) in data.indexed)
-            if (item is Map && item["b64_json"] is String)
-              LlmAttachment(
-                filename: "image-$i.png",
-                mimeType: "image/png",
-                bytes: base64Decode(item["b64_json"] as String),
-              ),
-      ];
-    }
+    if (imagesApi) return _imagesIn(json);
     final choices = json["choices"];
     if (choices is! List || choices.isEmpty) return const [];
     final message = (choices.first as Map)["message"];
     return message is Map ? imagesIn(message["images"]) : const [];
+  }
+
+  Future<List<LlmAttachment>> _edit(
+    String prompt, {
+    required String model,
+    required String? quality,
+    required List<LlmAttachment> images,
+  }) async {
+    final request =
+        http.MultipartRequest("POST", under(baseUrl, "images/edits"))
+          ..headers.addAll(_auth)
+          ..fields["model"] = model
+          ..fields["prompt"] = prompt;
+    if (quality != null) request.fields["quality"] = quality;
+    for (final image in images) {
+      request.files.add(
+        http.MultipartFile.fromBytes(
+          "image[]",
+          image.bytes,
+          filename: image.filename,
+          contentType: MediaType.parse(image.mimeType),
+        ),
+      );
+    }
+    final response = await sendChecked(_http, request);
+    final json = jsonDecode(await response.stream.bytesToString());
+    return json is Map<String, dynamic> ? _imagesIn(json) : const [];
+  }
+
+  /// The Images API's answer, always base64 PNG here.
+  static List<LlmAttachment> _imagesIn(Map<String, dynamic> json) {
+    final data = json["data"];
+    return [
+      if (data is List)
+        for (final (i, item) in data.indexed)
+          if (item is Map && item["b64_json"] is String)
+            LlmAttachment(
+              filename: "image-$i.png",
+              mimeType: "image/png",
+              bytes: base64Decode(item["b64_json"] as String),
+            ),
+    ];
   }
 
   /// What [wav] says, through `/audio/transcriptions`; [context] is what was

@@ -24,6 +24,14 @@ mapped from it). A chat model that streams `images` back unasked is read too.
 Either way the bytes go to the chat's `resources/` and an `ImageEvent` records a
 `FilePart` on the reply, which the bubble draws where it was made.
 
+**`references` are images to edit or draw after**: paths the way `read` takes
+them, held to where the media tools read (`unreachable`), PNG, JPEG or WebP by
+magic number, 15 MB each for Gemini's 20 MB of inline base64. gpt-image gets
+them through `images/edits` as `image[]` files, typed, since it refuses
+octet-stream; DALL·E refuses them before anything is sent; the chat route
+carries them as `image_url` parts and Gemini as `inlineData`. Whether a chat
+route model heeds them is the model's affair.
+
 Each layer does one thing with the image. The log holds the `FilePart`; the
 projection puts a tool's images on that tool's result (the bytes read back on a
 reload, handed over by the agent on a live turn), and the user's on their

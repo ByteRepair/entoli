@@ -9,7 +9,12 @@ import "../../model/voice_model.dart"
 import "composed_session.dart";
 import "llm_client.dart";
 
-typedef ImageGenerator = Future<List<LlmAttachment>> Function(String prompt);
+/// [references] are images to edit or to draw after, in the order given.
+typedef ImageGenerator =
+    Future<List<LlmAttachment>> Function(
+      String prompt, {
+      List<LlmAttachment> references,
+    });
 
 /// Makes images, for the image tool. Declared here rather than beside the
 /// other capabilities because what it hands back is the client's attachment.

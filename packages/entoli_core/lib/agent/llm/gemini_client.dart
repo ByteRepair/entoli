@@ -79,12 +79,20 @@ class GeminiClient extends OpenAiClient {
     String prompt, {
     required String model,
     String? quality,
+    List<LlmAttachment> references = const [],
   }) async {
     final parts = await _generate(model, {
       "contents": [
         {
           "parts": [
             {"text": prompt},
+            for (final image in references)
+              {
+                "inlineData": {
+                  "mimeType": image.mimeType,
+                  "data": base64Encode(image.bytes),
+                },
+              },
           ],
         },
       ],
