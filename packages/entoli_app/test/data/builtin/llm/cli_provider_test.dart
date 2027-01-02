@@ -1436,7 +1436,7 @@ void main() {
       });
 
       expect(await ask, isNull);
-      expect((await listing).map((m) => m.id), contains("auto"));
+      expect((await listing).map((m) => m.id), contains("gpt-6.3-astra"));
     });
 
     test("is started with its own tools denied and Entoli's allowed", () async {
