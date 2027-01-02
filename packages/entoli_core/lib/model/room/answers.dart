@@ -28,9 +28,10 @@ final class Answers {
   void _answer(String sayId, Answer answer) =>
       _waits.remove(sayId)?.complete(answer);
 
-  /// Nothing will answer [sayId] now: its answer is what the log holds.
-  void unanswered(String sayId) =>
-      _answer(sayId, Answer(replyTo(_thread, sayId), null));
+  /// Nothing will answer [sayId] now: its answer is what the log holds, ended
+  /// [end] where it was.
+  void unanswered(String sayId, [TurnEnd? end]) =>
+      _answer(sayId, Answer(replyTo(_thread, sayId), end));
 
   /// [turn] has left the table: whoever asked with the say it answered, or one
   /// it read while it worked, is its to answer from here. Not whoever asked

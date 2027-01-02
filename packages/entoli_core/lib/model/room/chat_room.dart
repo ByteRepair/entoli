@@ -15,6 +15,7 @@ import "../plan.dart";
 import "../prompt_library.dart" show nameOf;
 import "../reaction.dart";
 import "../reply_suggestions.dart";
+import "../sub_agent_log.dart" show replyTo;
 import "../sub_agents.dart";
 import "../wired_skill.dart";
 import "agent.dart";
@@ -415,10 +416,33 @@ class ChatRoom {
   Future<Answer> resumeAnswering(String sayId) async {
     await _loading.done;
     final answer = _answers.awaiting(sayId);
-    await resume();
-    // Nothing was carried on: the answer is what the log holds, unfinished.
-    if (_turns.answering(sayId) == null) _answers.unanswered(sayId);
+    final stopped = !await _freeUnlessStopped(sayId);
+    stopped ? await _endStoppedBefore(sayId) : await resume();
+    // Nothing was carried on: the answer is what the log holds.
+    if (_turns.answering(sayId) == null) {
+      _answers.unanswered(sayId, stopped ? TurnEnd.aborted : null);
+    }
     return answer;
+  }
+
+  /// The cut-off turn answering [sayId], stopped before it could be carried
+  /// on, ends as a stopped turn does, so it is not offered again.
+  Future<void> _endStoppedBefore(String sayId) async {
+    final reply = replyTo(state.chat?.messages ?? const [], sayId);
+    if (reply == null) return;
+    _view.updateChat((chat) => chat.copyWith(unfinished: false, cutOff: false));
+    await _log.append([
+      ChatRecord.turnEnd(messageId: reply.id, reason: TurnEnd.aborted),
+    ]);
+  }
+
+  /// Waits for the floor to be free; false where a stop for [sayId] came
+  /// first, so a parent's stop is not kept waiting on this room's compaction.
+  Future<bool> _freeUnlessStopped(String sayId) async {
+    while (_floor.isHeld && !_stops.holds(sayId)) {
+      await Future.any([_floor.free, _stops.next]);
+    }
+    return !_stops.holds(sayId);
   }
 
   /// Resends a message with new text, as another thread beside it; the file
@@ -449,10 +473,16 @@ class ChatRoom {
 
   /// Whether the thread may be answered again: once the floor is free and
   /// nothing runs. Waits out a compaction, and refuses where a say queued
-  /// behind it went first — a paired device's tap, made before it saw either.
+  /// behind it went first — a paired device's tap, made before it saw either
+  /// — or where the room was stopped meanwhile.
   Future<bool> _mayRewrite(String verb) async {
+    final sitting = _floor.sitting;
     await _floor.free;
     if (_disposed) return false;
+    if (sitting.isStopped) {
+      logFailure("chat", "$verb refused in $conversation: stopped meanwhile");
+      return false;
+    }
     if (!_view.isRunning) return true;
     logFailure("chat", "$verb refused in $conversation: a turn is running");
     return false;
@@ -485,11 +515,12 @@ class ChatRoom {
     try {
       return await _floor.holdWhile(work, compacting: compacting);
     } finally {
-      if (sitting.isStopped) {
-        _background.waiveSince(opened);
-      } else {
-        _background.wakeIfQuiet();
-      }
+      void settle() => sitting.isStopped
+          ? _background.waiveSince(opened)
+          : _background.wakeIfQuiet();
+      // A say still landing holds the floor past [work]; not awaited, since
+      // an outer hold this one nests in lets go only after it returns.
+      _floor.isHeld ? unawaited(_floor.free.then((_) => settle())) : settle();
     }
   }
 
