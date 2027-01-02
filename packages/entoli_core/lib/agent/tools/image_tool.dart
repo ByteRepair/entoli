@@ -52,8 +52,7 @@ class ImageGenerationTool extends AgentTool {
         "items": {"type": "string"},
         "description":
             "Optional PNG, JPEG or WebP images to edit or take after, as "
-            "paths the way `read` takes them. Not every image model accepts "
-            "them.",
+            "workspace paths. Not every image model accepts them.",
       },
     },
     "required": ["prompt"],
