@@ -135,10 +135,11 @@ public client id and scopes, OAuth device flow at `auth.x.ai`
 (`xai_account.dart`). The tokens are kept in the secret store per entry,
 device-local (`AppSecrets.accountTokens`), refreshed before they lapse and
 once on a 401; a refresh refused with `invalid_grant` clears them and asks
-for a sign-in again. A 403 is xAI refusing what the plan covers. Its entry is
-matched by models.dev id `xai`, which models.dev needs for the models' details
-(it lists no base URL for xAI), so an endpoint added by hand with that id is
-read as Grok too.
+for a sign-in again, while a 401 with no refresh token keeps them. A 403 is
+xAI refusing what the plan covers. Its catalog id is `grok`, not models.dev's
+`xai`, so an xAI endpoint added by hand with a key stays a plain
+OpenAI-compatible one; `ModelCatalog` reads `grok` as `xai` for the models'
+details, since models.dev lists no base URL for xAI to match by.
 
 The account screen is shared: a CLI and Grok both implement `AccountProvider`
 (`account.dart`), and Settings and the tour drive either through

@@ -112,7 +112,7 @@ class TlsFallbackClient extends http.BaseClient {
       try {
         final client = await _mozillaClient();
         _bundledHosts[request.url.host] = client;
-        return await client.send(_replayable(request));
+        return await client.send(replayable(request));
       } on Object {
         // The bundled set refused too: the original refusal is the one a
         // turn reads, and no third trust is claimed.
@@ -149,7 +149,7 @@ class TlsFallbackClient extends http.BaseClient {
 /// A request the retry's send may finalize itself, from a buffered
 /// `http.Request` whose method, url, headers and body bytes stay readable
 /// after the first send's `finalize`.
-http.BaseRequest _replayable(http.BaseRequest request) {
+http.BaseRequest replayable(http.BaseRequest request) {
   if (request is! http.Request) return request;
   return http.Request(request.method, request.url)
     ..headers.addAll(request.headers)

@@ -675,6 +675,7 @@ class TestApp {
     prefill?.dispose();
     container.dispose();
     ModelCatalog.notifier.value = ModelCatalog.empty;
+    GrokProvider.platformSecrets = null;
   }
 }
 

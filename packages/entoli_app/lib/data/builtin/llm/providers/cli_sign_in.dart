@@ -1,6 +1,7 @@
 import "dart:async";
 
 import "package:flutter/foundation.dart" show ValueListenable, ValueNotifier;
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/log.dart";
 import "package:entoli_shell/entoli_shell.dart" show CliProcess, cliOpenMarker;
 
@@ -72,7 +73,10 @@ class CliSignIn implements AccountSignIn {
   /// What the program said on its error output as it ended, for a failed
   /// sign-in to explain itself; null once it succeeded.
   @override
-  String? get failure => _failure;
+  Phrase? get failure => switch (_failure) {
+    final said? => Verbatim(said),
+    null => null,
+  };
 
   /// The page it asked to open, where its browser is the app's
   /// ([cliOpenMarker]), since that page's callback finishes the sign-in with

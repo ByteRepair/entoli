@@ -1,3 +1,4 @@
+import "dart:async";
 import "dart:convert";
 
 import "package:clock/clock.dart";
@@ -8,6 +9,8 @@ import "package:entoli_app/data/builtin/llm/providers/presets.dart";
 import "package:entoli_app/data/builtin/llm/providers/xai_account.dart";
 import "package:entoli_core/agent/llm/llm_client.dart";
 import "package:entoli_core/model/app_secrets.dart";
+import "package:entoli_core/model/llm_provider.dart";
+import "package:entoli_core/model/model_registry.dart";
 
 import "../../../fakes.dart";
 
@@ -50,7 +53,6 @@ void main() {
   group("the device sign-in", () {
     Future<XaiSignIn> start(_Xai xai) => XaiSignIn.start(
       XaiAccount(id, secrets, xai.client),
-      xai.client,
       wait: (_) async {},
     );
 
@@ -105,7 +107,7 @@ void main() {
         );
         final signIn = await start(xai);
         expect(await signIn.result, isFalse);
-        expect(signIn.failure, contains(said));
+        expect(signIn.failure?.english, contains(said));
         expect(stored(), isNull);
       });
     }
@@ -119,6 +121,33 @@ void main() {
       final signIn = await start(xai);
       await signIn.cancel();
       expect(await signIn.result, isFalse);
+    });
+
+    test("cancelled while asked, keeps nothing it was answered", () async {
+      late XaiSignIn signIn;
+      final xai = _Xai((r) {
+        if (r.url.path.endsWith("device/code")) return device();
+        unawaited(signIn.cancel());
+        return _json({"access_token": "a1", "refresh_token": "r1"});
+      });
+      signIn = await start(xai);
+      expect(await signIn.result, isFalse);
+      expect(stored(), isNull);
+    });
+
+    test("asks again past a dropped connection or a server error", () async {
+      final polls = <http.Response Function()>[
+        () => throw http.ClientException("down"),
+        () => http.Response("", 503),
+        () => _json({"access_token": "a1"}),
+      ];
+      final xai = _Xai(
+        (r) =>
+            r.url.path.endsWith("device/code") ? device() : polls.removeAt(0)(),
+      );
+      final signIn = await start(xai);
+      expect(await signIn.result, isTrue);
+      expect(stored()?.access, "a1");
     });
   });
 
@@ -214,7 +243,7 @@ void main() {
               isA<LlmException>().having(
                 (e) => e.message,
                 "message",
-                contains("Sign in to Grok again"),
+                contains("Sign in again"),
               ),
             ),
           );
@@ -222,6 +251,39 @@ void main() {
         expect(stored(), isNull);
       },
     );
+
+    test("refused with no refresh token, keeps the sign-in", () async {
+      final xai = _Xai((_) => http.Response("", 401));
+      await store(const XaiTokens(access: "a1"));
+      await expectLater(
+        grok(xai).client(null).stream([
+          const LlmMessage(role: LlmRole.user, text: "hi"),
+        ], model: "grok-4.7").drain<void>(),
+        throwsA(isA<LlmException>()),
+      );
+      expect(stored()?.access, "a1");
+    });
+  });
+
+  test("an xAI endpoint added by hand is not taken for Grok", () {
+    const byHand = LlmProviderConfig(
+      catalogId: "xai",
+      name: "xAI",
+      api: LlmApi.openai,
+      baseUrl: "https://api.x.ai/v1",
+    );
+    expect(presetOf(byHand), isNull);
+    expect(presetOf(GrokProvider.preset), isA<GrokProvider>());
+    final catalog = ModelCatalog.parse(
+      jsonEncode({
+        "xai": {
+          "models": {
+            "grok-4.7": {"name": "Grok 4.7"},
+          },
+        },
+      }),
+    );
+    expect(catalog.entryOf(GrokProvider.preset), contains("grok-4.7"));
   });
 
   test("signing out revokes the refresh token and forgets both", () async {

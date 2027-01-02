@@ -27,11 +27,16 @@ class GrokProvider extends OpenAiCompatibleProvider
   /// Where every entry's tokens are kept; `main` binds it.
   static AppSecrets? platformSecrets;
 
+  /// Every entry's, so no request or sign-in leaves a client open.
+  static final _sharedClient = http.Client();
+
   final AppSecrets? _secrets;
   final http.Client? _httpClient;
 
+  /// Its own id rather than models.dev's `xai`, which an endpoint added by
+  /// hand with a key may carry; `ModelCatalog` reads it as `xai`.
   static const preset = LlmProviderConfig(
-    catalogId: "xai",
+    catalogId: "grok",
     name: "Grok",
     api: LlmApi.openai,
     baseUrl: "https://api.x.ai/v1",
@@ -50,7 +55,7 @@ class GrokProvider extends OpenAiCompatibleProvider
     _secrets ??
         platformSecrets ??
         (throw StateError("GrokProvider.platformSecrets is not bound")),
-    _httpClient ?? http.Client(),
+    _httpClient ?? _sharedClient,
   );
 
   @override
@@ -80,8 +85,10 @@ class GrokProvider extends OpenAiCompatibleProvider
     httpClient: _account.client(),
   );
 
+  /// What is kept here, with nothing asked of xAI: a spent token is renewed
+  /// by the request that needs it.
   @override
-  Future<bool> signedIn() async => await _account.accessToken() != null;
+  Future<bool> signedIn() async => _account.tokens != null;
 
   @override
   Future<void> signOut() => _account.signOut();
@@ -90,8 +97,7 @@ class GrokProvider extends OpenAiCompatibleProvider
   Future<void> forget() => _account.keep(null);
 
   @override
-  Future<AccountSignIn> startSignIn() =>
-      XaiSignIn.start(_account, _httpClient ?? http.Client());
+  Future<AccountSignIn> startSignIn() => XaiSignIn.start(_account);
 
   @override
   bool get signInNeedsCode => false;
@@ -111,7 +117,7 @@ class _GrokClient extends OpenAiClient {
   @override
   LlmException refused(LlmException e) => e.statusCode == 403
       ? LlmException(
-          "xAI refused this Grok account's plan: ${e.message}",
+          "The account's plan does not cover this: ${e.message}",
           statusCode: 403,
         )
       : e;

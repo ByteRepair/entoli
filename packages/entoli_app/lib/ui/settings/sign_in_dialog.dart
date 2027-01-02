@@ -157,7 +157,7 @@ class _SignInDialogState extends ConsumerState<SignInDialog> {
           AccountWaiting() => _Busy(context.tr.models.startingTheSignIn),
           AccountFinishing() => _Busy(context.tr.models.finishingTheSignIn),
           AccountFailed(:final reason) => Text(
-            reason ?? context.tr.models.theSignInDidNot,
+            reason?.said(context.tr) ?? context.tr.models.theSignInDidNot,
             style: TextStyle(color: Theme.of(context).colorScheme.error),
           ),
           AccountChecking() || AccountSignedIn() || AccountSignedOut() => _Busy(

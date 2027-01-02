@@ -7,6 +7,7 @@ import "package:uuid/uuid.dart";
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/background_work.dart";
 import "package:entoli_core/model/download.dart";
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/llm_provider.dart";
 
 import "../../data/builtin/llm/providers/presets.dart";
@@ -128,7 +129,7 @@ final class AccountFinishing extends AccountStage {
 final class AccountFailed extends AccountStage {
   const AccountFailed(this.reason);
 
-  final String? reason;
+  final Phrase? reason;
 
   @override
   bool get signingIn => true;
@@ -139,7 +140,7 @@ final class AccountFailed extends AccountStage {
 /// started, its page named, a code pasted back.
 class ProviderAccount extends ChangeNotifier {
   ProviderAccount(this._container, LlmProviderConfig config)
-    : provider = accountOf(_container.read(cliProgramsProvider), config);
+    : provider = accountOf(_container.read(cliProgramsProvider), config)!;
 
   final ProviderContainer _container;
   final AccountProvider provider;
@@ -249,7 +250,7 @@ class ProviderAccount extends ChangeNotifier {
       return done && run == _run;
     } catch (e) {
       logFailure("account", "connecting $_name failed", e);
-      _show(run, AccountFailed("$e"));
+      _show(run, AccountFailed(Verbatim("$e")));
       return false;
     }
   }

@@ -6,8 +6,12 @@ import "package:flutter/foundation.dart" show ValueListenable, ValueNotifier;
 import "package:http/http.dart" as http;
 import "package:entoli_core/agent/llm/llm_client.dart" show LlmException;
 import "package:entoli_core/model/app_secrets.dart";
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/log.dart";
+import "package:entoli_core/model/tool_arg.dart";
 
+import "../../../../core/l10n/translation.dart";
+import "../../../tls.dart" show replayable;
 import "account.dart";
 
 /// xAI's OAuth server, as `auth.x.ai/.well-known/openid-configuration` names
@@ -84,11 +88,13 @@ class XaiAccount {
   final AppSecrets _secrets;
   final http.Client _http;
 
-  /// By provider id: two requests refused together renew once, whichever
-  /// client they came through.
-  static final _renewing = <String, Future<XaiTokens?>>{};
+  /// By store and provider id: two requests refused together renew once,
+  /// whichever client they came through.
+  static final _renewing = <(AppSecrets, String), Future<XaiTokens?>>{};
 
-  XaiTokens? get tokens => XaiTokens.decode(_secrets.accountTokens(providerId));
+  String? get _stored => _secrets.accountTokens(providerId);
+
+  XaiTokens? get tokens => XaiTokens.decode(_stored);
 
   Future<void> keep(XaiTokens? tokens) =>
       _secrets.setAccountTokens(providerId, tokens?.encode());
@@ -101,28 +107,42 @@ class XaiAccount {
     return tokens?.access;
   }
 
-  /// The tokens renewed with the refresh token.
-  Future<XaiTokens?> renew() => _renewing[providerId] ??= _renew().whenComplete(
-    // A block: returning the removed future would wait on itself.
-    () {
-      _renewing.remove(providerId);
-    },
-  );
-
-  Future<XaiTokens?> _renew() async {
-    final tokens = this.tokens;
-    final refresh = tokens?.refresh;
-    if (refresh == null) return null;
-    final response = await _http.post(
-      XaiAuth.token,
-      headers: {"accept": "application/json"},
-      body: {
-        "grant_type": "refresh_token",
-        "refresh_token": refresh,
-        "client_id": XaiAuth.clientId,
+  /// The tokens renewed with the refresh token; null where there is none.
+  Future<XaiTokens?> renew() {
+    final key = (_secrets, providerId);
+    return _renewing[key] ??= _renew().whenComplete(
+      // A block: returning the removed future would wait on itself.
+      () {
+        _renewing.remove(key);
       },
     );
-    final answer = _json(response.body);
+  }
+
+  Future<XaiTokens?> _renew() async {
+    final stored = _stored;
+    final tokens = XaiTokens.decode(stored);
+    final refresh = tokens?.refresh;
+    if (refresh == null) return null;
+    final http.Response response;
+    try {
+      response = await _http.post(
+        XaiAuth.token,
+        headers: {"accept": "application/json"},
+        body: {
+          "grant_type": "refresh_token",
+          "refresh_token": refresh,
+          "client_id": XaiAuth.clientId,
+        },
+      );
+    } on http.ClientException catch (e) {
+      throw LlmException(
+        "Could not reach ${XaiAuth.token}: $e",
+        retryable: true,
+      );
+    }
+    // Signed out, or in again, while it was asked: that answer stands.
+    if (_stored != stored) return this.tokens;
+    final answer = decodeArgs(response.body) ?? const {};
     if (response.statusCode == 200 && answer["access_token"] is String) {
       final renewed = XaiTokens.from(answer, previous: tokens);
       await keep(renewed);
@@ -131,14 +151,12 @@ class XaiAccount {
     if (answer["error"] == "invalid_grant") {
       await keep(null);
       throw const LlmException(
-        "The Grok sign-in has ended. Sign in to Grok again on its provider "
-        "page.",
+        "The sign-in has ended. Sign in again on its provider page.",
         statusCode: 401,
       );
     }
     throw LlmException(
-      "xAI would not renew the sign-in: "
-      "${answer["error_description"] ?? answer["error"] ?? response.statusCode}",
+      "The sign-in would not renew: ${_oauthError(answer, response)}",
       statusCode: response.statusCode,
       retryable: response.statusCode >= 500,
     );
@@ -146,6 +164,7 @@ class XaiAccount {
 
   /// Revokes the refresh token, as far as xAI answers, and forgets both.
   Future<void> signOut() async {
+    final tokens = this.tokens;
     final token = tokens?.refresh ?? tokens?.access;
     if (token != null) {
       try {
@@ -168,16 +187,10 @@ class XaiAccount {
   http.Client client() => _SignedClient(this, _http);
 }
 
-Map<String, Object?> _json(String body) {
-  try {
-    return switch (jsonDecode(body)) {
-      final Map<String, Object?> map => map,
-      _ => const {},
-    };
-  } on FormatException {
-    return const {};
-  }
-}
+/// An OAuth error answer's reason (RFC 6749 §5.2), or the status where it
+/// gave none.
+String _oauthError(Map<String, dynamic> answer, http.Response response) =>
+    "${answer["error_description"] ?? answer["error"] ?? response.statusCode}";
 
 class _SignedClient extends http.BaseClient {
   _SignedClient(this._account, this._inner);
@@ -190,7 +203,7 @@ class _SignedClient extends http.BaseClient {
     final token = await _account.accessToken();
     if (token == null) {
       throw const LlmException(
-        "Not signed in to Grok. Sign in on its provider page.",
+        "Not signed in. Sign in on its provider page.",
         statusCode: 401,
       );
     }
@@ -198,50 +211,47 @@ class _SignedClient extends http.BaseClient {
     // Only a body held whole can be sent again.
     if (response.statusCode != 401 || request is! http.Request) return response;
     await response.stream.drain<void>();
-    final renewed = await _account.renew();
+    // Another request may have renewed it since this one was signed.
+    final current = _account.tokens;
+    final renewed = current != null && current.access != token
+        ? current
+        : await _account.renew();
     if (renewed == null) {
-      await _account.keep(null);
+      // No refresh token to try: the stored one is kept, a 401 alone not
+      // proof the sign-in is gone.
       throw const LlmException(
-        "xAI refused the Grok sign-in. Sign in to Grok again on its provider "
-        "page.",
+        "The sign-in was refused. Sign in again on its provider page.",
         statusCode: 401,
       );
     }
-    return _inner.send(_signed(_copy(request), renewed.access));
+    return _inner.send(_signed(replayable(request), renewed.access));
   }
 
   static http.BaseRequest _signed(http.BaseRequest request, String token) =>
       request..headers["authorization"] = "Bearer $token";
 
-  static http.Request _copy(http.Request request) =>
-      http.Request(request.method, request.url)
-        ..headers.addAll(request.headers)
-        ..bodyBytes = request.bodyBytes
-        ..followRedirects = request.followRedirects
-        ..persistentConnection = request.persistentConnection;
-
+  /// The inner client is shared by every account, so it stays open.
   @override
-  void close() => _inner.close();
+  void close() {}
 }
 
 /// A device sign-in (RFC 8628): the page to sign in on and the code it shows,
 /// then the token endpoint asked at the interval it gives until the user has
 /// finished there.
 class XaiSignIn implements AccountSignIn {
-  XaiSignIn._(this._account, this._http, this._wait);
+  XaiSignIn._(this._account, this._wait);
 
   /// Asks xAI for a code; throws where it will not give one.
   static Future<XaiSignIn> start(
-    XaiAccount account,
-    http.Client httpClient, {
+    XaiAccount account, {
     Future<void> Function(Duration) wait = Future.delayed,
   }) async {
-    final response = await httpClient.post(
+    final response = await account._http.post(
       XaiAuth.deviceCode,
       headers: {"accept": "application/json"},
       body: {"client_id": XaiAuth.clientId, "scope": XaiAuth.scope},
     );
-    final answer = _json(response.body);
+    final answer = decodeArgs(response.body) ?? const {};
     final device = answer["device_code"];
     final code = answer["user_code"];
     final url =
@@ -251,28 +261,26 @@ class XaiSignIn implements AccountSignIn {
         code is! String ||
         url is! String) {
       throw LlmException(
-        "xAI would not start a sign-in: "
-        "${answer["error_description"] ?? answer["error"] ?? response.statusCode}",
+        "xAI would not start a sign-in: ${_oauthError(answer, response)}",
         statusCode: response.statusCode,
       );
     }
-    final signIn = XaiSignIn._(account, httpClient, wait)
+    final interval = switch (answer["interval"]) {
+      final num seconds => seconds.toInt(),
+      _ => 5,
+    };
+    final signIn = XaiSignIn._(account, wait)
       .._page.value = (url: Uri.parse(url), asked: false, code: code);
-    unawaited(
-      signIn._poll(
-        device,
-        Duration(seconds: (answer["interval"] as num?)?.toInt() ?? 5),
-      ),
-    );
+    unawaited(signIn._poll(device, Duration(seconds: interval)));
     return signIn;
   }
 
   final XaiAccount _account;
-  final http.Client _http;
   final Future<void> Function(Duration) _wait;
   final _page = ValueNotifier<SignInPage?>(null);
   final _done = Completer<bool>();
-  var _cancelled = false;
+
+  bool get _over => _done.isCompleted;
 
   @override
   ValueListenable<SignInPage?> get page => _page;
@@ -284,39 +292,45 @@ class XaiSignIn implements AccountSignIn {
   Future<bool> get result => _done.future;
 
   @override
-  String? failure;
+  Phrase? failure;
 
   /// A device sign-in takes nothing back.
   @override
   void answer(String code) {}
 
   @override
-  Future<void> cancel() async {
-    _cancelled = true;
-    _end(false);
-  }
+  Future<void> cancel() async => _end(false);
 
-  void _end(bool ok, [String? why]) {
-    if (_done.isCompleted) return;
+  void _end(bool ok, [Phrase? why]) {
+    if (_over) return;
     failure = why;
     _done.complete(ok);
   }
 
   Future<void> _poll(String device, Duration interval) async {
     try {
-      while (!_cancelled) {
+      while (!_over) {
         await _wait(interval);
-        if (_cancelled) return;
-        final response = await _http.post(
-          XaiAuth.token,
-          headers: {"accept": "application/json"},
-          body: {
-            "grant_type": "urn:ietf:params:oauth:grant-type:device_code",
-            "device_code": device,
-            "client_id": XaiAuth.clientId,
-          },
-        );
-        final answer = _json(response.body);
+        if (_over) return;
+        final http.Response response;
+        try {
+          response = await _account._http.post(
+            XaiAuth.token,
+            headers: {"accept": "application/json"},
+            body: {
+              "grant_type": "urn:ietf:params:oauth:grant-type:device_code",
+              "device_code": device,
+              "client_id": XaiAuth.clientId,
+            },
+          );
+        } on http.ClientException catch (e) {
+          // The user may still be on the page: asked again at the next turn.
+          logFailure("xai", "device sign-in unreachable", e);
+          continue;
+        }
+        // Cancelled while asked: what it answered is not kept.
+        if (_over) return;
+        final answer = decodeArgs(response.body) ?? const {};
         if (response.statusCode == 200 && answer["access_token"] is String) {
           await _account.keep(XaiTokens.from(answer));
           return _end(true);
@@ -326,10 +340,13 @@ class XaiSignIn implements AccountSignIn {
             continue;
           case "slow_down":
             interval += const Duration(seconds: 5);
+          case null
+              when response.statusCode == 429 || response.statusCode >= 500:
+            logFailure("xai", "device sign-in: ${response.statusCode}");
           case "expired_token":
-            return _end(false, "The sign-in code expired. Try again.");
+            return _end(false, Phrase((tr) => tr.models.theSignInCodeExpired));
           case "access_denied":
-            return _end(false, "The sign-in was declined.");
+            return _end(false, Phrase((tr) => tr.models.theSignInWasDeclined));
           case final error:
             logFailure(
               "xai",
@@ -337,14 +354,15 @@ class XaiSignIn implements AccountSignIn {
             );
             return _end(
               false,
-              "xAI refused the sign-in: "
-              "${answer["error_description"] ?? error ?? response.statusCode}",
+              Verbatim(
+                "xAI refused the sign-in: ${_oauthError(answer, response)}",
+              ),
             );
         }
       }
     } catch (e) {
       logFailure("xai", "device sign-in", e);
-      _end(false, "$e");
+      _end(false, Verbatim("$e"));
     }
   }
 }

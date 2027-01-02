@@ -108,8 +108,12 @@ class ModelCatalog {
   /// same base URL. Which of them a provider offers is its class's to decide
   /// — see `LlmProvider.models`.
   Map<String, ModelInfo>? entryOf(LlmProviderConfig provider) =>
-      _providers[provider.catalogId] ??
+      _providers[_readAs[provider.catalogId] ?? provider.catalogId] ??
       _providers[_apis[_normalUrl(provider.baseUrl)]];
+
+  /// A preset with an id of its own, so an entry typed by hand with
+  /// models.dev's is not taken for it, reading models.dev's entry all the same.
+  static const _readAs = {"grok": "xai"};
 
   /// What [provider] has [model] as: the user's own description, else what
   /// its endpoint said over what models.dev says.

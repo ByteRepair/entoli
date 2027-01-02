@@ -55,8 +55,9 @@ abstract interface class AccountSignIn {
   /// Whether it ended signed in.
   Future<bool> get result;
 
-  /// Why it did not, where it failed.
-  String? get failure;
+  /// Why it did not, where it failed: the app's words, or a program's or a
+  /// server's own ([Verbatim]).
+  Phrase? get failure;
 
   /// A code the page showed, for a sign-in that asks for one to be pasted.
   void answer(String code);

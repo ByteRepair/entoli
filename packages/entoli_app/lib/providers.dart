@@ -905,7 +905,7 @@ class AppSettingsNotifier extends _DocumentNotifier<AppSettings> {
     final programs = ref.read(cliProgramsProvider);
     for (final provider in removed) {
       await secrets.setProviderKey(provider.id, null);
-      if (hasAccount(provider)) await accountOf(programs, provider).forget();
+      await accountOf(programs, provider)?.forget();
     }
     final gone = {for (final p in removed) p.id};
     await _update((s) {
@@ -1170,13 +1170,16 @@ CliProvider cliProgramOf(
 ) => programs.firstWhere((c) => c.config.api == config.api).withConfig(config);
 
 /// The account [config] answers from: its program for a CLI, else the
-/// provider itself. Asked only of an entry [hasAccount] says has one.
-AccountProvider accountOf(
+/// provider itself; null for one answering with a key.
+AccountProvider? accountOf(
   List<CliProvider> programs,
   LlmProviderConfig config,
 ) => config.api.isCli
     ? cliProgramOf(programs, config)
-    : providerOf(config) as AccountProvider;
+    : switch (providerOf(config)) {
+        final AccountProvider account => account,
+        _ => null,
+      };
 
 /// Whether [config] answers from an account signed in to, not a key.
 bool hasAccount(LlmProviderConfig config) =>
