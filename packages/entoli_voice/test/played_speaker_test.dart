@@ -1,10 +1,12 @@
 import "dart:async";
 import "dart:io";
-import "dart:typed_data";
 
 import "package:audioplayers_platform_interface/audioplayers_platform_interface.dart";
+import "package:entoli_core/model/voice_model.dart";
+import "package:entoli_voice/mlx_voice.dart";
 import "package:entoli_voice/remote_speaker.dart";
 import "package:entoli_voice/voice_strategies.dart" show SpeechSilent;
+import "package:flutter/services.dart";
 import "package:flutter_test/flutter_test.dart";
 
 /// The platform under `audioplayers`, stood in for. Its players are as broken
@@ -177,5 +179,29 @@ void main() {
     await end.timeout(const Duration(seconds: 5));
     await speaker.dispose();
     expect(players.heard, hasLength(1));
+  });
+
+  test("an MLX speaker disposed twice gives up its hold once", () async {
+    AudioplayersPlatformInterface.instance = _Players();
+    GlobalAudioplayersPlatformInterface.instance = _Global();
+    const channel = MethodChannel("agent_chat/mlx");
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final evicts = <Object?>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == "voiceEvict") evicts.add(call.arguments);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final phonon = speechModels.whereType<MlxSpeechModel>().first;
+    final speaker = MlxSpeaker(
+      MlxVoiceModels(available: () async => true),
+      phonon,
+    );
+    speaker.signals.listen(null);
+
+    await speaker.dispose();
+    await speaker.dispose();
+    expect(evicts, hasLength(1));
   });
 }

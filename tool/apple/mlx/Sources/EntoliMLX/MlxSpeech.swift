@@ -31,22 +31,22 @@ public enum MlxSpeech {
   public static func transcribe(_ id: String, samples: [Float], rate: Int, language: String?)
     async throws -> String
   {
-    guard case .recognizer(let model) = try await MlxVoices.shared.loaded(id) else {
-      throw MlxNotLoaded()
-    }
-    return try await catchingMlx { _ in
-      let audio = MLXArray(resampled(samples, from: rate, to: model.sampleRate))
-      let defaults = model.defaultGenerationParameters
-      let parameters = STTGenerateParameters(
-        maxTokens: defaults.maxTokens, temperature: defaults.temperature, topP: defaults.topP,
-        topK: defaults.topK, language: language.map(baseLanguage) ?? defaults.language,
-        chunkDuration: defaults.chunkDuration, minChunkDuration: defaults.minChunkDuration,
-        repetitionPenalty: defaults.repetitionPenalty,
-        repetitionContextSize: defaults.repetitionContextSize, kvBits: defaults.kvBits,
-        kvGroupSize: defaults.kvGroupSize, quantizedKVStart: defaults.quantizedKVStart,
-        task: defaults.task)
-      return model.generate(audio: audio, generationParameters: parameters).text
-        .trimmingCharacters(in: .whitespacesAndNewlines)
+    try await MlxVoices.shared.run(id) { loaded in
+      guard case .recognizer(let model) = loaded else { throw MlxNotLoaded() }
+      return try await catchingMlx { _ in
+        let audio = MLXArray(resampled(samples, from: rate, to: model.sampleRate))
+        let defaults = model.defaultGenerationParameters
+        let parameters = STTGenerateParameters(
+          maxTokens: defaults.maxTokens, temperature: defaults.temperature, topP: defaults.topP,
+          topK: defaults.topK, language: language.map(baseLanguage) ?? defaults.language,
+          chunkDuration: defaults.chunkDuration, minChunkDuration: defaults.minChunkDuration,
+          repetitionPenalty: defaults.repetitionPenalty,
+          repetitionContextSize: defaults.repetitionContextSize, kvBits: defaults.kvBits,
+          kvGroupSize: defaults.kvGroupSize, quantizedKVStart: defaults.quantizedKVStart,
+          task: defaults.task)
+        return model.generate(audio: audio, generationParameters: parameters).text
+          .trimmingCharacters(in: .whitespacesAndNewlines)
+      }
     }
   }
 
@@ -55,14 +55,14 @@ public enum MlxSpeech {
   public static func synthesize(_ id: String, text: String, voice: String?)
     async throws -> (samples: [Float], rate: Int)
   {
-    guard case .synthesizer(let model) = try await MlxVoices.shared.loaded(id) else {
-      throw MlxNotLoaded()
-    }
-    return try await catchingMlx { _ in
-      let audio = try await model.generate(
-        text: text, voice: voice, refAudio: nil, refText: nil, language: nil,
-        generationParameters: model.defaultGenerationParameters)
-      return (audio.asArray(Float.self), model.sampleRate)
+    try await MlxVoices.shared.run(id) { loaded in
+      guard case .synthesizer(let model) = loaded else { throw MlxNotLoaded() }
+      return try await catchingMlx { _ in
+        let audio = try await model.generate(
+          text: text, voice: voice, refAudio: nil, refText: nil, language: nil,
+          generationParameters: model.defaultGenerationParameters)
+        return (audio.asArray(Float.self), model.sampleRate)
+      }
     }
   }
 
@@ -73,8 +73,7 @@ public enum MlxSpeech {
 }
 
 /// A loaded voice model. Unchecked because mlx-audio's models hold state
-/// between calls: each is asked one thing at a time by the one Dart half that
-/// uses it (`WorkerListener`'s queue, `RemoteSpeaker`'s), not by this.
+/// between calls: `MlxVoices.run` asks each one thing at a time.
 enum MlxVoice: @unchecked Sendable {
   case recognizer(any STTGenerationModel)
   case synthesizer(any SpeechGenerationModel)
@@ -83,7 +82,8 @@ enum MlxVoice: @unchecked Sendable {
 /// The voice models loaded now, by catalog id, and how many halves hold
 /// each: a session starting while the last one is still being let go of
 /// loads nothing and is not unloaded from under it. Generation runs off the
-/// actor, so one model's work never waits on another's.
+/// actor, queued per model, so one model's work never waits on another's and
+/// two sessions sharing a model never ask it two things at once.
 actor MlxVoices {
   static let shared = MlxVoices()
 
@@ -133,14 +133,24 @@ actor MlxVoices {
       return
     }
     models[id] = nil
+    queues[id] = nil
     entry.loading.cancel()
     MlxBudget.shared.release(id)
     Memory.clearCache()
   }
 
-  func loaded(_ id: String) async throws -> MlxVoice {
+  /// The last call asked of each model, which the next waits behind.
+  private var queues: [String: Task<Void, Never>] = [:]
+
+  func run<T>(_ id: String, _ body: @escaping (MlxVoice) async throws -> T) async throws -> T {
     guard let loading = models[id]?.loading else { throw MlxNotLoaded() }
-    return try await loading.value
+    let previous = queues[id]
+    let work = Task.detached { () async throws -> T in
+      await previous?.value
+      return try await body(try await loading.value)
+    }
+    queues[id] = Task.detached { _ = await work.result }
+    return try await work.value
   }
 }
 

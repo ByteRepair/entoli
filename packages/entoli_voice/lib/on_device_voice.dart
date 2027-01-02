@@ -433,6 +433,8 @@ class WorkerListener extends MicrophoneListener {
 
   @override
   Future<void> dispose() async {
+    // Once: a second release would take another session's hold on the model.
+    if (closed) return;
     closed = true;
     try {
       await _mic?.cancel();

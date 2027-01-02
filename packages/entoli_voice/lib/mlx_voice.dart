@@ -108,10 +108,17 @@ class MlxSpeaker extends RemoteSpeaker {
 
   final MlxVoiceModels _models;
   final SpeechModel _model;
+  var _released = false;
 
+  /// Evicts once: a second would take another session's hold on the model.
   @override
   Future<void> dispose() async {
-    await super.dispose();
-    await _models.evict(_model);
+    if (_released) return;
+    _released = true;
+    try {
+      await super.dispose();
+    } finally {
+      await _models.evict(_model);
+    }
   }
 }
