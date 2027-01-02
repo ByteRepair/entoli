@@ -7,6 +7,7 @@ import "../llm/llm_client.dart";
 import "agent_tool.dart";
 import "image_edit_tool.dart";
 import "media_call.dart";
+import "reach.dart";
 import "turn.dart";
 
 /// The document tools, opened by the `documents` skill: PDFs and image editing.

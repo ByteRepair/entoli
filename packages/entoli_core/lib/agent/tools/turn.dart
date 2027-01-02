@@ -18,6 +18,7 @@ import "../../model/mcp_server_editor.dart";
 import "../approval_gate.dart";
 import "../background_jobs.dart";
 import "../builtin_options.dart";
+import "../llm/hosted_models.dart" show ImageGenerator;
 import "../llm/llm_client.dart";
 import "../memory/instructions.dart" show LoadedInstructions;
 import "../memory/store.dart";
@@ -116,7 +117,7 @@ abstract interface class Turn {
 
   Future<String> Function(String path, String entryFile, {String? artifactId})?
   get saveArtifact;
-  Future<List<LlmAttachment>> Function(String prompt)? get generateImage;
+  ImageGenerator? get generateImage;
   Future<({String installId, String name})> Function(String path, String? name)?
   get packageSkill;
   TriggerRegistry? get registerTrigger;

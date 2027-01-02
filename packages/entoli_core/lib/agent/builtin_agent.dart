@@ -43,6 +43,7 @@ import "context_budget.dart";
 import "saved_output.dart";
 import "summarizer.dart";
 import "goal_reviewer.dart";
+import "llm/hosted_models.dart" show ImageGenerator;
 import "llm/llm_client.dart";
 import "llm/rate_limit_gate.dart";
 import "memory/instructions.dart";
@@ -582,7 +583,7 @@ class BuiltinAgent implements Turn {
 
   /// Asks the image model for [prompt]; null withholds `image_generation`.
   @override
-  final Future<List<LlmAttachment>> Function(String prompt)? generateImage;
+  final ImageGenerator? generateImage;
 
   /// Saves bytes under the chat's `resources/` and returns the name; null for a
   /// sub-agent, whose images are dropped.

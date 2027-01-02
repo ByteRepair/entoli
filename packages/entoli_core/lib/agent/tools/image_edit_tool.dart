@@ -4,6 +4,7 @@ import "../../model/media_tools.dart";
 import "../llm/llm_client.dart";
 import "agent_tool.dart";
 import "media_call.dart";
+import "reach.dart";
 import "turn.dart";
 
 /// Identify and edit images with the bundled ImageMagick, in-process and with

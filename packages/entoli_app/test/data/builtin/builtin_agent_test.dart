@@ -15,6 +15,7 @@ import "package:entoli_core/agent/tools/image_tool.dart";
 import "package:entoli_core/agent/memory/instructions.dart";
 import "package:entoli_core/agent/memory/store.dart";
 import "package:entoli_core/agent/tools/memory_tools.dart";
+import "package:entoli_core/agent/llm/hosted_models.dart" show ImageGenerator;
 import "package:entoli_core/agent/llm/llm_client.dart";
 import "package:entoli_core/agent/projection.dart" show ToolResultElision;
 import "package:entoli_core/model/agent_backend.dart";
@@ -65,7 +66,7 @@ void main() {
       String? artifactId,
     })?
     saveArtifact,
-    Future<List<LlmAttachment>> Function(String prompt)? generateImage,
+    ImageGenerator? generateImage,
     Future<String> Function(String filename, Uint8List bytes)? saveResource,
     MemorySettings memory = MemorySettings.off,
     List<InstructionFile> instructions = const [],
@@ -1421,7 +1422,7 @@ void main() {
       await agentOver(client).run(userMessage("hi")).toList();
       await agentOver(
         client,
-        generateImage: (_) async => [cat],
+        generateImage: (_, {references = const []}) async => [cat],
         saveResource: (_, _) async => "r",
       ).run(userMessage("hi")).toList();
 
@@ -1442,7 +1443,8 @@ void main() {
       ]);
       final events = await agentOver(
         client,
-        generateImage: (prompt) async => prompt == "a cat" ? [cat] : [],
+        generateImage: (prompt, {references = const []}) async =>
+            prompt == "a cat" ? [cat] : [],
         saveResource: (f, b) => saveTo(saved, f, b),
       ).run(userMessage("draw a cat")).toList();
 
@@ -1463,7 +1465,8 @@ void main() {
         ]);
         final events = await agentOver(
           client,
-          generateImage: (_) async => throw const FormatException("not JSON"),
+          generateImage: (_, {references = const []}) async =>
+              throw const FormatException("not JSON"),
           saveResource: (_, _) async => "r",
         ).run(userMessage("draw a cat")).toList();
 
@@ -1473,6 +1476,106 @@ void main() {
         expect(client.calls, hasLength(2));
       },
     );
+
+    group("a reference", () {
+      final png = Uint8List.fromList([
+        0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3, //
+      ]);
+
+      /// Runs one `image_generation` call with [references], the workspace
+      /// seeded by [seed]; answers the call's result and what the model got.
+      Future<(ToolResult, List<LlmAttachment>?)> generate(
+        Object references, {
+        void Function(String workspace)? seed,
+      }) async {
+        List<LlmAttachment>? got;
+        final client = FakeLlmClient([
+          [
+            fileCall(imageGenerationToolName, {
+              "prompt": "a hat on it",
+              "references": references,
+            }),
+          ],
+          [finish],
+        ]);
+        final agent = agentOver(
+          client,
+          generateImage: (_, {references = const []}) async {
+            got = references;
+            return [cat];
+          },
+          saveResource: (_, _) async => "r",
+        );
+        seed?.call(agent.workspace);
+        final events = await agent.run(userMessage("hat")).toList();
+        expect(client.calls, hasLength(2));
+        return (events.whereType<ToolResultEvent>().single.result, got);
+      }
+
+      test("in the workspace reaches the image model as itself", () async {
+        final (result, got) = await generate([
+          "cat.png",
+        ], seed: (ws) => File(p.join(ws, "cat.png")).writeAsBytesSync(png));
+        expect(result.returnCode, 0);
+        expect(got!.single.bytes, png);
+        expect(got.single.mimeType, "image/png");
+        expect(got.single.filename, "cat.png");
+      });
+
+      test("left out sends none", () async {
+        final (result, got) = await generate(const []);
+        expect(result.returnCode, 0);
+        expect(got, isEmpty);
+      });
+
+      for (final (name, path, reason) in [
+        ("missing", "gone.png", "File not found: gone.png"),
+        ("not an image", "notes.txt", "notes.txt is not a PNG"),
+        ("outside the workspaces", "/etc/hosts", "outside the workspaces"),
+        ("a folder", "pics", "pics is a folder"),
+      ]) {
+        test("$name fails the call before the image model", () async {
+          final (result, got) = await generate(
+            [path],
+            seed: (ws) {
+              File(p.join(ws, "notes.txt")).writeAsStringSync("hello");
+              Directory(p.join(ws, "pics")).createSync();
+            },
+          );
+          expect(result.returnCode, isNot(0));
+          expect(result.exceptionInfo, contains(reason));
+          expect(got, isNull);
+        });
+      }
+
+      test("not given as a list is refused, not dropped", () async {
+        final (result, got) = await generate("cat.png");
+        expect(result.returnCode, isNot(0));
+        expect(got, isNull);
+      });
+
+      test("more than gpt-image takes are refused", () async {
+        final (result, got) = await generate([
+          for (var i = 0; i < 17; i++) "cat$i.png",
+        ]);
+        expect(result.returnCode, isNot(0));
+        expect(got, isNull);
+      });
+
+      test("over the budget together fail the call", () async {
+        final big = Uint8List(8 * 1000 * 1000)..setRange(0, png.length, png);
+        final (result, got) = await generate(
+          ["a.png", "b.png"],
+          seed: (ws) {
+            File(p.join(ws, "a.png")).writeAsBytesSync(big);
+            File(p.join(ws, "b.png")).writeAsBytesSync(big);
+          },
+        );
+        expect(result.returnCode, isNot(0));
+        expect(result.exceptionInfo, contains("b.png"));
+        expect(got, isNull);
+      });
+    });
 
     test("an image the chat model answers with is recorded too", () async {
       final saved = <String>[];

@@ -3,8 +3,7 @@ import "dart:convert";
 import "package:path/path.dart" as p;
 
 import "../../model/agent_backend.dart";
-import "../../model/file_tools.dart"
-    show inAttachments, outsideWorkspaces, readOnlyAttachment;
+import "../../model/file_tools.dart" show inAttachments, readOnlyAttachment;
 import "../../model/mime.dart" show attachmentMime;
 import "../../model/shell.dart";
 import "../../model/tool_arg.dart";
@@ -17,31 +16,6 @@ import "turn.dart";
 /// call goes behind, and the way a shim result is worded for the model.
 abstract class MediaToolBase extends AgentTool {
   MediaToolBase(super.offer);
-
-  /// The files a call reads, kept inside the workspaces or the folders the
-  /// user granted; a path the agent cannot reach is refused before any work
-  /// runs.
-  Future<String?> unreachable(Turn turn, String path) async {
-    if (!outsideWorkspaces(
-      path,
-      turn.workspace,
-      turn.projectWorkspace,
-      granted: await _reachable(turn),
-    )) {
-      return null;
-    }
-    return "The path is outside the workspaces: $path. Copy it in, or grant "
-        "its folder with add_directory first.";
-  }
-
-  /// The first of [paths] the agent cannot reach, or null when all are.
-  Future<String?> unreachableAll(Turn turn, Iterable<String> paths) async {
-    for (final path in paths) {
-      final problem = await unreachable(turn, path);
-      if (problem != null) return problem;
-    }
-    return null;
-  }
 
   /// Runs [op] with [args] behind the gate on [gatePath], answering [call].
   ///
@@ -125,16 +99,9 @@ abstract class MediaToolBase extends AgentTool {
   }
 }
 
-/// The directories a media call may read beside the workspaces: the turn's
-/// writable grants, the chat's attachments and the read-only trees.
-Future<List<String>> _reachable(Turn turn) async => [
-  ...(await turn.gate.permissions()).writableDirs,
-  ?turn.attachmentsDir,
-  ...turn.readOnlyDirs,
-];
-
-/// Where a media call may read without asking: [_reachable] minus the
-/// read-only trees, which are readable but never a grant.
+/// Where a media call may read without asking: the folders the user granted
+/// and the chat's attachments; the read-only trees are readable but never a
+/// grant.
 Future<List<String>> _writable(Turn turn) async => [
   ...(await turn.gate.permissions()).writableDirs,
   ?turn.attachmentsDir,

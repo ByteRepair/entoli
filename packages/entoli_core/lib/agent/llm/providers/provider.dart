@@ -391,8 +391,13 @@ class OpenAiCompatibleProvider extends LlmProvider {
           ref,
           known,
           ({quality}) =>
-              (prompt) => namingFailure(
-                client().generateImage(prompt, model: id, quality: quality),
+              (prompt, {references = const []}) => namingFailure(
+                client().generateImage(
+                  prompt,
+                  model: id,
+                  quality: quality,
+                  references: references,
+                ),
               ),
         ),
       if (transcribes(id, info) && host.cutsUtterances)

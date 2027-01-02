@@ -1163,6 +1163,91 @@ void main() {
       expect(sentBody()["modalities"], ["image", "text"]);
       expect(images.single.mimeType, "image/png");
     });
+
+    group("a reference image", () {
+      final reference = LlmAttachment(
+        filename: "ref.png",
+        mimeType: "image/png",
+        bytes: base64Decode("iVBORw0K"),
+      );
+
+      test("goes to gpt-image's edits endpoint as a file", () async {
+        final images =
+            await clientAnswering({
+              "data": [
+                {"b64_json": "iVBORw0K"},
+              ],
+            }).generateImage(
+              "a hat on it",
+              model: "gpt-image-1",
+              quality: "low",
+              references: [reference],
+            );
+
+        final sent = requests.single as http.MultipartRequest;
+        expect(sent.url.path, "/v1/images/edits");
+        expect(sent.fields, {
+          "model": "gpt-image-1",
+          "prompt": "a hat on it",
+          "quality": "low",
+        });
+        final file = sent.files.single;
+        expect(file.field, "image[]");
+        expect(file.contentType.mimeType, "image/png");
+        expect(images.single.bytes, base64Decode("iVBORw0K"));
+      });
+
+      test("is refused by DALL·E before anything is sent", () async {
+        final client = clientAnswering({"data": const []});
+        await expectLater(
+          client.generateImage(
+            "a hat on it",
+            model: "dall-e-3",
+            references: [reference],
+          ),
+          throwsUnsupportedError,
+        );
+        expect(requests, isEmpty);
+      });
+
+      test("rides the chat message as a data URI", () async {
+        await clientAnswering({"choices": const []}).generateImage(
+          "a hat on it",
+          model: "google/gemini-2.5-flash-image",
+          references: [reference],
+        );
+
+        final content = sentBody()["messages"][0]["content"] as List;
+        expect(content.first, {"type": "text", "text": "a hat on it"});
+        expect(content.last["image_url"]["url"], png);
+      });
+
+      test("is an inline part on Gemini", () async {
+        requests = [];
+        await GeminiClient(
+          baseUrl: Uri.parse(
+            "https://generativelanguage.googleapis.com/v1beta/openai",
+          ),
+          apiKey: "g-key",
+          httpClient: MockClient.streaming((request, _) async {
+            requests.add(request);
+            return http.StreamedResponse(
+              Stream.value(utf8.encode(jsonEncode({"candidates": const []}))),
+              200,
+            );
+          }),
+        ).generateImage(
+          "a hat on it",
+          model: "gemini-image",
+          references: [reference],
+        );
+
+        final parts = sentBody()["contents"][0]["parts"] as List;
+        expect(parts.last, {
+          "inlineData": {"mimeType": "image/png", "data": "iVBORw0K"},
+        });
+      });
+    });
   });
 
   group("Gemini", () {

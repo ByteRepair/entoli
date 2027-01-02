@@ -5,6 +5,7 @@ import "dart:typed_data";
 
 import "package:flutter/foundation.dart" show protected;
 import "package:http/http.dart" as http;
+import "package:http_parser/http_parser.dart" show MediaType;
 
 import "../../model/live_voice.dart";
 import "../../model/log.dart";
@@ -293,58 +294,125 @@ class OpenAiClient implements LlmClient {
     );
   }
 
-  /// One image from [prompt]: OpenAI's own image models answer only the Images
-  /// API, and everything else that makes images through this shape answers
-  /// `/chat/completions` asked for the image modality.
+  /// One image from [prompt], drawn after [references] where given: OpenAI's
+  /// own image models answer only the Images API (`images/edits` for a
+  /// reference), and everything else that makes images through this shape
+  /// answers `/chat/completions` asked for the image modality.
   Future<List<LlmAttachment>> generateImage(
     String prompt, {
     required String model,
     String? quality,
+    List<LlmAttachment> references = const [],
   }) async {
-    final dallE = model.startsWith("dall-e");
-    final imagesApi = model.startsWith("gpt-image") || dallE;
+    final route = _ImageRoute.of(model);
+    switch (route) {
+      case _ImageRoute.chat:
+        return _chatImage(prompt, model: model, references: references);
+      case _ImageRoute.dallE when references.isNotEmpty:
+        throw UnsupportedError(
+          "$model takes no reference image; pick a gpt-image model in "
+          "Settings > Image Generation, or leave references out.",
+        );
+      case _ImageRoute.gptImage when references.isNotEmpty:
+        return _edit(
+          prompt,
+          model: model,
+          quality: quality,
+          images: references,
+        );
+      case _ImageRoute.dallE || _ImageRoute.gptImage:
+        break;
+    }
+    final dallE = route == _ImageRoute.dallE;
     final json = await postJson(
       _http,
-      under(baseUrl, imagesApi ? "images/generations" : "chat/completions"),
+      under(baseUrl, "images/generations"),
       headers: _auth,
-      body: imagesApi
-          ? {
-              "model": model,
-              "prompt": prompt,
-              // gpt-image always answers base64 and rejects the field.
-              if (dallE) "response_format": "b64_json",
-              // DALL·E has two grades rather than three.
-              if (quality != null)
-                "quality": dallE
-                    ? (quality == "high" ? "hd" : "standard")
-                    : quality,
-            }
-          : {
-              "model": model,
-              "messages": [
-                {"role": "user", "content": prompt},
-              ],
-              "modalities": ["image", "text"],
-            },
+      body: {
+        "model": model,
+        "prompt": prompt,
+        // gpt-image always answers base64 and rejects the field.
+        if (dallE) "response_format": "b64_json",
+        // DALL·E has two grades rather than three.
+        if (quality != null)
+          "quality": dallE ? (quality == "high" ? "hd" : "standard") : quality,
+      },
+    );
+    return json is Map<String, dynamic> ? _imagesIn(json) : const [];
+  }
+
+  Future<List<LlmAttachment>> _chatImage(
+    String prompt, {
+    required String model,
+    required List<LlmAttachment> references,
+  }) async {
+    final json = await postJson(
+      _http,
+      under(baseUrl, "chat/completions"),
+      headers: _auth,
+      body: {
+        "model": model,
+        "messages": [
+          {
+            "role": "user",
+            "content": references.isEmpty
+                ? prompt
+                : [
+                    {"type": "text", "text": prompt},
+                    ...references.map(_block),
+                  ],
+          },
+        ],
+        "modalities": ["image", "text"],
+      },
     );
     if (json is! Map<String, dynamic>) return const [];
-    if (imagesApi) {
-      final data = json["data"];
-      return [
-        if (data is List)
-          for (final (i, item) in data.indexed)
-            if (item is Map && item["b64_json"] is String)
-              LlmAttachment(
-                filename: "image-$i.png",
-                mimeType: "image/png",
-                bytes: base64Decode(item["b64_json"] as String),
-              ),
-      ];
-    }
     final choices = json["choices"];
     if (choices is! List || choices.isEmpty) return const [];
     final message = (choices.first as Map)["message"];
     return message is Map ? imagesIn(message["images"]) : const [];
+  }
+
+  Future<List<LlmAttachment>> _edit(
+    String prompt, {
+    required String model,
+    required String? quality,
+    required List<LlmAttachment> images,
+  }) async {
+    final request =
+        http.MultipartRequest("POST", under(baseUrl, "images/edits"))
+          ..headers.addAll(_auth)
+          ..fields["model"] = model
+          ..fields["prompt"] = prompt;
+    if (quality != null) request.fields["quality"] = quality;
+    for (final image in images) {
+      request.files.add(
+        http.MultipartFile.fromBytes(
+          "image[]",
+          image.bytes,
+          filename: image.filename,
+          contentType: MediaType.parse(image.mimeType),
+        ),
+      );
+    }
+    final response = await sendChecked(_http, request);
+    final json = jsonDecode(await response.stream.bytesToString());
+    return json is Map<String, dynamic> ? _imagesIn(json) : const [];
+  }
+
+  /// The Images API's answer, always base64 PNG here.
+  static List<LlmAttachment> _imagesIn(Map<String, dynamic> json) {
+    final data = json["data"];
+    return [
+      if (data is List)
+        for (final (i, item) in data.indexed)
+          if (item is Map && item["b64_json"] is String)
+            LlmAttachment(
+              filename: "image-$i.png",
+              mimeType: "image/png",
+              bytes: base64Decode(item["b64_json"] as String),
+            ),
+    ];
   }
 
   /// What [wav] says, through `/audio/transcriptions`; [context] is what was
@@ -636,4 +704,17 @@ String inlineText(LlmMessage message) {
     }
   }
   return buffer.toString();
+}
+
+/// Which endpoint a model makes images through, told by its name.
+enum _ImageRoute {
+  dallE,
+  gptImage,
+  chat;
+
+  static _ImageRoute of(String model) => model.startsWith("dall-e")
+      ? dallE
+      : model.startsWith("gpt-image")
+      ? gptImage
+      : chat;
 }
