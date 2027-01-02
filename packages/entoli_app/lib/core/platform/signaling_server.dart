@@ -15,7 +15,11 @@ import "loopback_probe.dart";
 /// route decides (`/entoli/health`, `probe`, `offer`, `answer`) is
 /// [SignalingRoutes]; all this adds is the socket.
 class SignalingServer implements LanSignaling {
-  SignalingServer();
+  /// [preferredPort] is another only in a test, which must not take the
+  /// port a running Entoli uses.
+  SignalingServer({this.preferredPort = preferredSignalingPort});
+
+  final int preferredPort;
 
   final _routes = SignalingRoutes();
   HttpServer? _server;
@@ -79,24 +83,17 @@ class SignalingServer implements LanSignaling {
     // the reachable one, and this one can still dial out.
     HttpServer? server;
     try {
-      server = await HttpServer.bind(
-        InternetAddress.anyIPv4,
-        preferredSignalingPort,
-      );
+      server = await HttpServer.bind(InternetAddress.anyIPv4, preferredPort);
     } catch (_) {
       server = await HttpServer.bind(InternetAddress.anyIPv4, 0);
     }
     _server = server;
     _port = server.port;
-    // A listener closed under the app is gone, so the next start binds again.
-    // iOS taking a suspended app's socket never gets here: [_start]'s probe
-    // is what notices that.
+    // No onDone: a closed listener is noticed by [_start]'s probe, which is
+    // the only way to notice one iOS took.
     server.listen(
       _handle,
       onError: (Object error) => logFailure("sync", "lan listener", error),
-      onDone: () {
-        if (identical(_server, server)) _server = _port = null;
-      },
     );
     await _listenForDiscovery(server.port);
     return server.port;
@@ -111,10 +108,7 @@ class SignalingServer implements LanSignaling {
     _udp = null;
     try {
       final udp = _udp =
-          await RawDatagramSocket.bind(
-              InternetAddress.anyIPv4,
-              preferredSignalingPort,
-            )
+          await RawDatagramSocket.bind(InternetAddress.anyIPv4, preferredPort)
             ..broadcastEnabled = true;
       udp.listen(
         onError: (Object error) {
@@ -150,11 +144,7 @@ class SignalingServer implements LanSignaling {
         },
       );
     } catch (error) {
-      logFailure(
-        "sync",
-        "no LAN discovery on udp $preferredSignalingPort",
-        error,
-      );
+      logFailure("sync", "no LAN discovery on udp $preferredPort", error);
     }
   }
 
@@ -207,6 +197,8 @@ class SignalingServer implements LanSignaling {
 
   @override
   Future<void> close() async {
+    // A start mid-probe would otherwise bind again after this.
+    await _starting?.then((_) {}, onError: (_) {});
     await _server?.close(force: true);
     _server = _port = null;
     _udp?.close();
@@ -216,14 +208,7 @@ class SignalingServer implements LanSignaling {
 
   /// What iOS does to a suspended app: the listener gone, the server not told.
   @visibleForTesting
-  Future<void> dropListener() async {
-    final (server, port) = (_server, _port);
-    await server?.close(force: true);
-    // A real close reports done; iOS does not, so undo what that cleared.
-    await Future<void>.delayed(Duration.zero);
-    _server = server;
-    _port = port;
-  }
+  Future<void> dropListener() async => _server?.close(force: true);
 
   Future<void> _handle(HttpRequest request) async {
     final response = request.response;

@@ -447,9 +447,15 @@ class PeerConnections {
   Future<List<String>> _dialbackAddresses() async {
     final server = this.server;
     if (server == null) return const [];
-    // Not [LanSignaling.port]: that can name a listener the system took.
-    final port = await server.start();
-    return [for (final host in await server.addresses()) "$host:$port"];
+    try {
+      // Not [LanSignaling.port]: that can name a listener the system took.
+      final port = await server.start();
+      return [for (final host in await server.addresses()) "$host:$port"];
+    } catch (e) {
+      // The peer can still connect; it just cannot dial this device back.
+      logFailure("sync", "no lan listener for dialback", e);
+      return const [];
+    }
   }
 
   Future<void> dispose() async => _serverInstance?.close();

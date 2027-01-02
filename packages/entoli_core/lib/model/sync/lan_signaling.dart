@@ -68,7 +68,8 @@ abstract interface class LanSignaling {
   /// let in and answered for as long as the process lives.
   void refuseReconnect(String token);
 
-  /// The bound port, or null while not running.
+  /// The port last bound, or null while not running. A phone's system can
+  /// take the listener without telling the app; [start] checks it answers.
   int? get port;
 
   Future<void> close();

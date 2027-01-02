@@ -22,15 +22,24 @@ void main() {
   }
 
   test("a started server answers, and starting again keeps its port", () async {
-    final server = SignalingServer();
+    final server = SignalingServer(preferredPort: 0);
     addTearDown(server.close);
     final port = await server.start();
     expect(await health(port), 200);
     expect(await server.start(), port);
   });
 
+  test("a close during a start leaves nothing listening", () async {
+    final server = SignalingServer(preferredPort: 0);
+    final port = await server.start();
+    final starting = server.start();
+    await server.close();
+    await starting;
+    await expectLater(health(port), throwsA(isA<SocketException>()));
+  });
+
   test("a listener that stopped answering is bound again", () async {
-    final server = SignalingServer();
+    final server = SignalingServer(preferredPort: 0);
     addTearDown(server.close);
     final port = await server.start();
     // What iOS leaves after suspending the app: nothing accepts on the port.
