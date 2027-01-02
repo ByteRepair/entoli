@@ -130,6 +130,14 @@ Some prose, with a list that is not the plan:
       ]);
     });
 
+    test("a box inside a bare bullet's text is text, not its marker", () {
+      final marked = PlanDocument(
+        "- fix the [ ] render\n",
+      ).mark(1, PlanTaskStatus.done)!;
+      expect(marked.text, "- [x] fix the [ ] render\n");
+      expect(marked.tasks.single.status, PlanTaskStatus.done);
+    });
+
     test("null where the plan has no such task", () {
       expect(document.mark(4, PlanTaskStatus.done), isNull);
       expect(PlanDocument.empty.mark(1, PlanTaskStatus.done), isNull);

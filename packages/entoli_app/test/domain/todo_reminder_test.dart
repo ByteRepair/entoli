@@ -106,13 +106,13 @@ void main() {
     );
   });
 
-  test("both put the user's words before carrying on", () {
+  test("both give the user's word precedence before carrying on", () {
     const reminder = TodoReminder(_open);
     for (final text in [reminder.atOpening, reminder.atStop]) {
-      final body = systemNotificationBody(text);
+      final advice = systemNotificationBody(text).split("\n").last;
       expect(
-        body.indexOf("user's own words come before"),
-        allOf(isNonNegative, lessThan(body.indexOf("carry on"))),
+        advice,
+        matches(RegExp(r"^The user's word takes precedence.*carry on")),
       );
     }
   });

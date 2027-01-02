@@ -304,10 +304,12 @@ class PlanSection {
 /// details, not a task of its own.
 final _bullet = RegExp(r"^[-*]\s+(.*)$");
 final _marker = RegExp(r"^\[([ xX~])\]\s*(.*)$");
-final _markerOnly = RegExp(r"\[[ xX~]\]");
 final _hashes = RegExp(r"^#+\s*");
 final _indent = RegExp(r"^\s");
-final _bulletHead = RegExp(r"^([-*]\s+)");
+
+/// A task line's bullet and its marker where it has one; anchored, since a box
+/// later in the text is the task's words, not its status.
+final _taskHead = RegExp(r"^([-*]\s+)(?:\[[ xX~]\] ?)?");
 
 /// How far a task's details are indented under its line: a markdown list
 /// item's continuation.
@@ -525,9 +527,10 @@ class PlanDocument {
         PlanTaskStatus.inProgress => "[~]",
         PlanTaskStatus.done => "[x]",
       };
-      lines[i] = _markerOnly.hasMatch(lines[i])
-          ? lines[i].replaceFirst(_markerOnly, marker)
-          : lines[i].replaceFirstMapped(_bulletHead, (m) => "${m[1]}$marker ");
+      lines[i] = lines[i].replaceFirstMapped(
+        _taskHead,
+        (m) => "${m[1]}$marker ",
+      );
       return PlanDocument(lines.join("\n"));
     }
     return null;

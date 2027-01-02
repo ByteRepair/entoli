@@ -16,14 +16,13 @@ class TodoReminder {
   /// Opens every reminder, which is how [due] finds the last one on the log.
   static const _lead = "Your task list still has";
 
-  // A model read a bare "carry on" as the user's go-ahead over their own "one
-  // at a time", so the user's words are put first.
+  /// Why the user's word leads: see "The task list" in `agent/tools/todo.md`.
   static const _carryOn =
-      "The user's own words come before this reminder: where they asked you to "
-      "wait, stop, or take the tasks one at a time, end your reply and leave "
-      "the rest for them. Otherwise carry on with them. If one turned out "
-      "unnecessary, drop it from the list; if the work they track is over, "
-      "clear it with an empty one";
+      "The user's word takes precedence over this reminder: if they asked you "
+      "to wait, stop, or take the tasks one at a time, end your reply. "
+      "Otherwise carry on with the tasks. If one turned out unnecessary, drop "
+      "it from the list; if the work they track is over, clear it with an "
+      "empty one";
 
   /// The reminder [viewer]'s next turn opens with, or null where none is due;
   /// read off the log alone, so a reload answers the same.
