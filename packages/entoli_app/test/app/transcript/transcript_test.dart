@@ -94,7 +94,7 @@ void main() {
       ],
     );
     final rows = Transcript.of("c", chat).rows.whereType<MessageRow>();
-    // Only the row compacting the request carries its answer.
+    // Only the row holding the request carries its answer.
     expect(rows.first.answers, {"q": IntegrationAnswer.allowed});
     expect(rows.last.answers, isEmpty);
   });

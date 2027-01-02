@@ -141,7 +141,7 @@ final class Floor {
   }
 
   /// Puts [exchanges] no turn made on screen and on the log, each reply closed
-  /// as a turn closes one; compacting before they are written, so a turn opening
+  /// as a turn closes one; shown before they are written, so a turn opening
   /// meanwhile follows them.
   Future<void> landAnswered(
     List<({Message say, Message reply})> exchanges,

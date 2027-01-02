@@ -100,7 +100,7 @@ class RemoteTurnDriver implements RemoteTurns {
   /// What was last sent for each chat: `ChatViewState` has no `==` and is
   /// replaced on every flush of a streaming reply — tens of times a second —
   /// while none of what this message carries changes between them.
-  final _published = <String, String>{};
+  final _published = <String, SyncTurnState>{};
 
   HeldChat _chat(String chatId) => _ref.read(heldChatProvider(chatId));
 
@@ -150,19 +150,8 @@ class RemoteTurnDriver implements RemoteTurns {
           if (job.blocking) job.callId,
       ],
     );
-    final signature = [
-      turn.running,
-      turn.compacting,
-      turn.status,
-      turn.retry,
-      [for (final a in turn.approvals) a.id],
-      [for (final a in turn.asks) a.id],
-      [for (final a in turn.subAgents) "${a.id}:${a.callId}:${a.background}"],
-      [for (final say in turn.steering) "${say.id}:${say.text}"],
-      turn.calls,
-    ].join("\u0000");
-    if (_published[chatId] == signature) return;
-    _published[chatId] = signature;
+    if (_published[chatId] == turn) return;
+    _published[chatId] = turn;
     _hub.publishTurn(turn);
   }
 

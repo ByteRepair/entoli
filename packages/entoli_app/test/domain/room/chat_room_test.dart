@@ -1667,16 +1667,16 @@ void main() {
     final (room, host) = await openRoom();
     await waitFor(() => room.state.chat != null, what: "the room's load");
     final release = Completer<void>();
-    final unshown = room.holdFloor(() => release.future);
+    final plain = room.holdFloor(() => release.future);
     await pumpEventQueue();
     expect(host.states.where((s) => s.compacting), isEmpty);
 
-    final shown = room.holdFloor(() => release.future, compacting: true);
+    final compacting = room.holdFloor(() => release.future, compacting: true);
     await pumpEventQueue();
     expect(room.state.compacting, isTrue);
 
     release.complete();
-    await Future.wait([unshown, shown]);
+    await Future.wait([plain, compacting]);
     expect(room.state.compacting, isFalse);
   });
 
