@@ -330,18 +330,26 @@ abstract class CliProvider extends LlmProvider with KeyFree {
     ...config.env,
   };
 
-  /// The program, started on [arguments] in its work folder, with
-  /// [environment] below its own.
+  /// The program, started on [arguments], with [environment] below its own and
+  /// [overrides] above it, in [directory] where given rather than in
+  /// [workPath].
   Future<CliProcess> run(
     List<String> arguments, {
     Map<String, String> environment = const {},
+    Map<String, String> overrides = const {},
+    String? directory,
     bool terminal = false,
-  }) async => _start(
-    [executable(), ...arguments],
-    cwd: await workDirectory(),
-    terminal: terminal,
-    environment: {...environment, ...this.environment},
-  );
+  }) async {
+    // The provider's own folders are made either way: what the program keeps
+    // is there even where its session works somewhere else.
+    final work = await workDirectory();
+    return _start(
+      [executable(), ...arguments],
+      cwd: directory ?? work,
+      terminal: terminal,
+      environment: {...environment, ...this.environment, ...overrides},
+    );
+  }
 
   /// [argv] started from [cwd] with [environment] by its [guest], the
   /// program's cache folder reachable at its own path there; on a terminal
@@ -510,7 +518,6 @@ abstract class CliProcessSession extends CliSession {
   var _alive = true;
   var _fresh = true;
   StreamController<LlmChunk>? _current;
-  final _stderr = StderrTail();
 
   /// Set once [close] has begun: nothing more is written, and an exit is
   /// expected rather than a failure.
@@ -523,6 +530,11 @@ abstract class CliProcessSession extends CliSession {
   @protected
   StreamController<LlmChunk>? get current => _current;
 
+  /// Whether a turn is under way: an exchange open, or — for a session whose
+  /// calls are held over the bridge — calls the loop has not answered.
+  @protected
+  bool get midTurn => _current != null;
+
   /// The ids of the calls the last reply made that still wait on results.
   @protected
   List<String> get held;
@@ -530,6 +542,23 @@ abstract class CliProcessSession extends CliSession {
   /// Whether [rest], with nothing held, is input the program takes now.
   @protected
   bool takes(List<LlmMessage> rest) => rest.every(fromUser);
+
+  /// Whether the program has yet to be given anything: a fresh one is told the
+  /// whole of what it has not seen. True inside the first [begin], and false
+  /// from then on.
+  @protected
+  bool get fresh => _fresh;
+
+  /// Whether the program's output is read as it was printed rather than a
+  /// line at a time: true where the protocol frames its own messages, which
+  /// carry no line ending of their own. Such a session reads [printed] instead
+  /// of [line].
+  @protected
+  bool get framed => false;
+
+  /// [bytes] the program printed, for a session that reads its output [framed].
+  @protected
+  void printed(List<int> bytes) {}
 
   @override
   bool accepts(List<LlmMessage> rest) {
@@ -549,10 +578,12 @@ abstract class CliProcessSession extends CliSession {
       return out.stream;
     }
     _current = out;
-    _fresh = false;
+    replay(out);
     // Results answer the calls the program holds, which is what lets it
-    // carry on to its next reply; anything else is new input.
+    // carry on to its next reply; anything else is new input. [fresh] is true
+    // inside the first of those, so what it is told is the whole of the past.
     held.isNotEmpty ? answer(rest) : begin(rest);
+    _fresh = false;
     return out.stream;
   }
 
@@ -564,26 +595,69 @@ abstract class CliProcessSession extends CliSession {
   @protected
   void answer(List<LlmMessage> results);
 
-  /// Starts the program, by [CliProvider.run], and reads it: each line of
-  /// its output that is a JSON object goes to [line].
+  /// Called with the exchange's [out] as it opens, before the program is fed
+  /// anything: what it said while the loop was busy with tools goes first.
+  @protected
+  void replay(StreamController<LlmChunk> out) {}
+
+  /// Starts the program, by [CliProvider.run], and reads it: each line of its
+  /// output that is a JSON object goes to [line], or every byte to [printed]
+  /// where the session is [framed].
   @protected
   Future<void> run(
     CliProvider provider,
     List<String> arguments, {
     Map<String, String> environment = const {},
+    Map<String, String> overrides = const {},
+    String? directory,
   }) async {
-    final process = await provider.run(arguments, environment: environment);
+    if (closing) return;
+    final process = await provider.run(
+      arguments,
+      environment: environment,
+      overrides: overrides,
+      directory: directory,
+    );
+    if (closing) {
+      await stopProcess(process, name);
+      return;
+    }
     _process = process;
-    process.lines.listen(_read, onError: (Object e) => fail("$e"));
-    process.errors.listen(_stderr.add);
-    unawaited(process.exitCode.then(_exited));
+    final tail = StderrTail();
+    void lost(Object e) {
+      if (identical(_process, process)) fail("$e");
+    }
+
+    if (framed) {
+      process.bytes.listen((chunk) {
+        if (identical(_process, process)) printed(chunk);
+      }, onError: lost);
+    } else {
+      process.lines.listen((text) {
+        if (identical(_process, process)) _read(text);
+      }, onError: lost);
+    }
+    process.errors.listen(
+      tail.add,
+      onError: (Object e) => logFailure("llm", "reading $name's errors", e),
+    );
+    // After whatever the program printed last: an exit can be seen before the
+    // line it came with.
+    unawaited(
+      process.exitCode.then(
+        (code) => Timer.run(() => _exited(process, code, tail)),
+      ),
+    );
   }
 
   void _read(String text) {
-    if (text.trim().isEmpty) return;
+    // A line that is no JSON object — a protocol's own headers, a program's
+    // chatter — is nothing this session reads.
+    final trimmed = text.trim();
+    if (!trimmed.startsWith("{")) return;
     final Object? message;
     try {
-      message = jsonDecode(text);
+      message = jsonDecode(trimmed);
     } on FormatException {
       return;
     }
@@ -593,11 +667,19 @@ abstract class CliProcessSession extends CliSession {
   @protected
   void line(Map<String, dynamic> message);
 
-  /// Writes [message] to the program, unless it is closing.
+  /// Writes [message] to the program as one line, unless it is closing.
   @protected
   void write(Map<String, dynamic> message) {
     if (closing) return;
     _process?.writeLine(jsonEncode(message));
+  }
+
+  /// Writes [text] to the program as it stands, with no line ending of its
+  /// own, unless it is closing.
+  @protected
+  void writeRaw(String text) {
+    if (closing) return;
+    _process?.write(text);
   }
 
   /// Output that came with no exchange to take it: the program went on
@@ -620,14 +702,24 @@ abstract class CliProcessSession extends CliSession {
   }
 
   @protected
-  void fail(String reason) {
+  void fail(String reason) => failWith(LlmException(reason));
+
+  /// Ends the turn, and the session with it, with [error]: an [LlmException]
+  /// as it is, anything else wrapped in one naming the program.
+  @protected
+  void failWith(Object error) {
     _alive = false;
-    end(error: LlmException(reason));
+    end(
+      error: error is LlmException
+          ? error
+          : LlmException("$name failed: $error"),
+    );
   }
 
-  void _exited(int code) {
-    _alive = false;
-    final said = _stderr.toString();
+  void _exited(CliProcess process, int code, StderrTail tail) {
+    if (!identical(_process, process)) return;
+    _process = null;
+    final said = tail.toString();
     final reason = said.isEmpty
         ? "The program exited ($code)"
         : "The program exited ($code): $said";
@@ -641,9 +733,12 @@ abstract class CliProcessSession extends CliSession {
   @protected
   void gone(String reason) {}
 
+  Future<void>? _ending;
+
   @override
-  Future<void> close() async {
-    if (closing) return;
+  Future<void> close() => _ending ??= _close();
+
+  Future<void> _close() async {
     closing = true;
     _alive = false;
     end();
@@ -659,7 +754,7 @@ abstract class CliProcessSession extends CliSession {
 
 /// [session], made ready by [open]. A failure on the way closes it and is an
 /// [LlmException] saying the program would not start.
-Future<S> opened<S extends CliProcessSession>(
+Future<S> opened<S extends CliSession>(
   CliProvider provider,
   S session,
   Future<void> Function() open,
@@ -920,7 +1015,9 @@ Future<void> stopProcess(CliProcess process, String name) async {
   }
   if (await exited()) return;
   process.kill();
-  if (!await exited()) process.kill(force: true);
+  if (await exited()) return;
+  process.kill(force: true);
+  await exited();
 }
 
 /// The last of what a program said on stderr, for an exit to explain itself.

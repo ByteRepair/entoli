@@ -2,9 +2,8 @@
 
 The detail behind "A program in the model's place" in
 `packages/entoli_app/lib/data/builtin/llm/AGENTS.md` — how Entoli's tools
-reach a Claude CLI or an ACP agent over MCP, and the call that waits on
-Entoli's loop. Read it when changing `mcp_tool_bridge.dart` or how a session
-offers tools.
+reach a CLI program over MCP, and the call that waits on Entoli's loop. Read it
+when changing `mcp_tool_bridge.dart` or how a session offers tools.
 
 **Entoli's tools reach it over MCP, and the call is held.** `McpToolBridge`
 serves them on an ephemeral loopback port behind a random bearer token,

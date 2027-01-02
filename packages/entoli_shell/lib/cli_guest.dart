@@ -310,6 +310,9 @@ class TerminalCliProcess extends CliProcess {
   );
 
   @override
+  Stream<List<int>> get bytes => _process.bytes;
+
+  @override
   Stream<String> get lines =>
       _process.lines.map((line) => line.replaceAll(_escapes, ""));
 
@@ -332,12 +335,19 @@ class TerminalCliProcess extends CliProcess {
   void kill({bool force = false}) => _process.kill(force: force);
 }
 
-/// What a session needs of the program it runs: its output a line at a
-/// time, a way to write to it, and its end. The port a test fakes;
-/// [launchProcess] is the real one.
+/// What a session needs of the program it runs: its output as it prints it, a
+/// line at a time of it, a way to write to it, and its end. The port a test
+/// fakes; [launchProcess] is the real one.
 abstract class CliProcess implements McpProcess {
+  /// What it printed, as it was printed. A program whose protocol frames its
+  /// own messages by length — Copilot CLI's headless server — is read from
+  /// this, since what it frames may carry no line ending of its own.
+  Stream<List<int>> get bytes;
+
+  /// What it printed, a line at a time.
   @override
-  Stream<String> get lines;
+  Stream<String> get lines =>
+      bytes.transform(utf8.decoder).transform(const LineSplitter());
 
   @override
   Stream<String> get errors;
@@ -393,8 +403,7 @@ class _IoCliProcess extends CliProcess {
   final Process _process;
 
   @override
-  Stream<String> get lines =>
-      _process.stdout.transform(utf8.decoder).transform(const LineSplitter());
+  Stream<List<int>> get bytes => _process.stdout;
 
   @override
   Stream<String> get errors => _process.stderr.transform(utf8.decoder);

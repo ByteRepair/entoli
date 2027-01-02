@@ -1,5 +1,5 @@
 import "dart:async";
-import "dart:convert" show LineSplitter, utf8;
+import "dart:convert" show utf8;
 import "dart:ffi";
 import "dart:isolate"
     show Isolate, ReceivePort, SendPort, TransferableTypedData;
@@ -117,8 +117,7 @@ class GuestCliProcess extends CliProcess {
   bool _closed = false;
 
   @override
-  Stream<String> get lines =>
-      stdout.stream.transform(utf8.decoder).transform(const LineSplitter());
+  Stream<List<int>> get bytes => stdout.stream;
 
   @override
   Stream<String> get errors => stderr.stream.transform(utf8.decoder);
