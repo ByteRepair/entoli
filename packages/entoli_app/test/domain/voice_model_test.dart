@@ -412,6 +412,15 @@ void main() {
     expect((old as ListedVoiceLanguages).detects, isFalse);
   });
 
+  test("TinyASR holds tinylid and its largest pack, one pack at a time", () {
+    final small = TinyAsrPack("el", bytes: 10);
+    final large = TinyAsrPack("fa", bytes: 30);
+    expect(
+      TinyAsrModel([small, large]).memory,
+      tinyAsrLid.memory + large.memory,
+    );
+  });
+
   test("the system's own engines answer with the platform's languages", () {
     for (final model in [
       nativeRecognition,

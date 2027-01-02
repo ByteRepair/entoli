@@ -64,12 +64,11 @@ void main() {
   test("an utterance goes over as float samples, not its WAV", () async {
     answer((_) async => "hello");
     final pcm = Uint8List.fromList([0x00, 0x40, 0x00, 0xC0]);
-    final text = await mlx.transcribe(whisper, wavOfPcm16(pcm, 16000), "en-GB");
+    final text = await mlx.transcribe(whisper, wavOfPcm16(pcm, 16000));
     expect(text, "hello");
     final args = calls.single.arguments as Map;
     expect(args["samples"], Float32List.fromList([0.5, -0.5]));
     expect(args["rate"], 16000);
-    expect(args["language"], "en-GB");
   });
 
   test("speech comes back as WAV at the model's rate", () async {

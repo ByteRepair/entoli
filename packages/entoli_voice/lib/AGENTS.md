@@ -9,9 +9,9 @@ iOS and macOS also run the system's own engines** — Android's `TextToSpeech` a
 `SpeechRecognizer`, Apple's `AVSpeechSynthesizer` and on-device
 `SFSpeechRecognizer` — behind the one native channel contract and the same
 shared Dart strategies, with the sherpa catalog beside them (see
-`macos/AGENTS.md` for the Mac's, `ios/AGENTS.md` for the phone's). iOS and
-macOS also offer MLX's Whisper and Phonon where `EntoliMLX` runs
-(`mlx_voice.dart`). See "The system engines", which is also where the
+`macos/AGENTS.md` for the Mac's, `ios/AGENTS.md` for the phone's). iOS also
+offers MLX's Whisper and Phonon where `EntoliMLX` runs (`mlx_voice.dart`);
+the Mac does not yet. See "The system engines", which is also where the
 reasoning for that split is.
 
 **A voice turn is an ordinary turn, and that is the constraint the rest is

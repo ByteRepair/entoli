@@ -50,7 +50,8 @@ ownership. Read it when changing cancellation, timeouts or the guest worker.
 
 ## Voice mode
 
-Voice mode is Apple's engines beside three downloaded kinds, as on macOS:
+Voice mode is Apple's engines beside three downloaded kinds, macOS's two and
+MLX's:
 sherpa's catalog (`sherpa_onnx`'s own iOS frameworks), TinyASR's packs (its
 fork's `TinyAsr.xcframework`, embedded by `tool/ios/embed-tinyasr.sh`) and
 MLX's Whisper and Phonon (in `EntoliMLX`, over `agent_chat/mlx`; see

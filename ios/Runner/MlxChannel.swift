@@ -105,8 +105,7 @@ final class MlxChannel: GenerationChannel {
       answer(result) { [screen] in
         if screen.offScreen { throw OffScreen() }
         return try await MlxSpeech.transcribe(
-          model, samples: samples.floats, rate: args["rate"] as? Int ?? 16000,
-          language: args["language"] as? String)
+          model, samples: samples.floats, rate: args["rate"] as? Int ?? 16000)
       }
     case "synthesize":
       answer(result) { [screen] in

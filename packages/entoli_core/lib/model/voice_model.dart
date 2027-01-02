@@ -553,6 +553,10 @@ class TinyAsrModel extends RecognitionModel {
   /// What [lidDownload] lands as, in the model's own directory.
   static String get lidFile => lidDownload.path;
 
+  /// tinylid and the largest pack: the worker holds one pack at a time.
+  @override
+  int get memory => super.memory + (packs.map((p) => p.memory).maxOrNull ?? 0);
+
   @override
   Iterable<String> get requires => [lidFile];
 

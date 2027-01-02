@@ -100,7 +100,7 @@ class OnDeviceVoice extends Voice {
     if (hearing case HearOnDevice(
       :final model,
     ) when mlxEngines.contains(model.engine)) {
-      return _mlxListener(model, language);
+      return _mlxListener(model);
     }
     final (kind, arguments) = switch (hearing) {
       HearOnDevice(:final model) => switch (model.engine) {
@@ -127,11 +127,10 @@ class OnDeviceVoice extends Voice {
 
   /// Silero cuts the utterances, as for a provider's model, and MLX hears
   /// each one. The model is loaded last, after everything that can refuse,
-  /// and unloaded with the listener.
-  Future<WorkerListener> _mlxListener(
-    RecognitionModel model,
-    String? language,
-  ) async {
+  /// and unloaded with the listener. Whisper detects the language, as
+  /// sherpa's does: settings offer no field for it, so a language saved for
+  /// another engine is not forced on it.
+  Future<WorkerListener> _mlxListener(RecognitionModel model) async {
     final mlx =
         _mlx ?? (throw StateError("No on-device worker runs ${model.engine}."));
     final dir = await _directoryOf(model);
@@ -148,7 +147,7 @@ class OnDeviceVoice extends Voice {
       return WorkerListener(
         recorder,
         worker,
-        transcribe: (wav) => mlx.transcribe(model, wav, language),
+        transcribe: (wav) => mlx.transcribe(model, wav),
         release: () => mlx.evict(model),
       );
     } catch (_) {
@@ -440,14 +439,15 @@ class WorkerListener extends MicrophoneListener {
       await _mic?.cancel();
       await _recorder.stop();
       await _recorder.dispose();
-      _worker.close();
-      disposeParts();
-    } finally {
-      // Behind the last utterance, which may still be with the model, but
-      // without holding up the hang-up: the speaker is disposed after this.
-      if (_release case final release?) {
-        unawaited(_sent.then((_) => release(), onError: (_) => release()));
-      }
+    } catch (e) {
+      logFailure("voice", "the microphone would not close", e);
+    }
+    _worker.close();
+    disposeParts();
+    // Behind the last utterance, which may still be with the model, but
+    // without holding up the hang-up: the speaker is disposed after this.
+    if (_release case final release?) {
+      unawaited(_sent.whenComplete(release).catchError((_) {}));
     }
   }
 

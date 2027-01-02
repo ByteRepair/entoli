@@ -13,13 +13,14 @@ esac
 fw="$stage/$slice/tinyasr.framework"
 dest="$TARGET_BUILD_DIR/$WRAPPER_NAME/Frameworks"
 
+# First, so an incremental build without the stage drops an earlier copy.
+rm -rf "$dest/tinyasr.framework"
 if [ ! -d "$fw" ]; then
   echo "note: no $fw; building without TinyASR"
   exit 0
 fi
 
 mkdir -p "$dest"
-rm -rf "$dest/tinyasr.framework"
 cp -R "$fw" "$dest/"
 # Signed here because a script copy is not an Embed Frameworks copy; the ipa
 # export re-signs it with the distribution identity.

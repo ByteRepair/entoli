@@ -26,26 +26,14 @@ public enum MlxSpeech {
     await MlxVoices.shared.evict(id)
   }
 
-  /// What `samples` — mono, at `rate` — say. `language` is a BCP-47 tag, nil
-  /// for the model to tell.
-  public static func transcribe(_ id: String, samples: [Float], rate: Int, language: String?)
-    async throws -> String
-  {
+  /// What `samples` — mono, at `rate` — say, in the language Whisper hears.
+  public static func transcribe(_ id: String, samples: [Float], rate: Int) async throws -> String {
     try await MlxVoices.shared.run(id) { loaded in
       guard case .recognizer(let model) = loaded else { throw MlxNotLoaded() }
       return try await catchingMlx { _ in
         let audio = MLXArray(resampled(samples, from: rate, to: model.sampleRate))
-        let defaults = model.defaultGenerationParameters
-        let parameters = STTGenerateParameters(
-          maxTokens: defaults.maxTokens, temperature: defaults.temperature, topP: defaults.topP,
-          topK: defaults.topK, language: language.map(baseLanguage) ?? defaults.language,
-          chunkDuration: defaults.chunkDuration, minChunkDuration: defaults.minChunkDuration,
-          repetitionPenalty: defaults.repetitionPenalty,
-          repetitionContextSize: defaults.repetitionContextSize, kvBits: defaults.kvBits,
-          kvGroupSize: defaults.kvGroupSize, quantizedKVStart: defaults.quantizedKVStart,
-          task: defaults.task)
-        return model.generate(audio: audio, generationParameters: parameters).text
-          .trimmingCharacters(in: .whitespacesAndNewlines)
+        return model.generate(audio: audio, generationParameters: model.defaultGenerationParameters)
+          .text.trimmingCharacters(in: .whitespacesAndNewlines)
       }
     }
   }
@@ -64,11 +52,6 @@ public enum MlxSpeech {
         return (audio.asArray(Float.self), model.sampleRate)
       }
     }
-  }
-
-  /// Whisper takes a language as its code alone.
-  private static func baseLanguage(_ tag: String) -> String {
-    String(tag.split(whereSeparator: { $0 == "-" || $0 == "_" }).first ?? "").lowercased()
   }
 }
 
@@ -96,12 +79,16 @@ actor MlxVoices {
   {
     if models[id] == nil {
       MlxBudget.shared.admit(id, budget.map { MlxLimits(budget: $0) })
+      // Behind what an evicted copy is still generating, so the budget never
+      // holds two copies' weights.
+      let draining = queues[id]
       // A local directory, so neither loader reaches the network: the
       // catalog downloads every file a model reads. The type is given because
       // a checkpoint's own `model_type` may be one the loader does not know
       // (Phonon's `gradium_phonon_tts` is PocketTTS).
       let loading = Task.detached {
-        try await catchingMlx { _ -> MlxVoice in
+        await draining?.value
+        return try await catchingMlx { _ -> MlxVoice in
           switch kind {
           case .recognizer:
             .recognizer(try await STT.loadModel(modelRepo: directory, modelType: type))
@@ -132,8 +119,9 @@ actor MlxVoices {
       models[id]!.holders -= 1
       return
     }
+    // The queue stays: a reload waits for it, and what is queued on it finds
+    // its model gone.
     models[id] = nil
-    queues[id] = nil
     entry.loading.cancel()
     MlxBudget.shared.release(id)
     Memory.clearCache()
@@ -147,10 +135,15 @@ actor MlxVoices {
     let previous = queues[id]
     let work = Task.detached { () async throws -> T in
       await previous?.value
+      guard await self.holds(id, loading) else { throw MlxNotLoaded() }
       return try await body(try await loading.value)
     }
     queues[id] = Task.detached { _ = await work.result }
     return try await work.value
+  }
+
+  private func holds(_ id: String, _ loading: Task<MlxVoice, Error>) -> Bool {
+    models[id]?.loading == loading
   }
 }
 

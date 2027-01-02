@@ -66,17 +66,12 @@ class MlxVoiceModels {
   }
 
   /// What [wav] says, a Silero segment at [sampleRate].
-  Future<String> transcribe(
-    VoiceModel model,
-    Uint8List wav,
-    String? language,
-  ) async {
+  Future<String> transcribe(VoiceModel model, Uint8List wav) async {
     final samples = Pcm16Reader().read(samplesOf(wav));
     final text = await _channel.invokeMethod<String>("transcribe", {
       "model": model.id,
       "samples": samples,
       "rate": sampleRate,
-      "language": ?language,
     });
     return text ?? "";
   }
