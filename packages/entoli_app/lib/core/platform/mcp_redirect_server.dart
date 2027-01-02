@@ -110,7 +110,9 @@ class LoopbackMcpRedirect implements McpRedirect {
       ..headers.contentType = ContentType.html
       ..write(ours ? _page : "");
     unawaited(request.response.close());
-    if (ours) _callback.complete(uri.replace(query: request.uri.query));
+    if (!ours) return;
+    _callback.complete(uri.replace(query: request.uri.query));
+    _watch?.cancel();
   }
 
   @override
