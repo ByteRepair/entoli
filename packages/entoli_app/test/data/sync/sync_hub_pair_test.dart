@@ -1546,10 +1546,10 @@ void main() {
       await waitForSync(
         () => away.hub.mirror(state.id)!.turn.steering.isNotEmpty,
       );
-      final mirror = away.hub.mirror(state.id)!.turn;
-      final say = mirror.steering.single;
+      final turn = away.hub.mirror(state.id)!.turn;
+      final say = turn.steering.single;
       expect((say.id, say.text), ("s1", "use the other file"));
-      expect(mirror.calls, ["c1"]);
+      expect(turn.calls, ["c1"]);
 
       await away.hub.steerNowRemote(state.id, say.id);
       await waitForSync(() => turns.steeredNow.isNotEmpty);
@@ -2185,11 +2185,11 @@ void main() {
       );
       await waitForSync(() => away.hub.mirror(state.id)!.turn.running);
 
-      final mirror = away.hub.mirror(state.id)!.turn;
-      expect(mirror.approvals.single.argumentsText, "ls");
-      expect(mirror.asks.single.id, "q1");
-      expect(mirror.status, "Thinking");
-      expect(mirror.subAgents, [subAgent]);
+      final turn = away.hub.mirror(state.id)!.turn;
+      expect(turn.approvals.single.argumentsText, "ls");
+      expect(turn.asks.single.id, "q1");
+      expect(turn.status, "Thinking");
+      expect(turn.subAgents, [subAgent]);
     });
 
     test("the home device's floor held for a compaction reaches the mirror, "
