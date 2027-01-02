@@ -21,11 +21,23 @@ final class Rewrites {
     bool movesEnd = false,
   }) async {
     _inFlight++;
+    final before = {...?_view.chat?.messages.map((m) => m.id)};
     try {
       final now = await change(_repo);
       if (_view.isClosed) return;
+      // What landed while the log was read back may be missing from it: a
+      // say held behind a compaction is written meanwhile.
+      final read = {...now.messages.map((m) => m.id)};
+      final landed = [
+        ...?_view.chat?.messages.where(
+          (m) => !before.contains(m.id) && !read.contains(m.id),
+        ),
+      ];
       _view.show(
-        _view.state.copyWith(chat: now, clearUnfinishedNotice: movesEnd),
+        _view.state.copyWith(
+          chat: now.copyWith(messages: [...now.messages, ...landed]),
+          clearUnfinishedNotice: movesEnd,
+        ),
       );
     } finally {
       _inFlight--;

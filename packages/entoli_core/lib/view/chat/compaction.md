@@ -35,9 +35,10 @@ leaves the same trace with no turn around it: unawaited after a settled turn,
 and when the chat's model changes to one with a smaller window. While it reads,
 the status row says "Compacting the conversation" as `/compact`'s does: every
 compaction passes `Compactions._compact`, which sets it (`RoomView.compacting`),
-and with no turn to carry it the transcript ends in a `CompactingRow`. What is said
-meanwhile is held by the room (`Floor.holdWhile`): on the log and in the tray
-at once, its turn opening once the compaction is done. Started under it, the
+and with no turn to carry it the transcript ends in a `CompactingRow`. What is
+said meanwhile is held by the room (`Floor.holdWhile`, taken in `_compact`, and
+up front by the host after a model switch): on the log and in the tray at once,
+its turn opening once the compaction is done. Started under it, the
 turn would send the session sized against the old window, and to a CLI program
 that is one stdin line.
 

@@ -117,13 +117,11 @@ final class RoomView {
   /// its own, so a turn that opened meanwhile keeps what it said.
   void compacting(bool on) {
     final label = englishWords.transcript.compactingTheConversation;
-    show(
-      _state.copyWith(
-        compacting: on,
-        status: on ? label : null,
-        clearStatus: !on && _state.status == label,
-      ),
-    );
+    if (on) {
+      status(label);
+    } else if (_state.compacting) {
+      status(null);
+    }
   }
 
   /// A compaction did not land, with why; null clears what was said.

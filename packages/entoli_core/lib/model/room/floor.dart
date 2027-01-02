@@ -52,11 +52,11 @@ final class Floor {
   /// Runs [work] with the floor held: what is said meanwhile waits on the log
   /// and in the tray, and its turn opens once nothing holds the floor. Holds
   /// nest, so work queued behind other work keeps the floor between them.
-  Future<void> holdWhile(Future<void> Function() work) async {
+  Future<T> holdWhile<T>(Future<T> Function() work) async {
     _holds++;
     _released ??= Completer<void>();
     try {
-      await work();
+      return await work();
     } finally {
       if (--_holds == 0) {
         _released?.complete();

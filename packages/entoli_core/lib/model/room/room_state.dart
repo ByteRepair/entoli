@@ -14,7 +14,6 @@ class ChatViewState {
     this.runningSubAgents = const {},
     this.retry,
     this.status,
-    this.compacting = false,
     this.unfinishedNotice,
     this.compactFailure,
     this.shellOutput = const {},
@@ -46,8 +45,10 @@ class ChatViewState {
   final String? status;
 
   /// A compaction is under way; with no turn running, the transcript says so
-  /// on a row of its own.
-  final bool compacting;
+  /// on a row of its own. Read off [status], so a mirror has it too, and a
+  /// stopped `/compact` is cleared with its turn.
+  bool get compacting =>
+      status == englishWords.transcript.compactingTheConversation;
 
   /// A notice for the [ResumeBar] when the turn ended resumable; turn-scoped,
   /// not persisted.
@@ -135,7 +136,6 @@ class ChatViewState {
     bool clearRetry = false,
     String? status,
     bool clearStatus = false,
-    bool? compacting,
     Phrase? unfinishedNotice,
     bool clearUnfinishedNotice = false,
     CompactionFailure? compactFailure,
@@ -153,7 +153,6 @@ class ChatViewState {
     runningSubAgents: runningSubAgents ?? this.runningSubAgents,
     retry: clearRetry ? null : (retry ?? this.retry),
     status: clearStatus ? null : (status ?? this.status),
-    compacting: compacting ?? this.compacting,
     unfinishedNotice: clearUnfinishedNotice
         ? null
         : (unfinishedNotice ?? this.unfinishedNotice),

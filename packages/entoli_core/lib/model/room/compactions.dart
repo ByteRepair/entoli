@@ -27,6 +27,7 @@ final class Compactions implements RoomCommand {
     this._loading, {
     required this._lead,
     required this._open,
+    required this._hold,
   });
 
   final RoomView _view;
@@ -39,6 +40,9 @@ final class Compactions implements RoomCommand {
   final String Function(Chat chat) _lead;
 
   final Future<void> Function(Message prompt) _open;
+
+  /// Holds the room's floor while a compaction runs (`Floor.holdWhile`).
+  final Future<T> Function<T>(Future<T> Function() work) _hold;
 
   /// Refused while a turn runs, since a compaction mid-turn rewrites the
   /// session underneath it. The refusal is said as the chat's compaction
@@ -59,8 +63,8 @@ final class Compactions implements RoomCommand {
     );
   }
 
-  /// The turn is one status row while the summarizer reads, ending with an
-  /// empty reply or as a failed turn saying why.
+  /// The turn is one status row while the summarizer reads (set in
+  /// [_compact]), ending with an empty reply or as a failed turn saying why.
   @override
   bool opened(Turn turn, Message prompt, String arguments) {
     final instructions = arguments.trim();
@@ -80,7 +84,8 @@ final class Compactions implements RoomCommand {
 
   /// Ask the summarizer, then land the marker; answers why none landed, or null
   /// where one did. [recheck] skips the landing if a turn started meanwhile.
-  /// Every compaction the room runs passes here, so here is where it is said.
+  /// Every compaction the room runs passes here, so here is where it is said
+  /// and what is said meanwhile is held.
   Future<String?> _compact({
     required String? instructions,
     bool recheck = false,
@@ -90,27 +95,41 @@ final class Compactions implements RoomCommand {
     final chat = _view.chat;
     if (chat == null) return null;
     _view.compacting(true);
+    Future<String?> run() =>
+        _summarizeAndLand(chat, instructions, recheck, stopped, viewer);
     try {
-      final outcome = await _summarize(chat, instructions, viewer: viewer);
-      if (_view.isClosed || (recheck && _view.isRunning)) return null;
-      // A stop does not reach the summarizer: a command stopped meanwhile
-      // lands nothing.
-      if (stopped?.call() ?? false) return null;
-      switch (outcome) {
-        case NotCompacted(:final reason):
-          if (recheck) {
-            _view.compactionFailed(CompactionFailed(Verbatim(reason)));
-          }
-          return reason;
-        case Compacted(:final marker):
-          await _rewrites.make(
-            (repo) => repo.appendCompaction(_conversation, marker),
-          );
-          _view.compactionFailed(null);
-          return null;
-      }
+      // `/compact` is a turn already, and what is said queues behind it; a
+      // hold would outlast a stop, which does not reach the summarizer.
+      return await (_view.isRunning ? run() : _hold(run));
     } finally {
       _view.compacting(false);
+    }
+  }
+
+  Future<String?> _summarizeAndLand(
+    Chat chat,
+    String? instructions,
+    bool recheck,
+    bool Function()? stopped,
+    String? viewer,
+  ) async {
+    final outcome = await _summarize(chat, instructions, viewer: viewer);
+    if (_view.isClosed || (recheck && _view.isRunning)) return null;
+    // A stop does not reach the summarizer: a command stopped meanwhile
+    // lands nothing.
+    if (stopped?.call() ?? false) return null;
+    switch (outcome) {
+      case NotCompacted(:final reason):
+        if (recheck) {
+          _view.compactionFailed(CompactionFailed(Verbatim(reason)));
+        }
+        return reason;
+      case Compacted(:final marker):
+        await _rewrites.make(
+          (repo) => repo.appendCompaction(_conversation, marker),
+        );
+        _view.compactionFailed(null);
+        return null;
     }
   }
 
