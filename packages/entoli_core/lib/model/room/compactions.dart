@@ -52,8 +52,8 @@ final class Compactions implements RoomCommand {
   Future<void> sent(String arguments) =>
       _say("/compact${arguments.isEmpty ? "" : " $arguments"}");
 
-  /// The turn is one status row while the summarizer reads (set in
-  /// [_compact]), ending with an empty reply or as a failed turn saying why.
+  /// The turn is one status row while the summarizer reads, ending with an
+  /// empty reply or as a failed turn saying why.
   @override
   bool opened(Turn turn, Message prompt, String arguments) {
     final instructions = arguments.trim();
@@ -61,7 +61,7 @@ final class Compactions implements RoomCommand {
       turn.runInstead(() async {
         final failure = await _compact(
           instructions: instructions.isEmpty ? null : instructions,
-          stopped: () => turn.isStopped,
+          turn: turn,
         );
         return failure == null
             ? null
@@ -73,12 +73,12 @@ final class Compactions implements RoomCommand {
 
   /// Ask the summarizer, then land the marker; answers why none landed, or null
   /// where one did. [recheck] skips the landing if a turn started meanwhile.
-  /// Every compaction the room runs passes here, so here is where it is said
-  /// and what is said meanwhile is held.
+  /// `/compact` runs in its [turn], which what is said queues behind and whose
+  /// spinner says it; any other holds the floor, which the transcript says.
   Future<String?> _compact({
     required String? instructions,
+    Turn? turn,
     bool recheck = false,
-    bool Function()? stopped,
     String? viewer,
   }) async {
     final chat = _view.chat;
@@ -88,7 +88,7 @@ final class Compactions implements RoomCommand {
       if (_view.isClosed || (recheck && _view.isRunning)) return null;
       // A stop does not reach the summarizer: a command stopped meanwhile
       // lands nothing.
-      if (stopped?.call() ?? false) return null;
+      if (turn?.isStopped ?? false) return null;
       switch (outcome) {
         case NotCompacted(:final reason):
           if (recheck) {
@@ -105,13 +105,14 @@ final class Compactions implements RoomCommand {
       }
     }
 
-    _view.compacting(true);
+    if (turn == null) return _hold(run);
+    _view.compactingStarted();
     try {
-      // `/compact` is a turn already, and what is said queues behind it; a
-      // hold would outlast a stop, which does not reach the summarizer.
-      return await (_view.isRunning ? run() : _hold(run));
+      // Not held: a hold would outlast a stop, which does not reach the
+      // summarizer.
+      return await run();
     } finally {
-      _view.compacting(false);
+      _view.compactingEnded();
     }
   }
 

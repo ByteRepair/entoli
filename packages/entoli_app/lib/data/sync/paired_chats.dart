@@ -118,6 +118,7 @@ class MirrorChat {
   /// log — a running turn, a command waiting to be allowed, a question
   /// waiting to be answered — so it arrives as its own message.
   bool running = false;
+  bool holding = false;
   List<ToolApproval> approvals = const [];
   List<SyncAsk> asks = const [];
   String? status;

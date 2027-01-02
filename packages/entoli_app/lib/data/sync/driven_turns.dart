@@ -194,6 +194,7 @@ class DrivenTurns implements SyncFeature {
     turn.chatId,
     (mirror) => mirror
       ..running = turn.running
+      ..holding = turn.holding
       ..approvals = turn.approvals
       ..asks = turn.asks
       ..status = turn.status
@@ -341,6 +342,7 @@ class DrivenTurns implements SyncFeature {
   void publish(
     String chatId, {
     required bool running,
+    bool holding = false,
     List<ToolApproval> approvals = const [],
     List<SyncAsk> asks = const [],
     String? status,
@@ -353,6 +355,7 @@ class DrivenTurns implements SyncFeature {
     SyncMessage.turnState(
       chatId: chatId,
       running: running,
+      holding: holding,
       approvals: approvals,
       asks: asks,
       status: status,

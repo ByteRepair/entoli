@@ -48,6 +48,11 @@ mirror has no jobs of its own to read them from. The home device serves them
 through the call's `CallControls` in its room's view (`ChatViewState.actions`),
 the object its own card acts through.
 
+**A held floor rides on the turn state too** (`holding`), so a mirror draws a
+compaction with no turn running as the home device does, rather than read it
+off the status line, which a turn may say anything on. It is a field an older
+build ignores and a missing one reads as false, so it left the protocol alone.
+
 `RemoteTurnDriver` is the home end, read once in `main` for its effect the way
 `TurnKeepAlive` is. It holds one `LocalChatHost` open per **watched** chat,
 because a mirror has to see a turn happening; that is what

@@ -10,7 +10,7 @@ extension type const TurnSurfaceModel(ChatViewState view) {
   /// offer and the work are never both on screen.
   ({DateTime startedAt, Phrase? notice})? get resume {
     final chat = view.chat;
-    if (chat == null || !chat.unfinished || view.isRunning || view.compacting) {
+    if (chat == null || !chat.unfinished || view.busy) {
       return null;
     }
     return (

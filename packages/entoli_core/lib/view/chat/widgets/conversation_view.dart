@@ -719,15 +719,7 @@ class ConversationViewState extends ConsumerState<ConversationView>
       narrowSide: _railDrawer,
       child: chat == null || chat.messages.isEmpty
           ? widget.whenEmpty
-          : _conversation(
-              Transcript.of(
-                widget.chatId,
-                chat,
-                compactFailure: view.compactFailure,
-                running: view.isRunning,
-                compacting: view.compacting,
-              ),
-            ),
+          : _conversation(Transcript.of(widget.chatId, chat, view: view)),
     );
   }
 

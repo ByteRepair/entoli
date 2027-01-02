@@ -1,6 +1,7 @@
 import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/reaction.dart";
+import "package:entoli_core/model/room/room_state.dart" show ChatViewState;
 import "package:entoli_core/model/system_notification.dart";
 import "package:entoli_core/transcript/activities/records.dart";
 import "package:entoli_core/transcript/activity.dart";
@@ -43,17 +44,16 @@ void main() {
       state: makeState("c"),
       messages: [said("u", MessageRole.user, "Go.")],
     );
-    TranscriptRow tail({required bool compacting, bool running = false}) =>
+    TranscriptRow tail({required bool holding, bool running = false}) =>
         Transcript.of(
           "c",
           chat,
-          compacting: compacting,
-          running: running,
+          view: ChatViewState(chat: chat, holding: holding, isRunning: running),
         ).rows.last;
 
-    expect(tail(compacting: true), isA<CompactingRow>());
-    expect(tail(compacting: true, running: true), isA<MessageRow>());
-    expect(tail(compacting: false), isA<MessageRow>());
+    expect(tail(holding: true), isA<CompactingRow>());
+    expect(tail(holding: true, running: true), isA<MessageRow>());
+    expect(tail(holding: false), isA<MessageRow>());
   });
 
   test("a request's answer reaches its row, said the way the card says it", () {

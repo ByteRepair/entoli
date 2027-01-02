@@ -32,18 +32,20 @@ selectable there as a drawer's sections are. Inline, the summary read as a
 reply and took the height of one; the divider says where the boundary is, and
 the summary is a tap away. Auto-compact
 leaves the same trace with no turn around it: unawaited after a settled turn,
-and when the chat's model changes to one with a smaller window. While it reads,
-the status row says "Compacting the conversation" as `/compact`'s does: every
-compaction passes `Compactions._compact`, which sets it (`RoomView.compacting`),
-and with no turn to carry it the transcript ends in a `CompactingRow`. What is
-said meanwhile is held by the room (`Floor.holdWhile`, taken in `_compact`, and
-up front by the host after a model switch, after a settle and on a retry, so a
-say sent while it decides still waits): on the log and in the tray at once,
-its turn opening once the compaction is done, a `/command` among them in the
-order it was sent. A background report waits for it too, rather than sit
-unseen in the schedule for a stop to drop. Edit, Regenerate and a failed
-reply's Retry are not offered meanwhile (`MessageActions.compacting`), as
-while a turn runs: one would wait behind the queued says and then be refused.
+and when the chat's model changes to one with a smaller window. Every
+compaction passes `Compactions._compact`: `/compact`'s runs in its turn, whose
+spinner row says "Compacting the conversation" (`RoomView.compactingStarted`);
+any other holds the room's floor (`Floor.holdWhile`). The hold is state of its
+own, `ChatViewState.holding`, sent to paired devices on `turnState`, never read
+off the status line, which a turn may say anything on; with no turn running the
+transcript ends in a `CompactingRow` while it is set. What is said meanwhile is
+on the log and in the tray at once, its turn opening once the compaction is
+done, a `/command` among them in the order it was sent; a trigger or another
+chat's message waits for its own reply (`ChatRoom.sendAnswered`), not the next
+turn's. A background report waits for it too, rather than sit unseen in the
+schedule for a stop to drop. Edit, Regenerate and a failed reply's Retry are not
+offered meanwhile (`MessageActions.holding`), as while a turn runs: one would
+wait behind the queued says and then be refused.
 A paired device's tap can still arrive, so `ChatRoom._mayRewrite` waits for
 `Floor.free` and refuses, with a line in the log, where a queued say went
 first. A thread's step and delete, the Continue bar and a failed compaction's

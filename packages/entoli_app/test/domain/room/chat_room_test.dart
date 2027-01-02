@@ -1581,6 +1581,39 @@ void main() {
       expect(inbox.unheard, [posted], reason: "left for the next turn");
       expect(room.owesAWake, isFalse, reason: "the stop waived it");
     });
+
+    test(
+      "during a turn that is stopped stays unheard, until the next",
+      () async {
+        final (room, _) = await openRoom();
+        final hold = app.backend.hold = Completer<void>();
+        app.backend.scriptedEvents = const [];
+        unawaited(room.send("look for the parser"));
+        await waitFor(() => app.backend.prompts.length == 1, what: "the turn");
+        final inbox = app.backend.inboxOf(room.conversation);
+
+        final posted = report();
+        inbox.post(posted);
+        await pumpEventQueue();
+        await room.abort();
+        app.backend
+          ..hold = null
+          ..scriptedEvents = const [DoneEvent()];
+        hold.complete();
+        await waitFor(() => !room.state.isRunning, what: "the stop");
+        await pumpEventQueue();
+
+        expect(app.backend.prompts, hasLength(1));
+        expect(inbox.unheard, [posted], reason: "left for the next turn");
+        expect(room.owesAWake, isFalse, reason: "the stop waived it");
+
+        // A turn that never reads its notes leaves the report to wake on.
+        await room.send("go on");
+        await waitFor(() => app.backend.prompts.length == 3, what: "the wake");
+        expect(app.backend.prompts.last.prompt.plainText, contains("found"));
+        await waitFor(() => !room.state.isRunning, what: "the woken turn");
+      },
+    );
   });
 
   group("answering again while the floor is held", () {

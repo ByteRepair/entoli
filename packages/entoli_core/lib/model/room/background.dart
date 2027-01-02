@@ -67,6 +67,17 @@ final class Background {
   /// A report waits to wake the agent: the room has to stay open to hear it.
   bool get owesAWake => _nextWake != null;
 
+  /// Reports a stop left unheard: no wake talks over a stop, so they wait for
+  /// the next turn's notes and no longer keep the room open.
+  final _waived = <BackgroundReport>{};
+
+  /// The room was stopped: what is unheard now wakes nobody.
+  void waive() => _waived.addAll(_inbox.unheard);
+
+  /// A turn opened and reads what is unheard at its next call; what it never
+  /// reads may wake the room once it ends.
+  void turnOpened() => _waived.clear();
+
   void list() {
     if (_view.isClosed) return;
     final jobs = _jobs?.jobs.value ?? const <ShellJob>[];
@@ -119,7 +130,9 @@ final class Background {
           (_view.chat?.cutOff ?? false) ||
           _wakesSinceUser >= maxWakesInARow
       ? null
-      : _inbox.unheard.firstWhereOrNull((r) => r.notification != null);
+      : _inbox.unheard.firstWhereOrNull(
+          (r) => r.notification != null && !_waived.contains(r),
+        );
 
   /// The wakes since anyone else last said something, read off the log so a
   /// reopened room counts on.

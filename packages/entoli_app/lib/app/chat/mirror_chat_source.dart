@@ -56,6 +56,7 @@ class MirrorChatSource implements ChatSource {
       mirrored: true,
       chat: mirror.chat,
       isRunning: online && mirror.running,
+      holding: online && mirror.holding,
       // A mirror sees one turn, the home device's — keyed by that turn's
       // own reply, the shape the state asks for.
       approvals: online ? {"mirror": mirror.approvals} : const {},

@@ -22,6 +22,7 @@ class ChatViewState {
     this.runningJobs = const {},
     this.actions = const {},
     this.mirrored = false,
+    this.holding = false,
   });
   final Chat? chat;
   final bool isRunning;
@@ -44,11 +45,13 @@ class ChatViewState {
   /// [retry], null once the reply has started.
   final String? status;
 
-  /// A compaction is under way; with no turn running, the transcript says so
-  /// on a row of its own. Read off [status], so a mirror has it too, and a
-  /// stopped `/compact` is cleared with its turn.
-  bool get compacting =>
-      status == englishWords.transcript.compactingTheConversation;
+  /// The floor is held (`Floor.holdWhile`): what is said now waits on the log
+  /// for it to be let go, and nothing rewrites the thread. Only a compaction
+  /// holds it, so with no turn running the transcript says it is compacting.
+  final bool holding;
+
+  /// A turn runs or the floor is held: a turn opened now would wait.
+  bool get busy => isRunning || holding;
 
   /// A notice for the [ResumeBar] when the turn ended resumable; turn-scoped,
   /// not persisted.
@@ -145,6 +148,7 @@ class ChatViewState {
     List<Message>? queued,
     Map<String, ShellJob>? runningJobs,
     Map<String, CallControls>? actions,
+    bool? holding,
   }) => ChatViewState(
     chat: chat ?? this.chat,
     isRunning: isRunning ?? this.isRunning,
@@ -165,6 +169,7 @@ class ChatViewState {
     runningJobs: runningJobs ?? this.runningJobs,
     actions: actions ?? this.actions,
     mirrored: mirrored,
+    holding: holding ?? this.holding,
   );
 }
 

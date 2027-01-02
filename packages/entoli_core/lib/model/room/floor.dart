@@ -53,11 +53,12 @@ final class Floor {
   /// and in the tray, and its turn opens once nothing holds the floor. Holds
   /// nest, so work queued behind other work keeps the floor between them.
   Future<T> holdWhile<T>(Future<T> Function() work) async {
-    _holds++;
+    if (_holds++ == 0) _view.held(true);
     try {
       return await work();
     } finally {
       if (--_holds == 0) {
+        _view.held(false);
         // Seats the first waiting turn before it awaits anything, so [free]
         // completes on a room already running it.
         unawaited(dispatchUnlessWaveRuns());

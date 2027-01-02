@@ -235,7 +235,7 @@ class ChatRoom {
   String get replyText => state.chat?.messages.lastOrNull?.plainText ?? "";
 
   /// A report waits to wake the agent: the room has to stay open to hear it.
-  bool get owesAWake => !_wakeWaived && _background.owesAWake;
+  bool get owesAWake => _background.owesAWake;
 
   /// See [VoiceExchanges.isHolding].
   bool get holdsExchanges => _exchanges.isHolding;
@@ -261,6 +261,27 @@ class ChatRoom {
     List<Attachment> attachments = const [],
     bool queue = false,
     bool spoken = false,
+  }) => _send(text, attachments: attachments, queue: queue, spoken: spoken);
+
+  /// [send] [text], and the wait for the answer to the say it made, once the
+  /// room has it. Null for a command, which makes no say of its own to
+  /// answer: then this completes once nothing holds the floor, so a turn it
+  /// queued behind a compaction has opened.
+  Future<Future<Answer>?> sendAnswered(String text) async {
+    Future<Answer>? answer;
+    await _send(text, composed: (say) => answer = _answers.awaiting(say.id));
+    if (answer == null) await _floor.free;
+    return answer;
+  }
+
+  /// [composed] hears the say before it is said, so its answer is awaited
+  /// before a turn can end with it.
+  Future<void> _send(
+    String text, {
+    List<Attachment> attachments = const [],
+    bool queue = false,
+    bool spoken = false,
+    void Function(Message say)? composed,
   }) async {
     await _loading.done;
     if (state.chat == null) return;
@@ -272,17 +293,15 @@ class ChatRoom {
     final files = await _repo.saveAttachments(chatId, attachments);
     final chat = state.chat;
     if (chat == null) return;
-    await _say(
+    final say = _compose(
       chat,
-      _compose(
-        chat,
-        text,
-        [...files, ?prompt],
-        spoken: spoken,
-        voiceContext: spoken && _view.isRunning ? _exchanges.take() : const [],
-      ),
-      steer: !queue,
+      text,
+      [...files, ?prompt],
+      spoken: spoken,
+      voiceContext: spoken && _view.isRunning ? _exchanges.take() : const [],
     );
+    composed?.call(say);
+    await _say(chat, say, steer: !queue);
   }
 
   /// Says [say], steering the running turn it addresses where [steer] asks and
@@ -451,27 +470,14 @@ class ChatRoom {
   Future<void> retryCompact() => _compactions.retry();
 
   /// [Floor.holdWhile]: what is said while [work] runs is queued in view. Then
-  /// the wake a report waited with meanwhile; not after a stop, which no wake
-  /// talks over.
+  /// the wake a report waited with meanwhile; a stop has waived it.
   Future<T> holdFloor<T>(Future<T> Function() work) async {
-    final sitting = _floor.sitting;
     try {
       return await _floor.holdWhile(work);
     } finally {
-      if (sitting.isStopped) {
-        _wakeWaived = true;
-      } else {
-        _background.wakeIfQuiet();
-      }
+      _background.wakeIfQuiet();
     }
   }
-
-  /// A stop waived the wake a report waited with: the report stays unheard,
-  /// for the next turn's notes, and no longer keeps the room open.
-  var _wakeWaived = false;
-
-  /// Completes once nothing holds the floor; see [Floor.free].
-  Future<void> get floorFree => _floor.free;
 
   // Stopping.
 
@@ -506,21 +512,28 @@ class ChatRoom {
   }
 
   /// The room stops whole: its sitting is stopped before the agent is
-  /// cancelled, then each turn is finished.
+  /// cancelled, then each turn is finished, and what reported meanwhile wakes
+  /// nobody.
   /// Post: none of the turns it found is in flight.
   Future<void> _stopAll(Stop how) async {
     final turns = _turns.all;
     // With no turn too: one just off the table may be about to hand off.
     _floor.stop(how);
-    if (turns.isEmpty) return;
     Future<void> cancel() => _repo.abort(conversation);
     try {
-      await (how == Stop.interrupt
-          ? _subAgents.interrupting(cancel)
-          : cancel());
+      if (turns.isEmpty) return;
+      try {
+        await (how == Stop.interrupt
+            ? _subAgents.interrupting(cancel)
+            : cancel());
+      } finally {
+        // Where the cancel threw too, or the turns stay seated.
+        await Future.wait([for (final turn in turns) turn.finish()]);
+      }
     } finally {
-      // Where the cancel threw too, or the turns stay seated.
-      await Future.wait([for (final turn in turns) turn.finish()]);
+      // Once the turns are over, so a report landing as they wound down is
+      // waived too.
+      _background.waive();
     }
   }
 
@@ -618,6 +631,7 @@ class ChatRoom {
       generation: generation,
     );
     _turns.seat(turn);
+    _background.turnOpened();
     return turn;
   }
 
@@ -648,7 +662,6 @@ class ChatRoom {
       answers: opening.say.id,
       generation: generation,
     );
-    _wakeWaived = false;
     _view.show(
       state.copyWith(
         chat: opening.chat,

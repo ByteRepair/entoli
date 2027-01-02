@@ -22,7 +22,6 @@ import "package:entoli_core/model/system_notification.dart"
     show isSystemNotification;
 import "package:entoli_core/model/todo.dart" show ChatTodos, todoToolName;
 import "package:entoli_core/model/permission.dart";
-import "package:entoli_core/model/l10n/translation.dart" show englishWords;
 import "package:entoli_core/model/project_settings.dart"
     show OmadaOrdering, ProjectSettings;
 import "package:entoli_core/model/prompt_library.dart"
@@ -33,8 +32,9 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_app/app/chat/chat_providers.dart";
 import "package:entoli_app/app/hosted_chat.dart";
 import "package:entoli_app/app/hosted_chat_turn_sender.dart";
+import "package:entoli_core/model/turn_sender.dart" show TurnOutcome;
 import "package:entoli_core/transcript/transcript.dart"
-    show Transcript, CompactionRow, MessageRow, ModeRow;
+    show Transcript, CompactingRow, CompactionRow, MessageRow, ModeRow;
 
 import "../fakes.dart";
 import "../harness.dart";
@@ -3693,16 +3693,13 @@ void main() {
       // Said, and seen waiting behind the compaction, which says so.
       final held = app.container.read(chatDataViewProvider(id));
       expect(held.queued.single.plainText, "go on");
-      expect(held.compacting, isTrue);
-      expect(held.status, englishWords.transcript.compactingTheConversation);
+      expect(held.holding, isTrue);
+      final transcript = Transcript.of(id, held.drawn!, view: held);
+      expect(transcript.rows.last, isA<CompactingRow>());
       expect(app.backend.prompts, hasLength(before));
       // Nothing rewrites the thread meanwhile, as while a turn runs: a
       // regenerate would wait behind the say and then be refused.
-      final reply = Transcript.of(
-        id,
-        held.chat!,
-        compacting: true,
-      ).rows.whereType<MessageRow>().last;
+      final reply = transcript.rows.whereType<MessageRow>().last;
       final actions = MessageActions.of(reply, held, controller);
       expect(actions.canRegenerate, isFalse);
       expect(actions.canEdit, isFalse);
@@ -3717,7 +3714,7 @@ void main() {
 
       expect(app.backend.compactionCalls, hasLength(1));
       final after = app.container.read(chatDataViewProvider(id));
-      expect(after.compacting, isFalse);
+      expect(after.holding, isFalse);
       expect(after.status, isNull);
       // The turn waited for the summary rather than sending the whole session
       // to the smaller model.
@@ -3763,6 +3760,46 @@ void main() {
       // The say went after the queued compaction, over both summaries.
       expect(app.backend.prompts.last.prompt.plainText, "go on");
       expect(app.backend.prompts.last.compactions, hasLength(2));
+    });
+
+    test("a trigger fire queued behind a say during a compaction hears its "
+        "own reply", () async {
+      final (id, controller) = await chatWithCompactSkill();
+      final page = app.container.listen(chatDataViewProvider(id), (_, _) {});
+      addTearDown(page.close);
+      await app.repo.saveMeta(id, ChatMeta(model: "big", provider: "fake"));
+      app.backend.windowHolder["big"] = 256000;
+      app.backend.windowHolder["small"] = 100000;
+      app.backend.usageHolder[id] = 150000;
+      await controller.send("grow");
+      await waitIdle(id);
+
+      app.backend.scriptedSummary = "Everything so far.";
+      app.backend.compactHold = Completer<void>();
+      await app.repo.saveMeta(id, ChatMeta(model: "small", provider: "fake"));
+      await waitFor(
+        () => app.backend.compactionCalls.isNotEmpty,
+        what: "the compaction",
+      );
+      await controller.send("mine");
+      final fired = app.container
+          .read(Provider((ref) => HostedChatTurnSender(ref)))
+          .send(id, "theirs");
+      await waitFor(
+        () => app.container.read(chatDataViewProvider(id)).queued.length == 2,
+        what: "both queued",
+      );
+
+      app.backend.scriptedRounds = [
+        [TextDelta("for mine"), DoneEvent()],
+        [TextDelta("for theirs"), DoneEvent()],
+      ];
+      app.backend.usageHolder[id] = 30000;
+      app.backend.compactHold!.complete();
+      final outcome = await fired;
+      expect(outcome.outcome, TurnOutcome.done);
+      expect(outcome.snippet, "for theirs");
+      await waitIdle(id);
     });
 
     test("a window bigger than Total Context is held to it", () async {

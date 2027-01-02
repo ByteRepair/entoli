@@ -109,8 +109,15 @@ class LocalChatHost implements HostedChat, RoomHost {
   @override
   String get replyText => _room.replyText;
 
+  /// See [ChatRoom.sendAnswered]. Counted to be said, not to be answered, as
+  /// [ask] is.
   @override
-  Future<void> get floorFree => _room.floorFree;
+  Future<Future<Answer>?> sendAnswered(String text) async {
+    final sent = await _gate.count(
+      () async => (answer: await _room.sendAnswered(text)),
+    );
+    return sent.answer;
+  }
 
   /// See [ChatRoom.ask]: what a sub-session is told by the chat that
   /// started it. Queued behind any compaction, as a send is.

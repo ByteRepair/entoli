@@ -2185,6 +2185,18 @@ void main() {
       expect(mirror.status, "Thinking");
       expect(mirror.runningSubAgents, [subAgent]);
     });
+
+    test("the home device's floor held for a compaction reaches the mirror, "
+        "and so does its letting go", () async {
+      final state = await mirrored();
+      await waitForSync(() => home.hub.servedChats.value.contains(state.id));
+
+      home.hub.publishTurn(state.id, running: false, holding: true);
+      await waitForSync(() => away.hub.mirror(state.id)!.holding);
+
+      home.hub.publishTurn(state.id, running: false, status: "Reading");
+      await waitForSync(() => !away.hub.mirror(state.id)!.holding);
+    });
   });
 
   /// The read-only page's model over a real mirror, where there is a peer to
