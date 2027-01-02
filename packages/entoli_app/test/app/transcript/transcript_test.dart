@@ -44,16 +44,20 @@ void main() {
       state: makeState("c"),
       messages: [said("u", MessageRole.user, "Go.")],
     );
-    TranscriptRow tail({required bool holding, bool running = false}) =>
+    TranscriptRow tail({required bool compacting, bool running = false}) =>
         Transcript.of(
           "c",
           chat,
-          view: ChatViewState(chat: chat, holding: holding, isRunning: running),
+          view: ChatViewState(
+            chat: chat,
+            compacting: compacting,
+            isRunning: running,
+          ),
         ).rows.last;
 
-    expect(tail(holding: true), isA<CompactingRow>());
-    expect(tail(holding: true, running: true), isA<MessageRow>());
-    expect(tail(holding: false), isA<MessageRow>());
+    expect(tail(compacting: true), isA<CompactingRow>());
+    expect(tail(compacting: true, running: true), isA<MessageRow>());
+    expect(tail(compacting: false), isA<MessageRow>());
   });
 
   test("a request's answer reaches its row, said the way the card says it", () {

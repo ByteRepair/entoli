@@ -25,7 +25,9 @@ before typing.
 it is waiting to be allowed, what it is waiting to be told, the line the
 spinner is on: none of that is in `conv.jsonl`, so `turnState` carries the lot
 on every change. Whole rather than a diff — it is small, and a diff would be a
-second account of what is pending. An `ask_user` travels as `SyncAsk{id,
+second account of what is pending. It travels as one `SyncTurnState` from
+the room's publisher to `MirrorChat.turn`, so a new field is a protocol edit
+and a read, not a copy through every layer between. An `ask_user` travels as `SyncAsk{id,
 argumentsJson}` and the mirror rebuilds the questions with the same
 `askQuestionsFrom` the home device used, so the panel is the model's own words
 rather than a second encoding of them. `AskRequest.argumentsJson` exists for
@@ -48,7 +50,7 @@ mirror has no jobs of its own to read them from. The home device serves them
 through the call's `CallControls` in its room's view (`ChatViewState.actions`),
 the object its own card acts through.
 
-**A held floor rides on the turn state too** (`holding`), so a mirror draws a
+**A compaction's hold rides on the turn state too** (`compacting`), so a mirror draws a
 compaction with no turn running as the home device does, rather than read it
 off the status line, which a turn may say anything on. It is a field an older
 build ignores and a missing one reads as false, so no version bump; the cost is

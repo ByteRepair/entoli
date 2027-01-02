@@ -2,14 +2,12 @@ import "dart:async";
 
 import "package:entoli_core/model/chat_log.dart" show ChatRecord, chatFrom;
 import "package:entoli_core/model/log.dart";
-import "package:entoli_core/model/models.dart"
-    show CardStates, Chat, ChatState, ToolApproval;
+import "package:entoli_core/model/models.dart" show CardStates, Chat, ChatState;
 import "package:entoli_core/model/project.dart" show ProjectRef;
 import "package:entoli_core/model/settings/address.dart";
 import "package:entoli_core/model/settings/origin.dart";
-import "package:entoli_core/model/sub_agents.dart" show RunningSubAgent;
 import "package:entoli_core/model/sync/protocol.dart"
-    show SyncAsk, SyncChatSnapshot, SyncSteering;
+    show SyncChatSnapshot, SyncTurnState;
 import "package:entoli_core/store/chat_files.dart" show ChatFiles;
 import "package:flutter/foundation.dart";
 
@@ -116,16 +114,8 @@ class MirrorChat {
 
   /// The turn, as the home device last reported it. None of this is in the
   /// log — a running turn, a command waiting to be allowed, a question
-  /// waiting to be answered — so it arrives as its own message.
-  bool running = false;
-  bool holding = false;
-  List<ToolApproval> approvals = const [];
-  List<SyncAsk> asks = const [];
-  String? status;
-  String? retry;
-  List<RunningSubAgent> runningSubAgents = const [];
-  List<SyncSteering> steering = const [];
-  List<String> calls = const [];
+  /// waiting to be answered — so it arrives as its own message, kept whole.
+  late SyncTurnState turn = SyncTurnState(chatId: state.id);
 
   final Map<String, List<ChatRecord>> subAgents = {};
 
@@ -396,7 +386,7 @@ class PairedChats {
       deviceName: _nameOf(mirror),
       state: local ? copy!.head : mirror.state,
       online: _peers.hasLive(mirror.peerId),
-      running: mirror.running,
+      running: mirror.turn.running,
       omada:
           _omadaProjects[mirror.peerId]?.contains(mirror.state.project) ??
           false,

@@ -2,9 +2,8 @@ import "dart:async";
 import "dart:convert";
 
 import "package:entoli_core/model/chat_meta.dart";
-import "package:entoli_core/model/models.dart" show Attachment, ToolApproval;
+import "package:entoli_core/model/models.dart" show Attachment;
 import "package:entoli_core/model/project.dart" show ProjectRef;
-import "package:entoli_core/model/sub_agents.dart" show RunningSubAgent;
 import "package:entoli_core/model/cards/mcp_setup.dart";
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/sync/data_merge.dart"
@@ -189,20 +188,8 @@ class DrivenTurns implements SyncFeature {
   Future<void> _drive(String chatId, SyncMessage verb) async =>
       _chats.hostOf(chatId)?.send(verb);
 
-  void _onTurnState(LivePeer peer, SyncTurnState turn) => _chats.change(
-    peer.deviceId,
-    turn.chatId,
-    (mirror) => mirror
-      ..running = turn.running
-      ..holding = turn.holding
-      ..approvals = turn.approvals
-      ..asks = turn.asks
-      ..status = turn.status
-      ..retry = turn.retry
-      ..runningSubAgents = turn.subAgents
-      ..steering = turn.steering
-      ..calls = turn.calls,
-  );
+  void _onTurnState(LivePeer peer, SyncTurnState turn) =>
+      _chats.change(peer.deviceId, turn.chatId, (mirror) => mirror.turn = turn);
 
   // ------------------------------------------------------- the home device
 
@@ -339,32 +326,8 @@ class DrivenTurns implements SyncFeature {
 
   /// The turn as this device's own controller has it, to whoever follows
   /// the chat: none of this is in the log, so nothing else would carry it.
-  void publish(
-    String chatId, {
-    required bool running,
-    bool holding = false,
-    List<ToolApproval> approvals = const [],
-    List<SyncAsk> asks = const [],
-    String? status,
-    String? retry,
-    List<RunningSubAgent> subAgents = const [],
-    List<SyncSteering> steering = const [],
-    List<String> calls = const [],
-  }) => _host.peers.toSubscribers(
-    chatId,
-    SyncMessage.turnState(
-      chatId: chatId,
-      running: running,
-      holding: holding,
-      approvals: approvals,
-      asks: asks,
-      status: status,
-      retry: retry,
-      subAgents: subAgents,
-      steering: steering,
-      calls: calls,
-    ),
-  );
+  void publish(SyncTurnState turn) =>
+      _host.peers.toSubscribers(turn.chatId, turn);
 
   bool _follows(LivePeer peer, String chatId) =>
       peer.subscriptions.contains(chatId);

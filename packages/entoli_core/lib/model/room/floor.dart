@@ -44,7 +44,7 @@ final class Floor {
   final _schedule = Schedule();
   var _sitting = Sitting();
   var _holds = 0;
-  var _shownHolds = 0;
+  var _compactingHolds = 0;
   Completer<void>? _freed;
 
   /// The sitting what is seated or said now belongs to.
@@ -53,18 +53,18 @@ final class Floor {
   /// Runs [work] with the floor held: what is said meanwhile waits on the log
   /// and in the tray, and its turn opens once nothing holds the floor. Holds
   /// nest, so work queued behind other work keeps the floor between them.
-  /// A [shown] hold is published as [ChatViewState.holding]; the rest, such as
-  /// deciding whether to compact, are too brief to draw.
+  /// A [compacting] hold is published as [ChatViewState.compacting]; the
+  /// rest, such as deciding whether to compact, are too brief to draw.
   Future<T> holdWhile<T>(
     Future<T> Function() work, {
-    bool shown = false,
+    bool compacting = false,
   }) async {
     _holds++;
-    if (shown && _shownHolds++ == 0) _view.held(true);
+    if (compacting && _compactingHolds++ == 0) _view.showCompacting(true);
     try {
       return await work();
     } finally {
-      final unshown = shown && --_shownHolds == 0;
+      final compacted = compacting && --_compactingHolds == 0;
       if (--_holds == 0) {
         // Seats the first waiting turn before it awaits anything, so [free]
         // completes on a room already running it, and the release is shown
@@ -73,7 +73,7 @@ final class Floor {
         _freed?.complete();
         _freed = null;
       }
-      if (unshown) _view.held(false);
+      if (compacted) _view.showCompacting(false);
     }
   }
 
