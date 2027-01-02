@@ -3694,7 +3694,7 @@ void main() {
       // Said, and seen waiting behind the compaction, which says so.
       final held = app.container.read(chatDataViewProvider(id));
       expect(held.queued.single.plainText, "go on");
-      expect(held.holding, isTrue);
+      expect(held.compacting, isTrue);
       final transcript = Transcript.of(id, held.drawn!, view: held);
       expect(transcript.rows.last, isA<CompactingRow>());
       expect(app.backend.prompts, hasLength(before));
@@ -3715,7 +3715,7 @@ void main() {
 
       expect(app.backend.compactionCalls, hasLength(1));
       final after = app.container.read(chatDataViewProvider(id));
-      expect(after.holding, isFalse);
+      expect(after.compacting, isFalse);
       expect(after.status, isNull);
       // The turn waited for the summary rather than sending the whole session
       // to the smaller model.

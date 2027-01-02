@@ -43,7 +43,8 @@ final class Compactions implements RoomCommand {
   final Future<void> Function(String text) _say;
 
   /// Holds the room's floor while a compaction runs (`Floor.holdWhile`).
-  final Future<T> Function<T>(Future<T> Function() work, {bool shown}) _hold;
+  final Future<T> Function<T>(Future<T> Function() work, {bool compacting})
+  _hold;
 
   /// Queued like any say while a turn runs or the floor is held: a compaction
   /// mid-turn would rewrite the session underneath it, and [opened] runs it
@@ -105,7 +106,7 @@ final class Compactions implements RoomCommand {
       }
     }
 
-    if (turn == null) return _hold(run, shown: true);
+    if (turn == null) return _hold(run, compacting: true);
     _view.compactingStarted();
     try {
       // Not held: a hold would outlast a stop, which does not reach the

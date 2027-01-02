@@ -1536,13 +1536,17 @@ void main() {
       final state = await mirrored();
 
       home.hub.publishTurn(
-        state.id,
-        running: true,
-        steering: const [SyncSteering(id: "s1", text: "use the other file")],
-        calls: const ["c1"],
+        SyncTurnState(
+          chatId: state.id,
+          running: true,
+          steering: const [SyncSteering(id: "s1", text: "use the other file")],
+          calls: const ["c1"],
+        ),
       );
-      await waitForSync(() => away.hub.mirror(state.id)!.steering.isNotEmpty);
-      final mirror = away.hub.mirror(state.id)!;
+      await waitForSync(
+        () => away.hub.mirror(state.id)!.turn.steering.isNotEmpty,
+      );
+      final mirror = away.hub.mirror(state.id)!.turn;
       final say = mirror.steering.single;
       expect((say.id, say.text), ("s1", "use the other file"));
       expect(mirror.calls, ["c1"]);
@@ -2168,22 +2172,24 @@ void main() {
       await waitForSync(() => home.hub.servedChats.value.contains(state.id));
 
       home.hub.publishTurn(
-        state.id,
-        running: true,
-        approvals: const [
-          ToolApproval(id: "a1", toolName: "bash", argumentsText: "ls"),
-        ],
-        asks: const [SyncAsk(id: "q1", argumentsJson: "{}")],
-        status: "Thinking",
-        subAgents: const [subAgent],
+        SyncTurnState(
+          chatId: state.id,
+          running: true,
+          approvals: const [
+            ToolApproval(id: "a1", toolName: "bash", argumentsText: "ls"),
+          ],
+          asks: const [SyncAsk(id: "q1", argumentsJson: "{}")],
+          status: "Thinking",
+          subAgents: const [subAgent],
+        ),
       );
-      await waitForSync(() => away.hub.mirror(state.id)!.running);
+      await waitForSync(() => away.hub.mirror(state.id)!.turn.running);
 
-      final mirror = away.hub.mirror(state.id)!;
+      final mirror = away.hub.mirror(state.id)!.turn;
       expect(mirror.approvals.single.argumentsText, "ls");
       expect(mirror.asks.single.id, "q1");
       expect(mirror.status, "Thinking");
-      expect(mirror.runningSubAgents, [subAgent]);
+      expect(mirror.subAgents, [subAgent]);
     });
 
     test("the home device's floor held for a compaction reaches the mirror, "
@@ -2191,11 +2197,11 @@ void main() {
       final state = await mirrored();
       await waitForSync(() => home.hub.servedChats.value.contains(state.id));
 
-      home.hub.publishTurn(state.id, running: false, holding: true);
-      await waitForSync(() => away.hub.mirror(state.id)!.holding);
+      home.hub.publishTurn(SyncTurnState(chatId: state.id, compacting: true));
+      await waitForSync(() => away.hub.mirror(state.id)!.turn.compacting);
 
-      home.hub.publishTurn(state.id, running: false, status: "Reading");
-      await waitForSync(() => !away.hub.mirror(state.id)!.holding);
+      home.hub.publishTurn(SyncTurnState(chatId: state.id, status: "Reading"));
+      await waitForSync(() => !away.hub.mirror(state.id)!.turn.compacting);
     });
   });
 

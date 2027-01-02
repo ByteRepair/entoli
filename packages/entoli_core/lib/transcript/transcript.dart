@@ -115,7 +115,7 @@ class Transcript {
         ),
       );
     }
-    if (room.holding && !room.isRunning) {
+    if (room.compacting && !room.isRunning) {
       rows.add(const CompactingRow());
     }
     return Transcript(chatId, rows);

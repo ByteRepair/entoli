@@ -166,9 +166,9 @@ sealed class SyncMessage with _$SyncMessage {
     /// Run in the background for each.
     @Default(<String>[]) List<String> calls,
 
-    /// The room's floor is held (`ChatViewState.holding`): a compaction runs
-    /// and what is said waits for it. An older home device sends none.
-    @Default(false) bool holding,
+    /// A compaction holds the room's floor (`ChatViewState.compacting`): what
+    /// is said waits for it. An older home device sends none.
+    @Default(false) bool compacting,
   }) = SyncTurnState;
 
   /// Answered by a [SyncReply].

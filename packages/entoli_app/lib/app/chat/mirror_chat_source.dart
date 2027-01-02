@@ -52,20 +52,21 @@ class MirrorChatSource implements ChatSource {
     final mirror = _hub.mirror(chatId);
     if (mirror == null) return ChatViewState(mirrored: true);
     final online = _hub.isChatOnline(chatId);
+    final turn = mirror.turn;
     return ChatViewState(
       mirrored: true,
       chat: mirror.chat,
-      isRunning: online && mirror.running,
-      holding: online && mirror.holding,
+      isRunning: online && turn.running,
+      compacting: online && turn.compacting,
       // A mirror sees one turn, the home device's — keyed by that turn's
       // own reply, the shape the state asks for.
-      approvals: online ? {"mirror": mirror.approvals} : const {},
+      approvals: online ? {"mirror": turn.approvals} : const {},
       // Rebuilt from the call's own arguments rather than from a second
       // encoding of the questions — the same string the home device read.
       questions: online
           ? {
               "mirror": [
-                for (final asked in mirror.asks)
+                for (final asked in turn.asks)
                   AskRequest(
                     id: asked.id,
                     questions: askQuestionsFrom(asked.argumentsJson),
@@ -74,34 +75,34 @@ class MirrorChatSource implements ChatSource {
               ],
             }
           : const {},
-      retry: online ? mirror.retry : null,
+      retry: online ? turn.retry : null,
       runningSubAgents: online
-          ? {for (final agent in mirror.runningSubAgents) agent.id: agent}
+          ? {for (final agent in turn.subAgents) agent.id: agent}
           : const {},
       // Steered says are not on the log until read: the home device sends
       // them with the turn's state, and a verb names one by its id.
       steering: online
-          ? [for (final say in mirror.steering) _steered(say)]
+          ? [for (final say in turn.steering) _steered(say)]
           : const [],
       // What the home device's turn is waiting on, as its room holds it: a
       // card's Stop or Run in the background is a verb sent there.
       actions: online
           ? {
-              for (final agent in mirror.runningSubAgents)
+              for (final agent in turn.subAgents)
                 agent.callId: _RemoteCall(
                   _hub,
                   chatId,
                   agent.callId,
                   canBackground: !agent.background,
                 ),
-              for (final call in mirror.calls)
+              for (final call in turn.calls)
                 call: _RemoteCall(_hub, chatId, call, canBackground: true),
             }
           : const {},
       // Offline outranks whatever the turn was last saying: a status line from
       // before the connection dropped is a turn claiming to still be alive,
       // and an approval nothing can carry the answer to is worse than none.
-      status: online ? mirror.status : _offlineStatus(),
+      status: online ? turn.status : _offlineStatus(),
     );
   }
 

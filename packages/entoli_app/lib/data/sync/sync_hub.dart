@@ -9,8 +9,7 @@ import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/chat_meta.dart";
 import "package:entoli_core/model/chat_log.dart" show ChatRecord;
 import "package:entoli_core/model/chat_repository.dart";
-import "package:entoli_core/model/models.dart"
-    show Attachment, Chat, ChatState, ToolApproval;
+import "package:entoli_core/model/models.dart" show Attachment, Chat, ChatState;
 import "package:entoli_core/model/offline_project.dart" show isOfflineProject;
 import "package:entoli_core/model/project.dart" show ProjectRef;
 import "package:entoli_core/model/project_settings.dart";
@@ -18,7 +17,6 @@ import "package:entoli_core/model/settings/address.dart";
 import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/settings/setting.dart" show SettingScope;
 import "package:entoli_core/model/sub_agent_log.dart" show SubAgentAppend;
-import "package:entoli_core/model/sub_agents.dart" show RunningSubAgent;
 import "package:entoli_core/model/sync/channel.dart";
 import "package:entoli_core/model/sync/cloud_board.dart";
 import "package:entoli_core/model/sync/data_merge.dart" show WireFields;
@@ -547,29 +545,7 @@ class SyncHub implements ArtifactBytes, RemoteWriter {
       _turns.deleteThread(chatId, messageId);
 
   /// Home side: called by the container on every change of a turn.
-  void publishTurn(
-    String chatId, {
-    required bool running,
-    bool holding = false,
-    List<ToolApproval> approvals = const [],
-    List<SyncAsk> asks = const [],
-    String? status,
-    String? retry,
-    List<RunningSubAgent> subAgents = const [],
-    List<SyncSteering> steering = const [],
-    List<String> calls = const [],
-  }) => _turns.publish(
-    chatId,
-    running: running,
-    holding: holding,
-    approvals: approvals,
-    asks: asks,
-    status: status,
-    retry: retry,
-    subAgents: subAgents,
-    steering: steering,
-    calls: calls,
-  );
+  void publishTurn(SyncTurnState turn) => _turns.publish(turn);
 
   /// Any message straight to the chat's home device, for a test of what that
   /// device refuses.

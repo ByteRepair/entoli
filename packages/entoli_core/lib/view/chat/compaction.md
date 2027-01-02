@@ -35,10 +35,10 @@ leaves the same trace with no turn around it: unawaited after a settled turn,
 and when the chat's model changes to one with a smaller window. Every
 compaction passes `Compactions._compact`: `/compact`'s runs in its turn, whose
 spinner row says "Compacting the conversation" (`RoomView.compactingStarted`);
-any other holds the room's floor (`Floor.holdWhile`, `shown`). The host also
+any other holds the room's floor (`Floor.holdWhile`, `compacting`). The host also
 holds it, unshown, while it decides whether to compact, so a say made then
-waits without every settled turn flashing a compacting row. The shown hold is
-state of its own, `ChatViewState.holding`, sent to paired devices on
+waits without every settled turn flashing a compacting row. The compacting hold is
+state of its own, `ChatViewState.compacting`, sent to paired devices on
 `turnState`, never read
 off the status line, which a turn may say anything on; with no turn running the
 transcript ends in a `CompactingRow` while it is set. What is said meanwhile is
@@ -47,7 +47,7 @@ done, a `/command` among them in the order it was sent; a trigger or another
 chat's message waits for its own reply (`ChatRoom.sendAnswered`), not the next
 turn's. A background report waits for it too, rather than sit unseen in the
 schedule for a stop to drop. Edit, Regenerate and a failed reply's Retry are not
-offered meanwhile (`MessageActions.holding`), as while a turn runs: one would
+offered meanwhile (`MessageActions.busy`), as while a turn runs: one would
 wait behind the queued says and then be refused.
 A paired device's tap can still arrive, so `ChatRoom._mayRewrite` waits for
 `Floor.free` and refuses, with a line in the log, where a queued say went

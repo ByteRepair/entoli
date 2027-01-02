@@ -112,8 +112,8 @@ final class RoomView {
         : _state.copyWith(status: label),
   );
 
-  /// Whether the floor is held: see [ChatViewState.holding].
-  void held(bool on) => show(_state.copyWith(holding: on));
+  /// Whether a compaction holds the floor: see [ChatViewState.compacting].
+  void showCompacting(bool on) => show(_state.copyWith(compacting: on));
 
   static final _compactingLabel =
       englishWords.transcript.compactingTheConversation;

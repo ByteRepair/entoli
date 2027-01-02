@@ -1663,21 +1663,21 @@ void main() {
     );
   });
 
-  test("only a shown hold of the floor is published", () async {
+  test("only a compaction's hold of the floor is published", () async {
     final (room, host) = await openRoom();
     await waitFor(() => room.state.chat != null, what: "the room's load");
     final release = Completer<void>();
     final unshown = room.holdFloor(() => release.future);
     await pumpEventQueue();
-    expect(host.states.where((s) => s.holding), isEmpty);
+    expect(host.states.where((s) => s.compacting), isEmpty);
 
-    final shown = room.holdFloor(() => release.future, shown: true);
+    final shown = room.holdFloor(() => release.future, compacting: true);
     await pumpEventQueue();
-    expect(room.state.holding, isTrue);
+    expect(room.state.compacting, isTrue);
 
     release.complete();
     await Future.wait([unshown, shown]);
-    expect(room.state.holding, isFalse);
+    expect(room.state.compacting, isFalse);
   });
 
   group("answering again while the floor is held", () {

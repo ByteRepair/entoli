@@ -478,12 +478,12 @@ class ChatRoom {
   /// opened since the hold began is that one.
   Future<T> holdFloor<T>(
     Future<T> Function() work, {
-    bool shown = false,
+    bool compacting = false,
   }) async {
     final sitting = _floor.sitting;
     final opened = _background.opened;
     try {
-      return await _floor.holdWhile(work, shown: shown);
+      return await _floor.holdWhile(work, compacting: compacting);
     } finally {
       if (sitting.isStopped) {
         _background.waiveSince(opened);

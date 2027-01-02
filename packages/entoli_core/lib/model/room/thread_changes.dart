@@ -19,7 +19,7 @@ final class ThreadChanges {
   /// may be made now. Not during a compaction: its marker is worked out from
   /// the thread as it stood, and a paired device's tap can arrive meanwhile.
   Chat? get _changeable =>
-      _view.isRunning || _view.state.holding || _rewrites.inFlight
+      _view.isRunning || _view.state.compacting || _rewrites.inFlight
       ? null
       : _view.chat;
 

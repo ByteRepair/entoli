@@ -128,45 +128,42 @@ class RemoteTurnDriver implements RemoteTurns {
   }
 
   void _publish(String chatId, ChatViewState view) {
-    final approvals = [for (final list in view.approvals.values) ...list];
-    final asks = [for (final asked in view.questions.values) ...asked];
-    final subAgents = view.runningSubAgents.values.toList();
-    final steering = [
-      for (final say in view.steering)
-        SyncSteering(id: say.id, text: say.plainText),
-    ];
-    final calls = [
-      for (final job in view.runningJobs.values)
-        if (job.blocking) job.callId,
-    ];
-    final signature = [
-      view.isRunning,
-      view.holding,
-      view.status,
-      view.retry,
-      [for (final a in approvals) a.id],
-      [for (final a in asks) a.id],
-      [for (final a in subAgents) "${a.id}:${a.callId}:${a.background}"],
-      [for (final say in steering) "${say.id}:${say.text}"],
-      calls,
-    ].join("\u0000");
-    if (_published[chatId] == signature) return;
-    _published[chatId] = signature;
-    _hub.publishTurn(
-      chatId,
+    final turn = SyncTurnState(
+      chatId: chatId,
       running: view.isRunning,
-      holding: view.holding,
-      approvals: approvals,
+      compacting: view.compacting,
+      approvals: [for (final list in view.approvals.values) ...list],
       asks: [
-        for (final asked in asks)
-          SyncAsk(id: asked.id, argumentsJson: asked.argumentsJson),
+        for (final asked in view.questions.values)
+          for (final ask in asked)
+            SyncAsk(id: ask.id, argumentsJson: ask.argumentsJson),
       ],
       status: view.status,
       retry: view.retry,
-      subAgents: subAgents,
-      steering: steering,
-      calls: calls,
+      subAgents: view.runningSubAgents.values.toList(),
+      steering: [
+        for (final say in view.steering)
+          SyncSteering(id: say.id, text: say.plainText),
+      ],
+      calls: [
+        for (final job in view.runningJobs.values)
+          if (job.blocking) job.callId,
+      ],
     );
+    final signature = [
+      turn.running,
+      turn.compacting,
+      turn.status,
+      turn.retry,
+      [for (final a in turn.approvals) a.id],
+      [for (final a in turn.asks) a.id],
+      [for (final a in turn.subAgents) "${a.id}:${a.callId}:${a.background}"],
+      [for (final say in turn.steering) "${say.id}:${say.text}"],
+      turn.calls,
+    ].join("\u0000");
+    if (_published[chatId] == signature) return;
+    _published[chatId] = signature;
+    _hub.publishTurn(turn);
   }
 
   @override
