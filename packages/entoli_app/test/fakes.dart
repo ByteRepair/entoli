@@ -2819,16 +2819,17 @@ class FakeHostGuest extends HostCliGuest {
 
 /// A CLI's process as a test drives it: [say] prints a line, [complain] to
 /// error output, [exit] ends it, and what it was sent is [sent].
-class FakeCliProcess implements CliProcess {
+class FakeCliProcess extends CliProcess {
   FakeCliProcess(this.arguments);
 
   final List<String> arguments;
   final sent = <String>[];
-  final _out = StreamController<String>();
+  final _out = StreamController<List<int>>();
   final _err = StreamController<String>();
   final _exit = Completer<int>();
 
-  void say(String line) => _out.add(line);
+  /// One line printed, as the program prints it.
+  void say(String line) => _out.add(utf8.encode("$line\n"));
   void complain(String chunk) => _err.add(chunk);
 
   void exit(int code) {
@@ -2836,7 +2837,7 @@ class FakeCliProcess implements CliProcess {
   }
 
   @override
-  Stream<String> get lines => _out.stream;
+  Stream<List<int>> get bytes => _out.stream;
 
   @override
   Stream<String> get errors => _err.stream;

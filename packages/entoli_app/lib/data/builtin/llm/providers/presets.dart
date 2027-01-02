@@ -21,7 +21,6 @@ import "claude_cli.dart";
 import "cli.dart";
 import "codex_cli.dart";
 import "copilot_cli.dart";
-export "acp.dart";
 export "antigravity_cli.dart";
 export "claude_cli.dart";
 export "cli.dart";

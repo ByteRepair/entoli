@@ -134,7 +134,8 @@ read, so a consumer that stops on the reply does not take it down; one
 stopped part-way is closed. Parked sessions go after ten minutes or past
 four, and `close` takes every one down. What a session *is* belongs to the
 subclass, through `start`. Every program's session is a
-`CliProcessSession`: one process speaking JSON a line at a time, whose
+`CliProcessSession`: one process speaking JSON a line at a time (or in
+frames, where a session says `framed`), whose
 lifecycle — the exchange in progress, held calls against new input, the
 end, the exit and the close — is written once there; a subclass says what
 a line means and how input and results are written.

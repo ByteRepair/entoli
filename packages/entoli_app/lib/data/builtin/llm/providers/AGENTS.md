@@ -120,11 +120,55 @@ is the ChatGPT app's copy. The models offered are what a ChatGPT account
 was offered when this was written, and depend on the plan; the user adds
 any other as the provider's own.
 
-## Copilot CLI and Antigravity CLI
+## The sessions that take Entoli's tools over the bridge
 
-How both are driven over ACP, their sign-in, and each program's flags, home
-and release: `acp.md` — read it when changing `acp.dart`, `copilot_cli.dart`
-or `antigravity_cli.dart`.
+Copilot CLI and Antigravity CLI share `BridgeCliSession`
+(`bridge_session.dart`), on `CliProcessSession`: programs whose own tool loop
+is off, whose every tool call arrives as a `HeldToolCall` from `ToolBridge`,
+and whose reply ends at `LlmStop.toolUse` carrying those calls. What is shared
+is the call ids (`<program>_<tag>_<n>`), the reply a held call becomes, what
+the program says while the loop is busy with tools, and how a turn ends.
+
+## Copilot CLI
+
+`CopilotCliProvider`'s session is `copilot --headless --no-auto-update --stdio
+--no-auto-login`: Copilot's headless server, JSON-RPC 2.0 over stdio framed by
+a `Content-Length` header, which is what the SDKs driving Copilot speak
+(`copilot_rpc.dart`). A body ends with no newline, so the session reads bytes
+(`framed`) and `MessageFrames` cuts them at each header's length rather than
+at line ends. `connect` shakes hands on protocol 4 and one
+`session.create` holds the conversation: `systemMessage: {mode: "replace"}`
+puts Entoli's prompt in Copilot's place, `tools.excludedTools: ["builtin:*"]`
+takes its own tools away, `permissions: {mode: "allow-all"}` lets Entoli's be
+called without a prompt (the loop has its own approvals),
+`enableConfigDiscovery: false` keeps the folder's and the user's settings out,
+and `mcp.servers.entoli` is the bridge. Each turn sends `session.send` with the
+prompt, the reply streams as `session.event` notifications
+(`assistant.message_delta`, `assistant.reasoning_delta`, `assistant.usage`),
+and `session.idle` ends the turn — `aborted` being one that did not finish.
+`session.error` carries the runtime's own words, and `no_account` is said as
+the sign-in to refresh. `signedIn` runs a server for the question and asks
+`auth.getStatus`, there being no exit code that says it.
+
+## Antigravity CLI
+
+`AntigravityCliProvider`'s session is headless `agy --input-format stream-json
+--output-format stream-json --agent entoli --disable-slash-commands`, run in a
+folder of the session's own under `antigravity-cli/sessions/<id>/`.
+Antigravity has no flag for a system prompt or a tool set: its custom agent is
+a Markdown file, `.agents/agents/entoli.md`, whose front matter says
+`excludeDefaultComponents: true` (Antigravity's own prompt and tools gone, only
+the body sent as the system prompt), `tools: []`, `inheritMcp: false` and
+`mcpServers` with Entoli's bridge and each of its tools `eager: true`. Three
+Antigravity tools stay whatever the agent says — `manage_task`,
+`list_resources`, `read_resource` — no setting of its removing them. Each turn
+is `{"event":"user","message":{"content":…}}` on stdin, the reply streams as
+`step_update` `agent_response` deltas, and `result` ends the turn with its
+`usage` (and the whole `response` where nothing streamed): `SUCCESS`,
+`CANCELED`/`INTERRUPTED` unfinished, anything else the turn's failure. Sign-in
+is `agy login`, status `agy login --status` (exit 0 signed in), and its home
+stays the entry's own so the account does. The agent's input is text, so
+nothing is read as an image.
 
 ## What a test hands a session
 

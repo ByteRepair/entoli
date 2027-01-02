@@ -8,8 +8,10 @@ import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/agent/llm/llm_client.dart";
 import "package:entoli_app/data/builtin/llm/mcp_tool_bridge.dart";
 import "package:entoli_app/data/builtin/llm/providers/cli_sign_in.dart";
+import "package:entoli_app/data/builtin/llm/providers/copilot_rpc.dart";
 import "package:entoli_app/data/builtin/llm/providers/presets.dart";
 import "package:entoli_core/model/llm_provider.dart";
+import "package:entoli_core/model/provider_logo.dart";
 import "package:entoli_core/model/shell.dart" show guestHome, guestPath;
 import "package:entoli_core/model/model_registry.dart";
 import "package:entoli_core/model/provider_usage.dart";
@@ -143,14 +145,14 @@ Future<LlmCompletion> _call(
 
 /// `claude` as the session sees it: the lines it writes are [sent], and
 /// [reply] is what it would print back for one API message.
-class _FakeProcess implements CliProcess {
+class _FakeProcess extends CliProcess {
   _FakeProcess(this.arguments, this.workingDirectory, this.environment);
 
   final List<String> arguments;
   final String workingDirectory;
   final Map<String, String> environment;
 
-  final _stdout = StreamController<String>();
+  final _stdout = StreamController<List<int>>();
   final stderr = StreamController<String>();
   final _exit = Completer<int>();
   final _inputClosed = Completer<void>();
@@ -159,7 +161,7 @@ class _FakeProcess implements CliProcess {
   Future<void> get inputClosed => _inputClosed.future;
 
   @override
-  Stream<String> get lines => _stdout.stream;
+  Stream<List<int>> get bytes => _stdout.stream;
 
   @override
   Stream<String> get errors => stderr.stream;
@@ -167,8 +169,14 @@ class _FakeProcess implements CliProcess {
   /// What was written as it was, outside the JSON lines.
   final written = <String>[];
 
+  /// What was written as a `Content-Length` frame, in order.
+  final framed = _Inbox<Map<String, dynamic>>();
+
   @override
-  void write(String text) => written.add(text);
+  void write(String text) {
+    written.add(text);
+    MessageFrames(framed.add).add(utf8.encode(text));
+  }
 
   @override
   void writeLine(String line) =>
@@ -192,9 +200,20 @@ class _FakeProcess implements CliProcess {
   }
 
   /// One line printed as it is.
-  void say(Map<String, dynamic> line) => _stdout.add(jsonEncode(line));
+  void say(Map<String, dynamic> line) => says(jsonEncode(line));
 
-  void _event(Map<String, dynamic> event) => _stdout.add(
+  /// [text] printed as it is, one line.
+  void says(String text) => _stdout.add(utf8.encode("$text\n"));
+
+  /// One message printed `Content-Length`-framed, as Copilot's server writes
+  /// one: its headers, then the message with nothing after it.
+  void frame(Map<String, dynamic> message) =>
+      _stdout.add(utf8.encode(CopilotRpc.frame(message)));
+
+  /// [bytes] printed as they are, however they are cut up.
+  void emit(List<int> bytes) => _stdout.add(bytes);
+
+  void _event(Map<String, dynamic> event) => says(
     jsonEncode({
       "type": "stream_event",
       "event": event,
@@ -239,7 +258,7 @@ class _FakeProcess implements CliProcess {
     });
     _event({"type": "message_stop"});
     if (stop != "tool_use") {
-      _stdout.add(jsonEncode({"type": "result", "subtype": "success"}));
+      says(jsonEncode({"type": "result", "subtype": "success"}));
     }
   }
 }
@@ -288,6 +307,16 @@ class _FakeBridge implements ToolBridge {
     routes.failHeld();
     if (!_closed.isCompleted) _closed.complete();
   }
+}
+
+/// The bridge as a program's own config sees it: a URL and a bearer token.
+class _HttpBridge extends _FakeBridge {
+  @override
+  Map<String, dynamic> get config => const {
+    "type": "http",
+    "url": "http://bridge.test/mcp",
+    "headers": {"Authorization": "Bearer tok"},
+  };
 }
 
 /// What arrived, taken in order: [next] is the oldest not yet taken, or the
@@ -1069,399 +1098,6 @@ void main() {
     });
   });
 
-  group("an ACP session", () {
-    late Directory dir;
-    late _FakeLaunch launch;
-    late _FakeBridge bridge;
-    late AcpProvider provider;
-
-    setUp(() {
-      dir = Directory.systemTemp.createTempSync("acp-cli-");
-      CliProvider.cacheRoot = p.join(dir.path, "cache");
-      final exe = _executable(File(p.join(dir.path, "copilot"))..createSync());
-      launch = _FakeLaunch();
-      bridge = _FakeBridge();
-      provider = CopilotCliProvider.over(
-        LlmProviderConfig(
-          id: "g",
-          api: LlmApi.copilotCli,
-          baseUrl: "",
-          command: exe.path,
-        ),
-        guest: HostCliGuest(launch: launch.call),
-        bindBridge: bridge.bind,
-      );
-    });
-    tearDown(() {
-      CliProvider.cacheRoot = null;
-      dir.deleteSync(recursive: true);
-    });
-
-    const tool = LlmTool(name: "echo", description: "says it", schema: {});
-    const ask = _useEcho;
-
-    Future<LlmCompletion> step(LlmClient client, List<LlmMessage> messages) =>
-        _step(client, messages, model: "gpt-6-astra", tool: tool);
-
-    Future<Map<String, dynamic>> request(
-      _FakeProcess process,
-      String method,
-    ) async {
-      final sent = await process.sent.next;
-      expect(sent["method"], method);
-      expect(sent["jsonrpc"], "2.0");
-      return sent;
-    }
-
-    void answer(_FakeProcess process, Map<String, dynamic> to, Object result) =>
-        process.say({"jsonrpc": "2.0", "id": to["id"], "result": result});
-
-    /// The agent's capabilities, as a full one states them.
-    const capabilities = {
-      "agentCapabilities": {
-        "promptCapabilities": {"image": true},
-        "mcpCapabilities": {"http": true},
-        "sessionCapabilities": {"systemPrompt": <String, dynamic>{}},
-      },
-    };
-
-    /// The agent as far as an open session, offering [models] by config
-    /// option; hands back `session/new`'s params.
-    Future<(_FakeProcess, Map<String, dynamic>)> opened({
-      Map<String, dynamic> initialized = capabilities,
-      List<String> models = const ["gpt-6-astra", "claude-sonnet-4.5"],
-    }) async {
-      final process = await launch.started.next;
-      answer(process, await request(process, "initialize"), initialized);
-      final created = await request(process, "session/new");
-      answer(process, created, {
-        "sessionId": "s1",
-        "configOptions": [
-          {
-            "id": "model",
-            "category": "model",
-            "type": "select",
-            "currentValue": models.last,
-            "options": [
-              for (final m in models) {"value": m, "name": m},
-            ],
-          },
-        ],
-      });
-      return (process, created["params"] as Map<String, dynamic>);
-    }
-
-    void chunk(_FakeProcess process, String text) => process.say({
-      "jsonrpc": "2.0",
-      "method": "session/update",
-      "params": {
-        "sessionId": "s1",
-        "update": {
-          "sessionUpdate": "agent_message_chunk",
-          "content": {"type": "text", "text": text},
-        },
-      },
-    });
-
-    Future<Map<String, dynamic>?> call(int id, String text) =>
-        bridge.routes.answer({
-          "jsonrpc": "2.0",
-          "id": id,
-          "method": "tools/call",
-          "params": {
-            "name": "echo",
-            "arguments": {"text": text},
-          },
-        });
-
-    LlmMessage result(String id, String text) =>
-        LlmMessage(role: LlmRole.tool, toolCallId: id, text: text);
-
-    test("is started with its own tools denied and Entoli's allowed", () async {
-      final client = provider.client(null);
-      unawaited(
-        step(client, [_system, ask]).then<void>((_) {}, onError: (Object _) {}),
-      );
-      final process = await launch.started.next;
-      expect(
-        process.arguments,
-        containsAll([
-          "--acp",
-          "--stdio",
-          "--allow-tool=entoli",
-          "--deny-tool=shell",
-          "--deny-tool=write",
-          "--disable-builtin-mcps",
-          "--effort=low",
-        ]),
-      );
-      expect(process.environment["COPILOT_MODEL"], "gpt-6-astra");
-      expect(process.environment["COPILOT_HOME"], provider.dataDirectory);
-      client.close();
-    });
-
-    test(
-      "runs Entoli's tools over the bridge and carries on in one session",
-      () async {
-        final client = provider.client(null);
-        final firstStep = step(client, [_system, ask]);
-        final (process, created) = await opened();
-        expect(created["systemPrompt"], {
-          "mode": "append",
-          "content": [
-            {"type": "text", "text": "be brief"},
-          ],
-        });
-        expect((created["mcpServers"] as List).single, {
-          "type": "http",
-          "name": "entoli",
-          "url": null,
-          "headers": <Object>[],
-        });
-        final pick = await request(process, "session/set_config_option");
-        expect(pick["params"], {
-          "sessionId": "s1",
-          "configId": "model",
-          "value": "gpt-6-astra",
-        });
-        answer(process, pick, {"configOptions": <Object>[]});
-        final prompt = await request(process, "session/prompt");
-        expect(prompt["params"]["prompt"], [
-          {"type": "text", "text": "use echo"},
-        ]);
-
-        // Two calls made together are one reply.
-        chunk(process, "calling");
-        final one = call(1, "a");
-        final two = call(2, "b");
-        final calls = await firstStep;
-        expect(calls.stop, LlmStop.toolUse);
-        expect(calls.message.text, "calling");
-        expect(
-          [for (final c in calls.message.toolCalls) (c.name, c.argumentsJson)],
-          [("echo", '{"text":"a"}'), ("echo", '{"text":"b"}')],
-        );
-        final [first, second] = calls.message.toolCalls;
-        // Its own: a chat outlives its sessions, and the loop keys
-        // sub-agents and jobs by a call's id.
-        expect(first.id, matches(RegExp(r"^acp_[A-Za-z0-9_-]{8}_1$")));
-        expect(second.id, "${first.id.substring(0, 13)}2");
-
-        // Text read after its calls went out, as stdout and the bridge
-        // race, opens the next reply rather than straying the session.
-        chunk(process, "late. ");
-
-        // A permission for one of its own tools is refused.
-        process.say({
-          "jsonrpc": "2.0",
-          "id": 40,
-          "method": "session/request_permission",
-          "params": {
-            "sessionId": "s1",
-            "toolCall": {"toolCallId": "t"},
-            "options": [
-              {"optionId": "yes", "name": "Allow", "kind": "allow_once"},
-              {"optionId": "no", "name": "Reject", "kind": "reject_once"},
-            ],
-          },
-        });
-        final refused = await process.sent.next;
-        expect(refused["id"], 40);
-        expect(refused["result"], {
-          "outcome": {"outcome": "selected", "optionId": "no"},
-        });
-
-        // The next step's results answer the calls the agent waits on.
-        final secondStep = step(client, [
-          _system,
-          ask,
-          calls.message,
-          result(second.id, "two"),
-          result(first.id, "one"),
-        ]);
-        expect((await one)!["result"]["content"][0]["text"], "one");
-        expect((await two)!["result"]["content"][0]["text"], "two");
-        chunk(process, "echo said one and two");
-        process.say({
-          "jsonrpc": "2.0",
-          "method": "session/update",
-          "params": {
-            "sessionId": "s1",
-            "update": {
-              "sessionUpdate": "usage_update",
-              "used": 900,
-              "size": 128000,
-            },
-          },
-        });
-        answer(process, prompt, {"stopReason": "end_turn"});
-        final done = await secondStep;
-        expect(done.stop, LlmStop.answered);
-        expect(done.message.text, "late. echo said one and two");
-        expect(done.usage?.inputTokens, 900);
-
-        // The next user turn is the same session's next prompt.
-        const again = LlmMessage(role: LlmRole.user, text: "and now");
-        final third = step(client, [
-          _system,
-          ask,
-          calls.message,
-          result(second.id, "two"),
-          result(first.id, "one"),
-          done.message,
-          again,
-        ]);
-        final next = await request(process, "session/prompt");
-        expect(next["params"]["prompt"], [
-          {"type": "text", "text": "and now"},
-        ]);
-        chunk(process, "ok");
-        answer(process, next, {"stopReason": "end_turn"});
-        expect((await third).message.text, "ok");
-        expect(launch.calls, 1);
-        client.close();
-      },
-    );
-
-    test(
-      "an agent with no system prompt of its own is told it first",
-      () async {
-        final client = provider.client(null);
-        final reply = _call(client, [_system, _ask]);
-        final process = await launch.started.next;
-        answer(process, await request(process, "initialize"), {
-          "agentCapabilities": <String, dynamic>{},
-        });
-        final created = await request(process, "session/new");
-        expect(created["params"].containsKey("systemPrompt"), isFalse);
-        answer(process, created, {
-          "sessionId": "s1",
-          "models": {
-            "currentModelId": "m",
-            "availableModels": [
-              {"modelId": "m", "name": "M"},
-            ],
-          },
-        });
-        final prompt = await request(process, "session/prompt");
-        expect(prompt["params"]["prompt"], [
-          {"type": "text", "text": "<system>\nbe brief\n</system>"},
-          {"type": "text", "text": "hi"},
-        ]);
-        chunk(process, "hello");
-        answer(process, prompt, {"stopReason": "max_tokens"});
-        final done = await reply;
-        expect(done.stop, LlmStop.truncated);
-        expect(done.message.text, "hello");
-        client.close();
-      },
-    );
-
-    test("a model it does not offer fails the session, saying what it "
-        "does", () async {
-      final client = provider.client(null);
-      final reply = step(client, [_system, ask]);
-      await opened(models: const ["claude-sonnet-4.5"]);
-      await expectLater(
-        reply,
-        throwsA(
-          isA<LlmException>().having(
-            (e) => e.message,
-            "message",
-            allOf(contains("gpt-6-astra"), contains("claude-sonnet-4.5")),
-          ),
-        ),
-      );
-      client.close();
-    });
-
-    test("an agent that takes no MCP server over HTTP cannot run the "
-        "tools", () async {
-      final client = provider.client(null);
-      final reply = step(client, [_system, ask]);
-      final process = await launch.started.next;
-      answer(process, await request(process, "initialize"), {
-        "agentCapabilities": <String, dynamic>{},
-      });
-      await expectLater(reply, throwsA(isA<LlmException>()));
-      client.close();
-    });
-
-    test("is signed in where a session opens, and not where it is "
-        "refused for it", () async {
-      final asked = provider.signedIn();
-      var process = await launch.started.next;
-      answer(process, await request(process, "initialize"), capabilities);
-      final created = await request(process, "session/new");
-      expect(created["params"]["mcpServers"], isEmpty);
-      answer(process, created, {"sessionId": "s1"});
-      expect(await asked, isTrue);
-
-      final refused = provider.signedIn();
-      process = await launch.started.next;
-      answer(process, await request(process, "initialize"), capabilities);
-      final again = await request(process, "session/new");
-      process.say({
-        "jsonrpc": "2.0",
-        "id": again["id"],
-        "error": {"code": -32000, "message": "Authentication required"},
-      });
-      expect(await refused, isFalse);
-    });
-
-    test("Antigravity's permissions let Entoli's server through, kept "
-        "beside what its file already says", () async {
-      final agy = AntigravityCliProvider.over(
-        AntigravityCliProvider.preset.copyWith(id: "a"),
-        guest: HostCliGuest(launch: launch.call),
-      );
-      final file = File(
-        p.join(
-          agy.dataDirectory,
-          ".gemini",
-          "antigravity-cli",
-          "settings.json",
-        ),
-      )..createSync(recursive: true);
-      file.writeAsStringSync(
-        jsonEncode({
-          "theme": "dark",
-          "permissions": {
-            "allow": ["mcp(other/*)"],
-          },
-        }),
-      );
-      await agy.prepare();
-      await agy.prepare();
-      expect(jsonDecode(file.readAsStringSync()), {
-        "theme": "dark",
-        "toolPermission": "request-review",
-        "permissions": {
-          "allow": ["mcp(other/*)", "mcp(entoli/*)"],
-        },
-      });
-      expect(agy.environment["HOME"], agy.dataDirectory);
-      expect(
-        agy.acpArguments(
-          CliSessionSpec(model: "", system: "", tools: const []),
-        ),
-        ["acp"],
-      );
-    });
-
-    test("signs out by the protocol where the agent offers it", () async {
-      final out = provider.signOut();
-      final process = await launch.started.next;
-      answer(process, await request(process, "initialize"), {
-        "agentCapabilities": {
-          "auth": {"logout": <String, dynamic>{}},
-        },
-      });
-      answer(process, await request(process, "logout"), <String, dynamic>{});
-      await out;
-    });
-  });
-
   group("the provider", () {
     test("is read from an entry by its API, whatever else it says", () {
       final provider = providerOf(
@@ -1909,6 +1545,784 @@ void main() {
     });
   });
 
+  group("Copilot CLI", () {
+    late Directory dir;
+    late _FakeLaunch launch;
+    late _HttpBridge bridge;
+    late CopilotCliProvider provider;
+
+    setUp(() {
+      dir = Directory.systemTemp.createTempSync("copilot-cli-");
+      CliProvider.cacheRoot = p.join(dir.path, "cache");
+      final exe = _executable(File(p.join(dir.path, "copilot"))..createSync());
+      launch = _FakeLaunch();
+      bridge = _HttpBridge();
+      provider = CopilotCliProvider.over(
+        LlmProviderConfig(
+          id: "c",
+          api: LlmApi.copilotCli,
+          baseUrl: "",
+          command: exe.path,
+        ),
+        guest: HostCliGuest(launch: launch.call),
+        bindBridge: bridge.bind,
+      );
+    });
+
+    tearDown(() {
+      CliProvider.cacheRoot = null;
+      dir.deleteSync(recursive: true);
+    });
+
+    const tool = LlmTool(name: "echo", description: "says it", schema: {});
+    const ask = _useEcho;
+
+    Future<LlmCompletion> step(LlmClient client, List<LlmMessage> messages) =>
+        _step(client, messages, model: "gpt-6-astra", tool: tool);
+
+    LlmMessage result(String id, String text) =>
+        LlmMessage(role: LlmRole.tool, toolCallId: id, text: text);
+
+    /// The next request the session framed, asked for [method].
+    Future<Map<String, dynamic>> request(
+      _FakeProcess process,
+      String method,
+    ) async {
+      final sent = await process.framed.next;
+      expect(sent["jsonrpc"], "2.0");
+      expect(sent["method"], method);
+      return sent;
+    }
+
+    void answer(_FakeProcess process, Map<String, dynamic> to, Object result) =>
+        process.frame({"jsonrpc": "2.0", "id": to["id"], "result": result});
+
+    /// One `session.event` notification.
+    void event(_FakeProcess process, String type, Map<String, dynamic> data) =>
+        process.frame({
+          "jsonrpc": "2.0",
+          "method": "session.event",
+          "params": {
+            "sessionId": "s1",
+            "event": {"type": type, "data": data},
+          },
+        });
+
+    /// A server: `connect` and `session.create` answered and the first turn's
+    /// prompt taken. Hands back the process, what `session.create` was told,
+    /// and the step waiting on the reply.
+    Future<(_FakeProcess, Map<String, dynamic>, Future<LlmCompletion>)> opened(
+      LlmClient client,
+      List<LlmMessage> messages, {
+      String prompt = "use echo",
+    }) async {
+      final pending = step(client, messages);
+      final process = await launch.started.next;
+      answer(process, await request(process, "connect"), {
+        "ok": true,
+        "protocolVersion": 4,
+        "version": "1.0.129",
+      });
+      final created = await request(process, "session.create");
+      answer(process, created, {"sessionId": "s1"});
+      final send = await request(process, "session.send");
+      final params = send["params"] as Map<String, dynamic>;
+      expect(params["sessionId"], "s1");
+      expect(params["prompt"], prompt);
+      return (process, created["params"] as Map<String, dynamic>, pending);
+    }
+
+    Future<Map<String, dynamic>?> held(int id, String text) =>
+        bridge.routes.answer({
+          "jsonrpc": "2.0",
+          "id": id,
+          "method": "tools/call",
+          "params": {
+            "name": "echo",
+            "arguments": {"text": text},
+          },
+        });
+
+    test("is its own provider, signed in by what its server says", () async {
+      expect(CopilotCliProvider.preset.name, "Copilot CLI");
+      expect(provider.logo, ProviderLogo.copilot);
+      expect(provider.maker, "GitHub");
+      expect(provider.planName, "GitHub Copilot");
+      expect(provider.serviceName, "GitHub Copilot");
+      expect(provider.defaultCommand, "copilot");
+      expect(provider.signInArguments, ["login", "--web-flow"]);
+      expect(provider.signOutArguments, ["logout"]);
+      expect(provider.statusArguments, isEmpty);
+      expect(provider.inherits("COPILOT_MODEL", const {}), isFalse);
+      expect(provider.inherits("GH_TOKEN", const {}), isFalse);
+      expect(provider.inherits("GITHUB_TOKEN", const {}), isFalse);
+      expect(provider.inherits("PATH", const {}), isTrue);
+      expect(provider.homeEnvironment("/h"), {"COPILOT_HOME": "/h"});
+      expect(provider.knownModels.map((m) => m.id), contains("gpt-6-astra"));
+
+      final asked = provider.signedIn();
+      var process = await launch.started.next;
+      expect(process.arguments, [
+        "--headless",
+        "--no-auto-update",
+        "--stdio",
+        "--no-auto-login",
+      ]);
+      expect(process.environment["COPILOT_HOME"], provider.dataDirectory);
+      answer(process, await request(process, "connect"), {
+        "protocolVersion": 4,
+      });
+      answer(process, await request(process, "auth.getStatus"), {
+        "isAuthenticated": true,
+      });
+      expect(await asked, isTrue);
+
+      final refused = provider.signedIn();
+      process = await launch.started.next;
+      answer(process, await request(process, "connect"), {
+        "protocolVersion": 4,
+      });
+      answer(process, await request(process, "auth.getStatus"), {
+        "isAuthenticated": false,
+      });
+      expect(await refused, isFalse);
+    });
+
+    test("runs a turn on Entoli's prompt with its own tools off, and resumes "
+        "the session for the next", () async {
+      final client = provider.client(null);
+      final (first, create, firstStep) = await opened(client, [_system, ask]);
+      expect(
+        first.arguments,
+        containsAll([
+          "--headless",
+          "--no-auto-update",
+          "--stdio",
+          "--no-auto-login",
+        ]),
+      );
+      expect(first.environment["COPILOT_HOME"], provider.dataDirectory);
+      expect(first.workingDirectory, provider.workPath);
+
+      expect(create["workingDirectory"], provider.workPath);
+      expect(create["model"], "gpt-6-astra");
+      expect(create["inference"], {"reasoningEffort": "low"});
+      expect(create["systemMessage"], {
+        "mode": "replace",
+        "content": "be brief",
+      });
+      expect(create["tools"], {
+        "excludedTools": ["builtin:*"],
+      });
+      expect(create["permissions"], {"mode": "allow-all"});
+      expect(create["enableConfigDiscovery"], isFalse);
+      expect(create["events"], {
+        "streaming": true,
+        "includeSubAgentStreamingEvents": false,
+      });
+      final mcp = create["mcp"] as Map<String, dynamic>;
+      expect(mcp["envValueMode"], "direct");
+      expect(mcp["servers"], {
+        "entoli": {
+          "type": "http",
+          "url": "http://bridge.test/mcp",
+          "headers": {"Authorization": "Bearer tok"},
+          "tools": ["*"],
+          "deferTools": "never",
+        },
+      });
+
+      event(first, "assistant.message_delta", {
+        "deltaContent": "calling",
+        "messageId": "m1",
+      });
+      event(first, "assistant.reasoning_delta", {
+        "deltaContent": "thinking",
+        "messageId": "m1",
+      });
+      event(first, "assistant.usage", {
+        "inputTokens": 10,
+        "outputTokens": 2,
+        "cacheReadTokens": 3,
+      });
+      final call1 = held(1, "a");
+      final calls = await firstStep;
+      expect(calls.stop, LlmStop.toolUse);
+      expect(calls.message.text, "calling");
+      expect(calls.message.reasoning, "thinking");
+      expect(calls.usage?.inputTokens, 10);
+      expect(calls.usage?.outputTokens, 2);
+      expect(calls.usage?.cacheReadTokens, 3);
+      final call = calls.message.toolCalls.single;
+      expect(call.name, "echo");
+      expect(call.argumentsJson, '{"text":"a"}');
+      expect(call.id, matches(RegExp(r"^copilot_[A-Za-z0-9_-]{8}_1$")));
+
+      final secondStep = step(client, [
+        _system,
+        ask,
+        calls.message,
+        result(call.id, "one"),
+      ]);
+      expect((await call1)!["result"]["content"][0]["text"], "one");
+      event(first, "assistant.message_delta", {
+        "deltaContent": "echo said one",
+        "messageId": "m2",
+      });
+      event(first, "session.idle", const {});
+      final done = await secondStep;
+      expect(done.stop, LlmStop.answered);
+      expect(done.message.text, "echo said one");
+
+      const again = LlmMessage(role: LlmRole.user, text: "again");
+      final thirdStep = step(client, [
+        _system,
+        ask,
+        calls.message,
+        result(call.id, "one"),
+        done.message,
+        again,
+      ]);
+      final send = await request(first, "session.send");
+      final params = send["params"] as Map<String, dynamic>;
+      expect(params["sessionId"], "s1");
+      expect(params["prompt"], "again");
+      event(first, "assistant.message_delta", {
+        "deltaContent": "ok",
+        "messageId": "m3",
+      });
+      event(first, "session.idle", const {});
+      expect((await thirdStep).message.text, "ok");
+      expect(launch.calls, 1);
+
+      client.close();
+      expect((await first.framed.next)["method"], "session.shutdown");
+      await bridge.closed;
+    });
+
+    test("a fresh session is told the past as a transcript", () async {
+      final client = provider.client(null);
+      const earlier = LlmMessage(role: LlmRole.assistant, text: "earlier work");
+      const next = LlmMessage(role: LlmRole.user, text: "now");
+      final pending = step(client, [_system, ask, earlier, next]);
+      final process = await launch.started.next;
+      answer(process, await request(process, "connect"), {
+        "protocolVersion": 4,
+      });
+      answer(process, await request(process, "session.create"), {
+        "sessionId": "s1",
+      });
+      final send = await request(process, "session.send");
+      final prompt =
+          (send["params"] as Map<String, dynamic>)["prompt"] as String;
+      expect(prompt, contains("<conversation>"));
+      expect(prompt, contains("Assistant: earlier work"));
+      expect(prompt, endsWith("now"));
+      event(process, "session.idle", const {});
+      await pending;
+      client.close();
+    });
+
+    test("a message that did not stream is said whole, and an aborted turn is "
+        "not finished", () async {
+      final client = provider.client(null);
+      final (first, _, pending) = await opened(client, [_system, ask]);
+      event(first, "assistant.message", {
+        "content": "the whole of it",
+        "messageId": "m1",
+      });
+      event(first, "session.idle", {"aborted": true});
+      final done = await pending;
+      expect(done.stop, LlmStop.unfinished);
+      expect(done.message.text, "the whole of it");
+      client.close();
+      await bridge.closed;
+    });
+
+    test("a session error is the turn's failure, and no account names the "
+        "sign-in", () async {
+      final client = provider.client(null);
+      final (first, _, pending) = await opened(client, [_system, ask]);
+      event(first, "session.error", {
+        "errorCode": "no_account",
+        "errorType": "authentication",
+        "message": "No account",
+      });
+      await expectLater(
+        pending,
+        throwsA(
+          isA<LlmException>().having(
+            (e) => e.message,
+            "message",
+            contains("not signed in"),
+          ),
+        ),
+      );
+      client.close();
+
+      final other = provider.client(null);
+      final (second, _, refused) = await opened(other, [_system, ask]);
+      event(second, "session.error", {
+        "errorType": "rate_limit",
+        "message": "rate limited",
+      });
+      await expectLater(
+        refused,
+        throwsA(
+          isA<LlmException>().having(
+            (e) => e.message,
+            "message",
+            contains("rate limited"),
+          ),
+        ),
+      );
+      other.close();
+    });
+
+    test("a process that exits before the turn ends says so", () async {
+      final client = provider.client(null);
+      final (first, _, pending) = await opened(client, [_system, ask]);
+      first.stderr.add("boom");
+      await first.stderr.close();
+      first.exit(1);
+      await expectLater(
+        pending,
+        throwsA(
+          isA<LlmException>().having(
+            (e) => e.message,
+            "message",
+            allOf(contains("exited (1)"), contains("boom")),
+          ),
+        ),
+      );
+      client.close();
+    });
+
+    test("signs out by its own logout, and says what outlives it", () async {
+      final out = provider.signOut();
+      var process = await launch.started.next;
+      expect(process.arguments, ["logout"]);
+      process.exit(0);
+      process = await launch.started.next;
+      answer(process, await request(process, "connect"), {
+        "protocolVersion": 4,
+      });
+      answer(process, await request(process, "auth.getStatus"), {
+        "isAuthenticated": false,
+      });
+      await out;
+
+      final kept = File(p.join(provider.dataDirectory, "kept.txt"))
+        ..createSync(recursive: true);
+      final stuck = provider.signOut();
+      process = await launch.started.next;
+      process.exit(0);
+      for (final _ in [1, 2]) {
+        process = await launch.started.next;
+        answer(process, await request(process, "connect"), {
+          "protocolVersion": 4,
+        });
+        answer(process, await request(process, "auth.getStatus"), {
+          "isAuthenticated": true,
+        });
+      }
+      await expectLater(
+        stuck,
+        throwsA(
+          isA<LlmException>().having(
+            (e) => e.message,
+            "message",
+            contains("credential store"),
+          ),
+        ),
+      );
+      expect(kept.existsSync(), isFalse);
+    });
+
+    test("cuts the messages out of the bytes, however they arrive", () async {
+      final client = provider.client(null);
+      final (first, _, pending) = await opened(client, [_system, ask]);
+      final delta = utf8.encode(
+        CopilotRpc.frame({
+          "jsonrpc": "2.0",
+          "method": "session.event",
+          "params": {
+            "sessionId": "s1",
+            "event": {
+              "type": "assistant.message_delta",
+              "data": {"deltaContent": "héllo", "messageId": "m1"},
+            },
+          },
+        }),
+      );
+      final idle = utf8.encode(
+        CopilotRpc.frame({
+          "jsonrpc": "2.0",
+          "method": "session.event",
+          "params": {
+            "sessionId": "s1",
+            "event": {"type": "session.idle", "data": <String, dynamic>{}},
+          },
+        }),
+      );
+      // A frame whose body has a character of more than one byte, cut inside
+      // that character, and the next message in the same chunk as the rest.
+      final at = delta.indexOf(0xc3);
+      expect(at, isPositive);
+      first.emit(delta.sublist(0, at + 1));
+      await pumpEventQueue();
+      first.emit([...delta.sublist(at + 1), ...idle]);
+      final done = await pending;
+      expect(done.message.text, "héllo");
+      expect(done.stop, LlmStop.answered);
+      client.close();
+    });
+
+    test("writes a message framed by its bytes, not its characters", () async {
+      final client = provider.client(null);
+      final (first, _, pending) = await opened(client, [
+        _system,
+        const LlmMessage(role: LlmRole.user, text: "héllo"),
+      ], prompt: "héllo");
+      final frame = first.written.last;
+      final body = frame.substring(frame.indexOf("\r\n\r\n") + 4);
+      final params =
+          (jsonDecode(body) as Map<String, dynamic>)["params"]
+              as Map<String, dynamic>;
+      expect(params["prompt"], "héllo");
+      expect(
+        frame,
+        startsWith("Content-Length: ${utf8.encode(body).length}\r\n"),
+      );
+      expect(utf8.encode(body).length, greaterThan(body.length));
+      event(first, "session.idle", const {});
+      await pending;
+      client.close();
+    });
+  });
+
+  group("Antigravity CLI", () {
+    late Directory dir;
+    late _FakeLaunch launch;
+    late _HttpBridge bridge;
+    late AntigravityCliProvider provider;
+
+    setUp(() {
+      dir = Directory.systemTemp.createTempSync("agy-cli-");
+      CliProvider.cacheRoot = p.join(dir.path, "cache");
+      final exe = _executable(File(p.join(dir.path, "agy"))..createSync());
+      launch = _FakeLaunch();
+      bridge = _HttpBridge();
+      provider = AntigravityCliProvider.over(
+        LlmProviderConfig(
+          id: "a",
+          api: LlmApi.antigravityCli,
+          baseUrl: "",
+          command: exe.path,
+        ),
+        guest: HostCliGuest(launch: launch.call),
+        bindBridge: bridge.bind,
+      );
+    });
+
+    tearDown(() {
+      CliProvider.cacheRoot = null;
+      dir.deleteSync(recursive: true);
+    });
+
+    const tool = LlmTool(name: "echo", description: "says it", schema: {});
+    const ask = _useEcho;
+
+    Future<LlmCompletion> step(LlmClient client, List<LlmMessage> messages) =>
+        _step(client, messages, model: "gemini-4-neon-high", tool: tool);
+
+    LlmMessage result(String id, String text) =>
+        LlmMessage(role: LlmRole.tool, toolCallId: id, text: text);
+
+    String flag(List<String> arguments, String name) =>
+        arguments[arguments.indexOf(name) + 1];
+
+    /// The turn's user line, as it arrived on stdin.
+    Future<String> prompt(_FakeProcess process) async {
+      final sent = await process.sent.next;
+      expect(sent["event"], "user");
+      return sent["message"]["content"] as String;
+    }
+
+    Future<Map<String, dynamic>?> held(int id, String text) =>
+        bridge.routes.answer({
+          "jsonrpc": "2.0",
+          "id": id,
+          "method": "tools/call",
+          "params": {
+            "name": "echo",
+            "arguments": {"text": text},
+          },
+        });
+
+    test("is its own provider, signed in by its login status", () async {
+      expect(AntigravityCliProvider.preset.name, "Antigravity CLI");
+      expect(provider.logo, ProviderLogo.antigravity);
+      expect(provider.maker, "Google");
+      expect(provider.planName, "Google AI");
+      expect(provider.serviceName, "Google AI");
+      expect(provider.defaultCommand, "agy");
+      expect(provider.signInArguments, ["login"]);
+      expect(provider.statusArguments, ["login", "--status"]);
+      expect(provider.signOutArguments, ["logout"]);
+      expect(provider.homeEnvironment("/h"), {
+        "HOME": "/h",
+        "USERPROFILE": "/h",
+      });
+      expect(
+        provider.knownModels.map((m) => m.id),
+        contains("gemini-4-neon-high"),
+      );
+
+      final asked = provider.signedIn();
+      var process = await launch.started.next;
+      expect(process.arguments, ["login", "--status"]);
+      expect(process.environment["HOME"], provider.dataDirectory);
+      process.exit(0);
+      expect(await asked, isTrue);
+
+      final refused = provider.signedIn();
+      process = await launch.started.next;
+      process.exit(1);
+      expect(await refused, isFalse);
+
+      final out = provider.signOut();
+      process = await launch.started.next;
+      expect(process.arguments, ["logout"]);
+      process.exit(0);
+      process = await launch.started.next;
+      expect(process.arguments, ["login", "--status"]);
+      process.exit(1);
+      await out;
+
+      // A logout the program did not carry out leaves the sign-in in the
+      // entry's folder, which goes instead; what outlives that is said.
+      final kept = File(p.join(provider.dataDirectory, "kept.txt"))
+        ..createSync(recursive: true);
+      final stuck = provider.signOut();
+      process = await launch.started.next;
+      process.exit(1);
+      for (final _ in [1, 2]) {
+        process = await launch.started.next;
+        process.exit(0);
+      }
+      await expectLater(
+        stuck,
+        throwsA(
+          isA<LlmException>().having(
+            (e) => e.message,
+            "message",
+            contains("keyring"),
+          ),
+        ),
+      );
+      expect(kept.existsSync(), isFalse);
+    });
+
+    test("writes its own agent and runs a turn over the bridge, resuming for "
+        "the next", () async {
+      final client = provider.client(null);
+      final firstStep = step(client, [_system, ask]);
+      final first = await launch.started.next;
+
+      // Its own folder: the session's agent is there and the process runs
+      // in it, while the account stays the entry's own.
+      final workspace = first.workingDirectory;
+      expect(workspace, startsWith(p.join(provider.workRoot.path, "sessions")));
+      expect(workspace, isNot(provider.workPath));
+      expect(first.environment["HOME"], provider.dataDirectory);
+      expect(first.environment["USERPROFILE"], provider.dataDirectory);
+
+      final agent = File(
+        p.join(workspace, ".agents", "agents", "entoli.md"),
+      ).readAsStringSync();
+      expect(agent, contains("excludeDefaultComponents: true"));
+      expect(agent, contains("tools: []"));
+      expect(agent, contains("inheritMcp: false"));
+      expect(agent, contains("- name: entoli"));
+      expect(agent, contains('serverUrl: "http://bridge.test/mcp"'));
+      expect(agent, contains('"Authorization": "Bearer tok"'));
+      expect(agent, contains('"echo": { eager: true }'));
+      expect(agent, endsWith("---\nbe brief\n"));
+
+      expect(
+        first.arguments,
+        containsAll([
+          "--input-format",
+          "stream-json",
+          "--output-format",
+          "stream-json",
+          "--agent",
+          "entoli",
+          "--disable-slash-commands",
+          "--model",
+          "gemini-4-neon-high",
+          "--effort",
+          "low",
+        ]),
+      );
+      final settings =
+          jsonDecode(flag(first.arguments, "--settings"))
+              as Map<String, dynamic>;
+      expect(settings["trustedWorkspaces"], [workspace]);
+      expect(settings["toolPermission"], "request-review");
+      expect(settings["permissions"]["allow"], ["mcp(entoli/*)"]);
+      expect(settings["permissions"]["deny"], contains("command(*)"));
+
+      expect(await prompt(first), "use echo");
+      first.say({"event": "init", "tools": []});
+      first.say({
+        "event": "step_update",
+        "step_update": {"step_type": "agent_response", "text_delta": "hi"},
+      });
+      first.say({
+        "event": "step_update",
+        "step_update": {"step_type": "agent_response", "text_delta": " there"},
+      });
+      final call1 = held(1, "a");
+      final calls = await firstStep;
+      expect(calls.stop, LlmStop.toolUse);
+      expect(calls.message.text, "hi there");
+      final call = calls.message.toolCalls.single;
+      expect(call.name, "echo");
+      expect(call.argumentsJson, '{"text":"a"}');
+      expect(call.id, matches(RegExp(r"^agy_[A-Za-z0-9_-]{8}_1$")));
+
+      final secondStep = step(client, [
+        _system,
+        ask,
+        calls.message,
+        result(call.id, "one"),
+      ]);
+      expect((await call1)!["result"]["content"][0]["text"], "one");
+      first.say({
+        "event": "step_update",
+        "step_update": {
+          "step_type": "agent_response",
+          "text_delta": "echo said one",
+        },
+      });
+      first.say({
+        "event": "result",
+        "result": {
+          "status": "SUCCESS",
+          "response": "echo said one",
+          "usage": {
+            "input_tokens": 10,
+            "output_tokens": 2,
+            "cache_read_tokens": 3,
+            "thinking_tokens": 1,
+          },
+        },
+      });
+      final done = await secondStep;
+      expect(done.stop, LlmStop.answered);
+      expect(done.message.text, "echo said one");
+      expect(done.usage?.inputTokens, 10);
+      expect(done.usage?.outputTokens, 2);
+      expect(done.usage?.cacheReadTokens, 3);
+
+      const again = LlmMessage(role: LlmRole.user, text: "again");
+      final thirdStep = step(client, [
+        _system,
+        ask,
+        calls.message,
+        result(call.id, "one"),
+        done.message,
+        again,
+      ]);
+      expect(await prompt(first), "again");
+      first.say({
+        "event": "result",
+        "result": {"status": "SUCCESS", "response": "ok"},
+      });
+      expect((await thirdStep).message.text, "ok");
+      expect(launch.calls, 1);
+
+      client.close();
+      await bridge.closed;
+      expect(Directory(workspace).existsSync(), isFalse);
+    });
+
+    test("a fresh session is told the past as a transcript", () async {
+      final client = provider.client(null);
+      const earlier = LlmMessage(role: LlmRole.assistant, text: "earlier work");
+      const next = LlmMessage(role: LlmRole.user, text: "now");
+      final pending = step(client, [_system, ask, earlier, next]);
+      final process = await launch.started.next;
+      final said = await prompt(process);
+      expect(said, contains("<conversation>"));
+      expect(said, contains("Assistant: earlier work"));
+      expect(said, endsWith("now"));
+      process.say({
+        "event": "result",
+        "result": {"status": "SUCCESS", "response": "ok"},
+      });
+      expect((await pending).stop, LlmStop.answered);
+      client.close();
+    });
+
+    test("a failed result is the turn's failure, and a cancelled one is not "
+        "finished", () async {
+      final client = provider.client(null);
+      final failing = step(client, [_system, ask]);
+      var process = await launch.started.next;
+      await prompt(process);
+      process.say({
+        "event": "result",
+        "result": {"status": "ERROR", "response": "rate limited"},
+      });
+      await expectLater(
+        failing,
+        throwsA(
+          isA<LlmException>().having(
+            (e) => e.message,
+            "message",
+            contains("rate limited"),
+          ),
+        ),
+      );
+      client.close();
+
+      final other = provider.client(null);
+      final cancelled = step(other, [_system, ask]);
+      process = await launch.started.next;
+      await prompt(process);
+      process.say({
+        "event": "result",
+        "result": {"status": "CANCELED"},
+      });
+      expect((await cancelled).stop, LlmStop.unfinished);
+      other.close();
+    });
+
+    test("a process that exits before its result says so", () async {
+      final client = provider.client(null);
+      final pending = step(client, [_system, ask]);
+      final process = await launch.started.next;
+      process.stderr.add("boom");
+      await process.stderr.close();
+      process.exit(1);
+      await expectLater(
+        pending,
+        throwsA(
+          isA<LlmException>().having(
+            (e) => e.message,
+            "message",
+            allOf(contains("exited (1)"), contains("boom")),
+          ),
+        ),
+      );
+      client.close();
+      await bridge.closed;
+    });
+  });
+
   group("a sign-in", () {
     /// [cli] launching [process] for its sign-in, on a terminal and only
     /// there, and [status] for its status check, which exits [signedIn] 0
@@ -1954,15 +2368,13 @@ void main() {
     test("finds the page in a line it prints, and ends signed in", () async {
       final (:cli, :login) = signingIn(signedIn: true);
       final signIn = await CliSignIn.start(cli);
-      login._stdout.add(
-        "Starting local login server on http://localhost:1455.",
-      );
-      login._stdout.add(
+      login.says("Starting local login server on http://localhost:1455.");
+      login.says(
         "If your browser did not open, navigate to this URL to authenticate:",
       );
       // On a terminal: coloured, wrapped as a hyperlink, ended by a
       // carriage return.
-      login._stdout.add(
+      login.says(
         "\x1b]8;;https://auth.openai.com/oauth/authorize?x=1\x07"
         "\x1b[94mhttps://auth.openai.com/oauth/authorize?x=1\x1b[0m"
         "\x1b]8;;\x07\r",
@@ -1991,7 +2403,7 @@ void main() {
           "If the browser didn't open, visit: $printed",
         ];
         for (final line in openedFirst ? lines : lines.reversed) {
-          login._stdout.add(line);
+          login.says(line);
         }
         await pumpEventQueue();
         expect(signIn.page.value, (url: Uri.parse(opened), asked: true));
