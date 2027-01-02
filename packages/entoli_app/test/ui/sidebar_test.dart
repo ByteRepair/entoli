@@ -422,9 +422,14 @@ void main() {
         ),
         findsOneWidget,
       );
+      final globe = find.descendant(
+        of: indicator,
+        matching: find.byIcon(Icons.public),
+      );
+      expect(globe, findsOneWidget);
       expect(
-        find.descendant(of: indicator, matching: find.byIcon(Icons.public)),
-        findsOneWidget,
+        tester.widget<Icon>(globe).color,
+        MorningEdition.light.scheme.onSurfaceVariant,
       );
     });
 

@@ -37,7 +37,7 @@ class SidebarChatIndicator extends StatelessWidget {
     }
     if (meta.browser) {
       return _Working(
-        child: Icon(Icons.public, size: 8, color: scheme.primary),
+        child: Icon(Icons.public, size: 8, color: scheme.onSurfaceVariant),
       );
     }
     if (meta.running) {
