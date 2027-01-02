@@ -38,7 +38,10 @@ this turn's calls wrote, so a one-line question is not sent back to a job an
 earlier reply left. Once, because the loop keeps a budget per tool
 (`stopNudges`: the list's one) inside its own, so a stop after the reminder is
 taken as meant. The reminder names the ways out — drop a task, clear the list,
-or say which are left and why — and the description asks for the same. It is
+or say which are left and why — and the description asks for the same. It
+opens by putting the user's words first: a model read a bare "carry on" as a
+go-ahead over the user's own "one at a time" and worked through fourteen tasks
+it was asked to take singly. It is
 the model's own report and nothing checks it; the reminder and the open tasks
 still on screen are what keep it honest.
 

@@ -117,6 +117,19 @@ Some prose, with a list that is not the plan:
       expect(document.mark(1, PlanTaskStatus.pending)?.text, plan);
     });
 
+    test("a bare bullet gains a marker and stays a task", () {
+      final marked = PlanDocument(
+        "- one\n* two\n",
+      ).mark(1, PlanTaskStatus.inProgress)!;
+      expect(marked.text, "- [~] one\n* two\n");
+      final both = marked.mark(2, PlanTaskStatus.done)!;
+      expect(both.text, "- [~] one\n* [x] two\n");
+      expect(both.tasks.map((t) => t.status), [
+        PlanTaskStatus.inProgress,
+        PlanTaskStatus.done,
+      ]);
+    });
+
     test("null where the plan has no such task", () {
       expect(document.mark(4, PlanTaskStatus.done), isNull);
       expect(PlanDocument.empty.mark(1, PlanTaskStatus.done), isNull);

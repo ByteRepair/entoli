@@ -105,4 +105,15 @@ void main() {
       allOf(isNot(contains("first")), contains("- second")),
     );
   });
+
+  test("both put the user's words before carrying on", () {
+    const reminder = TodoReminder(_open);
+    for (final text in [reminder.atOpening, reminder.atStop]) {
+      final body = systemNotificationBody(text);
+      expect(
+        body.indexOf("user's own words come before"),
+        allOf(isNonNegative, lessThan(body.indexOf("carry on"))),
+      );
+    }
+  });
 }

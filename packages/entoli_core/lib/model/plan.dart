@@ -527,7 +527,7 @@ class PlanDocument {
       };
       lines[i] = _markerOnly.hasMatch(lines[i])
           ? lines[i].replaceFirst(_markerOnly, marker)
-          : lines[i].replaceFirst(_bulletHead, "\$1$marker ");
+          : lines[i].replaceFirstMapped(_bulletHead, (m) => "${m[1]}$marker ");
       return PlanDocument(lines.join("\n"));
     }
     return null;
