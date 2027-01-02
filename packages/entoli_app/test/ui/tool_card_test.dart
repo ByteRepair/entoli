@@ -1,3 +1,5 @@
+import "dart:typed_data";
+
 import "package:entoli_core/model/cards/agenda.dart";
 import "package:entoli_core/model/cards/countdown.dart";
 import "package:entoli_core/model/cards/forecast.dart";
@@ -14,8 +16,11 @@ import "package:entoli_core/view/chat/cards/card_frame.dart";
 import "package:entoli_core/view/chat/cards/card_node_view.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
+import "package:flutter_riverpod/misc.dart" show ProviderListenable;
 import "package:flutter_svg/flutter_svg.dart";
 import "package:flutter_test/flutter_test.dart";
+
+import "../fakes.dart" show onePixelPng;
 
 void main() {
   final forecast = Forecast(
@@ -260,10 +265,46 @@ void main() {
       expect(find.byType(SvgPicture), findsOneWidget);
     });
 
+    group("draws an img", () {
+      const layout =
+          '<card><img src="{pic}" alt="A cat"/><text>Cat</text></card>';
+      ToolCard pictured(Map<String, String> images) => ToolCard(
+        kind: "skill.pets.show",
+        data: const {"pic": "cat.png"},
+        layout: layout,
+        images: images,
+      );
+
+      testWidgets("from the chat's attachments", (tester) async {
+        await draw(
+          tester,
+          pictured(const {"cat.png": "r1-cat.png"}),
+          host: _ResourceHost({"r1-cat.png": onePixelPng}),
+        );
+        await tester.pump();
+
+        expect(find.bySemanticsLabel("A cat"), findsOneWidget);
+        expect(find.byType(Image), findsOneWidget);
+        expect(find.text("Cat"), findsOneWidget);
+      });
+
+      testWidgets("as nothing where the attachment is gone", (tester) async {
+        await draw(
+          tester,
+          pictured(const {"cat.png": "r1-cat.png"}),
+          host: _ResourceHost({}),
+        );
+        await tester.pump();
+
+        expect(find.byType(Image), findsNothing);
+        expect(find.text("Cat"), findsOneWidget);
+      });
+    });
+
     testWidgets("whose layout does not parse leaves the label alone", (
       tester,
     ) async {
-      await draw(tester, skillCard("<card><img/></card>", {}));
+      await draw(tester, skillCard("<card><video/></card>", {}));
 
       expect(find.text("the label"), findsOneWidget);
       expect(find.byType(CardFrame), findsNothing);
@@ -507,6 +548,22 @@ class _SetupHost implements TranscriptHost {
 
   @override
   Future<void> signInMcp(String chatId, McpSetup setup) async => signedIn++;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError();
+}
+
+/// The chat's host as far as a card's images ask it.
+class _ResourceHost implements TranscriptHost {
+  _ResourceHost(this.resources);
+
+  final Map<String, Uint8List> resources;
+
+  @override
+  ProviderListenable<AsyncValue<Uint8List?>> resource(
+    String chatId,
+    String resource,
+  ) => Provider((_) => AsyncData(resources[resource]));
 
   @override
   dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError();
