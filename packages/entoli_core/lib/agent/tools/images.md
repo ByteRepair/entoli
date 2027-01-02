@@ -26,7 +26,10 @@ Either way the bytes go to the chat's `resources/` and an `ImageEvent` records a
 
 **`references` are images to edit or draw after**: paths the way `read` takes
 them, held to where the media tools read (`unreachable`), PNG, JPEG or WebP by
-magic number, 15 MB each for Gemini's 20 MB of inline base64. gpt-image gets
+magic number, at most 16 (gpt-image's edits) and 15 MB together, sized before
+they are read, for Gemini's 20 MB of inline base64. A `references` that is not
+a list of paths is refused rather than dropped, and the call's label names the
+paths, since their bytes leave the device. gpt-image gets
 them through `images/edits` as `image[]` files, typed, since it refuses
 octet-stream; DALL·E refuses them before anything is sent; the chat route
 carries them as `image_url` parts and Gemini as `inlineData`. Whether a chat

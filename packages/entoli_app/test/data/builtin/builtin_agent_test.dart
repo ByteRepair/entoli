@@ -1485,7 +1485,7 @@ void main() {
       /// Runs one `image_generation` call with [references], the workspace
       /// seeded by [seed]; answers the call's result and what the model got.
       Future<(ToolResult, List<LlmAttachment>?)> generate(
-        List<String> references, {
+        Object references, {
         void Function(String workspace)? seed,
       }) async {
         List<LlmAttachment>? got;
@@ -1532,18 +1532,49 @@ void main() {
         ("missing", "gone.png", "File not found: gone.png"),
         ("not an image", "notes.txt", "notes.txt is not a PNG"),
         ("outside the workspaces", "/etc/hosts", "outside the workspaces"),
+        ("a folder", "pics", "pics is a folder"),
       ]) {
         test("$name fails the call before the image model", () async {
           final (result, got) = await generate(
             [path],
-            seed: (ws) =>
-                File(p.join(ws, "notes.txt")).writeAsStringSync("hello"),
+            seed: (ws) {
+              File(p.join(ws, "notes.txt")).writeAsStringSync("hello");
+              Directory(p.join(ws, "pics")).createSync();
+            },
           );
           expect(result.returnCode, isNot(0));
           expect(result.exceptionInfo, contains(reason));
           expect(got, isNull);
         });
       }
+
+      test("not given as a list is refused, not dropped", () async {
+        final (result, got) = await generate("cat.png");
+        expect(result.returnCode, isNot(0));
+        expect(got, isNull);
+      });
+
+      test("more than gpt-image takes are refused", () async {
+        final (result, got) = await generate([
+          for (var i = 0; i < 17; i++) "cat$i.png",
+        ]);
+        expect(result.returnCode, isNot(0));
+        expect(got, isNull);
+      });
+
+      test("over the budget together fail the call", () async {
+        final big = Uint8List(8 * 1000 * 1000)..setRange(0, png.length, png);
+        final (result, got) = await generate(
+          ["a.png", "b.png"],
+          seed: (ws) {
+            File(p.join(ws, "a.png")).writeAsBytesSync(big);
+            File(p.join(ws, "b.png")).writeAsBytesSync(big);
+          },
+        );
+        expect(result.returnCode, isNot(0));
+        expect(result.exceptionInfo, contains("b.png"));
+        expect(got, isNull);
+      });
     });
 
     test("an image the chat model answers with is recorded too", () async {
