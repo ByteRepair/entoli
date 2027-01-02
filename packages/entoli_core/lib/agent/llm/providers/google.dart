@@ -16,8 +16,8 @@ class GoogleProvider extends OpenAiCompatibleProvider {
     // Gemini's OpenAI-compatible surface, not its native one.
     baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
     apiKeyEnv: "GEMINI_API_KEY",
-    // Lite for both: the free tier refuses Flash.
-    defaultModelId: "gemini-flash-lite-latest",
+    // Both on the free tier, which refuses Flash.
+    defaultModelId: "gemini-helium",
     defaultLightModelId: "gemini-flash-lite-latest",
   );
 
