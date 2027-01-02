@@ -473,17 +473,23 @@ class ChatRoom {
 
   /// [Floor.holdWhile]: what is said while [work] runs is queued in view. Then
   /// the wake a report waited with meanwhile, unless the room was stopped
-  /// while it held: no wake talks over a stop.
+  /// while it held: no wake talks over a stop. A turn the release seats reads
+  /// the reports instead. No turn opens while the floor is held, so one
+  /// opened since the hold began is that one.
   Future<T> holdFloor<T>(
     Future<T> Function() work, {
     bool shown = false,
   }) async {
     final sitting = _floor.sitting;
+    final opened = _background.opened;
     try {
       return await _floor.holdWhile(work, shown: shown);
     } finally {
-      if (sitting.isStopped) _background.waive();
-      _background.wakeIfQuiet();
+      if (sitting.isStopped) {
+        _background.waiveSince(opened);
+      } else {
+        _background.wakeIfQuiet();
+      }
     }
   }
 

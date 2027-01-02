@@ -46,7 +46,7 @@ class Transcript {
   /// rows as a [CompactingRow]; [view] is the room's state, none for a
   /// transcript read with no room.
   factory Transcript.of(String chatId, Chat chat, {ChatViewState? view}) {
-    final running = view?.isRunning ?? false;
+    final room = view ?? ChatViewState();
     final rows = <TranscriptRow>[];
     var on = false;
     final byBoundary = {for (final c in chat.compactions) c.upToMessageId: c};
@@ -101,7 +101,7 @@ class Transcript {
         }
       }
     }
-    if (view?.compactFailure case final failure?) {
+    if (room.compactFailure case final failure?) {
       rows.add(
         CompactionFailedRow(
           failure.reason,
@@ -109,13 +109,13 @@ class Transcript {
             // A running turn is not asked to compact: Retry comes back with
             // the turn's end, as a reply's does.
             CompactionFailed() =>
-              view!.busy ? null : (handOff) => handOff.retryCompaction(chatId),
+              room.busy ? null : (handOff) => handOff.retryCompaction(chatId),
             CompactionRefused() => null,
           },
         ),
       );
     }
-    if ((view?.holding ?? false) && !running) {
+    if (room.holding && !room.isRunning) {
       rows.add(const CompactingRow());
     }
     return Transcript(chatId, rows);
@@ -500,7 +500,7 @@ class MessageActions {
     required this.driver,
     required this.running,
     required this.last,
-    this.holding = false,
+    required this.busy,
     this.threads,
     this.suggested,
     this.conversation = const [],
@@ -511,7 +511,7 @@ class MessageActions {
     : driver = null,
       running = false,
       last = false,
-      holding = false,
+      busy = false,
       threads = null,
       suggested = null,
       conversation = const [];
@@ -521,9 +521,10 @@ class MessageActions {
   final bool running;
   final bool last;
 
-  /// The floor is held: a turn opened now would wait behind it and the says
-  /// queued meanwhile, so nothing rewrites the thread either.
-  final bool holding;
+  /// [ChatViewState.busy]: a turn opened now would wait behind what runs or
+  /// holds the floor and the says queued meanwhile, so nothing rewrites the
+  /// thread either.
+  final bool busy;
 
   /// The threads written where this message is, oldest first and including
   /// it; null where nothing was branched here.
@@ -539,7 +540,7 @@ class MessageActions {
 
   /// While a turn runs or the floor is held, the controller refuses every
   /// edit.
-  bool get _mutable => driver != null && !running && !holding;
+  bool get _mutable => driver != null && !busy;
 
   int get threadCount => threads?.length ?? 1;
   int get thread => threads?.indexOf(message.id) ?? 0;
@@ -631,7 +632,7 @@ class MessageActions {
     message: row.message,
     driver: driver,
     running: view.isRunning,
-    holding: view.holding,
+    busy: view.busy,
     last: row.last,
     threads: driver == null ? null : view.chat?.branches[row.message.id],
     suggested: switch (view.chat) {

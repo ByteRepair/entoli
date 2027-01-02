@@ -73,20 +73,25 @@ final class Background {
   var _stopping = 0;
   var _opened = 0;
 
-  /// The room was stopped: what is unheard now wakes nobody.
-  void waive() => _waived.addAll(_inbox.unheard);
+  /// How many turns have opened: [waiveSince] is given it from before a stop.
+  int get opened => _opened;
+
+  /// The room was stopped: what is unheard now wakes nobody, unless a turn
+  /// opened since [opened] was read, which reads it.
+  void waiveSince(int opened) {
+    if (_opened == opened) _waived.addAll(_inbox.unheard);
+  }
 
   /// Runs a stop's [windDown] with no wake meanwhile, then waives what is
-  /// unheard, a report landing as the turns wound down too, unless a turn
-  /// opened since, which reads it.
+  /// unheard, a report landing as the turns wound down too.
   Future<void> stopWhile(Future<void> Function() windDown) async {
-    final opened = _opened;
+    final since = _opened;
     _stopping++;
     try {
       await windDown();
     } finally {
       _stopping--;
-      if (_opened == opened) waive();
+      waiveSince(since);
     }
   }
 

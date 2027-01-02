@@ -1606,6 +1606,29 @@ void main() {
       },
     );
 
+    test("posted after a stop, while the floor stays held, wakes after a turn "
+        "its release seats", () async {
+      final (room, host) = await openRoom();
+      await room.send("look for the parser");
+      await waitFor(() => host.settled == 1, what: "the settle");
+      final inbox = app.backend.inboxOf(room.conversation);
+      final release = Completer<void>();
+      final held = room.holdFloor(() => release.future);
+
+      await room.abort();
+      inbox.post(report());
+      await room.send("go on");
+      await pumpEventQueue();
+      release.complete();
+      await held;
+
+      // That turn never reads its notes, so the report wakes after it.
+      await waitFor(() => app.backend.prompts.length == 3, what: "the wake");
+      expect(app.backend.prompts[1].prompt.plainText, "go on");
+      expect(app.backend.prompts.last.prompt.plainText, contains("found"));
+      await waitFor(() => !room.state.isRunning, what: "the woken turn");
+    });
+
     test(
       "during a turn that is stopped stays unheard, until the next",
       () async {

@@ -179,6 +179,7 @@ void main() {
         message: answer,
         driver: controller,
         running: false,
+        busy: false,
         last: false,
         suggested: SuggestedReplies.of(chat, answer.id),
         conversation: chat.messages,
