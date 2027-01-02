@@ -99,7 +99,7 @@ outside the drawing, and a field whose value is a `url(…)` is left empty.
 
 An `<img>` draws a PNG, GIF, JPEG or WebP, scaled down to the card's width.
 Its `src` is a file in the skill, relative to the card's file, or a field
-naming a file in the workspace:
+naming a file in the workspace. A plain `src` is only ever the skill's:
 
 ```xml
 <img src="pictures/logo.png" alt="Logo"/>

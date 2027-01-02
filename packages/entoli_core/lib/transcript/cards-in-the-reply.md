@@ -63,7 +63,8 @@ ships or a skill's, which carries the layout it is drawn from.
   `src` to its resource. The bytes stay out of `conv.jsonl` so the log stays
   small, and out of the message's `FilePart`s because the model never reads a
   card. Being attachments, they sync, back up and share with the chat and
-  take its limits; there is no size constant of their own. The view reads
+  take its limits; there is no size constant of their own. A fork copies
+  them with the `FilePart`s (`ChatRepository.forkInto`). The view reads
   them through `TranscriptHost.resource` (`ChatCardImages`,
   `view/chat/cards/card_images.dart`) and decodes at the card's width, so a
   large picture costs the card's size in memory. A skill's page draws from
