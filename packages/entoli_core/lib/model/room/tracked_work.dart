@@ -4,6 +4,7 @@ import "package:flutter/foundation.dart" show protected;
 
 import "../chat_log.dart";
 import "../models.dart";
+import "../wired_skill.dart";
 import "../work.dart";
 import "room_command.dart";
 import "room_log.dart";
@@ -82,9 +83,19 @@ abstract class TrackedWork<
   });
 
   /// Writes the row a command that changed nothing leaves, saying what [work]
-  /// as it stands found.
+  /// as it stands found, after [after] or the last message.
   @protected
-  Future<void> writeAnswered(S? work);
+  Future<void> writeAnswered(S? work, {String? after});
+
+  /// Whether a goal or plan command waits its turn: the two kinds hand over
+  /// to each other, so one sent now goes behind it either way.
+  @protected
+  bool workWaits() => view.state.queued.any(
+    (say) => switch (wiredSkillFromText(say.plainText)) {
+      (skill: WiredSkill.goal || WiredSkill.plan, arguments: _) => true,
+      _ => false,
+    },
+  );
 
   /// The clear mark this work leaves after [after] — what its clear command
   /// records, with [reason] in place of the command's — or null where no work
@@ -106,10 +117,13 @@ abstract class TrackedWork<
   }
 
   /// What the user's command at [arguments] does: the command itself says.
+  /// Behind a command still waiting its turn, every one waits too, so they
+  /// apply in the order sent.
   @override
   Future<void> sent(String arguments) async {
     final command = commandOf(arguments);
     final work = current;
+    if (workWaits()) return say(command.text);
     switch (command.onWork(work)) {
       case WorkAnswers():
         await answer(command.text, work);
@@ -120,17 +134,32 @@ abstract class TrackedWork<
     }
   }
 
-  /// A command that opens a turn writes its mark once the prompt is on the
-  /// log, so the row stands after what the user said.
+  /// Decided again against the work as it stands when the turn opens, the
+  /// command having waited: one that starts work writes its mark after the
+  /// prompt and goes to the model; one that no longer does is the turn.
   @override
   bool opened(Turn turn, Message prompt, String arguments) {
-    if (commandOf(arguments).onWork(current) case WorkStarts(
-      :final change,
-      :final entry,
-    )) {
-      unawaited(write(change, entry, after: prompt.id));
+    final work = current;
+    switch (commandOf(arguments).onWork(work)) {
+      case WorkStarts(:final change, :final entry):
+        unawaited(write(change, entry, after: prompt.id));
+        return false;
+      case WorkMoves(:final change, :final entry):
+        unawaited(
+          turn.runInstead(() async {
+            await write(change, entry, after: prompt.id);
+            return null;
+          }),
+        );
+      case WorkAnswers():
+        unawaited(
+          turn.runInstead(() async {
+            await writeAnswered(work, after: prompt.id);
+            return null;
+          }),
+        );
     }
-    return false;
+    return true;
   }
 
   /// Writes [change] with [entry] after [after], or after the last message

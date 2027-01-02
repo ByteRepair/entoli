@@ -98,6 +98,7 @@ final class Compactions implements RoomCommand {
         case Compacted(:final marker):
           await _rewrites.make(
             (repo) => repo.appendCompaction(_conversation, marker),
+            keepsLanded: true,
           );
           _view.compactionFailed(null);
           return null;

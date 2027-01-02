@@ -33,6 +33,10 @@ abstract interface class HostedChat implements TurnDriver {
   /// The text of the newest message: the reply, while one turn runs.
   String get replyText;
 
+  /// Completes once no compaction holds what is said, and what waited for
+  /// it has had its turn opened.
+  Future<void> get floorFree;
+
   /// Stop every turn so that it can be carried on later, as the app going
   /// away stops them. [abort] is the user's stop.
   Future<void> interrupt();

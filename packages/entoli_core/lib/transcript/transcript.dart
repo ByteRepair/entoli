@@ -113,7 +113,9 @@ class Transcript {
             // A running turn is not asked to compact: Retry comes back with
             // the turn's end, as a reply's does.
             CompactionFailed() =>
-              running ? null : (handOff) => handOff.retryCompaction(chatId),
+              running || compacting
+                  ? null
+                  : (handOff) => handOff.retryCompaction(chatId),
             CompactionRefused() => null,
           },
         ),

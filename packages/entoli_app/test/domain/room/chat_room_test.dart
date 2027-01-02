@@ -1579,6 +1579,7 @@ void main() {
 
       expect(app.backend.prompts, hasLength(1));
       expect(inbox.unheard, [posted], reason: "left for the next turn");
+      expect(room.owesAWake, isFalse, reason: "the stop waived it");
     });
   });
 

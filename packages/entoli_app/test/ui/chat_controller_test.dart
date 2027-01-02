@@ -3163,6 +3163,35 @@ void main() {
       },
     );
 
+    test("a clear sent behind a queued goal waits for it, and wins", () async {
+      final (id, controller) = await openChat();
+      // No Done until pushed: the default one ends the turn under the hold.
+      app.backend.scriptedRounds = [const []];
+      final hold = app.backend.hold = Completer<void>();
+      await controller.send("hold the room");
+      await waitFor(
+        () => app.container.read(chatDataViewProvider(id)).isRunning,
+        what: "the turn",
+      );
+      await controller.send("/goal ship it");
+      await controller.send("/goal clear");
+      expect(goalOn(id), isNull);
+
+      app.backend.hold = null;
+      app.backend.push(const DoneEvent());
+      hold.complete();
+      await waitFor(
+        () => app.backend.prompts.length >= 2,
+        what: "the queued goal",
+      );
+      await waitIdle(id);
+      expect(goalOn(id), isNull);
+      expect((await app.repo.openChat(id)).goals.map((g) => g.change), [
+        GoalChange.set,
+        GoalChange.cleared,
+      ]);
+    });
+
     test("resume runs the paused goal again and carries on", () async {
       final (id, controller) = await openChat();
       await controller.send("/goal ship it");

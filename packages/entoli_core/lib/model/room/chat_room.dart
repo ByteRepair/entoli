@@ -235,7 +235,7 @@ class ChatRoom {
   String get replyText => state.chat?.messages.lastOrNull?.plainText ?? "";
 
   /// A report waits to wake the agent: the room has to stay open to hear it.
-  bool get owesAWake => _background.owesAWake;
+  bool get owesAWake => !_wakeWaived && _background.owesAWake;
 
   /// See [VoiceExchanges.isHolding].
   bool get holdsExchanges => _exchanges.isHolding;
@@ -431,6 +431,7 @@ class ChatRoom {
   /// behind it went first — a paired device's tap, made before it saw either.
   Future<bool> _mayRewrite(String verb) async {
     await _floor.free;
+    if (_disposed) return false;
     if (!_view.isRunning) return true;
     logFailure("chat", "$verb refused in $conversation: a turn is running");
     return false;
@@ -459,9 +460,20 @@ class ChatRoom {
     try {
       return await _floor.holdWhile(work);
     } finally {
-      if (!sitting.isStopped) _background.wakeIfQuiet();
+      if (sitting.isStopped) {
+        _wakeWaived = true;
+      } else {
+        _background.wakeIfQuiet();
+      }
     }
   }
+
+  /// A stop waived the wake a report waited with: the report stays unheard,
+  /// for the next turn's notes, and no longer keeps the room open.
+  var _wakeWaived = false;
+
+  /// Completes once nothing holds the floor; see [Floor.free].
+  Future<void> get floorFree => _floor.free;
 
   // Stopping.
 
@@ -638,6 +650,7 @@ class ChatRoom {
       answers: opening.say.id,
       generation: generation,
     );
+    _wakeWaived = false;
     _view.show(
       state.copyWith(
         chat: opening.chat,

@@ -16,20 +16,21 @@ final class Rewrites {
 
   /// Makes [change] and shows the conversation it leaves; [movesEnd] where
   /// that may end on another reply: what was said of the last end goes.
+  /// [keepsLanded] where the floor is held meanwhile, so what lands goes on
+  /// the end of the log as of the screen, and is kept if the read missed it.
   Future<void> make(
     Future<Chat> Function(ChatRepository repo) change, {
     bool movesEnd = false,
+    bool keepsLanded = false,
   }) async {
     _inFlight++;
-    final before = {...?_view.chat?.messages.map((m) => m.id)};
+    final before = _view.chat?.messages.length ?? 0;
     try {
       final now = await change(_repo);
       if (_view.isClosed) return;
-      // What landed while the log was read back may be missing from it: a
-      // say held behind a compaction is written meanwhile.
-      final fresh = [
-        ...?_view.chat?.messages.where((m) => !before.contains(m.id)),
-      ];
+      final fresh = keepsLanded
+          ? [...?_view.chat?.messages.skip(before)]
+          : const <Message>[];
       final read = fresh.isEmpty
           ? const <String>{}
           : now.messages.map((m) => m.id).toSet();

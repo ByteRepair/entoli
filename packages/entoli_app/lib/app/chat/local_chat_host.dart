@@ -96,7 +96,7 @@ class LocalChatHost implements HostedChat, RoomHost {
 
   @override
   void settledDone() {
-    unawaited(_compactWith(_maybeAutoCompact));
+    unawaited(_compactWith(_maybeAutoCompact, holdFirst: true));
     unawaited(_maybeSuggestReplies());
   }
 
@@ -109,6 +109,9 @@ class LocalChatHost implements HostedChat, RoomHost {
 
   @override
   String get replyText => _room.replyText;
+
+  @override
+  Future<void> get floorFree => _room.floorFree;
 
   /// See [ChatRoom.ask]: what a sub-session is told by the chat that
   /// started it. Queued behind any compaction, as a send is.
@@ -285,10 +288,9 @@ class LocalChatHost implements HostedChat, RoomHost {
 
   /// Runs [compact] through the [_TurnGate], logging what it throws: a turn
   /// waits on an automatic compaction, and a tap must not fail for one. The
-  /// room holds what is said once a compaction starts; [holdFirst] where one
-  /// is expected, so a say made while it is decided, or while the one ahead
-  /// ends, is not sent against the old window. A settle holds nothing until
-  /// it decides: most settle without compacting.
+  /// room holds what is said once a compaction starts; [holdFirst] holds it
+  /// while one is decided too, or while the one ahead ends, so a say made
+  /// meanwhile is not sent against the old window and does not skip it.
   Future<void> _compactWith(
     Future<void> Function() compact, {
     bool holdFirst = false,

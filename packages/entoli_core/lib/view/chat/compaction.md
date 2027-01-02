@@ -37,7 +37,8 @@ the status row says "Compacting the conversation" as `/compact`'s does: every
 compaction passes `Compactions._compact`, which sets it (`RoomView.compacting`),
 and with no turn to carry it the transcript ends in a `CompactingRow`. What is
 said meanwhile is held by the room (`Floor.holdWhile`, taken in `_compact`, and
-up front by the host after a model switch): on the log and in the tray at once,
+up front by the host after a model switch, after a settle and on a retry, so a
+say sent while it decides still waits): on the log and in the tray at once,
 its turn opening once the compaction is done, a `/command` among them in the
 order it was sent. A background report waits for it too, rather than sit
 unseen in the schedule for a stop to drop. Edit, Regenerate and a failed
@@ -45,7 +46,8 @@ reply's Retry are not offered meanwhile (`MessageActions.compacting`), as
 while a turn runs: one would wait behind the queued says and then be refused.
 A paired device's tap can still arrive, so `ChatRoom._mayRewrite` waits for
 `Floor.free` and refuses, with a line in the log, where a queued say went
-first. Started under it, the turn would send the session sized against the old
+first. A thread's step and delete, the Continue bar and a failed compaction's
+Retry are held back the same way. Started under it, the turn would send the session sized against the old
 window, and to a CLI program that is one stdin line.
 
 **A compaction that does not land is drawn too**, because failing without a

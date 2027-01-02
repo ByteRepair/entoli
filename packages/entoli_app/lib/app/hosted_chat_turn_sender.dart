@@ -36,6 +36,8 @@ class HostedChatTurnSender implements TurnSender {
       final running = hosted.turnDone;
       if (running != null) await running;
       await hosted.send(prompt);
+      // Said during a compaction, the say waits on the log for it to end.
+      await hosted.floorFree;
       final outcome = TurnOutcome.of(await hosted.turnDone);
       return (outcome: outcome, snippet: hosted.replyText);
     } finally {
