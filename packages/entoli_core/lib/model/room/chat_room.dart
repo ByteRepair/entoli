@@ -264,8 +264,9 @@ class ChatRoom {
   }) => _send(text, attachments: attachments, queue: queue, spoken: spoken);
 
   /// [send] [text], and the wait for the answer to the say it made, once the
-  /// room has it. Null for a command, which makes no say of its own to
-  /// answer: then this completes once nothing holds the floor, so a turn it
+  /// room has it; as with [ask], the first turn to end answers it. Null for a
+  /// command, which makes no say of its own to answer, and where nothing was
+  /// said: then this completes once nothing holds the floor, so a turn it
   /// queued behind a compaction has opened.
   Future<Future<Answer>?> sendAnswered(String text) async {
     Future<Answer>? answer;
@@ -292,7 +293,8 @@ class ChatRoom {
     final prompt = await _repo.serverPrompts.sentBy(text, project: project);
     final files = await _repo.saveAttachments(chatId, attachments);
     final chat = state.chat;
-    if (chat == null) return;
+    // Disposed meanwhile: nothing would answer a wait [composed] makes.
+    if (chat == null || _disposed) return;
     final say = _compose(
       chat,
       text,
@@ -470,11 +472,17 @@ class ChatRoom {
   Future<void> retryCompact() => _compactions.retry();
 
   /// [Floor.holdWhile]: what is said while [work] runs is queued in view. Then
-  /// the wake a report waited with meanwhile; a stop has waived it.
-  Future<T> holdFloor<T>(Future<T> Function() work) async {
+  /// the wake a report waited with meanwhile, unless the room was stopped
+  /// while it held: no wake talks over a stop.
+  Future<T> holdFloor<T>(
+    Future<T> Function() work, {
+    bool shown = false,
+  }) async {
+    final sitting = _floor.sitting;
     try {
-      return await _floor.holdWhile(work);
+      return await _floor.holdWhile(work, shown: shown);
     } finally {
+      if (sitting.isStopped) _background.waive();
       _background.wakeIfQuiet();
     }
   }
@@ -520,7 +528,7 @@ class ChatRoom {
     // With no turn too: one just off the table may be about to hand off.
     _floor.stop(how);
     Future<void> cancel() => _repo.abort(conversation);
-    try {
+    await _background.stopWhile(() async {
       if (turns.isEmpty) return;
       try {
         await (how == Stop.interrupt
@@ -530,11 +538,7 @@ class ChatRoom {
         // Where the cancel threw too, or the turns stay seated.
         await Future.wait([for (final turn in turns) turn.finish()]);
       }
-    } finally {
-      // Once the turns are over, so a report landing as they wound down is
-      // waived too.
-      _background.waive();
-    }
+    });
   }
 
   // What a turn waits on.

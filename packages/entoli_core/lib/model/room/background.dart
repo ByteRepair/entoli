@@ -70,13 +70,32 @@ final class Background {
   /// Reports a stop left unheard: no wake talks over a stop, so they wait for
   /// the next turn's notes and no longer keep the room open.
   final _waived = <BackgroundReport>{};
+  var _stopping = 0;
+  var _opened = 0;
 
   /// The room was stopped: what is unheard now wakes nobody.
   void waive() => _waived.addAll(_inbox.unheard);
 
+  /// Runs a stop's [windDown] with no wake meanwhile, then waives what is
+  /// unheard, a report landing as the turns wound down too, unless a turn
+  /// opened since, which reads it.
+  Future<void> stopWhile(Future<void> Function() windDown) async {
+    final opened = _opened;
+    _stopping++;
+    try {
+      await windDown();
+    } finally {
+      _stopping--;
+      if (_opened == opened) waive();
+    }
+  }
+
   /// A turn opened and reads what is unheard at its next call; what it never
   /// reads may wake the room once it ends.
-  void turnOpened() => _waived.clear();
+  void turnOpened() {
+    _opened++;
+    _waived.clear();
+  }
 
   void list() {
     if (_view.isClosed) return;
@@ -98,7 +117,7 @@ final class Background {
   /// Wake the agent for the first report it has not heard, now the room is
   /// quiet; the rest wait for the end of that turn.
   void wakeIfQuiet() {
-    if (_view.isRunning || _held() || _view.isClosed) return;
+    if (_view.isRunning || _held() || _stopping > 0 || _view.isClosed) return;
     final report = _nextWake;
     if (report == null) return;
     _inbox.told(report);

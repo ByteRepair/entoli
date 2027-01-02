@@ -35,8 +35,11 @@ leaves the same trace with no turn around it: unawaited after a settled turn,
 and when the chat's model changes to one with a smaller window. Every
 compaction passes `Compactions._compact`: `/compact`'s runs in its turn, whose
 spinner row says "Compacting the conversation" (`RoomView.compactingStarted`);
-any other holds the room's floor (`Floor.holdWhile`). The hold is state of its
-own, `ChatViewState.holding`, sent to paired devices on `turnState`, never read
+any other holds the room's floor (`Floor.holdWhile`, `shown`). The host also
+holds it, unshown, while it decides whether to compact, so a say made then
+waits without every settled turn flashing a compacting row. The shown hold is
+state of its own, `ChatViewState.holding`, sent to paired devices on
+`turnState`, never read
 off the status line, which a turn may say anything on; with no turn running the
 transcript ends in a `CompactingRow` while it is set. What is said meanwhile is
 on the log and in the tray at once, its turn opening once the compaction is

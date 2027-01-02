@@ -51,7 +51,9 @@ the object its own card acts through.
 **A held floor rides on the turn state too** (`holding`), so a mirror draws a
 compaction with no turn running as the home device does, rather than read it
 off the status line, which a turn may say anything on. It is a field an older
-build ignores and a missing one reads as false, so it left the protocol alone.
+build ignores and a missing one reads as false, so no version bump; the cost is
+that a mirror on an older build draws an automatic compaction as an idle chat,
+since the home device no longer puts it on the status line.
 
 `RemoteTurnDriver` is the home end, read once in `main` for its effect the way
 `TurnKeepAlive` is. It holds one `LocalChatHost` open per **watched** chat,

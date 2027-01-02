@@ -1583,6 +1583,30 @@ void main() {
     });
 
     test(
+      "posted after a stop, while the floor stays held, stays unheard",
+      () async {
+        final (room, host) = await openRoom();
+        await room.send("look for the parser");
+        await waitFor(() => host.settled == 1, what: "the settle");
+        final inbox = app.backend.inboxOf(room.conversation);
+        final release = Completer<void>();
+        final held = room.holdFloor(() => release.future);
+
+        await room.abort();
+        final posted = report();
+        inbox.post(posted);
+        await pumpEventQueue();
+        release.complete();
+        await held;
+        await pumpEventQueue();
+
+        expect(app.backend.prompts, hasLength(1));
+        expect(inbox.unheard, [posted], reason: "left for the next turn");
+        expect(room.owesAWake, isFalse, reason: "the stop waived it");
+      },
+    );
+
+    test(
       "during a turn that is stopped stays unheard, until the next",
       () async {
         final (room, _) = await openRoom();
@@ -1614,6 +1638,23 @@ void main() {
         await waitFor(() => !room.state.isRunning, what: "the woken turn");
       },
     );
+  });
+
+  test("only a shown hold of the floor is published", () async {
+    final (room, host) = await openRoom();
+    await waitFor(() => room.state.chat != null, what: "the room's load");
+    final release = Completer<void>();
+    final unshown = room.holdFloor(() => release.future);
+    await pumpEventQueue();
+    expect(host.states.where((s) => s.holding), isEmpty);
+
+    final shown = room.holdFloor(() => release.future, shown: true);
+    await pumpEventQueue();
+    expect(room.state.holding, isTrue);
+
+    release.complete();
+    await Future.wait([unshown, shown]);
+    expect(room.state.holding, isFalse);
   });
 
   group("answering again while the floor is held", () {

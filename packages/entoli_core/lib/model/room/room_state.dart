@@ -46,8 +46,9 @@ class ChatViewState {
   final String? status;
 
   /// The floor is held (`Floor.holdWhile`): what is said now waits on the log
-  /// for it to be let go, and nothing rewrites the thread. Only a compaction
-  /// holds it, so with no turn running the transcript says it is compacting.
+  /// for it to be let go, and nothing rewrites the thread. Set only while a
+  /// compaction runs, so with no turn running the transcript says it is
+  /// compacting.
   final bool holding;
 
   /// A turn runs or the floor is held: a turn opened now would wait.
