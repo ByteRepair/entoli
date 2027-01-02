@@ -42,12 +42,14 @@ class Transcript {
   /// landed in a reply while it was being written; every other is said after
   /// the message its record names. A reply that ended with `end_turn` is not a
   /// row: it is on the log, not the page. Nor is a reaction: it shows on the
-  /// message it answers.
+  /// message it answers. A compaction with no turn [running] to say it on ends
+  /// the rows as a [CompactingRow].
   factory Transcript.of(
     String chatId,
     Chat chat, {
     CompactionFailure? compactFailure,
     bool running = false,
+    bool compacting = false,
   }) {
     final rows = <TranscriptRow>[];
     var on = false;
@@ -117,6 +119,7 @@ class Transcript {
         ),
       );
     }
+    if (compacting && !running) rows.add(const CompactingRow());
     return Transcript(chatId, rows);
   }
 
@@ -315,6 +318,17 @@ final class CompactionFailedRow extends TranscriptRow {
 
   @override
   String get key => "compaction-failed";
+}
+
+/// A compaction with no turn to say it on, spinner and all; what is said
+/// meanwhile waits behind it.
+final class CompactingRow extends TranscriptRow {
+  const CompactingRow();
+
+  String line(Translations tr) => tr.transcript.compactingTheConversation;
+
+  @override
+  String get key => "compacting";
 }
 
 /// A change to the chat's goal, where the log says it happened: one label

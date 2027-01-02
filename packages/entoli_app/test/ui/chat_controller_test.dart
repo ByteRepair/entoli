@@ -3652,14 +3652,27 @@ void main() {
         () => app.backend.compactionCalls.isNotEmpty,
         what: "the compaction",
       );
-      final sent = controller.send("go on");
+      final before = app.backend.prompts.length;
+      await controller.send("go on");
+      // Said, and seen waiting behind the compaction, which says so.
+      final held = app.container.read(chatDataViewProvider(id));
+      expect(held.queued.single.plainText, "go on");
+      expect(held.compacting, isTrue);
+      expect(held.status, englishWords.transcript.compactingTheConversation);
+      expect(app.backend.prompts, hasLength(before));
       // What the next request weighs once the summary fronts it.
       app.backend.usageHolder[id] = 30000;
       app.backend.compactHold!.complete();
-      await sent;
+      await waitFor(
+        () => app.backend.prompts.length > before,
+        what: "the held turn",
+      );
       await waitIdle(id);
 
       expect(app.backend.compactionCalls, hasLength(1));
+      final after = app.container.read(chatDataViewProvider(id));
+      expect(after.compacting, isFalse);
+      expect(after.status, isNull);
       // The turn waited for the summary rather than sending the whole session
       // to the smaller model.
       expect(app.backend.prompts.last.compactions, hasLength(1));

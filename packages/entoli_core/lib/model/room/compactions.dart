@@ -63,7 +63,6 @@ final class Compactions implements RoomCommand {
   /// empty reply or as a failed turn saying why.
   @override
   bool opened(Turn turn, Message prompt, String arguments) {
-    _view.status(englishWords.transcript.compactingTheConversation);
     final instructions = arguments.trim();
     unawaited(
       turn.runInstead(() async {
@@ -81,6 +80,7 @@ final class Compactions implements RoomCommand {
 
   /// Ask the summarizer, then land the marker; answers why none landed, or null
   /// where one did. [recheck] skips the landing if a turn started meanwhile.
+  /// Every compaction the room runs passes here, so here is where it is said.
   Future<String?> _compact({
     required String? instructions,
     bool recheck = false,
@@ -89,23 +89,28 @@ final class Compactions implements RoomCommand {
   }) async {
     final chat = _view.chat;
     if (chat == null) return null;
-    final outcome = await _summarize(chat, instructions, viewer: viewer);
-    if (_view.isClosed || (recheck && _view.isRunning)) return null;
-    // A stop does not reach the summarizer: a command stopped meanwhile
-    // lands nothing.
-    if (stopped?.call() ?? false) return null;
-    switch (outcome) {
-      case NotCompacted(:final reason):
-        if (recheck) {
-          _view.compactionFailed(CompactionFailed(Verbatim(reason)));
-        }
-        return reason;
-      case Compacted(:final marker):
-        await _rewrites.make(
-          (repo) => repo.appendCompaction(_conversation, marker),
-        );
-        _view.compactionFailed(null);
-        return null;
+    _view.compacting(true);
+    try {
+      final outcome = await _summarize(chat, instructions, viewer: viewer);
+      if (_view.isClosed || (recheck && _view.isRunning)) return null;
+      // A stop does not reach the summarizer: a command stopped meanwhile
+      // lands nothing.
+      if (stopped?.call() ?? false) return null;
+      switch (outcome) {
+        case NotCompacted(:final reason):
+          if (recheck) {
+            _view.compactionFailed(CompactionFailed(Verbatim(reason)));
+          }
+          return reason;
+        case Compacted(:final marker):
+          await _rewrites.make(
+            (repo) => repo.appendCompaction(_conversation, marker),
+          );
+          _view.compactionFailed(null);
+          return null;
+      }
+    } finally {
+      _view.compacting(false);
     }
   }
 

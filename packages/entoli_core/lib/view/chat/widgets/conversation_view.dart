@@ -725,6 +725,7 @@ class ConversationViewState extends ConsumerState<ConversationView>
                 chat,
                 compactFailure: view.compactFailure,
                 running: view.isRunning,
+                compacting: view.compacting,
               ),
             ),
     );

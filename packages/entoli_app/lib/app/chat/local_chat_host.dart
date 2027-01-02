@@ -110,13 +110,13 @@ class LocalChatHost implements HostedChat, RoomHost {
   String get replyText => _room.replyText;
 
   /// See [ChatRoom.ask]: what a sub-session is told by the chat that
-  /// started it. Said once any compaction has landed, as a send is.
+  /// started it. Queued behind any compaction, as a send is.
   @override
   Future<Answer> ask(Message say) async {
-    // Through the gate to be said, not to be answered: an answer may never
-    // come, and the chat is not busy for waiting on one. In a record, since
-    // an async body returning the future itself would await it.
-    final asked = await _gate.enter(() async => (answer: _room.ask(say)));
+    // Counted to be said, not to be answered: an answer may never come, and
+    // the chat is not busy for waiting on one. In a record, since an async
+    // body returning the future itself would await it.
+    final asked = await _gate.say(() async => (answer: _room.ask(say)));
     return asked.answer;
   }
 
@@ -132,7 +132,7 @@ class LocalChatHost implements HostedChat, RoomHost {
     List<Attachment> attachments = const [],
     bool queue = false,
     bool spoken = false,
-  }) => _gate.enter(
+  }) => _gate.say(
     () => _room.send(
       text,
       attachments: attachments,
@@ -281,16 +281,20 @@ class LocalChatHost implements HostedChat, RoomHost {
   Future<void> retryCompaction() => _compactWith(_room.retryCompact);
 
   /// Runs [compact] through the [_TurnGate], logging what it throws: a turn
-  /// waits on an automatic compaction, and a tap must not fail for one.
+  /// waits on an automatic compaction, and a tap must not fail for one. The
+  /// room holds what is said from now, not from when the compaction ahead of
+  /// this one ends, so nothing slips in between the two.
   Future<void> _compactWith(Future<void> Function() compact) =>
-      _gate.compact(() async {
-        if (!_ref.mounted) return;
-        try {
-          await compact();
-        } catch (e) {
-          logFailure("compact", "compaction failed", e);
-        }
-      });
+      _room.holdingSays(
+        () => _gate.compact(() async {
+          if (!_ref.mounted) return;
+          try {
+            await compact();
+          } catch (e) {
+            logFailure("compact", "compaction failed", e);
+          }
+        }),
+      );
 
   /// A failure the user cannot see is one the app has to say: the turn is
   /// over, the chat is on disk, and the tap opens it. [line] is what the
@@ -358,7 +362,8 @@ class _ChatSettings implements RoomSettings {
 
 /// What a turn passes on its way to the room: an automatic compaction under
 /// way holds it, since a turn started under one would send the session the
-/// compaction is about to replace.
+/// compaction is about to replace. A say is not held here but by the room,
+/// which shows it queued meanwhile (`ChatRoom.holdingSays`).
 class _TurnGate {
   int _entering = 0;
   Future<void>? _compacting;
@@ -377,6 +382,9 @@ class _TurnGate {
       return run();
     });
   }
+
+  /// [say] at once, counted as work until the room has it.
+  Future<T> say<T>(Future<T> Function() say) => _counted(say);
 
   /// Run [compact] behind the one under way rather than joined to it: that
   /// one may have read the window before a model switch shrank it.

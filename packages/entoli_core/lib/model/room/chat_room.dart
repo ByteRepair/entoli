@@ -263,6 +263,8 @@ class ChatRoom {
     await _loading.done;
     if (state.chat == null) return;
     if (wiredSkillFromText(text) case (:final skill, :final arguments)) {
+      // A command may open its turn itself, past the schedule the hold keeps.
+      await _floor.released;
       return _command(skill).sent(arguments);
     }
     final project = state.chat!.state.project;
@@ -434,6 +436,10 @@ class ChatRoom {
 
   /// See [Compactions.retry].
   Future<void> retryCompact() => _compactions.retry();
+
+  /// See [Floor.holdWhile]: what is said while [work] runs is queued in view.
+  Future<void> holdingSays(Future<void> Function() work) =>
+      _floor.holdWhile(work);
 
   // Stopping.
 

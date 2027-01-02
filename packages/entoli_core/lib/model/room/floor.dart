@@ -1,3 +1,5 @@
+import "dart:async";
+
 import "package:collection/collection.dart";
 
 import "../chat_log.dart";
@@ -41,9 +43,31 @@ final class Floor {
 
   final _schedule = Schedule();
   var _sitting = Sitting();
+  var _holds = 0;
+  Completer<void>? _released;
 
   /// The sitting what is seated or said now belongs to.
   Sitting get sitting => _sitting;
+
+  /// Runs [work] with the floor held: what is said meanwhile waits on the log
+  /// and in the tray, and its turn opens once nothing holds the floor. Holds
+  /// nest, so work queued behind other work keeps the floor between them.
+  Future<void> holdWhile(Future<void> Function() work) async {
+    _holds++;
+    _released ??= Completer<void>();
+    try {
+      await work();
+    } finally {
+      if (--_holds == 0) {
+        _released?.complete();
+        _released = null;
+        unawaited(dispatchUnlessWaveRuns());
+      }
+    }
+  }
+
+  /// Completes once nothing holds the floor.
+  Future<void> get released => _released?.future ?? Future.value();
 
   /// [say] with the routing record it lands on the log with.
   Message stamped(Message say) {
@@ -56,7 +80,9 @@ final class Floor {
   /// Says [say] as its own turn, now or in its turn, for what does not steer a
   /// running turn.
   Future<void> sayInTurn(Chat chat, Message say) =>
-      _view.isRunning ? sayLater(stamped(say)) : sayNow(chat, say);
+      _view.isRunning || _held ? sayLater(stamped(say)) : sayNow(chat, say);
+
+  bool get _held => _holds > 0;
 
   /// Schedules a say made while nothing runs and runs what it addresses, one
   /// turn per member.
@@ -203,17 +229,21 @@ final class Floor {
     thread: chat.messages,
   );
 
-  /// Run what the schedule may run now, through the room's ordering.
-  Future<void> _dispatch() => _schedule.dispatch(
-    ordering: () => _ordering,
-    cap: () => _settings.maxGenerations(_view.chat?.state.project),
-    busy: () => _turns.speaking,
-    run: (member, item) {
-      // Off the schedule already, and on the page from here.
-      _showQueued();
-      return _open(item.prompt, member: member, generation: item.generation);
-    },
-  );
+  /// Run what the schedule may run now, through the room's ordering; nothing
+  /// while the floor is held.
+  Future<void> _dispatch() async {
+    if (_held) return;
+    await _schedule.dispatch(
+      ordering: () => _ordering,
+      cap: () => _settings.maxGenerations(_view.chat?.state.project),
+      busy: () => _turns.speaking,
+      run: (member, item) {
+        // Off the schedule already, and on the page from here.
+        _showQueued();
+        return _open(item.prompt, member: member, generation: item.generation);
+      },
+    );
+  }
 
   /// Shows what the user said that waits for its turn; what the room says in
   /// its own name waits unseen.

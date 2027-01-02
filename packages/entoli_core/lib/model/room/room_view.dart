@@ -105,12 +105,26 @@ final class RoomView {
     );
   }
 
-  /// What the turn is doing, for the row the spinner is on; null clears it.
+  /// What the room is doing, for the row the spinner is on; null clears it.
   void status(String? label) => show(
     label == null
         ? _state.copyWith(clearStatus: true)
         : _state.copyWith(status: label),
   );
+
+  /// A compaction is under way, said on the status row: a turn's where one
+  /// runs it, the transcript's own where none does. Cleared only while still
+  /// its own, so a turn that opened meanwhile keeps what it said.
+  void compacting(bool on) {
+    final label = englishWords.transcript.compactingTheConversation;
+    show(
+      _state.copyWith(
+        compacting: on,
+        status: on ? label : null,
+        clearStatus: !on && _state.status == label,
+      ),
+    );
+  }
 
   /// A compaction did not land, with why; null clears what was said.
   void compactionFailed(CompactionFailure? failure) {
