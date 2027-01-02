@@ -447,7 +447,8 @@ class PeerConnections {
   Future<List<String>> _dialbackAddresses() async {
     final server = this.server;
     if (server == null) return const [];
-    final port = server.port ?? await server.start();
+    // Not [LanSignaling.port]: that can name a listener the system took.
+    final port = await server.start();
     return [for (final host in await server.addresses()) "$host:$port"];
   }
 

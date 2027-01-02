@@ -5,6 +5,9 @@ import "dart:io";
 import "package:entoli_core/model/sync/lan_signaling.dart";
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/sync/signaling_routes.dart";
+import "package:flutter/foundation.dart" show visibleForTesting;
+
+import "loopback_probe.dart";
 
 /// The rendezvous two devices on one network meet at before WebRTC can take
 /// over. Binds all interfaces on the well-known port; that and a one-time code
@@ -36,20 +39,37 @@ class SignalingServer implements LanSignaling {
   @override
   void postAnswer(String id, String sdp) => _routes.postAnswer(id, sdp);
 
-  @override
-  int? get port => _server?.port;
+  /// Kept apart from [_server]: a closed server no longer says its port.
+  int? _port;
 
-  /// The bind under way, which a second caller waits on rather than racing
+  @override
+  int? get port => _port;
+
+  /// The start under way, which a second caller waits on rather than racing
   /// it to a second listener.
   Future<int>? _starting;
 
   @override
-  Future<int> start() async {
-    if (_server case final server?) {
-      if (_udp == null) await _listenForDiscovery(server.port);
-      return server.port;
+  Future<int> start() =>
+      _starting ??= _start().whenComplete(() => _starting = null);
+
+  /// Binds again where nothing answers on the port: a phone's system closes a
+  /// suspended app's listener without telling it (see [loopbackAnswers]).
+  Future<int> _start() async {
+    if ((_server, _port) case (final server?, final port?)) {
+      if (await loopbackAnswers(port)) {
+        if (_udp == null) await _listenForDiscovery(port);
+        return port;
+      }
+      logFailure("sync", "lan listener stopped answering on $port");
+      _server = _port = null;
+      try {
+        await server.close(force: true);
+      } catch (e) {
+        logFailure("sync", "could not close the dead lan listener", e);
+      }
     }
-    return _starting ??= _bind().whenComplete(() => _starting = null);
+    return _bind();
   }
 
   Future<int> _bind() async {
@@ -67,14 +87,15 @@ class SignalingServer implements LanSignaling {
       server = await HttpServer.bind(InternetAddress.anyIPv4, 0);
     }
     _server = server;
-    // A listener the system closed under the app — iOS takes a suspended
-    // app's sockets — is gone, so the next start binds again rather than
-    // answering with a port nothing is on.
+    _port = server.port;
+    // A listener closed under the app is gone, so the next start binds again.
+    // iOS taking a suspended app's socket never gets here: [_start]'s probe
+    // is what notices that.
     server.listen(
       _handle,
       onError: (Object error) => logFailure("sync", "lan listener", error),
       onDone: () {
-        if (identical(_server, server)) _server = null;
+        if (identical(_server, server)) _server = _port = null;
       },
     );
     await _listenForDiscovery(server.port);
@@ -187,10 +208,21 @@ class SignalingServer implements LanSignaling {
   @override
   Future<void> close() async {
     await _server?.close(force: true);
-    _server = null;
+    _server = _port = null;
     _udp?.close();
     _udp = null;
     await _routes.close();
+  }
+
+  /// What iOS does to a suspended app: the listener gone, the server not told.
+  @visibleForTesting
+  Future<void> dropListener() async {
+    final (server, port) = (_server, _port);
+    await server?.close(force: true);
+    // A real close reports done; iOS does not, so undo what that cleared.
+    await Future<void>.delayed(Duration.zero);
+    _server = server;
+    _port = port;
   }
 
   Future<void> _handle(HttpRequest request) async {
