@@ -125,7 +125,7 @@ class ChatRoom {
     _loading,
     lead: (chat) => _settings.rosterOf(chat).lead,
     say: _sayCommand,
-    hold: _holdFloor,
+    hold: holdFloor,
   );
 
   final Turns _turns = Turns();
@@ -371,7 +371,7 @@ class ChatRoom {
     await _loading.done;
     if (!await _mayRewrite("resume")) return;
     final chat = state.chat;
-    if (chat == null || _disposed || !chat.unfinished) return;
+    if (chat == null || !chat.unfinished) return;
     // What a turn can be carried on from is a reply; a command's turn is
     // ruled out by its prompt.
     final at = chat.messages.lastIndexWhere(
@@ -450,12 +450,10 @@ class ChatRoom {
   /// See [Compactions.retry].
   Future<void> retryCompact() => _compactions.retry();
 
-  /// See [Floor.holdWhile]: what is said while [work] runs is queued in view.
-  Future<void> holdingSays(Future<void> Function() work) => _holdFloor(work);
-
-  /// [Floor.holdWhile], and the wake a report waited with meanwhile; not
-  /// after a stop, which no wake talks over.
-  Future<T> _holdFloor<T>(Future<T> Function() work) async {
+  /// [Floor.holdWhile]: what is said while [work] runs is queued in view. Then
+  /// the wake a report waited with meanwhile; not after a stop, which no wake
+  /// talks over.
+  Future<T> holdFloor<T>(Future<T> Function() work) async {
     final sitting = _floor.sitting;
     try {
       return await _floor.holdWhile(work);

@@ -65,8 +65,7 @@ class LocalChatHost implements HostedChat, RoomHost {
         view.runningSubAgents.isNotEmpty;
   }
 
-  void windowShrunk() =>
-      unawaited(_compactWith(_maybeAutoCompact, holdFirst: true));
+  void windowShrunk() => unawaited(_compactWith(_maybeAutoCompact));
 
   void reset() => _room.reset();
 
@@ -96,7 +95,7 @@ class LocalChatHost implements HostedChat, RoomHost {
 
   @override
   void settledDone() {
-    unawaited(_compactWith(_maybeAutoCompact, holdFirst: true));
+    unawaited(_compactWith(_maybeAutoCompact));
     unawaited(_maybeSuggestReplies());
   }
 
@@ -120,7 +119,7 @@ class LocalChatHost implements HostedChat, RoomHost {
     // Counted to be said, not to be answered: an answer may never come, and
     // the chat is not busy for waiting on one. In a record, since an async
     // body returning the future itself would await it.
-    final asked = await _gate.say(() async => (answer: _room.ask(say)));
+    final asked = await _gate.count(() async => (answer: _room.ask(say)));
     return asked.answer;
   }
 
@@ -136,7 +135,7 @@ class LocalChatHost implements HostedChat, RoomHost {
     List<Attachment> attachments = const [],
     bool queue = false,
     bool spoken = false,
-  }) => _gate.say(
+  }) => _gate.count(
     () => _room.send(
       text,
       attachments: attachments,
@@ -170,15 +169,15 @@ class LocalChatHost implements HostedChat, RoomHost {
   bool get waitingEditable => true;
 
   @override
-  Future<void> resume() => _gate.enter(_room.resume);
+  Future<void> resume() => _gate.count(_room.resume);
 
   @override
   Future<void> editAndResend(String messageId, String text) =>
-      _gate.enter(() => _room.editAndResend(messageId, text));
+      _gate.count(() => _room.editAndResend(messageId, text));
 
   @override
   Future<void> regenerate(String messageId) =>
-      _gate.enter(() => _room.regenerate(messageId));
+      _gate.count(() => _room.regenerate(messageId));
 
   @override
   Future<void> react(String messageId, Reaction reaction) =>
@@ -283,28 +282,22 @@ class LocalChatHost implements HostedChat, RoomHost {
   /// Tries a compaction that failed again: the conversation is as it stood
   /// when it failed, so this is the same ask.
   @override
-  Future<void> retryCompaction() =>
-      _compactWith(_room.retryCompact, holdFirst: true);
+  Future<void> retryCompaction() => _compactWith(_room.retryCompact);
 
-  /// Runs [compact] through the [_TurnGate], logging what it throws: a turn
-  /// waits on an automatic compaction, and a tap must not fail for one. The
-  /// room holds what is said once a compaction starts; [holdFirst] holds it
-  /// while one is decided too, or while the one ahead ends, so a say made
-  /// meanwhile is not sent against the old window and does not skip it.
-  Future<void> _compactWith(
-    Future<void> Function() compact, {
-    bool holdFirst = false,
-  }) {
-    Future<void> gated() => _gate.compact(() async {
+  /// Runs [compact] behind the one under way, logging what it throws: a tap
+  /// must not fail for one. The room's floor is held from here, while it is
+  /// decided and while the one ahead ends, so a say made meanwhile is not
+  /// sent against the old window and does not skip it.
+  Future<void> _compactWith(Future<void> Function() compact) => _room.holdFloor(
+    () => _gate.compact(() async {
       if (!_ref.mounted) return;
       try {
         await compact();
       } catch (e) {
         logFailure("compact", "compaction failed", e);
       }
-    });
-    return holdFirst ? _room.holdingSays(gated) : gated();
-  }
+    }),
+  );
 
   /// A failure the user cannot see is one the app has to say: the turn is
   /// over, the chat is on disk, and the tap opens it. [line] is what the
@@ -370,10 +363,9 @@ class _ChatSettings implements RoomSettings {
   );
 }
 
-/// What a turn passes on its way to the room: an automatic compaction under
-/// way holds it, since a turn started under one would send the session the
-/// compaction is about to replace. A say is not held here but by the room,
-/// which shows it queued meanwhile (`Floor.holdWhile`).
+/// Work on its way to the room, counted so the chat stays open for it, and
+/// compactions run one behind another. What waits for a compaction is held
+/// by the room, which shows it queued meanwhile (`Floor.holdWhile`).
 class _TurnGate {
   int _entering = 0;
   Future<void>? _compacting;
@@ -382,27 +374,13 @@ class _TurnGate {
   /// and work all the same.
   bool get isBusy => _entering > 0;
 
-  /// [run], once any compaction under way has landed. With none, [run]
-  /// starts synchronously, as the page expects of a send.
-  Future<T> enter<T>(Future<T> Function() run) {
-    final pending = _compacting;
-    if (pending == null) return _counted(run);
-    return _counted(() async {
-      await pending;
-      return run();
-    });
-  }
-
-  /// [say] at once, counted as work until the room has it.
-  Future<T> say<T>(Future<T> Function() say) => _counted(say);
-
   /// Run [compact] behind the one under way rather than joined to it: that
   /// one may have read the window before a model switch shrank it.
   Future<void> compact(Future<void> Function() compact) {
     final ahead = _compacting;
     late final Future<void> mine;
     mine =
-        _counted(() async {
+        count(() async {
           await ahead;
           await compact();
         }).whenComplete(() {
@@ -411,7 +389,8 @@ class _TurnGate {
     return _compacting = mine;
   }
 
-  Future<T> _counted<T>(Future<T> Function() run) async {
+  /// [run] at once, counted as work until it is done.
+  Future<T> count<T>(Future<T> Function() run) async {
     _entering++;
     try {
       return await run();

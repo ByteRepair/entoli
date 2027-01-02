@@ -23,7 +23,7 @@ turn reports one, the mark added to the chat at once),
 the `answered` row for a command that changes nothing (`answer` over the kind's
 `writeAnswered`). A command that runs a turn is said through the room's `say`,
 queued behind a running turn as any say is, and its mark written by `opened`
-when that turn comes. Behind a queued `/goal` or `/plan` (`workWaits`) every
+when that turn comes. Behind a queued `/goal` or `/plan` (`_workWaits`) every
 command queues, even one that changes nothing, and `opened` asks it again
 against the work as it stands then: a `/goal clear` sent after a queued
 `/goal B` clears B rather than landing first and leaving B set. A mark that starts work (`WorkChange.startsWork`: a

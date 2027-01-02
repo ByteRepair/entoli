@@ -1546,7 +1546,7 @@ void main() {
       await waitFor(() => host.settled == 1, what: "the settle");
       final inbox = app.backend.inboxOf(room.conversation);
       final release = Completer<void>();
-      final held = room.holdingSays(() => release.future);
+      final held = room.holdFloor(() => release.future);
 
       final posted = report();
       inbox.post(posted);
@@ -1567,7 +1567,7 @@ void main() {
       await waitFor(() => host.settled == 1, what: "the settle");
       final inbox = app.backend.inboxOf(room.conversation);
       final release = Completer<void>();
-      final held = room.holdingSays(() => release.future);
+      final held = room.holdFloor(() => release.future);
 
       final posted = report();
       inbox.post(posted);
@@ -1590,7 +1590,7 @@ void main() {
       await waitFor(() => host.settled == 1, what: "the first turn");
       final prompt = room.state.chat!.messages.first;
       final release = Completer<void>();
-      final held = room.holdingSays(() => release.future);
+      final held = room.holdFloor(() => release.future);
 
       final regenerating = room.regenerate(prompt.id);
       await pumpEventQueue();
@@ -1612,7 +1612,7 @@ void main() {
       await waitFor(() => host.settled == 1, what: "the first turn");
       final prompt = room.state.chat!.messages.first;
       final release = Completer<void>();
-      final held = room.holdingSays(() => release.future);
+      final held = room.holdFloor(() => release.future);
       await room.send("two");
 
       final turn = app.backend.hold = Completer<void>();

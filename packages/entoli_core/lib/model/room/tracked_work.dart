@@ -89,10 +89,9 @@ abstract class TrackedWork<
 
   /// Whether a goal or plan command waits its turn: the two kinds hand over
   /// to each other, so one sent now goes behind it either way.
-  @protected
-  bool workWaits() => view.state.queued.any(
-    (say) => switch (wiredSkillFromText(say.plainText)) {
-      (skill: WiredSkill.goal || WiredSkill.plan, arguments: _) => true,
+  bool get _workWaits => view.state.queued.any(
+    (say) => switch (wiredSkillFromText(say.plainText)?.skill) {
+      WiredSkill.goal || WiredSkill.plan => true,
       _ => false,
     },
   );
@@ -122,8 +121,8 @@ abstract class TrackedWork<
   @override
   Future<void> sent(String arguments) async {
     final command = commandOf(arguments);
+    if (_workWaits) return say(command.text);
     final work = current;
-    if (workWaits()) return say(command.text);
     switch (command.onWork(work)) {
       case WorkAnswers():
         await answer(command.text, work);
@@ -140,25 +139,24 @@ abstract class TrackedWork<
   @override
   bool opened(Turn turn, Message prompt, String arguments) {
     final work = current;
-    switch (commandOf(arguments).onWork(work)) {
-      case WorkStarts(:final change, :final entry):
-        unawaited(write(change, entry, after: prompt.id));
-        return false;
-      case WorkMoves(:final change, :final entry):
-        unawaited(
-          turn.runInstead(() async {
-            await write(change, entry, after: prompt.id);
-            return null;
-          }),
-        );
-      case WorkAnswers():
-        unawaited(
-          turn.runInstead(() async {
-            await writeAnswered(work, after: prompt.id);
-            return null;
-          }),
-        );
+    final step = commandOf(arguments).onWork(work);
+    if (step case WorkStarts(:final change, :final entry)) {
+      unawaited(write(change, entry, after: prompt.id));
+      return false;
     }
+    unawaited(
+      turn.runInstead(() async {
+        await switch (step) {
+          WorkMoves(:final change, :final entry) => write(
+            change,
+            entry,
+            after: prompt.id,
+          ),
+          _ => writeAnswered(work, after: prompt.id),
+        };
+        return null;
+      }),
+    );
     return true;
   }
 
