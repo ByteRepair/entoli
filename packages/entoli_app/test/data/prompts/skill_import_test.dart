@@ -86,14 +86,14 @@ void main() {
         () => parseSkillPackage(
           skillZip({
             "SKILL.md": _skillMd,
-            "ui/summary.xml": "<card><img/></card>",
+            "ui/summary.xml": "<card><video/></card>",
           }),
         ),
         throwsA(
           isA<SkillImportException>().having(
             (e) => e.message,
             "message",
-            "ui/summary.xml: unknown element <img> (in card)",
+            "ui/summary.xml: unknown element <video> (in card)",
           ),
         ),
       );
@@ -309,7 +309,7 @@ void main() {
 
     test("skips a skill whose card would not draw", () async {
       write("SKILL.md", _skillMd);
-      write("ui/summary.xml", "<card><img/></card>");
+      write("ui/summary.xml", "<card><video/></card>");
 
       expect(
         await loadSkillDirectories(const LocalFileSystem(), skills.path),

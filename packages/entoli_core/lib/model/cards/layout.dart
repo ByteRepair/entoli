@@ -117,6 +117,21 @@ class CardLayout {
     ];
   }
 
+  /// Each `<img>` `src` with no `{field}`: the files in the skill it draws,
+  /// whatever data it is shown with.
+  Set<String> get skillImages {
+    final sources = <String>{};
+    void walk(LayoutElement element) {
+      if (element case LayoutImage(:final src) when src.bindings.isEmpty) {
+        sources.add(src.fill(Scope(const {})));
+      }
+      element.children.forEach(walk);
+    }
+
+    walk(root);
+    return sources;
+  }
+
   /// Each `<img>`'s `src` filled in from [data], once each, skipping those
   /// an `if` hides and visiting every item of a list: the files a card shown
   /// with [data] draws.
