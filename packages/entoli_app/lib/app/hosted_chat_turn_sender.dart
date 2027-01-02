@@ -1,6 +1,6 @@
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/answer.dart";
-import "package:entoli_core/model/models.dart" show Message, MessageParts;
+import "package:entoli_core/model/models.dart" show Message;
 import "package:entoli_core/model/sub_sessions.dart";
 import "package:entoli_core/model/turn_sender.dart";
 
@@ -40,10 +40,7 @@ class HostedChatTurnSender implements TurnSender {
       final answer = await hosted.sendAnswered(prompt);
       if (answer != null) {
         final said = await answer;
-        return (
-          outcome: TurnOutcome.of(said.end),
-          snippet: said.reply?.plainText ?? "",
-        );
+        return (outcome: TurnOutcome.of(said.end), snippet: said.said);
       }
       final outcome = TurnOutcome.of(await hosted.turnDone);
       return (outcome: outcome, snippet: hosted.replyText);

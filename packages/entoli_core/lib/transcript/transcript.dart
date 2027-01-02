@@ -106,8 +106,8 @@ class Transcript {
         CompactionFailedRow(
           failure.reason,
           onRetry: switch (failure) {
-            // A running turn is not asked to compact: Retry comes back with
-            // the turn's end, as a reply's does.
+            // Not while a turn runs or the floor is held: Retry comes back
+            // once it is free.
             CompactionFailed() =>
               room.busy ? null : (handOff) => handOff.retryCompaction(chatId),
             CompactionRefused() => null,

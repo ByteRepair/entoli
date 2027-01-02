@@ -270,9 +270,8 @@ class LocalChatHost implements HostedChat, RoomHost {
   }
 
   /// Compacts when the session has grown past the configured share of the
-  /// model's window. Runs unawaited, what is said meanwhile held by the room
-  /// and the rest waiting at the [_TurnGate]; refuses while anything else is
-  /// running.
+  /// model's window. Runs unawaited, with the room's floor held meanwhile;
+  /// refuses while anything else is running.
   ///
   /// Skipped where nothing has reported a usage: a provider that says nothing
   /// and a chat with no turn yet are both "unknown", and the estimate lives in
