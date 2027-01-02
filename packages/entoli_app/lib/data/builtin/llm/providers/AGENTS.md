@@ -126,6 +126,24 @@ How both are driven over ACP, their sign-in, and each program's flags, home
 and release: `acp.md` — read it when changing `acp.dart`, `copilot_cli.dart`
 or `antigravity_cli.dart`.
 
+## Grok, by xAI's API rather than a program
+
+**`GrokProvider` signs in to a Grok account and calls `api.x.ai` itself.** The
+Grok Build CLI brought its own prompt and wrapped Entoli's tools in its own
+search and call tools (issue #854), so only the sign-in is taken from it: its
+public client id and scopes, OAuth device flow at `auth.x.ai`
+(`xai_account.dart`). The tokens are kept in the secret store per entry,
+device-local (`AppSecrets.accountTokens`), refreshed before they lapse and
+once on a 401; a refresh refused with `invalid_grant` clears them and asks
+for a sign-in again. A 403 is xAI refusing what the plan covers. Its entry is
+matched by models.dev id `xai`, which models.dev needs for the models' details
+(it lists no base URL for xAI), so an endpoint added by hand with that id is
+read as Grok too.
+
+The account screen is shared: a CLI and Grok both implement `AccountProvider`
+(`account.dart`), and Settings and the tour drive either through
+`ProviderAccount` and `SignInDialog`.
+
 ## What a test hands a session
 
 Where it runs and the bridge are ports a session is handed:
