@@ -45,8 +45,13 @@ Stop. No engine can jump inside speech already made, so a seek, a rate the
 engine's `setRate` answers false to, and a pause it has no `canPause` for are
 all the rest said again from a word of the message. `SpeechPlayback`
 (`packages/entoli_core/lib/model/voice.dart`) is the progress and rate every
-session exposes for it, counted over the batch the engine was last handed. The
-settings preview is read through the same playback and shows no bar.
+session exposes for it, counted over the batch the engine was last handed.
+Its `loudness` is what the wave is drawn from: `SpokenWave`
+(`app/spoken_wave.dart`) keeps how loud each stretch was when heard, the bar
+being read on follows it live, and what has not been heard is a low flat row
+in `outline`, since `outlineVariant` is all but the strip's wash. Generated
+speech measures it from the audio; the platform synthesiser gives none, so
+there it is guessed from the letters being said. The settings preview is read through the same playback and shows no bar.
 
 ## Dictating into the composer
 

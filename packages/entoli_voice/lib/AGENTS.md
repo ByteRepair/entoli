@@ -153,10 +153,13 @@ What of a reply is said, and what keeps that cheap on a reply still growing, is
 
 A sentence is generated ahead of being heard, so **the queue running dry is not
 the end** — the session only says it has fallen silent once nothing is still in
-the worker. Without that count a fast model reports silence between every two
+the worker or being written to a file. Without that count a fast model reports silence between every two
 sentences, which in voice mode flickers the voiceprint and in a message being
 read out would stop it after the first sentence. The WAV of what is playing is
-kept until something else is: `play` returns when playback *starts*.
+kept until something else is: `play` returns when playback *starts*. The
+platform synthesiser is one per process and reports a cancel late, so each
+native speaker's utterance generations continue the last one's: a finish from
+a speaker let go is never the next one's silence.
 
 **Nothing here has to tell the reply from the room**, because the microphone is
 shut while one is being read out — see "Taking turns" for what that replaced and

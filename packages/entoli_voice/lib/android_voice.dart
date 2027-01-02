@@ -7,6 +7,7 @@ import "package:flutter/services.dart";
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/loudness.dart";
 import "package:entoli_core/model/model_process.dart";
+import "package:entoli_core/model/speech_text.dart" show isSpeechSpace;
 import "package:entoli_core/model/voice.dart";
 import "package:entoli_core/model/voice_model.dart";
 import "package:entoli_core/model/voice_model_store.dart";
@@ -227,7 +228,7 @@ class NativeTextToSpeech implements Speaker {
   /// What the engine still has — the first of which is being said. The engine
   /// says only when an utterance ends, so how far into the one being said is
   /// how long it has been going for.
-  final _saying = <({int token, int chars})>[];
+  final _saying = <({int token, String text})>[];
   var _tokens = 0;
   var _elapsed = Duration.zero;
   Timer? _ticker;
@@ -310,7 +311,7 @@ class NativeTextToSpeech implements Speaker {
 
   /// One utterance was said: what it was a share of is behind us now.
   void _spoke() {
-    if (_saying.isNotEmpty) _progress.heard(_saying.removeAt(0).chars);
+    if (_saying.isNotEmpty) _progress.heard(_saying.removeAt(0).text.length);
     _elapsed = Duration.zero;
     _report();
     _settled();
@@ -328,7 +329,7 @@ class NativeTextToSpeech implements Speaker {
         ? (_saying.isEmpty ? -1 : 0)
         : _saying.indexWhere((entry) => entry.token == token);
     if (at < 0) return;
-    _progress.untaken(_saying.removeAt(at).chars);
+    _progress.untaken(_saying.removeAt(at).text.length);
     // Only the utterance being said has been going for [_elapsed]: one queued
     // behind it has not started.
     if (at == 0) _elapsed = Duration.zero;
@@ -344,7 +345,7 @@ class NativeTextToSpeech implements Speaker {
   Future<void> _dispatch(int token, String text) async {
     // [_elapsed] is how long the utterance being said has been going: one
     // queued behind it starts its own count when that one is done.
-    _saying.add((token: token, chars: text.length));
+    _saying.add((token: token, text: text));
     _ticking();
     final batch = _generation;
     try {
@@ -367,11 +368,38 @@ class NativeTextToSpeech implements Speaker {
   void _report() {
     // At a faster rate a character is said in a smaller share of the time.
     final within = _elapsed.inMicroseconds * _rate / _perChar.inMicroseconds;
+    final said = _saying.isEmpty ? "" : _saying.first.text;
     _progress.report(
-      current: _saying.isEmpty ? 0 : _saying.first.chars,
+      current: said.length,
       within: within,
+      loudness: _loudnessOf(said, within.floor()),
     );
   }
+
+  /// How loud the engine likely is at character [at] of [text]: it plays the
+  /// audio itself and hands none back, so vowels are loud, other letters less
+  /// so, and the gaps between words and sentences quiet.
+  static double _loudnessOf(String text, int at) {
+    double of(int c) {
+      if (isSpeechSpace(c)) return 0.15;
+      if (_vowels.hasMatch(String.fromCharCode(c))) return 1;
+      if (_quiet.hasMatch(String.fromCharCode(c))) return 0.05;
+      return 0.65;
+    }
+
+    // A few characters either side, since a voice glides between sounds.
+    var sum = 0.0;
+    var count = 0;
+    for (var i = at - 2; i <= at + 2; i++) {
+      if (i < 0 || i >= text.length) continue;
+      sum += of(text.codeUnitAt(i));
+      count++;
+    }
+    return count == 0 ? 0 : sum / count;
+  }
+
+  static final _vowels = RegExp("[aeiouyAEIOUY]");
+  static final _quiet = RegExp(r"[^\p{L}\p{N}]", unicode: true);
 
   void _ticking() {
     _ticker ??= Timer.periodic(_tick, (_) {
@@ -399,6 +427,9 @@ class NativeTextToSpeech implements Speaker {
 
   @override
   ValueListenable<double> get progress => _progress.progress;
+
+  @override
+  ValueListenable<double> get loudness => _progress.loudness;
 
   @override
   Future<void> speak(String text) async {

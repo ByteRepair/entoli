@@ -4,6 +4,8 @@ import "package:entoli_core/model/speech_text.dart"
 import "package:entoli_core/model/voice.dart";
 import "package:flutter/foundation.dart" show ChangeNotifier, ValueListenable;
 
+import "spoken_wave.dart";
+
 /// How fast Read Aloud reads, as the bar offers it: a share of whatever the
 /// engine reads at of its own.
 enum ReadAloudSpeed {
@@ -41,6 +43,10 @@ class ReadAloudPlayback extends ChangeNotifier {
 
   VoiceSession? _session;
   ValueListenable<double>? _playing;
+  ValueListenable<double>? _loud;
+
+  final _wave = SpokenWave();
+  var _loudness = 0.0;
 
   /// Everything this reading says: the message as [speakable] left it.
   String _text = "";
@@ -74,6 +80,13 @@ class ReadAloudPlayback extends ChangeNotifier {
   /// How far through the message reading has got, 0 to 1.
   double get progress => _progress;
 
+  /// How loud what is being said is now, 0 to 1.
+  double get loudness => _loudness;
+
+  /// How loud each stretch of the message was when it was heard: see
+  /// [SpokenWave.heights].
+  List<double?> get heard => _wave.heights;
+
   bool get paused => _paused;
 
   ReadAloudSpeed get speed => _speed;
@@ -92,6 +105,7 @@ class ReadAloudPlayback extends ChangeNotifier {
     _text = text;
     _barred = barred;
     _playing = session.progress..addListener(_moved);
+    _loud = session.loudness..addListener(_louder);
     _notify();
     // Nothing is playing yet, so the rate reaches everything about to be said;
     // what the engine answers for it is the rate it already had. The speed is
@@ -118,6 +132,7 @@ class ReadAloudPlayback extends ChangeNotifier {
         // The engine was stopped where it paused, so the rest is simply said.
         _from = held;
         _progress = _share(held);
+        _wave.jumped();
       }
       _notify();
       if (held == null) {
@@ -128,6 +143,7 @@ class ReadAloudPlayback extends ChangeNotifier {
       return;
     }
     _paused = true;
+    _loudness = 0;
     if (session.canPause) {
       // The engine holds what it is playing, and its own progress with it.
       await session.pause();
@@ -206,6 +222,8 @@ class ReadAloudPlayback extends ChangeNotifier {
     // back at where the last batch started for a frame.
     _from = at;
     _progress = _share(at);
+    _loudness = 0;
+    _wave.jumped();
     _notify();
     await session.stopSpeaking();
     // A second seek, or a stop, while the engine was being stopped has said
@@ -241,6 +259,10 @@ class ReadAloudPlayback extends ChangeNotifier {
   void _reset() {
     _playing?.removeListener(_moved);
     _playing = null;
+    _loud?.removeListener(_louder);
+    _loud = null;
+    _loudness = 0;
+    _wave.clear();
     _run++;
     _session = null;
     _text = "";
@@ -255,8 +277,20 @@ class ReadAloudPlayback extends ChangeNotifier {
     final total = _text.length;
     if (_paused || _session == null || total == 0) return;
     final said = (_chars / total).clamp(0.0, 1.0);
+    _loudness = _loud?.value ?? 0;
     if (said == _progress) return;
     _progress = said;
+    // Engines set loudness before progress, so this is the loudness here.
+    _wave.hear(said, _loudness);
+    _notify();
+  }
+
+  /// Only the bar being read on follows loudness alone; the wave is fed as
+  /// reading moves, so a stretch is not told another one's loudness.
+  void _louder() {
+    final loudness = _loud?.value ?? 0;
+    if (_paused || _session == null || loudness == _loudness) return;
+    _loudness = loudness;
     _notify();
   }
 

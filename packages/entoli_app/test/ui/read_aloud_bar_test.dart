@@ -1,5 +1,3 @@
-import "dart:async";
-
 import "package:entoli_app/app/read_aloud.dart";
 import "package:entoli_app/app/read_aloud_playback.dart";
 import "package:entoli_app/app/voice/voice_slots.dart" show readingPick;
@@ -12,7 +10,6 @@ import "package:entoli_app/ui/chat/widgets/resume_bar.dart";
 import "package:entoli_app/ui/chat/widgets/turn_surface.dart";
 import "package:entoli_app/ui/selection.dart";
 import "package:entoli_core/model/models.dart";
-import "package:entoli_core/view/widgets/decorative_motion.dart";
 import "package:flutter/material.dart";
 import "package:flutter_test/flutter_test.dart";
 
@@ -35,21 +32,12 @@ void main() {
   ReadAloudPlayback playback() => app.container.read(readAloudPlaybackProvider);
 
   /// The bar above a composer's slot, and nothing else.
-  Future<void> show(
-    WidgetTester tester, {
-    bool motion = false,
-    bool settle = true,
-  }) => app.pump(
+  Future<void> show(WidgetTester tester, {bool settle = true}) => app.pump(
     tester,
     Scaffold(
       body: Column(
         mainAxisSize: MainAxisSize.min,
-        children: [
-          if (motion)
-            const DecorativeMotion(enabled: true, child: ReadAloudBar())
-          else
-            const ReadAloudBar(),
-        ],
+        children: [const ReadAloudBar()],
       ),
     ),
     settle: settle,
@@ -208,40 +196,51 @@ void main() {
     expect(app.voice.session!.spoken.join(" "), previewSpeech);
   });
 
-  testWidgets("the wave rolls while reading and lies still while paused", (
+  testWidgets(
+    "the wave is the loudness of what was heard, where it was heard",
+    (tester) async {
+      await show(tester);
+      await read(tester, "One two three four");
+      await tester.pumpAndSettle();
+      final session = app.voice.session!;
+      expect(_painter(tester).heard.nonNulls, isEmpty);
+
+      session.loudness.value = 0.9;
+      session.progress.value = 0.1;
+      await tester.pump();
+      session.loudness.value = 0.2;
+      session.progress.value = 0.3;
+      await tester.pump();
+
+      final heard = _painter(tester).heard;
+      double at(double share) => heard[(share * heard.length).floor()]!;
+      expect(at(0.1), 0.9);
+      expect(at(0.3), 0.2);
+      expect(heard.last, isNull, reason: "the end has not been heard yet");
+      expect(_painter(tester).loudness, 0.2);
+
+      await tester.tap(find.byTooltip("Pause reading"));
+      await tester.pump();
+      expect(_painter(tester).loudness, 0, reason: "nothing is playing");
+      expect(_painter(tester).heard, heard, reason: "what was heard stays");
+    },
+  );
+
+  testWidgets("what has not been read stands out from the strip", (
     tester,
   ) async {
-    await show(tester, motion: true, settle: false);
-    await io(tester, app.pickVoiceModels);
-    unawaited(
-      app.container
-          .read(readAloudProvider.notifier)
-          .toggle("m1", "One two. Three four."),
-    );
-    await tester.pump();
-    await tester.pump();
+    await show(tester);
+    await read(tester, "One two three four");
+    await tester.pumpAndSettle();
 
-    expect(_wave(), findsOneWidget);
-    final rolled = _painter(tester).phase.value;
-    await tester.pump(const Duration(milliseconds: 300));
-    expect(
-      _painter(tester).phase.value,
-      isNot(rolled),
-      reason: "the wave is rolling",
-    );
-
-    await tester.tap(find.byTooltip("Pause reading"));
-    await tester.pump();
-    await tester.pump();
-
-    expect(playback().paused, isTrue);
-    final still = _painter(tester).phase.value;
-    await tester.pump(const Duration(milliseconds: 300));
-    expect(
-      _painter(tester).phase.value,
-      still,
-      reason: "a paused wave does not roll",
-    );
+    final scheme = Theme.of(tester.element(_wave())).colorScheme;
+    final pending = _painter(tester).pending;
+    final wash = scheme.surfaceContainerHighest;
+    final [dim, bright] = [
+      pending,
+      wash,
+    ].map((c) => c.computeLuminance()).toList()..sort();
+    expect((bright + 0.05) / (dim + 0.05), greaterThan(2), reason: "contrast");
   });
 
   testWidgets("it sits under the offer to carry on, above the composer", (

@@ -186,6 +186,11 @@ abstract class SpeechPlayback {
   /// last stop — playback has got, 0 to 1.
   ValueListenable<double> get progress;
 
+  /// How loud the speech playing now is, 0 to 1, and 0 while nothing is: the
+  /// audio's own where the engine hands it over, guessed from the letters being
+  /// said where it only plays it.
+  ValueListenable<double> get loudness;
+
   /// Read speech at [rate], 1 being the engine's own. True where the rate
   /// reaches what is already playing; false where it only reaches what is
   /// said next, which leaves the caller to say the rest again.

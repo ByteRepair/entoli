@@ -5,6 +5,7 @@ import "dart:typed_data";
 import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/voice.dart" show voiceFailed;
+import "package:entoli_core/model/wav.dart" show loudnessOf;
 import "package:audioplayers/audioplayers.dart";
 import "package:flutter/foundation.dart" show ValueListenable;
 import "package:path/path.dart" as p;
@@ -51,7 +52,7 @@ abstract class PlayingSpeaker implements Speaker {
   /// Generated audio waiting its turn, with how many characters of speech it
   /// is, and what is playing now. Speech is generated a sentence ahead of being
   /// heard, so there is always a queue.
-  final _queue = <({String path, int chars})>[];
+  final _queue = <({String path, int chars, Float32List loudness})>[];
   var _playing = false;
   var _paused = false;
 
@@ -78,8 +79,9 @@ abstract class PlayingSpeaker implements Speaker {
   /// [_awaiting] and not yet in [_queue], but still to be heard.
   var _writing = 0;
 
-  /// Characters of the clip playing.
+  /// Characters of the clip playing, and how loud it is through its length.
   var _chars = 0;
+  var _loudness = Float32List(0);
 
   /// The position and length within the clip playing, and how long a character
   /// takes to say, from the last clip that reported its length.
@@ -120,7 +122,7 @@ abstract class PlayingSpeaker implements Speaker {
     // every frame drawn.
     player.positionUpdater = TimerPositionUpdater(
       getPosition: player.getCurrentPosition,
-      interval: const Duration(milliseconds: 100),
+      interval: const Duration(milliseconds: 50),
     );
     _completes = player.onPlayerComplete.listen((_) {
       if (!identical(player, _player)) return;
@@ -200,6 +202,9 @@ abstract class PlayingSpeaker implements Speaker {
 
   @override
   ValueListenable<double> get progress => _progress.progress;
+
+  @override
+  ValueListenable<double> get loudness => _progress.loudness;
 
   /// One sentence is on its way. Answers the batch it belongs to, which is
   /// what the answer must name.
@@ -290,7 +295,7 @@ abstract class PlayingSpeaker implements Speaker {
       return;
     }
     _writing--;
-    _queue.add((path: path, chars: chars));
+    _queue.add((path: path, chars: chars, loudness: loudnessOf(audio)));
     if (!_playing && !_paused) await _playNext();
   }
 
@@ -308,6 +313,7 @@ abstract class PlayingSpeaker implements Speaker {
         _playing = true;
         _played = next.path;
         _chars = next.chars;
+        _loudness = next.loudness;
         _position = Duration.zero;
         _length = Duration.zero;
         _report();
@@ -402,7 +408,16 @@ abstract class PlayingSpeaker implements Speaker {
 
   void _report() {
     if (_closed) return;
-    _progress.report(current: _chars, within: _within);
+    final within = _within;
+    final loudness = _loudness;
+    final at = _chars == 0 || loudness.isEmpty
+        ? null
+        : (within / _chars * loudness.length).floor();
+    _progress.report(
+      current: _chars,
+      within: within,
+      loudness: at == null ? 0 : loudness[at.clamp(0, loudness.length - 1)],
+    );
   }
 
   void _clearProgress() {

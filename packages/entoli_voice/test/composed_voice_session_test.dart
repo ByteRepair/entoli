@@ -50,6 +50,9 @@ class _FakeSpeaker implements Speaker {
   final ValueNotifier<double> progress = ValueNotifier(0);
 
   @override
+  final ValueNotifier<double> loudness = ValueNotifier(0);
+
+  @override
   bool get canPause => true;
 
   @override

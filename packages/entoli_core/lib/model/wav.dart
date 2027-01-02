@@ -67,6 +67,31 @@ Uint8List samplesOf(Uint8List audio) {
   return Uint8List.sublistView(audio, _headerBytes);
 }
 
+/// How loud 16-bit [audio] is through its length, 0 to 1 against its loudest
+/// stretch: the root mean square of each [window] samples, square-rooted again
+/// so the quieter syllables still show.
+Float32List loudnessOf(Uint8List audio, {int window = 512}) {
+  final data = ByteData.sublistView(samplesOf(audio));
+  final samples = data.lengthInBytes ~/ 2;
+  final loudness = Float32List((samples / window).ceil());
+  var loudest = 0.0;
+  for (var w = 0; w < loudness.length; w++) {
+    final end = math.min(samples, (w + 1) * window);
+    var sum = 0.0;
+    for (var i = w * window; i < end; i++) {
+      final sample = data.getInt16(i * 2, Endian.little) / 32768;
+      sum += sample * sample;
+    }
+    loudness[w] = math.sqrt(sum / (end - w * window));
+    loudest = math.max(loudest, loudness[w]);
+  }
+  if (loudest == 0) return loudness;
+  for (var w = 0; w < loudness.length; w++) {
+    loudness[w] = math.sqrt(loudness[w] / loudest);
+  }
+  return loudness;
+}
+
 const _headerBytes = 44;
 
 ByteData _withHeader(int dataBytes, int sampleRate) {

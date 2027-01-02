@@ -186,6 +186,7 @@ class SpeechFailures {
 /// inside the sentence the engine has got to is its own estimate.
 class SpeechProgress {
   final _progress = ValueNotifier<double>(0);
+  final _loudness = ValueNotifier<double>(0);
 
   /// Characters handed over since the last [clear], and how many of those are
   /// behind us.
@@ -193,6 +194,9 @@ class SpeechProgress {
   var _heard = 0;
 
   ValueListenable<double> get progress => _progress;
+
+  /// [SpeechPlayback.loudness], set with each [report].
+  ValueListenable<double> get loudness => _loudness;
 
   void queued(int chars) => _handed += chars;
 
@@ -203,7 +207,13 @@ class SpeechProgress {
 
   /// [current] is the length of the sentence being said and [within] how many
   /// characters of it have been: held to that sentence, and to the whole.
-  void report({required int current, required double within}) {
+  /// [loudness] is how loud it is there.
+  void report({
+    required int current,
+    required double within,
+    double loudness = 0,
+  }) {
+    _loudness.value = current > 0 ? loudness.clamp(0.0, 1.0) : 0;
     if (_handed <= 0) {
       _progress.value = 0;
       return;
@@ -216,9 +226,13 @@ class SpeechProgress {
     _handed = 0;
     _heard = 0;
     _progress.value = 0;
+    _loudness.value = 0;
   }
 
-  void dispose() => _progress.dispose();
+  void dispose() {
+    _progress.dispose();
+    _loudness.dispose();
+  }
 }
 
 /// A [VoiceSession] composed of a [Listener] and a [Speaker], neither knowing
@@ -308,6 +322,9 @@ class ComposedVoiceSession implements VoiceSession {
 
   @override
   ValueListenable<double> get progress => _speaker?.progress ?? _quiet;
+
+  @override
+  ValueListenable<double> get loudness => _speaker?.loudness ?? _quiet;
 
   @override
   Future<bool> setRate(double rate) async =>

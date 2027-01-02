@@ -1816,6 +1816,10 @@ class FakeVoiceSession implements VoiceSession {
   @override
   final ValueNotifier<double> progress = ValueNotifier(0);
 
+  /// How loud what is playing is, which the read-aloud wave is drawn from.
+  @override
+  final ValueNotifier<double> loudness = ValueNotifier(0);
+
   /// Whether [pause] holds what is playing. False is an engine with no pause,
   /// which leaves the caller to say the rest again from a word.
   @override
@@ -1867,6 +1871,7 @@ class FakeVoiceSession implements VoiceSession {
     await disposing?.future;
     await _events.close();
     progress.dispose();
+    loudness.dispose();
   }
 
   void hear(String text) => _events.add(VoiceHeard(text));
