@@ -1,6 +1,7 @@
 import "dart:convert";
 import "dart:io";
 
+import "package:flutter/foundation.dart" show visibleForTesting;
 import "package:path/path.dart" as p;
 import "package:entoli_core/model/artifact.dart";
 import "package:entoli_core/model/artifact_style.dart";
@@ -40,6 +41,7 @@ class ArtifactServer {
   final AppConfig _config;
   final ArtifactRevisions _revisions;
   Future<void>? _rebinding;
+  var _stopped = false;
 
   /// Staged remote artifacts, one per chat and artifact, keyed by those ids.
   final Map<(String, String), MountedArtifact> _mounts = {};
@@ -69,17 +71,30 @@ class ArtifactServer {
   Future<void> ensureListening() =>
       _rebinding ??= _rebindIfDead().whenComplete(() => _rebinding = null);
 
+  /// Never throws: a failed rebind is logged and the next call tries again.
   Future<void> _rebindIfDead() async {
-    if (await _answers()) return;
+    if (_stopped || await _answers()) return;
     final port = _port;
     logFailure("artifact", "server stopped answering on $port, binding again");
-    await _server.close(force: true);
     try {
-      await _bind(port);
-    } on SocketException catch (e) {
-      logFailure("artifact", "port $port taken, binding another", e);
-      await _bind(0);
+      await _server.close(force: true);
+    } catch (e) {
+      logFailure("artifact", "could not close the dead listener", e);
     }
+    // A stop while the probe ran must not leave a listener behind.
+    if (_stopped) return;
+    try {
+      try {
+        await _bind(port);
+      } on SocketException catch (e) {
+        logFailure("artifact", "port $port taken, binding another", e);
+        await _bind(0);
+      }
+    } catch (e) {
+      logFailure("artifact", "could not bind the server again", e);
+      return;
+    }
+    if (_stopped) await _server.close(force: true);
   }
 
   Future<bool> _answers() async {
@@ -268,5 +283,12 @@ class ArtifactServer {
       !segment.contains("\x00") &&
       segment == p.basename(segment);
 
-  Future<void> stop() => _server.close(force: true);
+  Future<void> stop() {
+    _stopped = true;
+    return _server.close(force: true);
+  }
+
+  /// What iOS does to a suspended app: the listener gone, the server not told.
+  @visibleForTesting
+  Future<void> dropListener() => _server.close(force: true);
 }

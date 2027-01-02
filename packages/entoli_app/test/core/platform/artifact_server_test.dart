@@ -221,7 +221,7 @@ void main() {
         server.urlFor(chatId: "c1", artifactId: "a1", entryFile: "index.html"),
       );
       // What iOS leaves after suspending the app: nothing accepts on the port.
-      await server.stop();
+      await server.dropListener();
       await expectLater(get(url), throwsA(isA<SocketException>()));
 
       await server.ensureListening();
@@ -229,4 +229,14 @@ void main() {
       expect((await get(url)).$1, 200);
     },
   );
+
+  test("a stopped server is not bound again", () async {
+    final server = await start();
+    final url = Uri.parse(
+      server.urlFor(chatId: "c1", artifactId: "a1", entryFile: "index.html"),
+    );
+    await server.stop();
+    await server.ensureListening();
+    await expectLater(get(url), throwsA(isA<SocketException>()));
+  });
 }

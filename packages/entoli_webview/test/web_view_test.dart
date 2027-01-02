@@ -54,7 +54,7 @@ void main() {
     expect(heard, [(Uri.parse("https://example.com/three"), null)]);
   });
 
-  testWidgets("a failed load is said, and Retry loads it again", (
+  testWidgets("a failed load is said, and Try again loads it again", (
     tester,
   ) async {
     await show(tester);
@@ -70,7 +70,7 @@ void main() {
     await tester.pump();
     expect(find.text("Could not connect to the server."), findsOneWidget);
 
-    await tester.tap(find.text("Retry"));
+    await tester.tap(find.text("Try again"));
     await tester.pump();
     expect(find.text("Could not connect to the server."), findsNothing);
     expect(platform.loaded, [
@@ -96,19 +96,53 @@ void main() {
     tester,
   ) async {
     await show(tester);
+    platform.delegate!.onWebResourceError!(killed);
+    await tester.pump();
+    expect(platform.reloads, 1);
+    expect(find.text("Try again"), findsNothing);
+
+    // Killed again before the reload finished: not a loop of reloads.
+    platform.delegate!.onWebResourceError!(killed);
+    await tester.pump();
+    expect(platform.reloads, 1);
+    expect(find.text("Try again"), findsOneWidget);
+  });
+
+  testWidgets("a cancelled navigation is not a failure", (tester) async {
+    await show(tester);
     platform.delegate!.onWebResourceError!(
       const WebResourceError(
-        errorCode: 2,
-        description: "",
-        errorType: WebResourceErrorType.webContentProcessTerminated,
+        errorCode: -999,
+        description: "cancelled",
         isForMainFrame: true,
       ),
     );
     await tester.pump();
-    expect(platform.reloads, 1);
-    expect(find.text("Retry"), findsNothing);
+    expect(find.text("Try again"), findsNothing);
+  });
+
+  testWidgets("a new page clears the failure", (tester) async {
+    await show(tester);
+    platform.delegate!.onWebResourceError!(
+      const WebResourceError(
+        errorCode: -1004,
+        description: "Could not connect to the server.",
+        isForMainFrame: true,
+      ),
+    );
+    await tester.pump();
+    platform.delegate!.onPageStarted!("https://example.com/two");
+    await tester.pump();
+    expect(find.text("Try again"), findsNothing);
   });
 }
+
+const killed = WebResourceError(
+  errorCode: 2,
+  description: "",
+  errorType: WebResourceErrorType.webContentProcessTerminated,
+  isForMainFrame: true,
+);
 
 /// The web view, faked at the platform interface: `webview_flutter` has no
 /// implementation on a test host. Only the members the view calls are
@@ -167,9 +201,15 @@ class _FakeWebViewController extends PlatformWebViewController {
 class _FakeNavigationDelegate extends PlatformNavigationDelegate {
   _FakeNavigationDelegate(super.params) : super.implementation();
 
+  PageEventCallback? onPageStarted;
   PageEventCallback? onPageFinished;
   UrlChangeCallback? onUrlChange;
   WebResourceErrorCallback? onWebResourceError;
+
+  @override
+  Future<void> setOnPageStarted(PageEventCallback onPageStarted) async {
+    this.onPageStarted = onPageStarted;
+  }
 
   @override
   Future<void> setOnPageFinished(PageEventCallback onPageFinished) async {
