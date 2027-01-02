@@ -16,15 +16,13 @@ import "remote_speaker.dart";
 /// resident between voice sessions.
 class MlxVoiceModels {
   MlxVoiceModels({
-    required this._available,
+    required this.available,
     this._channel = const MethodChannel("agent_chat/mlx"),
   });
 
   /// The handshake's `mlx`: whether this build and device load MLX at all.
-  final Future<bool> Function() _available;
+  final Future<bool> Function() available;
   final MethodChannel _channel;
-
-  Future<bool> available() => _available();
 
   /// mlx-audio's loader for each engine, named rather than read off the
   /// checkpoint's `model_type`, which it may not know.

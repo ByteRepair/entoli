@@ -1,3 +1,5 @@
+import "dart:math" as math;
+
 import "package:entoli_core/model/formatting.dart";
 import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/live_voice.dart";
@@ -33,7 +35,7 @@ class VoiceMemory {
     final held = _held;
     final budget = _engine.budget;
     if (budget.holds(need, held: held)) return;
-    final free = (budget.bytes! - held).clamp(0, budget.bytes!);
+    final free = math.max(0, budget.bytes! - held);
     voiceFailed(
       "${models.map((m) => m.id).join(" + ")} need ~$need bytes, $free free",
     );
