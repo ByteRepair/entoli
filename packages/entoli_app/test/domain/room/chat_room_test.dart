@@ -1582,6 +1582,56 @@ void main() {
     });
   });
 
+  group("answering again while the floor is held", () {
+    test("waits for it to be let go, then runs", () async {
+      final (room, host) = await openRoom();
+      await room.send("one");
+      await waitFor(() => host.settled == 1, what: "the first turn");
+      final prompt = room.state.chat!.messages.first;
+      final release = Completer<void>();
+      final held = room.holdingSays(() => release.future);
+
+      final regenerating = room.regenerate(prompt.id);
+      await pumpEventQueue();
+      expect(app.backend.prompts, hasLength(1));
+
+      release.complete();
+      await held;
+      await regenerating;
+      await waitFor(() => host.settled == 2, what: "the regenerated turn");
+      expect(
+        [for (final p in app.backend.prompts) p.prompt.plainText],
+        ["one", "one"],
+      );
+    });
+
+    test("is refused where a say queued meanwhile went first", () async {
+      final (room, host) = await openRoom();
+      await room.send("one");
+      await waitFor(() => host.settled == 1, what: "the first turn");
+      final prompt = room.state.chat!.messages.first;
+      final release = Completer<void>();
+      final held = room.holdingSays(() => release.future);
+      await room.send("two");
+
+      final turn = app.backend.hold = Completer<void>();
+      final regenerating = room.regenerate(prompt.id);
+      release.complete();
+      await held;
+      await regenerating;
+      expect(room.state.isRunning, isTrue);
+
+      app.backend.hold = null;
+      turn.complete();
+      await waitFor(() => host.settled == 2, what: "the queued say's turn");
+      expect(
+        [for (final p in app.backend.prompts) p.prompt.plainText],
+        ["one", "two"],
+      );
+      expect(room.state.chat!.branches, isEmpty);
+    });
+  });
+
   test("a job goes from running to ended with no step between, the end "
       "landing before the backend drops it", () async {
     final (room, host) = await openRoom();

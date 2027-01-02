@@ -369,9 +369,9 @@ class ChatRoom {
   /// already there.
   Future<void> resume() async {
     await _loading.done;
+    if (!await _mayRewrite("resume")) return;
     final chat = state.chat;
-    if (chat == null || _disposed) return;
-    if (_view.isRunning || !chat.unfinished) return;
+    if (chat == null || _disposed || !chat.unfinished) return;
     // What a turn can be carried on from is a reply; a command's turn is
     // ruled out by its prompt.
     final at = chat.messages.lastIndexWhere(
@@ -405,8 +405,9 @@ class ChatRoom {
   /// and branching leaves the message they belong to where it is.
   Future<void> editAndResend(String messageId, String text) async {
     await _loading.done;
+    if (!await _mayRewrite("edit")) return;
     final chat = state.chat;
-    if (chat == null || _view.isRunning) return;
+    if (chat == null) return;
     final prompt = chat.promptOf(messageId);
     // A reaction is not text to edit: rebuilt from text it would be lost.
     if (prompt == null || prompt.reaction != null) return;
@@ -417,11 +418,22 @@ class ChatRoom {
   /// the prompt is not written a second time.
   Future<void> regenerate(String messageId) async {
     await _loading.done;
+    if (!await _mayRewrite("regenerate")) return;
     final chat = state.chat;
-    if (chat == null || _view.isRunning) return;
+    if (chat == null) return;
     final prompt = chat.promptOf(messageId);
     if (prompt == null) return;
     await _openTurn(prompt, replacing: chat.replyOf(messageId));
+  }
+
+  /// Whether the thread may be answered again: once the floor is free and
+  /// nothing runs. Waits out a compaction, and refuses where a say queued
+  /// behind it went first — a paired device's tap, made before it saw either.
+  Future<bool> _mayRewrite(String verb) async {
+    await _floor.free;
+    if (!_view.isRunning) return true;
+    logFailure("chat", "$verb refused in $conversation: a turn is running");
+    return false;
   }
 
   /// Read the thread beside the one [messageId] is on. [step] is -1 or 1.

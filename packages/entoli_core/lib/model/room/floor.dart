@@ -44,6 +44,7 @@ final class Floor {
   final _schedule = Schedule();
   var _sitting = Sitting();
   var _holds = 0;
+  Completer<void>? _freed;
 
   /// The sitting what is seated or said now belongs to.
   Sitting get sitting => _sitting;
@@ -56,9 +57,20 @@ final class Floor {
     try {
       return await work();
     } finally {
-      if (--_holds == 0) unawaited(dispatchUnlessWaveRuns());
+      if (--_holds == 0) {
+        // Seats the first waiting turn before it awaits anything, so [free]
+        // completes on a room already running it.
+        unawaited(dispatchUnlessWaveRuns());
+        _freed?.complete();
+        _freed = null;
+      }
     }
   }
+
+  /// Completes once nothing holds the floor and what waited for it has had
+  /// its turn opened.
+  Future<void> get free =>
+      isHeld ? (_freed ??= Completer<void>()).future : Future<void>.value();
 
   /// Whether something holds the floor: no turn opens until it lets go.
   bool get isHeld => _holds > 0;

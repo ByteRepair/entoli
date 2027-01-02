@@ -43,7 +43,9 @@ order it was sent. A background report waits for it too, rather than sit
 unseen in the schedule for a stop to drop. Edit, Regenerate and a failed
 reply's Retry are not offered meanwhile (`MessageActions.compacting`), as
 while a turn runs: one would wait behind the queued says and then be refused.
-Started under it, the turn would send the session sized against the old
+A paired device's tap can still arrive, so `ChatRoom._mayRewrite` waits for
+`Floor.free` and refuses, with a line in the log, where a queued say went
+first. Started under it, the turn would send the session sized against the old
 window, and to a CLI program that is one stdin line.
 
 **A compaction that does not land is drawn too**, because failing without a
