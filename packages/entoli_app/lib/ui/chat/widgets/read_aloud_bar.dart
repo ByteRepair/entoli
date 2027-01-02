@@ -195,10 +195,6 @@ class ReadAloudWavePainter extends CustomPainter {
   static const _unheard = 0.2;
   static const _least = 0.12;
 
-  /// Below this the loudest bar is not stretched to the full height, so a
-  /// message heard only in its quiet opening does not look shouted.
-  static const _quietest = 0.5;
-
   /// What bar [i] of [count] was heard at: the mean of the stretches under it.
   double? _heardAt(int i, int count) {
     final from = i * heard.length ~/ count;
@@ -222,16 +218,15 @@ class ReadAloudWavePainter extends CustomPainter {
     final edge = progress * size.width;
     // The bar reading is on: the last whose centre it has passed.
     final now = step == 0 ? 0 : ((edge - _bar / 2) / step).floor();
-    final heights = [
-      for (var i = 0; i < count; i++)
-        i == now && loudness > 0 ? loudness : _heardAt(i, count),
-    ];
-    final loudest = heights.fold(_quietest, (a, b) => math.max(a, b ?? 0));
     final middle = size.height / 2;
     for (var i = 0; i < count; i++) {
       final x = _bar / 2 + step * i;
-      final share = switch (heights[i]) {
-        final height? => math.max(_least, height / loudest),
+      // Against a fixed scale rather than the loudest bar drawn, so one bar
+      // changing does not rescale the rest.
+      final share = switch (i == now && loudness > 0
+          ? loudness
+          : _heardAt(i, count)) {
+        final height? => math.max(_least, height.clamp(0.0, 1.0)),
         null => _unheard,
       };
       final tall = _bar + (size.height - _bar) * share;

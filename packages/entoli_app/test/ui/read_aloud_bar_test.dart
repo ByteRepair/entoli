@@ -219,10 +219,17 @@ void main() {
       expect(heard.last, isNull, reason: "the end has not been heard yet");
       expect(_painter(tester).loudness, 0.2);
 
+      final playing = _painter(tester);
       await tester.tap(find.byTooltip("Pause reading"));
       await tester.pump();
-      expect(_painter(tester).loudness, 0, reason: "nothing is playing");
-      expect(_painter(tester).heard, heard, reason: "what was heard stays");
+      // An engine going quiet as it pauses is not the wave changing.
+      session.loudness.value = 0;
+      await tester.pump();
+      expect(
+        _painter(tester).shouldRepaint(playing),
+        isFalse,
+        reason: "the wave holds still under a pause",
+      );
     },
   );
 

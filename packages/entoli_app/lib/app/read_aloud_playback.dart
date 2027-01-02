@@ -132,6 +132,7 @@ class ReadAloudPlayback extends ChangeNotifier {
         // The engine was stopped where it paused, so the rest is simply said.
         _from = held;
         _progress = _share(held);
+        _loudness = 0;
         _wave.jumped();
       }
       _notify();
@@ -142,8 +143,8 @@ class ReadAloudPlayback extends ChangeNotifier {
       }
       return;
     }
+    // The loudness stays as it was, so the wave holds still under a pause.
     _paused = true;
-    _loudness = 0;
     if (session.canPause) {
       // The engine holds what it is playing, and its own progress with it.
       await session.pause();
@@ -179,6 +180,7 @@ class ReadAloudPlayback extends ChangeNotifier {
       final stopped = _held == null;
       _held = at;
       _progress = _share(at);
+      _loudness = 0;
       // Whatever was still being handed over belongs to the word before.
       _run++;
       _notify();
