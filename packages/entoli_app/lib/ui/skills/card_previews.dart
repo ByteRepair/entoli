@@ -1,4 +1,5 @@
 import "package:entoli_core/model/cards/card_preview.dart";
+import "package:entoli_core/view/chat/cards/card_images.dart";
 import "package:entoli_core/view/chat/cards/layout_card.dart";
 import "package:entoli_core/view/translation.dart";
 import "package:flutter/material.dart";
@@ -33,7 +34,10 @@ class _CardPreviewView extends StatelessWidget {
     final caption = theme.textTheme.bodySmall?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
     );
-    final card = drawLayout(preview.toolCard);
+    final card = drawLayout(
+      preview.toolCard,
+      images: SkillCardImages(preview.card.images),
+    );
     final note = [
       preview.name,
       if (preview.sample) context.tr.library.placeholderData,

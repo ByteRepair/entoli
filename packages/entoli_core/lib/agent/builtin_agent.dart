@@ -1530,8 +1530,12 @@ class BuiltinAgent implements Turn {
   bool get savesResources => saveResource != null;
 
   @override
+  Future<String> storeResource(String filename, Uint8List bytes) =>
+      saveResource!(filename, bytes);
+
+  @override
   Future<ImageEvent> saved(LlmAttachment image) async {
-    final resource = await saveResource!(image.filename, image.bytes);
+    final resource = await storeResource(image.filename, image.bytes);
     _images[resource] = image;
     return ImageEvent(
       FilePart(

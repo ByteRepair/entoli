@@ -15,14 +15,17 @@ import "../../translation.dart";
 import "../../widgets/action_icon.dart";
 import "../../widgets/notice.dart" show notify;
 import "card_frame.dart";
+import "card_images.dart";
 import "sky_icons.dart";
 
 /// A skill's card: its layout, carried on the card, filled in with its data
 /// and drawn with the app's own widgets. A layout that no longer parses
 /// draws nothing, and the call's label stands alone. A card with a script
-/// draws the [state] it was moved to and moves by [write].
+/// draws the [state] it was moved to and moves by [write], its `<img>`s read
+/// from [images].
 Widget? drawLayout(
   ToolCard card, {
+  CardImages images = CardImages.none,
   Map<String, dynamic>? state,
   CardWrite? write,
 }) {
@@ -31,6 +34,7 @@ Widget? drawLayout(
   return LayoutCardView(
     layout.layout,
     card.data,
+    images: images,
     script: layout.script,
     state: state,
     write: write,
@@ -67,6 +71,7 @@ class LayoutCardView extends StatefulWidget {
     this.layout,
     this.data, {
     super.key,
+    this.images = CardImages.none,
     this.script,
     this.state,
     this.write,
@@ -76,6 +81,8 @@ class LayoutCardView extends StatefulWidget {
 
   /// What it was shown with.
   final Map<String, dynamic> data;
+
+  final CardImages images;
 
   final CardScript? script;
   final Map<String, dynamic>? state;
@@ -140,7 +147,10 @@ class _LayoutCardViewState extends State<LayoutCardView> {
   @override
   Widget build(BuildContext context) {
     final scope = Scope(_current, tr: context.tr);
-    final body = _Stack(_built(widget.layout.root.children, scope, _press));
+    final body = CardImagesScope(
+      images: widget.images,
+      child: _Stack(_built(widget.layout.root.children, scope, _press)),
+    );
     if (widget.script == null) return CardFrame(child: body);
     return CardFrame(
       child: Stack(
@@ -220,6 +230,7 @@ class _LayoutElementView extends ConsumerWidget {
       },
       LayoutRule() => const CardRule(),
       final LayoutSvg drawing => _SvgView(drawing, scope),
+      final LayoutImage image => _ImageView(image, scope),
       LayoutProgress(:final value) => LinearProgressIndicator(
         value: (double.tryParse(value.fill(scope)) ?? 0).clamp(0, 1),
       ),
@@ -322,6 +333,44 @@ class _SvgView extends StatelessWidget {
     theme: SvgTheme(currentColor: Theme.of(context).colorScheme.onSurface),
     alignment: Alignment.centerLeft,
   );
+}
+
+/// An image at the card's width, decoded at that width so its memory is the
+/// card's size and not the file's. Until it is read, where it is missing and
+/// where it will not decode, nothing stands in its place.
+class _ImageView extends ConsumerWidget {
+  const _ImageView(this.image, this.scope);
+
+  final LayoutImage image;
+  final Scope scope;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final src = image.src.fill(scope).trim();
+    final bytes = CardImages.of(context).watch(ref, src).value;
+    if (bytes == null) return const SizedBox.shrink();
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width =
+            constraints.maxWidth * MediaQuery.devicePixelRatioOf(context);
+        return Align(
+          alignment: Alignment.centerLeft,
+          child: Image.memory(
+            bytes,
+            // Image asserts a cacheWidth above 0, which a squeezed row gives.
+            cacheWidth: width.isFinite && width >= 1 ? width.round() : null,
+            // A new width re-decodes; keep the old frame until it is done.
+            gaplessPlayback: true,
+            semanticLabel: image.alt?.fill(scope),
+            errorBuilder: (_, error, _) {
+              logFailure("cards", "<img src=\"$src\"> did not decode", error);
+              return const SizedBox.shrink();
+            },
+          ),
+        );
+      },
+    );
+  }
 }
 
 /// Children one under another, as a card's body and a `<column>` are.

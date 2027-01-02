@@ -43,13 +43,7 @@ String _pdfPointer(ToolOffer offer) {
 
 /// The types `read` hands to the model as the file itself rather than decoding
 /// it as text.
-const readBlockTypes = {
-  "image/png",
-  "image/jpeg",
-  "image/gif",
-  "image/webp",
-  "application/pdf",
-};
+const readBlockTypes = {...rasterImageTypes, "application/pdf"};
 
 /// Over this an image fails the whole request: Anthropic's limit is 5 MB, and
 /// that is of the base64.

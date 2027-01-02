@@ -1,3 +1,5 @@
+import "dart:typed_data";
+
 import "package:file/file.dart";
 
 import "../../model/agent_backend.dart";
@@ -149,6 +151,10 @@ abstract interface class Turn {
   /// [image] saved under the chat's `resources/`, as the event that puts it
   /// on the reply — and on the call's result, for the model.
   Future<ImageEvent> saved(LlmAttachment image);
+
+  /// [bytes] saved under the chat's `resources/` as [filename], answering
+  /// the resource's name, with nothing put on the reply or shown the model.
+  Future<String> storeResource(String filename, Uint8List bytes);
 
   /// [action]'s result: the call waits on it while the work runs, output
   /// reported as it prints, and a stop or a steer read now ends the wait. See

@@ -137,9 +137,11 @@ class BundledPrompts extends _TieredPrompts {
             skillMd.content,
             p.join(baseDir, skillName),
             bundled: true,
-            cards: SkillCards.of({
-              for (final file in entry.value) file.relativePath: file.content,
-            }).byName,
+            cards: SkillCards.ofBytes([
+              for (final file in entry.value)
+                if (file.relativePath.startsWith("${SkillCards.dir}/"))
+                  (file.relativePath, file.bytes),
+            ]).byName,
           );
           final problems = skillDocumentProblems(document, skillName);
           if (problems.isNotEmpty) {

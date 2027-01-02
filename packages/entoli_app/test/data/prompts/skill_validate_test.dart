@@ -1,3 +1,7 @@
+import "dart:convert";
+import "dart:typed_data";
+
+import "package:entoli_core/model/cards/card_image.dart";
 import "package:entoli_core/store/prompts/skill_validate.dart";
 import "package:entoli_core/model/frontmatter.dart";
 import "package:flutter_test/flutter_test.dart";
@@ -144,5 +148,58 @@ void main() {
         contains("compatibility is 501 characters (max 500)"),
       );
     });
+  });
+
+  group("a card's images", () {
+    final png = Uint8List.fromList([0x89, 0x50, 0x4E, 0x47, 13, 10, 26, 10]);
+    SkillCards cards(Map<String, List<int>> files) => SkillCards.ofBytes([
+      for (final MapEntry(:key, :value) in files.entries)
+        (key, Uint8List.fromList(value)),
+    ]);
+    final card = utf8.encode('<card><img src="../art/logo.png"/></card>');
+
+    test("are read in from the skill", () {
+      final read = cards({"ui/c.xml": card, "art/logo.png": png});
+      expect(read.byName["c"]!.images, {"../art/logo.png": png});
+      expect(read.problems, isEmpty);
+    });
+
+    test("refuse a file the skill does not have", () {
+      expect(cards({"ui/c.xml": card}).problems, [
+        'ui/c.xml: src="../art/logo.png" is not a file in the skill',
+      ]);
+    });
+
+    test("refuse a file that is not an image", () {
+      final read = cards({"ui/c.xml": card, "art/logo.png": utf8.encode("hi")});
+      expect(read.problems, [
+        'ui/c.xml: src="../art/logo.png" is not a PNG, GIF, JPEG or WebP image',
+      ]);
+    });
+
+    test("leave a {field} src to the data", () {
+      final read = cards({
+        "ui/c.xml": utf8.encode('<card><img src="{p}"/></card>'),
+      });
+      expect(read.byName["c"]!.images, isEmpty);
+      expect(read.problems, isEmpty);
+    });
+  });
+
+  test("an image's type is read from its signature", () {
+    String? problem(List<int> x) =>
+        cardImageProblem("a", Uint8List.fromList(x));
+    expect(problem([0x89, 0x50, 0x4E, 0x47, 13, 10, 26, 10]), isNull);
+    expect(problem("GIF89a".codeUnits), isNull);
+    expect(problem([0xFF, 0xD8, 0xFF, 0xE0]), isNull);
+    expect(
+      problem([..."RIFF".codeUnits, 0, 0, 0, 0, ..."WEBP".codeUnits]),
+      isNull,
+    );
+    expect(
+      problem("<svg/>".codeUnits),
+      "a is not a PNG, GIF, JPEG or WebP image",
+    );
+    expect(problem([]), isNotNull);
   });
 }

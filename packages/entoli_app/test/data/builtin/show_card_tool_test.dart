@@ -1,5 +1,6 @@
 import "dart:convert";
 import "dart:io";
+import "dart:typed_data";
 
 import "package:entoli_core/agent/builtin_agent.dart";
 import "package:entoli_core/agent/builtin_options.dart";
@@ -35,9 +36,23 @@ void main() {
   setUp(() => workspace = Directory.systemTemp.createTempSync("show-card"));
   tearDown(() => workspace.deleteSync(recursive: true));
 
+  late Map<String, Uint8List> saved;
+
+  Future<String> save(String filename, Uint8List bytes) async {
+    final resource = "r${saved.length}-$filename";
+    saved[resource] = bytes;
+    return resource;
+  }
+
+  setUp(() => saved = {});
+
   Future<(ToolResult?, List<String>)> show(
     Map<String, Object?> args, {
     PromptDocument? skill,
+    bool savesResources = true,
+    Future<String> Function(String, Uint8List)? saving,
+    ApproveMode approveMode = ApproveMode.never,
+    ApprovalResponse answer = ApprovalResponse.allow,
   }) async {
     final client = FakeLlmClient([
       [fileCall(showCardToolName, args, id: "c1")],
@@ -52,10 +67,11 @@ void main() {
       projectWorkspace: workspace.path,
       model: "fake-model",
       options: const BuiltinOptions(),
-      approveMode: ApproveMode.never,
-      approve: (_) async => ApprovalResponse.allow,
+      approveMode: approveMode,
+      approve: (_) async => answer,
       answer: (request) async => request.unanswered,
       library: PromptLibrary([skill ?? _skill()]),
+      saveResource: savesResources ? saving ?? save : null,
     ).run(userMessage("weather?")).toList();
     return (
       events.whereType<ToolResultEvent>().firstOrNull?.result,
@@ -140,5 +156,114 @@ void main() {
     final (result, _) = await show({"skill": "weather-lite", "card": "week"});
 
     expect(result!.exceptionInfo, contains("`weather-lite` `now`"));
+  });
+
+  group("images", () {
+    final png = Uint8List.fromList([0x89, 0x50, 0x4E, 0x47, 13, 10, 26, 10]);
+    const layout = '<card><img src="logo.png"/><img src="{chart}"/></card>';
+    final skill = _skill(
+      cards: {
+        "now": SkillCard(layout, images: {"logo.png": png}),
+      },
+    );
+    Map<String, Object?> args(String chart) => {
+      "skill": "weather-lite",
+      "card": "now",
+      "data": {"chart": chart},
+    };
+    void write(String path, List<int> bytes) => (File(
+      p.join(workspace.path, path),
+    )..createSync(recursive: true)).writeAsBytesSync(bytes);
+
+    test(
+      "are copied into resources/, the skill's and the workspace's",
+      () async {
+        write("out/chart.png", png);
+
+        final (result, _) = await show(args("out/chart.png"), skill: skill);
+
+        expect(result!.card!.images, {
+          "logo.png": "r0-logo.png",
+          "out/chart.png": "r1-chart.png",
+        });
+        expect(saved.keys, ["r0-logo.png", "r1-chart.png"]);
+        expect(result.output, "Shown.");
+      },
+    );
+
+    test("a src drawn twice is saved once", () async {
+      final (result, _) = await show(args("logo.png"), skill: skill);
+
+      expect(result!.card!.images, {"logo.png": "r0-logo.png"});
+      expect(saved, hasLength(1));
+    });
+
+    test("refuse a file that is not an image, and save nothing", () async {
+      write("notes.png", utf8.encode("not a picture"));
+
+      final (result, _) = await show(args("notes.png"), skill: skill);
+
+      expect(result!.card, isNull);
+      expect(result.exceptionInfo, contains("not a PNG, GIF, JPEG or WebP"));
+      expect(saved, isEmpty);
+    });
+
+    test("refuse a file that is not there", () async {
+      final (result, _) = await show(args("gone.png"), skill: skill);
+
+      expect(result!.card, isNull);
+      expect(result.exceptionInfo, contains("gone.png is not a file"));
+    });
+
+    test("refuse a literal src the skill does not hold", () async {
+      write("out/chart.png", png);
+      final bare = _skill(cards: {"now": SkillCard(layout)});
+
+      final (result, _) = await show(args("out/chart.png"), skill: bare);
+
+      expect(result!.card, isNull);
+      expect(result.exceptionInfo, contains("logo.png is not a file in"));
+      expect(saved, isEmpty);
+    });
+
+    test("say so where the chat would not save them", () async {
+      write("out/chart.png", png);
+      final (result, _) = await show(
+        args("out/chart.png"),
+        skill: skill,
+        saving: (_, _) async => throw const FileSystemException("disk full"),
+      );
+
+      expect(result!.card, isNull);
+      expect(result.exceptionInfo, contains("were not saved"));
+    });
+
+    test("outside the workspaces are read only as the gate allows", () async {
+      final outside = Directory.systemTemp.createTempSync("show-card-out");
+      addTearDown(() => outside.deleteSync(recursive: true));
+      final chart = p.join(outside.path, "chart.png");
+      File(chart).writeAsBytesSync(png);
+
+      final (result, _) = await show(
+        args(chart),
+        skill: skill,
+        approveMode: ApproveMode.ask,
+        answer: ApprovalResponse.deny,
+      );
+
+      expect(result!.card, isNull);
+      expect(saved, isEmpty);
+    });
+
+    test("are left off where nothing keeps them, a sub-agent's", () async {
+      final (result, _) = await show(
+        args("out/chart.png"),
+        skill: skill,
+        savesResources: false,
+      );
+
+      expect(result!.card!.images, isNull);
+      expect(result.card!.layout, layout);
+    });
   });
 }

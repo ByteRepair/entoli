@@ -3,6 +3,7 @@ import "package:flutter/widgets.dart";
 import "../../../model/cards/card_data.dart";
 import "../../../model/models.dart" show ToolCard;
 import "../../../transcript/activity.dart" show CardWrite;
+import "card_images.dart";
 import "layout_card.dart";
 
 /// Draws one kind of card: reads the card's JSON into its [T], and builds
@@ -55,6 +56,11 @@ class CardCatalog {
     Map<String, dynamic>? state,
     CardWrite? write,
   }) => card.layout != null
-      ? drawLayout(card, state: state, write: write)
+      ? drawLayout(
+          card,
+          images: ChatCardImages(chatId, card.images ?? const {}),
+          state: state,
+          write: write,
+        )
       : _byKind[card.kind]?.draw(context, card, chatId);
 }

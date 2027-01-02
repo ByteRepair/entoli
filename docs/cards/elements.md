@@ -53,6 +53,8 @@ changed since.
 | `<spacer>`   | In a row, the width left over,   |                                               |
 |              | pushing what follows to the end. |                                               |
 | `<svg>`      | A drawing. See below.            | `src`, or SVG's own                           |
+| `<img>`      | A picture. See below.            | `src`                                         |
+|              |                                  | `alt`: what it shows, for a screen reader     |
 | `<progress>` | A bar, part filled.              | `value`: 0 to 1                               |
 | `<link>`     | Text that opens a web address.   | `href`                                        |
 | `<button>`   | Text that sends the card's       | `on`: the event's name                        |
@@ -94,6 +96,21 @@ A drawing takes fields like the rest of the card, in its attribute values and
 the words of its `<text>`, so `<rect fill="{colour}"/>` paints with the data.
 An `href` or a `style` holds no field, since data could make either reach
 outside the drawing, and a field whose value is a `url(…)` is left empty.
+
+An `<img>` draws a PNG, GIF, JPEG or WebP, scaled down to the card's width.
+Its `src` is a file in the skill, relative to the card's file, or a field
+naming a file in the workspace. A plain `src` is only ever the skill's:
+
+```xml
+<img src="pictures/logo.png" alt="Logo"/>
+<img src="{chart}" alt="{title}"/>
+```
+
+When the card is shown, the picture is copied into the chat's attachments,
+so it is sent, backed up and shared the way they are, under the same limits.
+A workspace file is asked for like any file the agent reads, and one that is
+missing or not one of those formats stops the card being shown, telling the
+agent why. The same in a skill's file is a broken card (see Rules).
 
 Icons: `sun`, `cloud`, `rain`, `snow`, `storm`, `fog`, `wind`, `calendar`,
 `clock`, `location`, `person`, `mail`, `link`, `search`, `star`, `check`,

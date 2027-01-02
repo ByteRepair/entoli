@@ -141,56 +141,85 @@ class SkillCards {
 
   static const none = SkillCards({});
 
-  static const dir = "ui";
+  static const dir = skillCardsDir;
 
-  factory SkillCards.of(Map<String, String> files) {
+  /// Out of a skill's [files] as bytes, as a package or the bundle holds them.
+  factory SkillCards.ofBytes(Iterable<(String, Uint8List)> files) {
     final byPath = {
-      for (final MapEntry(:key, :value) in files.entries)
-        key.replaceAll(r"\", "/"): value,
+      for (final (path, bytes) in files) path.replaceAll(r"\", "/"): bytes,
     };
-    return SkillCards._read(byPath.keys, (path) => byPath[path]);
+    return SkillCards._read(
+      byPath.keys,
+      (path) => switch (byPath[path]) {
+        final bytes? => utf8.decode(bytes, allowMalformed: true),
+        null => null,
+      },
+      (path) => byPath[path],
+    );
   }
-
-  /// Out of a skill's [files] as bytes, as a package holds them.
-  factory SkillCards.ofBytes(Iterable<(String, Uint8List)> files) =>
-      SkillCards.of({
-        for (final (path, bytes) in files)
-          path: utf8.decode(bytes, allowMalformed: true),
-      });
 
   static Future<SkillCards> load(FileSystem fs, String skillDir) async {
     final folder = fs.directory(p.join(skillDir, dir));
     if (!folder.existsSync()) return none;
-    String? text(String path) {
+    File? existing(String path) {
       final file = fs.file(p.join(skillDir, path));
-      return file.existsSync() ? file.readAsStringSync() : null;
+      return file.existsSync() ? file : null;
     }
 
-    return SkillCards._read([
-      await for (final entity in folder.list())
-        if (entity is File)
-          p.posix.joinAll(p.split(p.relative(entity.path, from: skillDir))),
-    ], text);
+    return SkillCards._read(
+      [
+        await for (final entity in folder.list())
+          if (entity is File)
+            p.posix.joinAll(p.split(p.relative(entity.path, from: skillDir))),
+      ],
+      (path) => existing(path)?.readAsStringSync(),
+      (path) => existing(path)?.readAsBytesSync(),
+    );
   }
 
-  /// The cards among [paths], each read with [text] and its drawings
-  /// inlined.
+  /// The cards among [paths], each read with [text], its drawings inlined
+  /// and its images read with [bytes].
   factory SkillCards._read(
     Iterable<String> paths,
     String? Function(String path) text,
+    Uint8List? Function(String path) bytes,
   ) => SkillCards({
     for (final name in paths.map(_nameOf).nonNulls)
-      name: SkillCard(
-        inlineSvgFiles(text("$dir/$name.xml")!, (src) {
-          final drawing = p.posix.normalize(p.posix.join(dir, src));
-          if (p.posix.isAbsolute(src) || drawing.startsWith("..")) {
-            return null;
-          }
-          return text(drawing);
-        }),
+      name: _card(
+        text("$dir/$name.xml")!,
         script: text("$dir/$name.lua"),
+        text: _inSkill(text),
+        bytes: _inSkill(bytes),
       ),
   });
+
+  /// [read] over a `src` rather than a path in the skill.
+  static T? Function(String src) _inSkill<T>(T? Function(String path) read) =>
+      (src) => switch (skillPathOf(src)) {
+        final path? => read(path),
+        null => null,
+      };
+
+  /// The card laid out by [xml], its `src`s read with [text] and [bytes].
+  static SkillCard _card(
+    String xml, {
+    String? script,
+    required String? Function(String src) text,
+    required Uint8List? Function(String src) bytes,
+  }) {
+    final layout = inlineSvgFiles(xml, text);
+    Set<String> sources;
+    try {
+      sources = CardLayout.parse(layout).skillImages;
+    } on LayoutError {
+      sources = const {};
+    }
+    return SkillCard(
+      layout,
+      script: script,
+      images: {for (final src in sources) src: ?bytes(src)},
+    );
+  }
 
   final Map<String, SkillCard> byName;
 

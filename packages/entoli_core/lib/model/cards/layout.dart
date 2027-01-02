@@ -1,3 +1,4 @@
+import "package:path/path.dart" as p;
 import "package:xml/xml.dart";
 
 import "template.dart";
@@ -6,6 +7,17 @@ export "template.dart";
 
 /// The most an `<svg>` in a card may be, its markup counted.
 const maxSvgLength = 32 * 1024;
+
+/// The folder of a skill that holds its cards.
+const skillCardsDir = "ui";
+
+/// [src], relative to a card's file, as a path in its skill; null where it
+/// would reach outside the skill.
+String? skillPathOf(String src) {
+  final path = p.posix.normalize(p.posix.join(skillCardsDir, src));
+  if (p.posix.isAbsolute(src) || path.startsWith("..")) return null;
+  return path;
+}
 
 /// [xml], a card's layout, with each `<svg src="…">` replaced by the file it
 /// names, so the card carries its drawings wherever it goes. [read] answers
@@ -103,6 +115,51 @@ class CardLayout {
       for (final field in needed)
         if (!data.containsKey(field)) field,
     ];
+  }
+
+  /// Each `<img>` `src` with no `{field}`: the files in the skill it draws,
+  /// whatever data it is shown with.
+  Set<String> get skillImages {
+    final sources = <String>{};
+    void walk(LayoutElement element) {
+      if (element case LayoutImage(:final src) when src.bindings.isEmpty) {
+        sources.add(src.fill(Scope(const {})));
+      }
+      element.children.forEach(walk);
+    }
+
+    walk(root);
+    return sources;
+  }
+
+  /// Each `<img>`'s `src` filled in from [data], once each, skipping those
+  /// an `if` hides and visiting every item of a list: the files a card shown
+  /// with [data] draws.
+  Set<String> imageSources(Map<String, dynamic> data) {
+    final sources = <String>{};
+    void walk(LayoutElement element, Scope scope) {
+      if (element.when case final test? when !scope.holds(test)) return;
+      switch (element) {
+        case LayoutImage(:final src):
+          final filled = src.fill(scope).trim();
+          if (filled.isNotEmpty) sources.add(filled);
+        case LayoutList(:final each, as: final name, :final children):
+          if (each.valueIn(scope) case final Iterable<Object?> items) {
+            for (final item in items) {
+              for (final child in children) {
+                walk(child, scope.withItem(name, item));
+              }
+            }
+          }
+        case _:
+          for (final child in element.children) {
+            walk(child, scope);
+          }
+      }
+    }
+
+    walk(root, Scope(data));
+    return sources;
   }
 
   /// Data that gives every field the layout reads [filler], and every list
@@ -319,6 +376,19 @@ final class LayoutFold extends LayoutElement {
   final int after;
 }
 
+/// A raster image: a file in the skill, or one in the workspace named by a
+/// `{field}`, copied into the chat's `resources/` when the card is shown
+/// (`ToolCard.images`), so the log carries a name and not the bytes.
+final class LayoutImage extends LayoutElement {
+  const LayoutImage(this.src, {this.alt, super.when});
+
+  final Template src;
+  final Template? alt;
+
+  @override
+  List<Binding> get bindings => [...src.bindings, ...?alt?.bindings];
+}
+
 /// An SVG drawing: written in the card, or read in from a file in the skill
 /// when the skill loaded (see [inlineSvgFiles]). Its attribute values and
 /// the words of its `<text>` may hold `{field}`s, filled in by [fill].
@@ -440,6 +510,11 @@ const Map<String, _Shape> _shapes = {
     attributes: {"if", "after"},
     holds: _Content.elements,
     read: _Reader._fold,
+  ),
+  "img": (
+    attributes: {"if", "src", "alt"},
+    holds: _Content.nothing,
+    read: _Reader._img,
   ),
   "svg": (attributes: null, holds: _Content.drawing, read: _Reader._svg),
 };
@@ -639,6 +714,24 @@ class _Reader {
   static LayoutElement _fold(_Reader r, XmlElement element, Binding? when) {
     final after = r._count("after", r._required(element, "after"));
     return LayoutFold(after ?? 1, when: when, children: r._children(element));
+  }
+
+  /// An `<img>`. A literal `src` is a file in the skill, so it may not leave
+  /// it; a `{field}` names a workspace file, checked when the card is shown.
+  static LayoutElement _img(_Reader r, XmlElement element, Binding? when) {
+    final src = r._required(element, "src").trim();
+    final template = r._template(src);
+    if (template.bindings.isEmpty && skillPathOf(src) == null) {
+      r._problem("src=\"$src\" is not a path inside the skill");
+    }
+    return LayoutImage(
+      template,
+      alt: switch (element.getAttribute("alt")) {
+        final alt? => r._template(alt),
+        null => null,
+      },
+      when: when,
+    );
   }
 
   /// An `<svg>`, checked to draw from itself alone: nothing that runs, and
