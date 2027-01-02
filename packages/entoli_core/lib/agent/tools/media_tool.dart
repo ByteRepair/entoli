@@ -4,6 +4,7 @@ import "../../model/media_tools.dart";
 import "../llm/llm_client.dart";
 import "agent_tool.dart";
 import "media_call.dart";
+import "reach.dart";
 import "turn.dart";
 
 /// The media tool, opened by the `media` skill: audio and video.

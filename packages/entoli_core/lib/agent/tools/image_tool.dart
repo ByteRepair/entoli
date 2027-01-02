@@ -7,7 +7,7 @@ import "../../model/mime.dart" show sniffMime;
 import "../../model/tool_arg.dart";
 import "../llm/llm_client.dart";
 import "agent_tool.dart";
-import "media_call.dart" show unreachable;
+import "reach.dart";
 import "turn.dart";
 
 const imageGenerationToolName = "image_generation";

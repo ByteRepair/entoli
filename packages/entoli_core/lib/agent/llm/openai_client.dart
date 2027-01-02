@@ -304,51 +304,69 @@ class OpenAiClient implements LlmClient {
     String? quality,
     List<LlmAttachment> references = const [],
   }) async {
-    final dallE = model.startsWith("dall-e");
-    if (dallE && references.isNotEmpty) {
-      throw UnsupportedError(
-        "$model takes no reference image; pick a gpt-image model in "
-        "Settings > Image Generation, or leave references out.",
-      );
+    final route = _ImageRoute.of(model);
+    switch (route) {
+      case _ImageRoute.chat:
+        return _chatImage(prompt, model: model, references: references);
+      case _ImageRoute.dallE when references.isNotEmpty:
+        throw UnsupportedError(
+          "$model takes no reference image; pick a gpt-image model in "
+          "Settings > Image Generation, or leave references out.",
+        );
+      case _ImageRoute.gptImage when references.isNotEmpty:
+        return _edit(
+          prompt,
+          model: model,
+          quality: quality,
+          images: references,
+        );
+      case _ImageRoute.dallE || _ImageRoute.gptImage:
+        break;
     }
-    if (model.startsWith("gpt-image") && references.isNotEmpty) {
-      return _edit(prompt, model: model, quality: quality, images: references);
-    }
-    final imagesApi = model.startsWith("gpt-image") || dallE;
+    final dallE = route == _ImageRoute.dallE;
     final json = await postJson(
       _http,
-      under(baseUrl, imagesApi ? "images/generations" : "chat/completions"),
+      under(baseUrl, "images/generations"),
       headers: _auth,
-      body: imagesApi
-          ? {
-              "model": model,
-              "prompt": prompt,
-              // gpt-image always answers base64 and rejects the field.
-              if (dallE) "response_format": "b64_json",
-              // DALL·E has two grades rather than three.
-              if (quality != null)
-                "quality": dallE
-                    ? (quality == "high" ? "hd" : "standard")
-                    : quality,
-            }
-          : {
-              "model": model,
-              "messages": [
-                {
-                  "role": "user",
-                  "content": references.isEmpty
-                      ? prompt
-                      : [
-                          {"type": "text", "text": prompt},
-                          ...references.map(_block),
-                        ],
-                },
-              ],
-              "modalities": ["image", "text"],
-            },
+      body: {
+        "model": model,
+        "prompt": prompt,
+        // gpt-image always answers base64 and rejects the field.
+        if (dallE) "response_format": "b64_json",
+        // DALL·E has two grades rather than three.
+        if (quality != null)
+          "quality": dallE ? (quality == "high" ? "hd" : "standard") : quality,
+      },
+    );
+    return json is Map<String, dynamic> ? _imagesIn(json) : const [];
+  }
+
+  Future<List<LlmAttachment>> _chatImage(
+    String prompt, {
+    required String model,
+    required List<LlmAttachment> references,
+  }) async {
+    final json = await postJson(
+      _http,
+      under(baseUrl, "chat/completions"),
+      headers: _auth,
+      body: {
+        "model": model,
+        "messages": [
+          {
+            "role": "user",
+            "content": references.isEmpty
+                ? prompt
+                : [
+                    {"type": "text", "text": prompt},
+                    ...references.map(_block),
+                  ],
+          },
+        ],
+        "modalities": ["image", "text"],
+      },
     );
     if (json is! Map<String, dynamic>) return const [];
-    if (imagesApi) return _imagesIn(json);
     final choices = json["choices"];
     if (choices is! List || choices.isEmpty) return const [];
     final message = (choices.first as Map)["message"];
@@ -686,4 +704,17 @@ String inlineText(LlmMessage message) {
     }
   }
   return buffer.toString();
+}
+
+/// Which endpoint a model makes images through, told by its name.
+enum _ImageRoute {
+  dallE,
+  gptImage,
+  chat;
+
+  static _ImageRoute of(String model) => model.startsWith("dall-e")
+      ? dallE
+      : model.startsWith("gpt-image")
+      ? gptImage
+      : chat;
 }
