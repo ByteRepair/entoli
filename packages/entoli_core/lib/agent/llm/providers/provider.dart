@@ -72,17 +72,13 @@ abstract class LlmProvider {
   /// `file` part, so off unless the provider is known to take one.
   bool get takesPdfs => false;
 
-  /// What this provider offers where a role's choice is Default: its preset's
-  /// models, with what its account answered laid over them.
-  ModelDefaults get defaultModels => ModelDefaults(
-    chat: config.defaultModelId,
-    light: config.defaultLightModelId,
-  ).over(DefaultModelsStore.of(id) ?? const ModelDefaults());
-
   /// What its Default resolves to for new chats, and for short asks and
-  /// background work, which want a lighter one; null where it has none.
-  String? get chatModel => defaultModels.chat;
-  String? get lightModel => defaultModels.light;
+  /// background work, which want a lighter one; null where it has none. The
+  /// chat model is the account's where it answered one, else the preset's;
+  /// the light one is the preset's alone.
+  String? get chatModel =>
+      DefaultModelsStore.of(id)?.chat ?? config.defaultModelId;
+  String? get lightModel => config.defaultLightModelId;
 
   /// What this account's plan gets by default, where the provider has
   /// somewhere to ask — Codex's `model/list`, Ollama Cloud's balance, an ACP

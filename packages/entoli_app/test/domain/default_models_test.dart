@@ -45,42 +45,26 @@ void main() {
   tearDown(DefaultModelsStore.clear);
 
   group("ModelDefaults", () {
-    test("an update naming only the chat model leaves the light one", () {
-      const preset = ModelDefaults(chat: "chat", light: "light");
-
+    test("two of the same chat model are one", () {
       expect(
-        preset.over(const ModelDefaults(chat: "account-chat")),
-        const ModelDefaults(chat: "account-chat", light: "light"),
-      );
-    });
-
-    test("an empty update changes nothing", () {
-      const preset = ModelDefaults(chat: "chat", light: "light");
-
-      expect(preset.over(const ModelDefaults()), preset);
-    });
-
-    test("two of the same pair are one", () {
-      expect(
-        const ModelDefaults(chat: "chat", light: "light"),
-        const ModelDefaults(chat: "chat", light: "light"),
+        const ModelDefaults(chat: "chat"),
+        const ModelDefaults(chat: "chat"),
       );
       expect(
-        const ModelDefaults(chat: "chat", light: "light").hashCode,
-        const ModelDefaults(chat: "chat", light: "light").hashCode,
+        const ModelDefaults(chat: "chat").hashCode,
+        const ModelDefaults(chat: "chat").hashCode,
       );
+      expect(const ModelDefaults(chat: "chat"), isNot(const ModelDefaults()));
     });
   });
 
   group("DefaultModelsStore", () {
     test("records what a provider answered, by id", () {
-      DefaultModelsStore.record({
-        "p": const ModelDefaults(chat: "plan-chat", light: "plan-light"),
-      });
+      DefaultModelsStore.record({"p": const ModelDefaults(chat: "plan-chat")});
 
       expect(
         DefaultModelsStore.of("p"),
-        const ModelDefaults(chat: "plan-chat", light: "plan-light"),
+        const ModelDefaults(chat: "plan-chat"),
       );
       expect(DefaultModelsStore.of("other"), isNull);
     });

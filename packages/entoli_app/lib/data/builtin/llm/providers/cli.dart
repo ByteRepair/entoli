@@ -680,6 +680,20 @@ Future<S> opened<S extends CliProcessSession>(
   return session;
 }
 
+/// One ask in flight per key, so callers asking beside each other — the model
+/// listing and the plan's default, which `LlmRegistry.models` asks together —
+/// share the one program rather than starting two.
+class AskOnce<T> {
+  final _inFlight = <String, Future<T>>{};
+
+  Future<T> of(String key, Future<T> Function() ask) =>
+      _inFlight[key] ??= ask().whenComplete(() {
+        // Not `=> _inFlight.remove(key)`: that hands back this same future,
+        // which `whenComplete` would then wait on.
+        _inFlight.remove(key);
+      });
+}
+
 /// An [LlmClient] over a [CliProvider]'s sessions. The agent loop resends the
 /// whole conversation every step; this finds the session that has seen all but
 /// the newest of it and feeds it only that, so a turn's steps run in one

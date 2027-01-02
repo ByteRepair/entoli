@@ -171,14 +171,10 @@ class CodexCliProvider extends CliProvider with OfferedByName {
 
   /// One `model/list` in flight per entry, so the listing and the default
   /// `LlmRegistry.models` asks beside it share one app-server.
-  static final _asking = <String, Future<List<CodexModel>?>>{};
+  static final _asking = AskOnce<List<CodexModel>?>();
 
   Future<List<CodexModel>?> _listing() =>
-      _asking[id] ??= CodexCliSession.models(this).whenComplete(() {
-        // Not `=> _asking.remove(id)`: that hands back this same future, which
-        // `whenComplete` would then wait on.
-        _asking.remove(id);
-      });
+      _asking.of(id, () => CodexCliSession.models(this));
 
   /// What the plan the sign-in is on may use, by `model/list`; [knownModels]
   /// where the program will not say, which is signed out or offline, or says
@@ -192,18 +188,7 @@ class CodexCliProvider extends CliProvider with OfferedByName {
     if (listed == null || listed.isEmpty) {
       return super.describeModels(apiKey, httpClient: httpClient);
     }
-    return [
-      for (final model in listed)
-        ServerModel(
-          model.info.id,
-          name: model.info.name,
-          talks: true,
-          toolCall: model.info.toolCall,
-          readsImages: model.info.readsImages,
-          reasoning: model.info.reasoning,
-          context: model.info.context,
-        ),
-    ];
+    return [for (final model in listed) model.model];
   }
 
   /// The model `model/list` marks `isDefault`: on a Go plan the one it
@@ -218,7 +203,7 @@ class CodexCliProvider extends CliProvider with OfferedByName {
     final listed = await _listing();
     if (listed == null) return null;
     for (final model in listed) {
-      if (model.isDefault) return ModelDefaults(chat: model.info.id);
+      if (model.isDefault) return ModelDefaults(chat: model.model.id);
     }
     return const ModelDefaults();
   }
@@ -232,12 +217,14 @@ class CodexCliProvider extends CliProvider with OfferedByName {
         if (m case {"id": final String id} when id.isNotEmpty)
           if (m["hidden"] != true)
             CodexModel(
-              ModelInfo(
-                id: id,
+              ServerModel(
+                id,
                 name: switch (m["displayName"]) {
                   final String name when name.isNotEmpty => name,
                   _ => null,
                 },
+                talks: true,
+                toolCall: true,
                 readsImages: switch (m["inputModalities"]) {
                   final List modalities => modalities.contains("image"),
                   _ => true,
@@ -246,7 +233,6 @@ class CodexCliProvider extends CliProvider with OfferedByName {
                   final List efforts => efforts.isNotEmpty,
                   _ => false,
                 },
-                toolCall: true,
                 context: _context,
               ),
               isDefault: m["isDefault"] == true,
@@ -847,9 +833,9 @@ class CodexCliSession extends CliProcessSession {
 
 /// A model `model/list` named, and whether the plan takes it by default.
 class CodexModel {
-  const CodexModel(this.info, {this.isDefault = false});
+  const CodexModel(this.model, {this.isDefault = false});
 
-  final ModelInfo info;
+  final ServerModel model;
   final bool isDefault;
 }
 

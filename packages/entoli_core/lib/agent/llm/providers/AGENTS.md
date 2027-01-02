@@ -33,8 +33,9 @@ OAuth client, which nothing else may use.
 
 **A provider answers what its Default is, not only what its preset says.** A
 preset's `defaultModelId` and `defaultLightModelId` are where it starts;
-`LlmProvider.chatModel` and `lightModel` are those as `ModelDefaults` with what
-the account answered laid over them, kept in `DefaultModelsStore`
+`LlmProvider.chatModel` is the `ModelDefaults` its account answered where it
+answered one, else the preset's, and `lightModel` is the preset's alone. What
+was answered is kept in `DefaultModelsStore`
 (`packages/entoli_core/lib/model/default_models.dart`) by provider id — a
 provider is rebuilt on every read of settings, so the answer cannot live on
 it, and the readers of a default are synchronous while the answer is not.

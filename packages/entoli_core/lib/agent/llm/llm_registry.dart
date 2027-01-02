@@ -117,29 +117,39 @@ class LlmRegistry {
     ];
   }
 
-  /// Bounded: an endpoint configured but unreachable would otherwise hold the
-  /// model picker for the OS connect timeout; null keeps what it said last
-  /// time.
-  Future<List<ServerModel>?> _listFrom(LlmProvider provider) async {
-    try {
-      return await provider
-          .describeModels(resolveKeyFor(provider.config))
-          .timeout(const Duration(seconds: 10));
-    } catch (e) {
-      logFailure("llm", "listing ${provider.id}'s models failed", e);
-      return null;
-    }
-  }
+  /// How long any one provider is waited on: an endpoint configured but
+  /// unreachable would otherwise hold the model picker for the OS connect
+  /// timeout. A provider bounds its own ask under this, so a slow program
+  /// still answers with its fallback.
+  static const _within = Duration(seconds: 10);
 
-  /// Bounded like [_listFrom]; null keeps what the provider answered last
-  /// time, and the preset's where it never answered.
-  Future<ModelDefaults?> _defaultsFrom(LlmProvider provider) async {
+  Future<List<ServerModel>?> _listFrom(LlmProvider provider) =>
+      _bounded<List<ServerModel>>(
+        provider,
+        "listing ${provider.id}'s models",
+        (key) => provider.describeModels(key),
+      );
+
+  /// Null keeps what the provider answered last time, and the preset's where
+  /// it never answered.
+  Future<ModelDefaults?> _defaultsFrom(LlmProvider provider) =>
+      _bounded<ModelDefaults?>(
+        provider,
+        "asking ${provider.id}'s default models",
+        (key) => provider.askDefaultModels(key),
+      );
+
+  /// [ask] bounded at [_within], its failure one line and nothing: a provider
+  /// that cannot answer contributes nothing rather than failing the listing.
+  Future<T?> _bounded<T>(
+    LlmProvider provider,
+    String what,
+    Future<T> Function(String? key) ask,
+  ) async {
     try {
-      return await provider
-          .askDefaultModels(resolveKeyFor(provider.config))
-          .timeout(const Duration(seconds: 10));
+      return await ask(resolveKeyFor(provider.config)).timeout(_within);
     } catch (e) {
-      logFailure("llm", "asking ${provider.id}'s default models failed", e);
+      logFailure("llm", "$what failed", e);
       return null;
     }
   }

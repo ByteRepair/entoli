@@ -51,13 +51,10 @@ abstract class AcpProvider extends CliProvider {
 
   /// One session opened for the models and the default asked together, so
   /// one program answers both.
-  static final _asking = <String, Future<List<AcpOffer>?>>{};
+  static final _asking = AskOnce<List<AcpOffer>?>();
 
   Future<List<AcpOffer>?> _offers() =>
-      _asking[id] ??= AcpSession.offers(this).whenComplete(() {
-        // Not `=> _asking.remove(id)`: that hands back this same future.
-        _asking.remove(id);
-      });
+      _asking.of(id, () => AcpSession.offers(this));
 
   /// What the account's plan may pick, by `session/new`; the subclass's
   /// `knownModels` where the program names none.
