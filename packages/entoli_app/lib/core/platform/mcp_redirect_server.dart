@@ -10,7 +10,12 @@ import "loopback_probe.dart";
 /// The loopback listener an MCP sign-in's browser comes back to: the first
 /// of the fixed ports that is free, on 127.0.0.1 alone.
 class LoopbackMcpRedirectCatcher implements McpRedirectCatcher {
-  const LoopbackMcpRedirectCatcher();
+  /// [watch] is whether the listener checks it is still there; only iOS
+  /// takes a suspended app's listener, so elsewhere it is off unless a test
+  /// asks for it.
+  const LoopbackMcpRedirectCatcher({this.watch});
+
+  final bool? watch;
 
   @override
   Future<McpRedirect> open() async {
@@ -20,7 +25,11 @@ class LoopbackMcpRedirectCatcher implements McpRedirectCatcher {
           InternetAddress.loopbackIPv4,
           port,
         );
-        return LoopbackMcpRedirect(server, mcpRedirectUri(port));
+        return LoopbackMcpRedirect(
+          server,
+          mcpRedirectUri(port),
+          watch: watch ?? Platform.isIOS,
+        );
       } on SocketException catch (e) {
         logFailure("mcp", "redirect port $port is taken", e.message);
       }
@@ -33,21 +42,27 @@ class LoopbackMcpRedirectCatcher implements McpRedirectCatcher {
 
 @visibleForTesting
 class LoopbackMcpRedirect implements McpRedirect {
-  LoopbackMcpRedirect(this._server, this.uri) {
+  LoopbackMcpRedirect(this._server, this.uri, {required bool watch}) {
     _server.listen(_answer);
-    // A sign-in leaves the app for the browser, and a phone's system closes a
-    // suspended app's listener without telling it (see [loopbackAnswers]).
-    // Timers stop while suspended, so this looks as soon as the app is back.
-    _watch = Timer.periodic(
-      const Duration(seconds: 1),
-      (_) => unawaited(_keepListening()),
-    );
+    // The sign-in only listens once the browser is open; a failure before
+    // then is still its to read, not an uncaught error.
+    _callback.future.ignore();
+    // A sign-in leaves the app for the browser, and iOS takes a suspended
+    // app's listener without telling it (see [loopbackAnswers]). Timers stop
+    // while suspended, so this looks as soon as the app is back.
+    if (watch) {
+      _watch = Timer.periodic(
+        const Duration(seconds: 1),
+        (_) =>
+            _checking ??= _keepListening().whenComplete(() => _checking = null),
+      );
+    }
   }
 
   HttpServer _server;
-  late final Timer _watch;
+  Timer? _watch;
+  Future<void>? _checking;
   final _callback = Completer<Uri>();
-  var _checking = false;
   var _closed = false;
 
   @override
@@ -59,35 +74,33 @@ class LoopbackMcpRedirect implements McpRedirect {
   /// Binds [uri]'s port again where nothing answers on it: the redirect the
   /// browser was given names that port, so no other will do.
   Future<void> _keepListening() async {
-    if (_checking || _closed) return;
-    _checking = true;
+    if (_closed || await loopbackAnswers(uri.port) || _closed) return;
+    logFailure("mcp", "redirect listener on ${uri.port} stopped answering");
     try {
-      if (await loopbackAnswers(uri.port) || _closed) return;
-      logFailure("mcp", "redirect listener on ${uri.port} stopped answering");
-      try {
-        await _server.close(force: true);
-      } catch (e) {
-        logFailure("mcp", "could not close the dead redirect listener", e);
-      }
-      try {
-        _server = await HttpServer.bind(InternetAddress.loopbackIPv4, uri.port);
-      } on SocketException catch (e) {
-        logFailure("mcp", "redirect port ${uri.port} taken", e.message);
-        _watch.cancel();
-        if (!_callback.isCompleted) {
-          _callback.completeError(
-            const McpSignInFailed(
-              "Another program took the port the sign-in comes back to.",
-            ),
-          );
-        }
-        return;
-      }
-      if (_closed) return unawaited(_server.close(force: true));
-      _server.listen(_answer);
-    } finally {
-      _checking = false;
+      await _server.close(force: true);
+    } catch (e) {
+      logFailure("mcp", "could not close the dead redirect listener", e);
     }
+    final HttpServer server;
+    try {
+      server = await HttpServer.bind(InternetAddress.loopbackIPv4, uri.port);
+    } on SocketException catch (e) {
+      logFailure("mcp", "redirect port ${uri.port} taken", e.message);
+      _watch?.cancel();
+      if (!_closed && !_callback.isCompleted) {
+        _callback.completeError(
+          const McpSignInFailed(
+            "Another program took the port the sign-in comes back to.",
+          ),
+        );
+      }
+      return;
+    }
+    if (_closed) {
+      await server.close(force: true);
+      return;
+    }
+    _server = server..listen(_answer);
   }
 
   void _answer(HttpRequest request) {
@@ -101,10 +114,12 @@ class LoopbackMcpRedirect implements McpRedirect {
   }
 
   @override
-  Future<void> close() {
+  Future<void> close() async {
     _closed = true;
-    _watch.cancel();
-    return _server.close(force: true);
+    _watch?.cancel();
+    // A rebind under way would otherwise leave the port held after this.
+    await _checking?.then((_) {}, onError: (_) {});
+    await _server.close(force: true);
   }
 
   /// What iOS does to a suspended app: the listener gone, the server not told.
