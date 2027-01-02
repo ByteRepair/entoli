@@ -405,7 +405,7 @@ void main() {
       );
     });
 
-    testWidgets("an open browser tab puts a planet inside the spinner", (
+    testWidgets("an open browser tab puts a globe inside the spinner", (
       tester,
     ) async {
       final chat = await io(tester, () => app.seedChat());
@@ -423,7 +423,7 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.descendant(of: indicator, matching: find.text("🪐")),
+        find.descendant(of: indicator, matching: find.byIcon(Icons.public)),
         findsOneWidget,
       );
     });
@@ -444,7 +444,7 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.descendant(of: indicator, matching: find.text("🪐")),
+        find.descendant(of: indicator, matching: find.byIcon(Icons.public)),
         findsNothing,
       );
     });
