@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Downloads TinyASR's shared library for one or more targets (android-arm64,
-# android-arm, android-x64, macos-arm64, linux-x64, win-x64) from the
+# android-arm, android-x64, macos-arm64, linux-x64, win-x64, ios) from the
 # ByteRepair/tinyasr release pinned in versions.sh, verified against its
-# sha256, staging each in build/tinyasr/<target>/.
+# sha256, staging each in build/tinyasr/<target>/. `ios` is an xcframework,
+# unpacked there.
 set -euo pipefail
 
 targets=("$@")
@@ -23,6 +24,7 @@ library_for() {
     macos-*) echo libtinyasr.dylib ;;
     win-*)   echo tinyasr.dll ;;
     android-*|linux-*) echo libtinyasr.so ;;
+    ios) echo tinyasr.xcframework.zip ;;
     *) echo "unknown target: $1" >&2; exit 2 ;;
   esac
 }
@@ -34,5 +36,10 @@ for target in "${targets[@]}"; do
   rm -rf "$work"
   mkdir -p "$work"
   fetch "https://github.com/ByteRepair/tinyasr/releases/download/$TINYASR_TAG/$target-$lib" "$lib" "$sha"
+  if [ "$target" = ios ]; then
+    ditto -x -k "$work/$lib" "$work"
+    rm "$work/$lib"
+    lib=tinyasr.xcframework
+  fi
   echo "staged $work/$lib from $TINYASR_TAG"
 done

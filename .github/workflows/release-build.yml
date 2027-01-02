@@ -357,6 +357,10 @@ jobs:
         with:
           slice: ios
 
+      - uses: ./.github/actions/tinyasr
+        with:
+          targets: ios
+
       - id: ishkey
         run: |
           set -euo pipefail

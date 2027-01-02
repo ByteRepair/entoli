@@ -43,3 +43,5 @@ undefined symbols checked against Apple's list (`nm -u` on the built
 binary) and a reason added here for any new category. `sodium` (libsodium by
 native assets) was checked this way: it adds `fstat`, already covered by
 C617.1, and otherwise only libc memory, locking and randomness calls.
+`tinyasr.framework` adds `fstat` too, beside `clock_gettime` and
+`sysctlbyname`, neither on the list.

@@ -257,6 +257,7 @@
 				9705A1C41CF9048500538489 /* Embed Frameworks */,
 				F01CE0000000000000F00022 /* Embed Foundation Extensions */,
 				3B06AD1E1E4923F5004D2608 /* Thin Binary */,
+				F01CE1A00000000000000050 /* Embed TinyASR */,
 			);
 			buildRules = (
 			);
@@ -386,6 +387,21 @@
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
 			shellScript = "/bin/sh \"$FLUTTER_ROOT/packages/flutter_tools/bin/xcode_backend.sh\" build";
+		};
+		F01CE1A00000000000000050 /* Embed TinyASR */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputPaths = (
+			);
+			name = "Embed TinyASR";
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "\"$PROJECT_DIR\"/../tool/ios/embed-tinyasr.sh\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 

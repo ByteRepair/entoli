@@ -146,6 +146,7 @@ class TinyAsrLibrary {
   static const bundled = BundledLibrary(
     "tinyasr",
     apple: "libtinyasr.dylib",
+    ios: "tinyasr.framework/tinyasr",
     env: "ENTOLI_TINYASR_LIB",
   );
 

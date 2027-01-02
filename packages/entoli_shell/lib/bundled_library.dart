@@ -8,12 +8,21 @@ import "bundled_tools.dart";
 /// layout for all of them: `lib<name>.so` in Android's native library
 /// directory, `<name>.dll` beside the Windows exe, `lib<name>.so` in a `lib`
 /// beside or above the Linux executable, and [apple] (a path inside the
-/// app's Frameworks) on iOS and macOS.
+/// app's Frameworks) on macOS, and on iOS too unless [ios] says otherwise.
 class BundledLibrary {
-  const BundledLibrary(this.name, {required this.apple, required this.env});
+  const BundledLibrary(
+    this.name, {
+    required this.apple,
+    this.ios,
+    required this.env,
+  });
 
   final String name;
   final String apple;
+
+  /// Where a library that is loose on macOS sits on iOS, which takes one
+  /// only inside a framework.
+  final String? ios;
 
   /// The variable whose value replaces the lookup, for local testing.
   final String env;
@@ -28,7 +37,7 @@ class BundledLibrary {
     if (override != null && override.isNotEmpty) return override;
     final exeDir = p.dirname(executable ?? Platform.resolvedExecutable);
     final candidates = switch (Platform.operatingSystem) {
-      "ios" => [p.join(exeDir, "Frameworks", apple)],
+      "ios" => [p.join(exeDir, "Frameworks", ios ?? apple)],
       // The model host is a bundle four levels inside the app's Contents.
       "macos" => [
         p.join(exeDir, "..", "Frameworks", apple),
