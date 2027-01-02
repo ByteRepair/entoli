@@ -54,7 +54,6 @@ final class Floor {
   /// nest, so work queued behind other work keeps the floor between them.
   Future<T> holdWhile<T>(Future<T> Function() work) async {
     _holds++;
-    _released ??= Completer<void>();
     try {
       return await work();
     } finally {
@@ -67,7 +66,8 @@ final class Floor {
   }
 
   /// Completes once nothing holds the floor.
-  Future<void> get released => _released?.future ?? Future.value();
+  Future<void> get released =>
+      _held ? (_released ??= Completer<void>()).future : Future<void>.value();
 
   /// [say] with the routing record it lands on the log with.
   Message stamped(Message say) {

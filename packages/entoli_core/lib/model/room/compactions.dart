@@ -94,42 +94,34 @@ final class Compactions implements RoomCommand {
   }) async {
     final chat = _view.chat;
     if (chat == null) return null;
+    Future<String?> run() async {
+      final outcome = await _summarize(chat, instructions, viewer: viewer);
+      if (_view.isClosed || (recheck && _view.isRunning)) return null;
+      // A stop does not reach the summarizer: a command stopped meanwhile
+      // lands nothing.
+      if (stopped?.call() ?? false) return null;
+      switch (outcome) {
+        case NotCompacted(:final reason):
+          if (recheck) {
+            _view.compactionFailed(CompactionFailed(Verbatim(reason)));
+          }
+          return reason;
+        case Compacted(:final marker):
+          await _rewrites.make(
+            (repo) => repo.appendCompaction(_conversation, marker),
+          );
+          _view.compactionFailed(null);
+          return null;
+      }
+    }
+
     _view.compacting(true);
-    Future<String?> run() =>
-        _summarizeAndLand(chat, instructions, recheck, stopped, viewer);
     try {
       // `/compact` is a turn already, and what is said queues behind it; a
       // hold would outlast a stop, which does not reach the summarizer.
       return await (_view.isRunning ? run() : _hold(run));
     } finally {
       _view.compacting(false);
-    }
-  }
-
-  Future<String?> _summarizeAndLand(
-    Chat chat,
-    String? instructions,
-    bool recheck,
-    bool Function()? stopped,
-    String? viewer,
-  ) async {
-    final outcome = await _summarize(chat, instructions, viewer: viewer);
-    if (_view.isClosed || (recheck && _view.isRunning)) return null;
-    // A stop does not reach the summarizer: a command stopped meanwhile
-    // lands nothing.
-    if (stopped?.call() ?? false) return null;
-    switch (outcome) {
-      case NotCompacted(:final reason):
-        if (recheck) {
-          _view.compactionFailed(CompactionFailed(Verbatim(reason)));
-        }
-        return reason;
-      case Compacted(:final marker):
-        await _rewrites.make(
-          (repo) => repo.appendCompaction(_conversation, marker),
-        );
-        _view.compactionFailed(null);
-        return null;
     }
   }
 

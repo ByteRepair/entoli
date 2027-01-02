@@ -124,7 +124,7 @@ class ChatRoom {
     _loading,
     lead: (chat) => _settings.rosterOf(chat).lead,
     open: _openTurn,
-    hold: <T>(work) => _floor.holdWhile(work),
+    hold: _floor.holdWhile,
   );
 
   final Turns _turns = Turns();

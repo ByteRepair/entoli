@@ -27,15 +27,18 @@ final class Rewrites {
       if (_view.isClosed) return;
       // What landed while the log was read back may be missing from it: a
       // say held behind a compaction is written meanwhile.
-      final read = {...now.messages.map((m) => m.id)};
-      final landed = [
-        ...?_view.chat?.messages.where(
-          (m) => !before.contains(m.id) && !read.contains(m.id),
-        ),
+      final fresh = [
+        ...?_view.chat?.messages.where((m) => !before.contains(m.id)),
       ];
+      final read = fresh.isEmpty
+          ? const <String>{}
+          : now.messages.map((m) => m.id).toSet();
+      final landed = [...fresh.where((m) => !read.contains(m.id))];
       _view.show(
         _view.state.copyWith(
-          chat: now.copyWith(messages: [...now.messages, ...landed]),
+          chat: landed.isEmpty
+              ? now
+              : now.copyWith(messages: [...now.messages, ...landed]),
           clearUnfinishedNotice: movesEnd,
         ),
       );
