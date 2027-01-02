@@ -220,6 +220,7 @@ class _LayoutElementView extends ConsumerWidget {
       },
       LayoutRule() => const CardRule(),
       final LayoutSvg drawing => _SvgView(drawing, scope),
+      LayoutImage() => const SizedBox.shrink(),
       LayoutProgress(:final value) => LinearProgressIndicator(
         value: (double.tryParse(value.fill(scope)) ?? 0).clamp(0, 1),
       ),

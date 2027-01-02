@@ -141,7 +141,7 @@ class SkillCards {
 
   static const none = SkillCards({});
 
-  static const dir = "ui";
+  static const dir = skillCardsDir;
 
   factory SkillCards.of(Map<String, String> files) {
     final byPath = {
@@ -182,11 +182,8 @@ class SkillCards {
     for (final name in paths.map(_nameOf).nonNulls)
       name: SkillCard(
         inlineSvgFiles(text("$dir/$name.xml")!, (src) {
-          final drawing = p.posix.normalize(p.posix.join(dir, src));
-          if (p.posix.isAbsolute(src) || drawing.startsWith("..")) {
-            return null;
-          }
-          return text(drawing);
+          final drawing = skillPathOf(src);
+          return drawing == null ? null : text(drawing);
         }),
         script: text("$dir/$name.lua"),
       ),

@@ -67,7 +67,10 @@ void main() {
     );
 
     test("a root that is not a card", () => refuses("<row/>", "not <card>"));
-    test("an unknown element", () => refuses("<card><img/></card>", "<img>"));
+    test(
+      "an unknown element",
+      () => refuses("<card><video/></card>", "<video>"),
+    );
     test(
       "an unknown attribute",
       () => refuses('<card><text color="red">a</text></card>', '"color"'),
@@ -131,14 +134,16 @@ void main() {
     test(
       "and says where",
       () => refuses(
-        '<card><list each="xs" as="x"><row><img/></row></list></card>',
-        "unknown element <img> (in card > list > row)",
+        '<card><list each="xs" as="x"><row><video/></row></list></card>',
+        "unknown element <video> (in card > list > row)",
       ),
     );
 
     test("and says every problem at once", () {
       expect(
-        CardLayout.problemsOf('<card><img/><text style="huge">a</text></card>'),
+        CardLayout.problemsOf(
+          '<card><video/><text style="huge">a</text></card>',
+        ),
         hasLength(2),
       );
     });
@@ -239,6 +244,56 @@ void main() {
 
     test("refuses a filter the app does not have", () {
       expect(refusal("{at|ago}"), contains('unknown filter "ago"'));
+    });
+  });
+
+  group("an img", () {
+    test("reads a literal and a templated src", () {
+      final layout = CardLayout.parse(
+        '<card><img src="logo.png" alt="Logo"/><img src="{chart}"/></card>',
+      );
+      final [logo, chart] = layout.root.children.cast<LayoutImage>();
+      expect(logo.src.bindings, isEmpty);
+      expect(chart.src.bindings.single.path, ["chart"]);
+    });
+
+    for (final (xml, problem) in [
+      ("<img/>", '<img> needs "src"'),
+      ('<img src="/etc/logo.png"/>', "not a path inside the skill"),
+      ('<img src="../../logo.png"/>', "not a path inside the skill"),
+      ('<img src="a.png">x</img>', "<img> holds nothing"),
+    ]) {
+      test("refuses $xml", () {
+        expect(
+          CardLayout.problemsOf("<card>$xml</card>"),
+          contains(contains(problem)),
+        );
+      });
+    }
+
+    test("a src may reach the skill's root, not past it", () {
+      expect(CardLayout.problemsOf('<card><img src="../a.png"/></card>'), []);
+    });
+
+    test("the sources a card draws, filled in from its data", () {
+      final layout = CardLayout.parse("""
+<card>
+  <img src="logo.png"/>
+  <img if="chart" src="{chart}"/>
+  <img if="!chart" src="empty.png"/>
+  <list each="shots" as="s"><img src="{s.path}"/></list>
+  <img src="logo.png"/>
+</card>""");
+      expect(
+        layout.imageSources({
+          "chart": "out/chart.png",
+          "shots": [
+            {"path": "a.gif"},
+            {"path": "b.gif"},
+          ],
+        }),
+        ["logo.png", "out/chart.png", "a.gif", "b.gif"],
+      );
     });
   });
 
