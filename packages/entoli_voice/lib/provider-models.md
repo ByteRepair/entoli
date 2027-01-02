@@ -29,7 +29,11 @@ settings through the backend's registry, so a provider's call runs over its
 cached client. A provider's
 speaker is `RemoteSpeaker`: a request per sentence, one at a time — so they
 play in order, and a long reply is not a burst into a rate limit — through
-the play queue `SherpaSpeaker` shares (`PlayingSpeaker`). A provider's listener
+the play queue `SherpaSpeaker` shares (`PlayingSpeaker`). A sentence refused
+with a retryable `LlmException` (a 429 from a free tier's per-minute quota,
+most often) waits and is asked again, for about a minute, rather than counting
+as lost: three losses in a row are the engine broken, which cuts off the clip
+playing and ends a read aloud mid-sentence. A provider's listener
 is `WorkerListener` over sherpa's worker with no model: Silero still cuts the microphone into
 utterances on the device, the worker hands each back as a WAV, and it is
 judged by the gate *when it ends*

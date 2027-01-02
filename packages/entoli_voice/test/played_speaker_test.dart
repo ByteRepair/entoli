@@ -3,9 +3,10 @@ import "dart:io";
 import "dart:typed_data";
 
 import "package:audioplayers_platform_interface/audioplayers_platform_interface.dart";
+import "package:entoli_core/agent/llm/llm_client.dart" show LlmException;
 import "package:entoli_voice/remote_speaker.dart";
 import "package:entoli_voice/voice_strategies.dart"
-    show SpeechSignal, SpeechSilent;
+    show SpeechFailed, SpeechSignal, SpeechSilent;
 import "package:flutter_test/flutter_test.dart";
 
 /// The platform under `audioplayers`, stood in for. Its players are as broken
@@ -221,4 +222,39 @@ void main() {
       await speaker.dispose();
     },
   );
+
+  test("sentences refused by a rate limit are asked again, not lost", () async {
+    // A free tier's per-minute quota runs out a few sentences into a long
+    // message: three refusals in a row used to be the engine broken.
+    final players = _Players();
+    AudioplayersPlatformInterface.instance = players;
+    GlobalAudioplayersPlatformInterface.instance = _Global();
+    final refusals = <String, int>{};
+    final speaker = RemoteSpeaker((text) async {
+      final n = int.parse(text.replaceAll(RegExp(r"\D"), ""));
+      if (n >= 3 && (refusals[text] = (refusals[text] ?? 0) + 1) <= 2) {
+        throw const LlmException(
+          "RESOURCE_EXHAUSTED",
+          statusCode: 429,
+          retryable: true,
+        );
+      }
+      return Uint8List.fromList([1, 2, 3]);
+    }, firstWait: const Duration(milliseconds: 1));
+    final signals = <SpeechSignal>[];
+    final end = Completer<void>();
+    speaker.signals.listen((signal) {
+      signals.add(signal);
+      if (!end.isCompleted) end.complete();
+    });
+
+    for (var i = 0; i < 6; i++) {
+      await speaker.speak("Sentence $i.");
+    }
+
+    await end.future.timeout(const Duration(seconds: 5));
+    await speaker.dispose();
+    expect(players.heard, hasLength(6));
+    expect(signals.whereType<SpeechFailed>(), isEmpty);
+  });
 }
