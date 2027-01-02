@@ -574,6 +574,12 @@ abstract class CliProcessSession extends CliSession {
   }) async {
     final process = await provider.run(arguments, environment: environment);
     _process = process;
+    // Closed while it was starting: [close] saw no process to stop, so this
+    // one would be left running for nobody.
+    if (closing) {
+      unawaited(stopProcess(process, name));
+      return;
+    }
     process.lines.listen(_read, onError: (Object e) => fail("$e"));
     process.errors.listen(_stderr.add);
     unawaited(process.exitCode.then(_exited));

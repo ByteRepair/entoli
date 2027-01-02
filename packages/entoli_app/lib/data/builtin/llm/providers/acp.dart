@@ -281,7 +281,7 @@ class AcpSession extends CliProcessSession {
     }
   }
 
-  static Future<List<AcpOffer>> _offered(
+  static Future<List<AcpOffer>?> _offered(
     AcpProvider provider,
     AcpSession session,
   ) async {
@@ -302,10 +302,12 @@ class AcpSession extends CliProcessSession {
   }
 
   /// [opened], `session/new`'s answer, as the models it offers: the `model`
-  /// config option where the agent has one, else the older `models`. Empty
-  /// where it names none.
-  static List<AcpOffer> offersOf(Object? opened) {
-    if (opened is! Map) return const [];
+  /// config option where the agent has one, else the older `models`. Null
+  /// where it names no list at all, which is an agent that picks its model
+  /// another way — Copilot by `COPILOT_MODEL` — or one whose answer this does
+  /// not read, and not the same as a list that is empty.
+  static List<AcpOffer>? offersOf(Object? opened) {
+    if (opened is! Map) return null;
     final options = opened["configOptions"];
     if (options is List) {
       final option = options
@@ -314,35 +316,49 @@ class AcpSession extends CliProcessSession {
           .firstOrNull;
       if (option != null) {
         final current = option["currentValue"];
-        return [
-          for (final o
-              in (option["options"] as List? ?? const [])
-                  .whereType<Map<dynamic, dynamic>>())
-            if (o["value"] case final String id when id.isNotEmpty)
-              AcpOffer(
-                id,
-                name: o["name"] is String ? o["name"] as String : null,
-                isCurrent: id == current,
-              ),
-        ];
+        return _namesOf(option["options"], "value", "name", current);
       }
     }
     final models = opened["models"];
     if (models is Map) {
-      final current = models["currentModelId"];
-      final available = models["availableModels"];
-      return [
-        if (available is List)
-          for (final m in available.whereType<Map<dynamic, dynamic>>())
-            if (m["modelId"] case final String id when id.isNotEmpty)
+      return _namesOf(
+        models["availableModels"],
+        "modelId",
+        "name",
+        models["currentModelId"],
+      );
+    }
+    return null;
+  }
+
+  /// [offerings] as [AcpOffer]s, each read from [idKey] and [nameKey], with
+  /// [current] marked — added beside them where they do not name it, since a
+  /// list that has not caught up is still an answer about the default.
+  static List<AcpOffer> _namesOf(
+    Object? offerings,
+    String idKey,
+    String nameKey,
+    Object? current,
+  ) {
+    final ids = <String>{};
+    final offers = [
+      if (offerings is List)
+        for (final o in offerings.whereType<Map<dynamic, dynamic>>())
+          if (o[idKey] case final String id when id.isNotEmpty)
+            if (ids.add(id))
               AcpOffer(
                 id,
-                name: m["name"] is String ? m["name"] as String : null,
+                name: switch (o[nameKey]) {
+                  final String name when name.isNotEmpty => name,
+                  _ => null,
+                },
                 isCurrent: id == current,
               ),
-      ];
+    ];
+    if (current case final String id when id.isNotEmpty && ids.add(id)) {
+      offers.add(AcpOffer(id, isCurrent: true));
     }
-    return const [];
+    return offers;
   }
 
   /// Signs [provider]'s program out by the protocol, where it offers that:

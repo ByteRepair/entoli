@@ -250,6 +250,9 @@ class _FakeLaunch {
   final started = _Inbox<_FakeProcess>();
   var calls = 0;
 
+  /// Held open, a program takes that long to come up.
+  Completer<void>? hold;
+
   Future<CliProcess> call(
     String executable,
     List<String> arguments, {
@@ -257,10 +260,32 @@ class _FakeLaunch {
     required Map<String, String> environment,
   }) async {
     calls++;
+    if (hold case final gate?) await gate.future;
     final process = _FakeProcess(arguments, workingDirectory, environment);
     started.add(process);
     return process;
   }
+}
+
+/// A session that says nothing: what the base class does on its own, for a
+/// program that comes up after it was closed.
+class _QuietSession extends CliProcessSession {
+  _QuietSession()
+    : super(CliSessionSpec(model: "m", system: "", tools: const []), "Quiet");
+
+  Future<void> launch(CliProvider provider) => run(provider, const ["--quiet"]);
+
+  @override
+  List<String> get held => const [];
+
+  @override
+  void begin(List<LlmMessage> rest) {}
+
+  @override
+  void answer(List<LlmMessage> results) {}
+
+  @override
+  void line(Map<String, dynamic> message) {}
 }
 
 /// The bridge with no socket under it: a test plays the CLI by calling
@@ -1173,6 +1198,21 @@ void main() {
       },
     );
 
+    test("a program that starts after its session closed is stopped", () async {
+      final gate = Completer<void>();
+      launch.hold = gate;
+      final session = _QuietSession();
+      final running = session.launch(provider);
+      // Closed while the program is still coming up: there is nothing for
+      // close() to stop yet.
+      await session.close();
+      gate.complete();
+      await running;
+
+      final process = await launch.started.next;
+      await process.inputClosed.timeout(const Duration(seconds: 5));
+    });
+
     test("names the MCP servers a config declares, each once", () {
       expect(
         CodexCliProvider.mcpServersIn(
@@ -1354,6 +1394,36 @@ void main() {
       },
     );
 
+    test(
+      "a current model the options do not list is still the plan's",
+      () async {
+        final listing = provider.describeModels(null);
+        final ask = provider.askDefaultModels(null);
+        final process = await launch.started.next;
+        answer(process, await request(process, "initialize"), capabilities);
+        answer(process, await request(process, "session/new"), {
+          "sessionId": "s1",
+          "configOptions": [
+            {
+              "id": "model",
+              "category": "model",
+              "type": "select",
+              "currentValue": "gemini-4-neon",
+              "options": [
+                {"value": "gemini-helium", "name": "Gemini Helium"},
+              ],
+            },
+          ],
+        });
+
+        expect(await ask, const ModelDefaults(chat: "gemini-4-neon"));
+        expect((await listing).map((m) => m.id), [
+          "gemini-helium",
+          "gemini-4-neon",
+        ]);
+      },
+    );
+
     test("an agent that names no models leaves the preset's default", () async {
       final listing = provider.describeModels(null);
       final ask = provider.askDefaultModels(null);
@@ -1365,7 +1435,7 @@ void main() {
         "sessionId": "s1",
       });
 
-      expect(await ask, const ModelDefaults());
+      expect(await ask, isNull);
       expect((await listing).map((m) => m.id), contains("claude-sonnet-4.5"));
     });
 
