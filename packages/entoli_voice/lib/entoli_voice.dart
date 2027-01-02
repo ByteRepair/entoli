@@ -47,7 +47,7 @@ Voice platformVoice(
   ModelProcess process,
 ) {
   if (Platform.isAndroid) return AndroidVoice(store, cacheDir, process);
-  if (Platform.isIOS) return const IosVoice();
+  if (Platform.isIOS) return IosVoice(store, cacheDir, process);
   if (Platform.isMacOS) return MacosVoice(store, cacheDir, process);
   return OnDeviceVoice(store, cacheDir, process);
 }
