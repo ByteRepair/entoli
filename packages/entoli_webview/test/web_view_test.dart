@@ -58,15 +58,7 @@ void main() {
     tester,
   ) async {
     await show(tester);
-    platform.delegate!.onWebResourceError!(
-      const WebResourceError(
-        errorCode: -1004,
-        description: "Could not connect to the server.",
-        errorType: WebResourceErrorType.connect,
-        isForMainFrame: true,
-        url: "https://example.com/one",
-      ),
-    );
+    platform.delegate!.onWebResourceError!(refused);
     await tester.pump();
     expect(find.text("Could not connect to the server."), findsOneWidget);
 
@@ -123,19 +115,21 @@ void main() {
 
   testWidgets("a new page clears the failure", (tester) async {
     await show(tester);
-    platform.delegate!.onWebResourceError!(
-      const WebResourceError(
-        errorCode: -1004,
-        description: "Could not connect to the server.",
-        isForMainFrame: true,
-      ),
-    );
+    platform.delegate!.onWebResourceError!(refused);
     await tester.pump();
     platform.delegate!.onPageStarted!("https://example.com/two");
     await tester.pump();
     expect(find.text("Try again"), findsNothing);
   });
 }
+
+const refused = WebResourceError(
+  errorCode: -1004,
+  description: "Could not connect to the server.",
+  errorType: WebResourceErrorType.connect,
+  isForMainFrame: true,
+  url: "https://example.com/one",
+);
 
 const killed = WebResourceError(
   errorCode: 2,

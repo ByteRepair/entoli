@@ -50,8 +50,7 @@ class _WebPageViewState extends State<_WebPageView> {
     ..loadRequest(widget.url);
   var _canGoBack = false;
 
-  /// The main frame's failed load, drawn over the view: WebKit otherwise
-  /// leaves a blank page that still scrolls.
+  /// The main frame's failed load, drawn over the view.
   WebResourceError? _failure;
 
   /// Once per load: a page that kills the renderer every time would loop.
@@ -59,8 +58,9 @@ class _WebPageViewState extends State<_WebPageView> {
 
   void _failed(WebResourceError error) {
     // NSURLErrorCancelled: a navigation superseded by another, not a failure.
-    if (error.isForMainFrame == false || error.errorCode == -999) return;
-    if (!mounted) return;
+    if (!mounted || error.isForMainFrame == false || error.errorCode == -999) {
+      return;
+    }
     final type = error.errorType;
     logFailure(
       "webview",

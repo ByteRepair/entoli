@@ -74,27 +74,25 @@ class ArtifactServer {
   /// Never throws: a failed rebind is logged and the next call tries again.
   Future<void> _rebindIfDead() async {
     if (_stopped || await _answers()) return;
-    final port = _port;
-    logFailure("artifact", "server stopped answering on $port, binding again");
+    logFailure("artifact", "server stopped answering on $_port, binding again");
     try {
       await _server.close(force: true);
     } catch (e) {
       logFailure("artifact", "could not close the dead listener", e);
     }
+    if (!await _tryBind(_port) && !await _tryBind(0)) return;
     // A stop while the probe ran must not leave a listener behind.
-    if (_stopped) return;
-    try {
-      try {
-        await _bind(port);
-      } on SocketException catch (e) {
-        logFailure("artifact", "port $port taken, binding another", e);
-        await _bind(0);
-      }
-    } catch (e) {
-      logFailure("artifact", "could not bind the server again", e);
-      return;
-    }
     if (_stopped) await _server.close(force: true);
+  }
+
+  Future<bool> _tryBind(int port) async {
+    try {
+      await _bind(port);
+      return true;
+    } catch (e) {
+      logFailure("artifact", "could not bind port $port", e);
+      return false;
+    }
   }
 
   Future<bool> _answers() async {
