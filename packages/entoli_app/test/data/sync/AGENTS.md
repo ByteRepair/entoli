@@ -17,16 +17,18 @@ forwarding and `RelayServer` is that plus a WebSocket. So
 and `lan_signaler_test.dart` puts the real client in front of the real routes
 over a `MockClient`, which keeps both halves checked against each other.
 
-**No test binds a port.** One that does is a port on whichever machine runs the
-suite, and the well-known one the LAN rendezvous uses in earnest is already
-taken whenever an Entoli happens to be running there — which is how this was
-found.
+**No test binds the well-known port.** It is a port on whichever machine runs
+the suite, already taken whenever an Entoli happens to be running there —
+which is how this was found. The one exception is
+`test/core/platform/signaling_server_test.dart`, which starts a
+`SignalingServer(preferredPort: 0)` on an ephemeral port to cover binding again
+after iOS takes the listener, and the health reply.
 
 What that costs is the socket adapters, and it is worth being plain about:
-**neither `SignalingServer` nor `RelayServer` is covered by anything.** The
-LAN one is the port it binds and its fallback to an ephemeral one, and the
-translation of a `SignalingReply` into an `HttpResponse` — headers, status,
-body, and the 500 an exception turns into. The relay one is the WebSocket
+**`RelayServer` is covered by nothing, and `SignalingServer` by little.** The
+LAN one's fallback to an ephemeral port and the translation of a
+`SignalingReply` into an `HttpResponse` — headers, status, body, and the 500
+an exception turns into — are uncovered. The relay one is the WebSocket
 upgrade and `_SocketPeer`; `RelaySignaler.connect` is uncovered for the same
 reason. Master ran both halves over a real socket and valued exactly this;
 what replaced it checks the decisions on both sides of the wire and takes the
