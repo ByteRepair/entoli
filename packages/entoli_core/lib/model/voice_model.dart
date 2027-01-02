@@ -185,6 +185,12 @@ sealed class VoiceModel {
 
   int get bytes => downloads.fold(0, (sum, d) => sum + d.bytes);
 
+  /// Roughly what it holds in memory once loaded: onnxruntime keeps the
+  /// weights and an arena about their size beside them. An estimate, for
+  /// keeping a phone under the limit it ends an app at; a system engine's
+  /// memory is not this app's.
+  int get memory => isNative ? 0 : bytes * 2;
+
   /// Whether this is one of the system sentinels: a pick that means "use the OS
   /// engine" rather than a downloaded model.
   bool get isNative => _systemEngines.contains(engine);

@@ -43,9 +43,12 @@ class ModelBudget {
 
   /// Whether [model] runs here: a model whose size is not known is offered,
   /// since there is nothing to hold it to.
-  bool fits(LocalModel model) {
+  bool fits(LocalModel model) =>
+      model.bytes == null || holds(footprintOf(model));
+
+  /// Whether [more] bytes fit beside the [held] ones already loaded.
+  bool holds(int more, {int held = 0}) {
     final budget = bytes;
-    if (budget == null || model.bytes == null) return true;
-    return footprintOf(model) <= budget;
+    return budget == null || held + more <= budget;
   }
 }

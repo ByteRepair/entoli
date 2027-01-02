@@ -116,6 +116,7 @@ import "data/builtin/llm/providers/presets.dart"
     show CliProvider, cliProviderPresets, providerOf, withPresetDefaults;
 import "data/local/apple_fm.dart" show AppleFm;
 import "data/local/local_engine.dart";
+import "data/local/voice_memory.dart";
 import "data/local/file_trigger_store.dart";
 import "data/bot_avatar_library.dart";
 import "data/model_catalog.dart" show ModelCatalogRefresher;
@@ -182,11 +183,18 @@ final voiceProvider = Provider<Voice>((ref) => throw UnimplementedError());
 /// loading only when a pack listens.
 final voiceEnginesProvider = Provider<Set<VoiceEngine>>((ref) => sherpaEngines);
 
+/// Where a voice start is held to the device's memory; null where nothing
+/// ends the app for it.
+final voiceMemoryProvider = Provider<VoiceMemory?>((ref) => null);
+
 /// Whether this build can run a voice model: a system sentinel is the
-/// probe's to answer, a downloaded one needs its engine.
+/// probe's to answer, a downloaded one needs its engine and, where memory is
+/// held to a limit, to fit in it.
 final voiceModelRunsProvider = Provider<bool Function(VoiceModel)>((ref) {
   final engines = ref.watch(voiceEnginesProvider);
-  return (m) => m.isNative || engines.contains(m.engine);
+  final memory = ref.watch(voiceMemoryProvider);
+  return (m) =>
+      m.isNative || (engines.contains(m.engine) && (memory?.fits(m) ?? true));
 });
 
 final liveDevicesProvider = Provider<LiveDevices>(

@@ -55,6 +55,7 @@ export "host.dart"
         createStartupTools,
         createLiveDevices,
         createVoice,
+        createVoiceMemory,
         createVoiceModelStore,
         dataDir,
         deleteTree,
