@@ -219,7 +219,9 @@ class VoiceChannel: NSObject {
     do {
       let session = AVAudioSession.sharedInstance()
       // playAndRecord routes output to the earpiece unless told otherwise,
-      // and the replies spoken between turns would come out there.
+      // and the replies spoken between turns would come out there. The same
+      // options as `IosAudioSession` in entoli_voice, so `record` and
+      // `audioplayers` do not switch the session under this.
       try session.setCategory(
         .playAndRecord, mode: .measurement,
         options: [.duckOthers, .defaultToSpeaker, .allowBluetooth])

@@ -16,6 +16,7 @@ import "package:entoli_core/model/voice_model.dart";
 import "package:entoli_core/model/voice_model_store.dart";
 import "package:entoli_tinyasr/entoli_tinyasr.dart" show TinyAsrLibrary;
 
+import "ios_audio_session.dart";
 import "pcm.dart";
 import "remote_speaker.dart";
 import "sherpa_workers.dart";
@@ -301,6 +302,7 @@ class WorkerListener extends MicrophoneListener {
           // to mono as pure silence.
           echoCancel: !Platform.isMacOS,
           noiseSuppress: true,
+          iosConfig: IosAudioSession.recordConfig,
         ),
       );
       // Shut while this was opening, a mute inside the platform's own latency:
