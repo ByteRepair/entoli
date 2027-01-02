@@ -11,6 +11,8 @@ import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/project.dart" show defaultProjectDir;
 import "package:entoli_core/model/workspace.dart" show confinedPath;
 
+import "loopback_probe.dart";
+
 const _versionQuery = "__entoli_version";
 
 /// A remote artifact staged for this server: the directory served and the
@@ -64,16 +66,15 @@ class ArtifactServer {
     );
   }
 
-  /// Binds again where nothing answers on the port. iOS takes a suspended
-  /// app's listening socket without the server's stream ever closing
-  /// (dart-lang/sdk#63168), so a probe is the only way to tell. The same port
-  /// keeps open pages and their live reload working; another where it is taken.
+  /// Binds again where nothing answers on the port (see [loopbackAnswers]).
+  /// The same port keeps open pages and their live reload working; another
+  /// where it is taken.
   Future<void> ensureListening() =>
       _rebinding ??= _rebindIfDead().whenComplete(() => _rebinding = null);
 
   /// Never throws: a failed rebind is logged and the next call tries again.
   Future<void> _rebindIfDead() async {
-    if (_stopped || await _answers()) return;
+    if (_stopped || await loopbackAnswers(_port)) return;
     logFailure("artifact", "server stopped answering on $_port, binding again");
     try {
       await _server.close(force: true);
@@ -91,20 +92,6 @@ class ArtifactServer {
       return true;
     } catch (e) {
       logFailure("artifact", "could not bind port $port", e);
-      return false;
-    }
-  }
-
-  Future<bool> _answers() async {
-    try {
-      final socket = await Socket.connect(
-        InternetAddress.loopbackIPv4,
-        _port,
-        timeout: const Duration(milliseconds: 500),
-      );
-      socket.destroy();
-      return true;
-    } on SocketException {
       return false;
     }
   }
