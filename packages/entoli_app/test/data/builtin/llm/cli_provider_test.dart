@@ -1436,7 +1436,7 @@ void main() {
       });
 
       expect(await ask, isNull);
-      expect((await listing).map((m) => m.id), contains("claude-sonnet-4.5"));
+      expect((await listing).map((m) => m.id), contains("auto"));
     });
 
     test("is started with its own tools denied and Entoli's allowed", () async {

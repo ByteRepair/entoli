@@ -60,5 +60,6 @@ the agent has one, else the older `models` list, and whichever it starts on is
 the plan's default. Antigravity names models there without their effort —
 `gemini-helium`, the `thought_level` an option of its own — and Copilot names
 none, picking its model by `COPILOT_MODEL` instead, so `knownModels` is its
-fallback. Only Gemini 4 Neon's window is published (512k), so the rest are
+fallback and its preset is `auto`, Copilot's own pick for the plan: Free and
+Student plans reach a model through nothing else. Only Gemini 4 Neon's window is published (512k), so the rest are
 taken as 200k, and Copilot's as the 128k it serves.

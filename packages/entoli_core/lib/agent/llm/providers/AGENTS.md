@@ -54,7 +54,8 @@ reads `/api/balance`, whose allowance says a paid plan is there — the API
 names no plan, so the bands are the published prices; an ACP agent reads
 `session/new`, whose current model is what the plan starts on. Claude CLI asks
 nothing: its `default` model alias is the CLI's own answer, and the CLI
-resolves the plan's model itself. Everything else keeps its preset's, since no
+resolves the plan's model itself, as Copilot's `auto` does where `session/new`
+names no model. Everything else keeps its preset's, since no
 provider names a key's tier over the API: OpenAI's, Anthropic's and Google's
 model access is not what their rate limits or headers report.
 

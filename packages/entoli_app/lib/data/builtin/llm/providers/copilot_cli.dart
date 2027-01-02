@@ -31,8 +31,10 @@ class CopilotCliProvider extends AcpProvider with OfferedByName {
     name: "Copilot CLI",
     api: LlmApi.copilotCli,
     baseUrl: "",
-    defaultModelId: "claude-sonnet-4.5",
-    defaultLightModelId: "claude-haiku-4.5",
+    // Copilot's own pick for the plan, where `session/new` names none: Free
+    // and Student plans reach a model through nothing else.
+    defaultModelId: "auto",
+    defaultLightModelId: "auto",
   );
 
   @override
@@ -154,10 +156,11 @@ class CopilotCliProvider extends AcpProvider with OfferedByName {
 
   static final _known = [
     for (final (id, name) in const [
-      ("claude-sonnet-4.5", "Claude Sonnet 4.5"),
-      ("claude-haiku-4.5", "Claude Haiku 4.5"),
+      ("auto", "Auto"),
+      ("claude-sonnet-5.5", "Claude Sonnet 5.5"),
+      ("claude-haiku-5.5", "Claude Haiku 5.5"),
+      ("gpt-6.3-astra", "GPT-6.3-Astra"),
       ("gpt-5.3-codex", "GPT-5.3-Codex"),
-      ("gpt-6-astra", "GPT-6-Astra"),
     ])
       ModelInfo(
         id: id,
