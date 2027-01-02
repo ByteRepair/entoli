@@ -34,9 +34,8 @@ is `WorkerListener` over sherpa's worker with no model: Silero still cuts the mi
 utterances on the device, the worker hands each back as a WAV, and it is
 judged by the gate *when it ends*
 — a sentence the gate would refuse is not paid for, and the room measured
-while the request is out is not the room it was said in. That needs sherpa, so
-iOS (`hasModelCatalog` false) can speak through a provider but not
-listen through one.
+while the request is out is not the room it was said in. MLX's Whisper listens
+the same way, its request going to `agent_chat/mlx` instead of a provider.
 
 **Google answers neither endpoint.** Its OpenAI-compatible surface has no
 `/audio/speech` or `/audio/transcriptions` (both 404), so `GeminiClient`

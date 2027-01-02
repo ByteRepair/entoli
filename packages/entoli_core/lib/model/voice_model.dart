@@ -109,8 +109,9 @@ class VoiceGzip extends VoiceDownload {
   }
 }
 
-/// Which engine runs a model: a sherpa-onnx family, TinyASR, or one of the
-/// system engines, routed to a platform channel rather than the onnx adapter.
+/// Which engine runs a model: a sherpa-onnx family, TinyASR, MLX on iOS, or
+/// one of the system engines, routed to a platform channel rather than the
+/// onnx adapter.
 enum VoiceEngine {
   whisper,
   moonshine,
@@ -119,6 +120,8 @@ enum VoiceEngine {
   vits,
   kokoro,
   kitten,
+  mlxWhisper,
+  mlxPocket,
   androidRecognition,
   androidSpeech,
   iosRecognition,
@@ -184,6 +187,12 @@ sealed class VoiceModel {
   final List<VoiceDownload> downloads;
 
   int get bytes => downloads.fold(0, (sum, d) => sum + d.bytes);
+
+  /// Roughly what it holds in memory once loaded: onnxruntime keeps the
+  /// weights and an arena about their size beside them. An estimate, for
+  /// keeping a phone under the limit it ends an app at; a system engine's
+  /// memory is not this app's.
+  int get memory => isNative ? 0 : bytes * 2;
 
   /// Whether this is one of the system sentinels: a pick that means "use the OS
   /// engine" rather than a downloaded model.
@@ -277,6 +286,26 @@ sealed class VoiceModel {
         rules: json["rules"] as String,
         speakers: json["speakers"] as int,
         speakerNames: List<String>.from(json["speakerNames"] as List? ?? []),
+      ),
+      VoiceEngine.mlxWhisper => MlxRecognitionModel(
+        id: id,
+        name: name,
+        engine: engine,
+        multilingual: multilingual,
+        languageCodes: codes,
+        parameters: parameters,
+        licence: licence,
+        downloads: downloads,
+      ),
+      VoiceEngine.mlxPocket => MlxSpeechModel(
+        id: id,
+        name: name,
+        engine: engine,
+        multilingual: multilingual,
+        languageCodes: codes,
+        parameters: parameters,
+        licence: licence,
+        downloads: downloads,
       ),
       _ => throw FormatException("$engine is the system's, never recorded"),
     };
@@ -515,8 +544,7 @@ class TinyAsrModel extends RecognitionModel {
   /// the packs' languages is spoken.
   final bool hasLid;
 
-  /// tinylid, about 4 MB beside the packs rather than in every build, iOS's
-  /// included, which runs no TinyASR.
+  /// tinylid, about 4 MB beside the packs rather than in every build.
   static const lidDownload = VoiceGzip(
     url: "$_tinyAsr/models/tinylid.bin.gz",
     bytes: 3877996,
@@ -524,6 +552,10 @@ class TinyAsrModel extends RecognitionModel {
 
   /// What [lidDownload] lands as, in the model's own directory.
   static String get lidFile => lidDownload.path;
+
+  /// tinylid and the largest pack: the worker holds one pack at a time.
+  @override
+  int get memory => super.memory + (packs.map((p) => p.memory).maxOrNull ?? 0);
 
   @override
   Iterable<String> get requires => [lidFile];
@@ -610,6 +642,43 @@ class SpeechModel extends VoiceModel {
     "speakers": speakers,
     if (speakerNames.isNotEmpty) "speakerNames": speakerNames,
   };
+}
+
+/// A recognizer MLX runs on iOS: a Hugging Face checkpoint whose directory
+/// mlx-audio-swift loads whole, so none of sherpa's file fields apply.
+class MlxRecognitionModel extends RecognitionModel {
+  const MlxRecognitionModel({
+    required super.id,
+    required super.name,
+    required super.engine,
+    required super.multilingual,
+    required super.downloads,
+    super.languageCodes,
+    super.languages,
+    super.note,
+    super.parameters,
+    super.licence,
+  }) : super(tokens: "");
+}
+
+/// A voice MLX runs on iOS, loaded by directory like [MlxRecognitionModel].
+/// One speaker: the checkpoint's default voice.
+class MlxSpeechModel extends SpeechModel {
+  const MlxSpeechModel({
+    required super.id,
+    required super.name,
+    required super.engine,
+    required super.multilingual,
+    required super.downloads,
+    super.languageCodes,
+    super.languages,
+    super.note,
+    super.parameters,
+    super.licence,
+  }) : super(model: "", tokens: "", lexicons: const [], rules: "");
+
+  @override
+  Iterable<String> get requires => const [];
 }
 
 const _hf = "https://huggingface.co";
@@ -833,7 +902,39 @@ final recognitionModels = <RecognitionModel>[
       VoiceFile(url: "$_whisperSmall/small-tokens.txt", bytes: 816730),
     ],
   ),
+  MlxRecognitionModel(
+    id: "mlx-whisper-large-v3-turbo",
+    name: "Whisper large v3 turbo",
+    engine: VoiceEngine.mlxWhisper,
+    multilingual: true,
+    parameters: "809M",
+    licence: "MIT",
+    downloads: [
+      VoiceFile(url: "$_mlxWhisperTurbo/config.json", bytes: 341),
+      VoiceFile(url: "$_mlxWhisperTurbo/model.safetensors", bytes: 463462982),
+      // The mlx-community repo ships weights only; without these beside them
+      // mlx-audio-swift fetches openai's at load time.
+      VoiceFile(url: "$_openaiWhisperTurbo/tokenizer.json", bytes: 2710337),
+      VoiceFile(
+        url: "$_openaiWhisperTurbo/tokenizer_config.json",
+        bytes: 282843,
+      ),
+      VoiceFile(
+        url: "$_openaiWhisperTurbo/generation_config.json",
+        bytes: 3772,
+      ),
+    ],
+  ),
 ];
+
+/// Pinned: mlx-audio-swift reads these by name, and a repo's `main` can move
+/// to a layout its pinned release does not know.
+const _mlxWhisperTurbo =
+    "$_hf/mlx-community/whisper-large-v3-turbo-4bit/resolve/0f058d38170d183f9fdee07908f5b515d91793a8";
+const _openaiWhisperTurbo =
+    "$_hf/openai/whisper-large-v3-turbo/resolve/41f01f3fe87f28c78e2fbf8b568835947dd65ed9";
+const _phonon =
+    "$_hf/gradium/phonon-31m-en/resolve/a924866d9e6e2ad91fc3c797d3ef28587f021026";
 
 const _whisperTiny = "$_hf/csukuangfj/sherpa-onnx-whisper-tiny/resolve/main";
 const _whisperBase = "$_hf/csukuangfj/sherpa-onnx-whisper-base/resolve/main";
@@ -1137,6 +1238,22 @@ final speechModels = <SpeechModel>[
       _englishRulesArchive,
     ],
   ),
+  MlxSpeechModel(
+    id: "mlx-phonon-31m-en",
+    name: "Phonon",
+    engine: VoiceEngine.mlxPocket,
+    languageCodes: ["en"],
+    languages: Phrase((tr) => tr.catalog.englishLanguage),
+    multilingual: false,
+    parameters: "31M",
+    licence: "Apache-2.0",
+    downloads: [
+      VoiceFile(url: "$_phonon/config.json", bytes: 4634),
+      VoiceFile(url: "$_phonon/model.safetensors", bytes: 102823920),
+      VoiceFile(url: "$_phonon/default-voice.safetensors", bytes: 256136),
+      VoiceFile(url: "$_phonon/tokenizer.model", bytes: 65045),
+    ],
+  ),
 ];
 
 /// The Android-system sentinels: picks that mean "use the OS engine" rather
@@ -1168,8 +1285,7 @@ final nativeSpeech = SpeechModel(
 
 /// iOS's, the same idea over Apple's engines: recognition is the Speech
 /// framework asked on-device and synthesis is the system's own voice, both
-/// probed at startup. Nothing here is downloaded, which is why iOS draws
-/// neither list.
+/// probed at startup.
 final iosRecognition = RecognitionModel(
   id: "ios-recognition",
   name: "iOS system",
@@ -1227,6 +1343,10 @@ const sherpaEngines = {
   VoiceEngine.kokoro,
   VoiceEngine.kitten,
 };
+
+/// The engines MLX runs, which only an iOS build whose handshake says MLX
+/// loads offers.
+const mlxEngines = {VoiceEngine.mlxWhisper, VoiceEngine.mlxPocket};
 
 /// The engines that are a platform's own rather than sherpa's.
 const _systemEngines = {

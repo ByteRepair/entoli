@@ -328,8 +328,11 @@ class ComposedVoiceSession implements VoiceSession {
 
   @override
   Future<void> dispose() async {
-    await _listener?.dispose();
-    await _speaker?.dispose();
+    try {
+      await _listener?.dispose();
+    } finally {
+      await _speaker?.dispose();
+    }
     await _events.close();
     _levelOf.dispose();
     _quiet.dispose();

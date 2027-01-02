@@ -84,6 +84,39 @@ final class MlxChannel: GenerationChannel {
       answer(result) {
         await Mlx.usage(model).map { ["weightBytes": $0.weightBytes, "tokens": $0.tokens] }
       }
+    case "voiceLoad":
+      let kind = MlxSpeech.Kind(rawValue: args["kind"] as? String ?? "") ?? .recognizer
+      let directory = args["directory"] as? String ?? ""
+      answer(result, code: "load") { [screen] in
+        if screen.offScreen { throw OffScreen() }
+        try await MlxSpeech.load(
+          model, kind, type: args["type"] as? String ?? "", directory,
+          budget: args["budget"] as? Int)
+        return nil
+      }
+    case "voiceEvict":
+      answer(result) {
+        await MlxSpeech.evict(model)
+        return nil
+      }
+    case "transcribe":
+      // Float32 samples, as `FlutterStandardTypedData` carries a Float32List.
+      let samples = (args["samples"] as? FlutterStandardTypedData)?.data ?? Data()
+      answer(result) { [screen] in
+        if screen.offScreen { throw OffScreen() }
+        return try await MlxSpeech.transcribe(
+          model, samples: samples.floats, rate: args["rate"] as? Int ?? 16000)
+      }
+    case "synthesize":
+      answer(result) { [screen] in
+        if screen.offScreen { throw OffScreen() }
+        let speech = try await MlxSpeech.synthesize(
+          model, text: args["text"] as? String ?? "", voice: args["voice"] as? String)
+        return [
+          "samples": FlutterStandardTypedData(float32: speech.samples.withUnsafeBufferPointer { Data(buffer: $0) }),
+          "rate": speech.rate,
+        ]
+      }
     default:
       super.handle(call: call, result: result)
     }
@@ -164,6 +197,12 @@ private final class Screen: @unchecked Sendable {
       away = true
       left += 1
     }
+  }
+}
+
+private extension Data {
+  var floats: [Float] {
+    withUnsafeBytes { Array($0.bindMemory(to: Float.self)) }
   }
 }
 

@@ -8,9 +8,11 @@ models downloaded from the settings page rather than shipped — while **Android
 iOS and macOS also run the system's own engines** — Android's `TextToSpeech` and
 `SpeechRecognizer`, Apple's `AVSpeechSynthesizer` and on-device
 `SFSpeechRecognizer` — behind the one native channel contract and the same
-shared Dart strategies; iOS has nothing else, while Android and macOS keep the
-sherpa catalog beside them (see `macos/AGENTS.md` for the Mac's). See "The
-system engines", which is also where the reasoning for that split is.
+shared Dart strategies, with the sherpa catalog beside them (see
+`macos/AGENTS.md` for the Mac's, `ios/AGENTS.md` for the phone's). iOS also
+offers MLX's Whisper and Phonon where `EntoliMLX` runs (`mlx_voice.dart`);
+the Mac does not yet. See "The system engines", which is also where the
+reasoning for that split is.
 
 **A voice turn is an ordinary turn, and that is the constraint the rest is
 written to keep.** Taking turns, `VoiceController` hands what it heard to
@@ -112,7 +114,10 @@ moment the detector would be deaf.
 **Which worker listens is the model's engine.** `OnDeviceVoice.listener`, which
 `AndroidVoice` and `MacosVoice` call too, switches on `model.engine`:
 TinyASR's worker (`tinyasr_voice.dart`) for `tinyasr`, sherpa's
-(`sherpa_workers.dart`) for `sherpaEngines`; both speak one protocol, so `WorkerListener` drives either. TinyASR's is handed every installed pack as a
+(`sherpa_workers.dart`) for `sherpaEngines`; both speak one protocol, so `WorkerListener` drives either. MLX's Whisper is sherpa's worker with
+Silero alone, handing each utterance to `agent_chat/mlx`'s `transcribe`; the
+model is evicted when the listener goes, and MLX's Phonon speaks through
+`MlxSpeaker`, a `RemoteSpeaker`. Neither queues behind MLX's text generation. TinyASR's is handed every installed pack as a
 `[code, tzf]` pair and the model's own shared tinylid path, loads only the pack
 a language or detection needs, and frees the previous one when another is
 loaded. It asks tinylid over the languages each installed pack declares (its

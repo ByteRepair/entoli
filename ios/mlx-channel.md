@@ -66,6 +66,12 @@ else of it.
 - `usage {model}` → `{weightBytes, tokens}`: the weights' bytes, counted
   once, and the tokens its cache holds, which Dart prices at the model's KV
   bytes per token for the Running models row. Nil where it is not loaded.
+- `voiceLoad {model, kind, type, directory, budget}` / `voiceEvict {model}` →
+  a voice model in `MlxSpeech`, kept apart from the text models;
+  `transcribe {model, samples, rate, language?}` → the text, with Float32
+  samples; `synthesize {model, text, voice?}` → `{samples, rate}`, which Dart
+  wraps as a WAV. Off screen both refuse, as `generate` does. They do not queue behind a text model's generation, so a spoken turn and
+  its reply share the GPU.
 
 **MLX's own errors are caught, or they kill the app.** mlx-swift's handler,
 unscoped, is `fatalError`: a command buffer the GPU refused or an allocation

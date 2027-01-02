@@ -82,6 +82,30 @@ void main() {
     }
   });
 
+  test("an MLX model is pinned and runs on MLX alone", () {
+    final mlx = [
+      ...recognitionModels,
+      ...speechModels,
+    ].where((m) => mlxEngines.contains(m.engine));
+    expect(mlx.map((m) => m.id), [
+      "mlx-whisper-large-v3-turbo",
+      "mlx-phonon-31m-en",
+    ]);
+    for (final model in mlx) {
+      expect(model, anyOf(isA<MlxRecognitionModel>(), isA<MlxSpeechModel>()));
+      expect(sherpaEngines, isNot(contains(model.engine)), reason: model.id);
+      expect(model.requires, isEmpty, reason: model.id);
+      for (final download in model.downloads) {
+        // A commit, not a branch: the loader reads these files by name.
+        expect(
+          download.url,
+          matches(RegExp(r"/resolve/[0-9a-f]{40}/")),
+          reason: download.url,
+        );
+      }
+    }
+  });
+
   test("recognition models install under stt and speech models under tts", () {
     for (final model in recognitionModels) {
       expect(model.folder, "stt");
@@ -104,6 +128,7 @@ void main() {
           "sense-voice",
           "whisper-small",
           "kokoro-multi-lang",
+          "mlx-whisper-large-v3-turbo",
         }.contains(model.id),
       };
       expect(model.multilingual, many, reason: model.id);
@@ -387,6 +412,15 @@ void main() {
     expect((old as ListedVoiceLanguages).detects, isFalse);
   });
 
+  test("TinyASR holds tinylid and its largest pack, one pack at a time", () {
+    final small = TinyAsrPack("el", bytes: 10);
+    final large = TinyAsrPack("fa", bytes: 30);
+    expect(
+      TinyAsrModel([small, large]).memory,
+      tinyAsrLid.memory + large.memory,
+    );
+  });
+
   test("the system's own engines answer with the platform's languages", () {
     for (final model in [
       nativeRecognition,
@@ -416,6 +450,20 @@ void main() {
 Iterable<String> _needs(VoiceModel model) => switch (model) {
   TinyAsrModel() => [TinyAsrModel.lidFile],
   TinyAsrPack() => [model.file],
+  // What mlx-audio-swift opens by name; a tokenizer it cannot find locally it
+  // fetches, which an offline voice model must not.
+  MlxRecognitionModel() => [
+    "config.json",
+    "model.safetensors",
+    "tokenizer.json",
+    "tokenizer_config.json",
+  ],
+  MlxSpeechModel() => [
+    "config.json",
+    "model.safetensors",
+    "default-voice.safetensors",
+    "tokenizer.model",
+  ],
   RecognitionModel() => [
     model.tokens,
     ?model.model,

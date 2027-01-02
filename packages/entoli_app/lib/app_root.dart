@@ -340,7 +340,8 @@ class AppSession {
     // Before the backend, whose registry serves a provider's transcription
     // model only where this platform can cut the microphone into utterances.
     final voiceModels = platform.createVoiceModelStore(cache);
-    final voice = platform.createVoice(voiceModels, cache);
+    final voiceMemory = platform.createVoiceMemory(engine);
+    final voice = platform.createVoice(voiceModels, cache, voiceMemory);
     final apple = await appleFm;
     await probing;
     final setup = TerminalSetup(
@@ -534,6 +535,7 @@ class AppSession {
         appRestartProvider.overrideWithValue(relaunch),
         voiceModelStoreProvider.overrideWithValue(voiceModels),
         voiceProvider.overrideWithValue(voice),
+        voiceMemoryProvider.overrideWithValue(voiceMemory),
         voiceEnginesProvider.overrideWithValue(await runnable),
         liveDevicesProvider.overrideWithValue(platform.createLiveDevices()),
         installedVoiceModelsProvider.overrideWith(

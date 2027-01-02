@@ -38,6 +38,6 @@ what the gesture opens is voice mode, so it is the same feature approached from
 the other end, and its two questions were a category with two lines in it. Both
 the pickers and the downloads and that section are drawn only where the ports
 say there is something to configure or to fetch — `Voice.hasModelCatalog` and
-`AssistantLaunch.hasGesture` — which is why iOS draws the mode and the language
-and nothing else. It keeps a file of its own all the same, since every other
+`AssistantLaunch.hasGesture` — which is why iOS draws the pickers and downloads
+but not the assistant section. It keeps a file of its own all the same, since every other
 file here is one subject; see "Being the assistant".

@@ -9,6 +9,7 @@ import "package:audioplayers/audioplayers.dart";
 import "package:flutter/foundation.dart" show ValueListenable;
 import "package:path/path.dart" as p;
 
+import "ios_audio_session.dart";
 import "voice_strategies.dart";
 
 /// Where a spoken sentence is written on its way to the player: the system's
@@ -303,7 +304,10 @@ abstract class PlayingSpeaker implements Speaker {
         _length = Duration.zero;
         _report();
         try {
-          await (_player ??= _newPlayer()).play(DeviceFileSource(next.path));
+          await (_player ??= _newPlayer()).play(
+            DeviceFileSource(next.path),
+            ctx: Platform.isIOS ? IosAudioSession.playerContext : null,
+          );
         } catch (_) {
           // One file the player would not take is one sentence rather than the
           // engine, and the rest of the reply is still worth hearing. A clip

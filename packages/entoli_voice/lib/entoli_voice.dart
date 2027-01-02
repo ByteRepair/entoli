@@ -15,6 +15,7 @@ import "file_voice_model_store.dart";
 import "ios_voice.dart";
 import "linux_recorder.dart";
 import "macos_voice.dart";
+import "mlx_voice.dart";
 import "on_device_voice.dart";
 
 export "live_call.dart" show PlatformLiveDevices;
@@ -40,14 +41,23 @@ VoiceModelStore openVoiceModelStore(String cacheDir, StartDownload download) =>
     FileVoiceModelStore(p.join(cacheDir, "models"), download: download);
 
 /// sherpa-onnx on the desktops, with the system's own engines where the
-/// platform has them; [process] is where sherpa's workers run.
+/// platform has them; [process] is where sherpa's workers run. [mlx] is the
+/// Apple handshake's answer to whether MLX loads, asked only on iOS.
 Voice platformVoice(
   VoiceModelStore store,
   String cacheDir,
-  ModelProcess process,
-) {
+  ModelProcess process, {
+  Future<bool> Function()? mlx,
+}) {
   if (Platform.isAndroid) return AndroidVoice(store, cacheDir, process);
-  if (Platform.isIOS) return const IosVoice();
+  if (Platform.isIOS) {
+    return IosVoice(
+      store,
+      cacheDir,
+      process,
+      mlx: mlx == null ? null : MlxVoiceModels(available: mlx),
+    );
+  }
   if (Platform.isMacOS) return MacosVoice(store, cacheDir, process);
   return OnDeviceVoice(store, cacheDir, process);
 }

@@ -83,8 +83,8 @@ model each setting comes to, so a reader never works a Default out again.
 runs here (set up, or this device's own) and serves the model, or for its
 Default entry the one it suggests, as what the job takes (`ModelRole.offers`).
 Every step asks it, a chat's own pick too, and the pickers ask the same of a
-provider. So a listener a provider cannot be fed on iOS is ruled out by what
-the provider serves rather than by a rule beside it. Whether a model is too
+provider. So a listener a provider cannot be fed, on a platform that cuts no
+utterances, is ruled out by what the provider serves rather than by a rule beside it. Whether a model is too
 small for turns is the same kind of question, asked of its window: a chat, a
 memory pass or a sub-agent needs one that holds the agent's prompt and tools
 (`ModelInfo.holdsTurns`), a title or a verdict does not. Apple's model, whose

@@ -69,6 +69,7 @@ import "../../data/local/io_file_watches.dart";
 import "../../data/local/linux_reminder_alarms.dart";
 import "../../data/local/macos_reminder_alarms.dart";
 import "../../data/local/startup_tools.dart";
+import "../../data/local/voice_memory.dart";
 import "../../data/tls.dart" show tlsClient, tlsWebSocketChannel;
 import "../l10n/translation.dart";
 import "keyring_secret_store.dart";
@@ -406,8 +407,20 @@ LiveDevices createLiveDevices() => PlatformLiveDevices(
   ),
 );
 
-Voice createVoice(VoiceModelStore store, String cacheDir) =>
-    platformVoice(store, cacheDir, _modelProcess);
+/// Only an iPhone ends an app for the memory it holds, so only there is a
+/// voice start held to the text models already loaded.
+VoiceMemory? createVoiceMemory(LocalEngine engine) =>
+    Platform.isIOS ? VoiceMemory(engine) : null;
+
+Voice createVoice(VoiceModelStore store, String cacheDir, VoiceMemory? memory) {
+  final voice = platformVoice(
+    store,
+    cacheDir,
+    _modelProcess,
+    mlx: () async => (await _appleProbe())?.mlx ?? false,
+  );
+  return memory == null ? voice : MemoryCheckedVoice(voice, memory);
+}
 
 /// The process's environment. The Dart VM's iOS build leaves
 /// `Platform.environment` empty, so a launch variable never reached a

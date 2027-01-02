@@ -16,7 +16,8 @@ opens and drives it. `entoli_voice`'s `tinyasr_voice.dart` runs it in a worker.
 - **Finding it.** `TinyAsrLibrary.bundled` is entoli_shell's
   `BundledLibrary`, the layout entoli_media's shim is found by too;
   `ENTOLI_TINYASR_LIB` overrides it. Android's answer is a method channel, so
-  a worker isolate is handed the path rather than looking.
+  a worker isolate is handed the path rather than looking. iOS takes it as
+  `tinyasr.framework/tinyasr`, the App Store refusing a loose dylib.
 - **Returned strings belong to the object** that returned them, valid until
   its next call; nothing is freed here but the models and sessions.
 - **Only commits and end-of-turn are read.** `TinyAsrTurns` gathers committed

@@ -231,5 +231,24 @@ void main() {
       expect(listener.disposed, isTrue);
       expect(speaker.disposed, isTrue);
     });
+
+    test(
+      "a listener that throws on dispose still lets the speaker go",
+      () async {
+        final speaker = _FakeSpeaker();
+        final session = ComposedVoiceSession(_ThrowingListener(), speaker);
+
+        await expectLater(session.dispose(), throwsStateError);
+        expect(speaker.disposed, isTrue);
+      },
+    );
   });
+}
+
+class _ThrowingListener extends _FakeListener {
+  @override
+  Future<void> dispose() async {
+    await super.dispose();
+    throw StateError("the recorder would not stop");
+  }
 }
