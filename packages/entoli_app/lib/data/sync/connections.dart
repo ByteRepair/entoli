@@ -449,8 +449,8 @@ class PeerConnections {
     if (server == null) return const [];
     try {
       // Not [LanSignaling.port]: that can name a listener the system took.
-      final port = await server.start();
-      return [for (final host in await server.addresses()) "$host:$port"];
+      final (port, hosts) = await (server.start(), server.addresses()).wait;
+      return [for (final host in hosts) "$host:$port"];
     } catch (e) {
       // The peer can still connect; it just cannot dial this device back.
       logFailure("sync", "no lan listener for dialback", e);
