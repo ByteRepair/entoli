@@ -49,6 +49,15 @@ the progress bar has an "Unpacking" phase of its own; the work is in an isolate
 so the bar can keep moving. `dart:io`'s native gzip would be twenty times
 faster, and upstream publishes no `.tar.gz`.
 
+**MLX's two are Apple-only** (`mlxEngines`, offered where the handshake says
+`mlx: true`): Whisper large-v3-turbo (`mlxWhisper`, 99 languages, 463 MB) and
+Phonon 31M (`mlxPocket`, English). Both are fetched file by file at a pinned
+revision; Whisper's weights are mlx-community's conversion and its tokenizer
+files OpenAI's, since the conversion ships none and mlx-audio-swift reads
+them. `mlx_voice.dart` loads each by directory with the mlx-audio family it
+is (`whisper`, `pocket_tts`), because Phonon's own config names a type
+mlx-audio-swift 0.2.0 does not know.
+
 **Kokoro is the only multilingual speech model in the catalog**, and it is
 worth writing down why the list looks thin. Piper covers over fifty languages
 one model at a time, which is a language picker rather than a multilingual

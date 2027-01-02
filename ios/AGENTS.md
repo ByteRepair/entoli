@@ -50,22 +50,29 @@ ownership. Read it when changing cancellation, timeouts or the guest worker.
 
 ## Voice mode
 
-Voice mode is Apple's engines, behind the same `agent_chat/voice` contract
+Voice mode is Apple's engines beside three downloaded kinds, as on macOS:
+sherpa's catalog (`sherpa_onnx`'s own iOS frameworks), TinyASR's packs (its
+fork's `TinyAsr.xcframework`, embedded by `tool/ios/embed-tinyasr.sh`) and
+MLX's Whisper and Phonon (in `EntoliMLX`, over `agent_chat/mlx`; see
+`mlx-channel.md`). `IosVoice` extends `AndroidVoice`, so the routing per half
+is the same code. Apple's engines answer the same `agent_chat/voice` contract
 `VoiceChannel.kt` answers on Android — `VoiceChannel.swift` (see "Voice mode"
-in `macos/AGENTS.md`) — and the Dart `Native*` strategies shared with
-`android_voice.dart`.
-Recognition is on-device `SFSpeechRecognizer` only and synthesis is
+in `macos/AGENTS.md`) — through the Dart `Native*` strategies.
+A session's two models are held against the memory left beside the loaded MLX
+text models and refused at the start where they do not fit (`VoiceMemory`,
+through `MemoryCheckedVoice`): an iPhone ends an app past its limit. The one
+audio session is set by three owners — Apple's recognizer, `record` and
+`audioplayers` — so all three ask `ios_audio_session.dart`'s category.
+Apple's recognition is on-device `SFSpeechRecognizer` only and synthesis is
 `AVSpeechSynthesizer`, so no audio leaves the device — the transcript does, to
 the chat's model like any typed message, which is what both usage strings say —
 and the languages the settings offer are the on-device intersection.
 `NSMicrophoneUsageDescription` and `NSSpeechRecognitionUsageDescription` are
 the two keys this rides on; both grants are asked at the first listening turn
 and a refusal is the session's failure to show, not a state anything
-remembers; the next launch re-probes. Endpointing is level-based (the shortcut
-the Touch-to-speak toggle covers), there is no sherpa here,
-`Voice.hasModelCatalog` is what takes the catalog and the Assistant section
-off this platform's settings, and no provider can listen where nothing cuts
-utterances (`DeviceModels.serves`). The
+remembers; the next launch re-probes. Apple's endpointing is level-based (the
+shortcut the Touch-to-speak toggle covers); a downloaded model's is Silero's,
+as everywhere sherpa runs. The
 simulator cannot run the recognizer on the iOS 26 line at all — no dictation
 "Assistant" assets exist there in any mode, and the task dies with
 `kLSRErrorDomain Code=300 "Failed to initialize recognizer"` — so voice's

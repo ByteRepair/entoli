@@ -1281,8 +1281,7 @@ final nativeSpeech = SpeechModel(
 
 /// iOS's, the same idea over Apple's engines: recognition is the Speech
 /// framework asked on-device and synthesis is the system's own voice, both
-/// probed at startup. Nothing here is downloaded, which is why iOS draws
-/// neither list.
+/// probed at startup.
 final iosRecognition = RecognitionModel(
   id: "ios-recognition",
   name: "iOS system",
