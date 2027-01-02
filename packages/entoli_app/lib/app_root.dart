@@ -507,6 +507,12 @@ class AppSession {
             syncHub,
           );
           ref.onDispose(opener.dispose);
+          // An open artifact page polls for reloads; bring its server back
+          // before it next asks rather than waiting for the next open.
+          ref.listen(
+            appResumesProvider,
+            (_, _) => unawaited(artifactServer?.ensureListening()),
+          );
           return opener;
         }),
         appLinksProvider.overrideWithValue(incomingLinks()),

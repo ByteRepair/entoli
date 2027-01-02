@@ -1,3 +1,7 @@
+import "dart:async";
+
+import "package:entoli_core/model/log.dart";
+import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/web_view.dart";
 import "package:flutter/material.dart";
 import "package:webview_flutter/webview_flutter.dart";
@@ -35,10 +39,39 @@ class _WebPageViewState extends State<_WebPageView> {
         },
         // A page that rewrites its address without loading is somewhere new.
         onUrlChange: (change) => _said(change.url),
+        onWebResourceError: _failed,
       ),
     )
     ..loadRequest(widget.url);
   var _canGoBack = false;
+
+  /// The main frame's failed load, drawn over the view: WebKit otherwise
+  /// leaves a blank page that still scrolls.
+  WebResourceError? _failure;
+
+  void _failed(WebResourceError error) {
+    if (error.isForMainFrame == false) return;
+    final type = error.errorType;
+    logFailure(
+      "webview",
+      "load failed: ${type?.name ?? "unknown"} (${error.errorCode})",
+      error.description,
+    );
+    // The system killed WebKit's renderer, not the page's fault: load it again.
+    if (type == WebResourceErrorType.webContentProcessTerminated) {
+      unawaited(_controller.reload());
+      return;
+    }
+    if (mounted) setState(() => _failure = error);
+  }
+
+  void _retry() {
+    final url = _failure?.url;
+    setState(() => _failure = null);
+    unawaited(
+      _controller.loadRequest(url == null ? widget.url : Uri.parse(url)),
+    );
+  }
 
   Future<void> _said(String? url) async {
     final at = url == null ? null : Uri.tryParse(url);
@@ -58,14 +91,49 @@ class _WebPageViewState extends State<_WebPageView> {
       // The plugin's Android default draws into a texture Flutter
       // composites, which lags scrolling by a frame; hybrid composition
       // puts the native view on screen to scroll by itself.
-      child: WebViewWidget.fromPlatformCreationParams(
-        params: platform is AndroidWebViewController
-            ? AndroidWebViewWidgetCreationParams(
-                controller: platform,
-                displayWithHybridComposition: true,
-              )
-            : PlatformWebViewWidgetCreationParams(controller: platform),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          WebViewWidget.fromPlatformCreationParams(
+            params: platform is AndroidWebViewController
+                ? AndroidWebViewWidgetCreationParams(
+                    controller: platform,
+                    displayWithHybridComposition: true,
+                  )
+                : PlatformWebViewWidgetCreationParams(controller: platform),
+          ),
+          if (_failure case final failure?)
+            _LoadFailed(description: failure.description, onRetry: _retry),
+        ],
       ),
     );
   }
+}
+
+class _LoadFailed extends StatelessWidget {
+  const _LoadFailed({required this.description, required this.onRetry});
+
+  final String description;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) => ColoredBox(
+    color: Theme.of(context).colorScheme.surface,
+    child: Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(description, textAlign: TextAlign.center),
+            const SizedBox(height: 16),
+            OutlinedButton(
+              onPressed: onRetry,
+              child: Text(context.tr.common.retry),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 }

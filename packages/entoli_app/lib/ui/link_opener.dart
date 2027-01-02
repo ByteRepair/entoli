@@ -153,6 +153,8 @@ class PlatformLinkOpener implements LinkOpener {
       server.unmount(chatId: chatId, artifactId: artifactId);
     }
 
+    // A resume the lifecycle never reported can leave the listener dead.
+    await server.ensureListening();
     final url = Uri.parse(
       server.urlFor(
         project: project,

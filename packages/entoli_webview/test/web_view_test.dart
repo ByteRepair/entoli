@@ -53,6 +53,61 @@ void main() {
 
     expect(heard, [(Uri.parse("https://example.com/three"), null)]);
   });
+
+  testWidgets("a failed load is said, and Retry loads it again", (
+    tester,
+  ) async {
+    await show(tester);
+    platform.delegate!.onWebResourceError!(
+      const WebResourceError(
+        errorCode: -1004,
+        description: "Could not connect to the server.",
+        errorType: WebResourceErrorType.connect,
+        isForMainFrame: true,
+        url: "https://example.com/one",
+      ),
+    );
+    await tester.pump();
+    expect(find.text("Could not connect to the server."), findsOneWidget);
+
+    await tester.tap(find.text("Retry"));
+    await tester.pump();
+    expect(find.text("Could not connect to the server."), findsNothing);
+    expect(platform.loaded, [
+      Uri.parse("https://example.com/one"),
+      Uri.parse("https://example.com/one"),
+    ]);
+  });
+
+  testWidgets("a subresource's failure leaves the page", (tester) async {
+    await show(tester);
+    platform.delegate!.onWebResourceError!(
+      const WebResourceError(
+        errorCode: 404,
+        description: "Missing image",
+        isForMainFrame: false,
+      ),
+    );
+    await tester.pump();
+    expect(find.text("Missing image"), findsNothing);
+  });
+
+  testWidgets("a killed renderer reloads rather than showing an error", (
+    tester,
+  ) async {
+    await show(tester);
+    platform.delegate!.onWebResourceError!(
+      const WebResourceError(
+        errorCode: 2,
+        description: "",
+        errorType: WebResourceErrorType.webContentProcessTerminated,
+        isForMainFrame: true,
+      ),
+    );
+    await tester.pump();
+    expect(platform.reloads, 1);
+    expect(find.text("Retry"), findsNothing);
+  });
 }
 
 /// The web view, faked at the platform interface: `webview_flutter` has no
@@ -63,6 +118,7 @@ class _FakeWebViewPlatform extends WebViewPlatform {
   _FakeNavigationDelegate? delegate;
   String? title;
   final loaded = <Uri>[];
+  var reloads = 0;
 
   @override
   PlatformWebViewController createPlatformWebViewController(
@@ -103,6 +159,9 @@ class _FakeWebViewController extends PlatformWebViewController {
 
   @override
   Future<bool> canGoBack() async => false;
+
+  @override
+  Future<void> reload() async => _platform.reloads++;
 }
 
 class _FakeNavigationDelegate extends PlatformNavigationDelegate {
@@ -110,6 +169,7 @@ class _FakeNavigationDelegate extends PlatformNavigationDelegate {
 
   PageEventCallback? onPageFinished;
   UrlChangeCallback? onUrlChange;
+  WebResourceErrorCallback? onWebResourceError;
 
   @override
   Future<void> setOnPageFinished(PageEventCallback onPageFinished) async {
@@ -119,6 +179,13 @@ class _FakeNavigationDelegate extends PlatformNavigationDelegate {
   @override
   Future<void> setOnUrlChange(UrlChangeCallback onUrlChange) async {
     this.onUrlChange = onUrlChange;
+  }
+
+  @override
+  Future<void> setOnWebResourceError(
+    WebResourceErrorCallback onWebResourceError,
+  ) async {
+    this.onWebResourceError = onWebResourceError;
   }
 }
 

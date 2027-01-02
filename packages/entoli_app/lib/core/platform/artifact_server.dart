@@ -31,11 +31,15 @@ class MountedArtifact {
 /// whole app session; HTML responses get the base stylesheet and the
 /// live-reload script injected at serve time.
 class ArtifactServer {
-  ArtifactServer._(this._server, this._config, this._revisions);
+  ArtifactServer._(this._config, this._revisions);
 
-  final HttpServer _server;
+  late HttpServer _server;
+
+  /// Kept apart from [_server]: a closed server no longer says its port.
+  late int _port;
   final AppConfig _config;
   final ArtifactRevisions _revisions;
+  Future<void>? _rebinding;
 
   /// Staged remote artifacts, one per chat and artifact, keyed by those ids.
   final Map<(String, String), MountedArtifact> _mounts = {};
@@ -44,16 +48,55 @@ class ArtifactServer {
     required AppConfig config,
     required ArtifactRevisions revisions,
   }) async {
-    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-    final instance = ArtifactServer._(server, config, revisions);
-    server.listen(
-      instance._handle,
-      onError: (Object e) => logFailure("artifact", "server error", e),
-    );
+    final instance = ArtifactServer._(config, revisions);
+    await instance._bind(0);
     return instance;
   }
 
-  String get baseUrl => "http://127.0.0.1:${_server.port}";
+  Future<void> _bind(int port) async {
+    _server = await HttpServer.bind(InternetAddress.loopbackIPv4, port);
+    _port = _server.port;
+    _server.listen(
+      _handle,
+      onError: (Object e) => logFailure("artifact", "server error", e),
+    );
+  }
+
+  /// Binds again where nothing answers on the port. iOS takes a suspended
+  /// app's listening socket without the server's stream ever closing
+  /// (dart-lang/sdk#63168), so a probe is the only way to tell. The same port
+  /// keeps open pages and their live reload working; another where it is taken.
+  Future<void> ensureListening() =>
+      _rebinding ??= _rebindIfDead().whenComplete(() => _rebinding = null);
+
+  Future<void> _rebindIfDead() async {
+    if (await _answers()) return;
+    final port = _port;
+    logFailure("artifact", "server stopped answering on $port, binding again");
+    await _server.close(force: true);
+    try {
+      await _bind(port);
+    } on SocketException catch (e) {
+      logFailure("artifact", "port $port taken, binding another", e);
+      await _bind(0);
+    }
+  }
+
+  Future<bool> _answers() async {
+    try {
+      final socket = await Socket.connect(
+        InternetAddress.loopbackIPv4,
+        _port,
+        timeout: const Duration(milliseconds: 500),
+      );
+      socket.destroy();
+      return true;
+    } on SocketException {
+      return false;
+    }
+  }
+
+  String get baseUrl => "http://127.0.0.1:$_port";
 
   /// The URL that opens [entryFile] from the artifact in [project].
   String urlFor({
