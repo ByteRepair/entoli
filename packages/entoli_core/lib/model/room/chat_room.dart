@@ -415,10 +415,19 @@ class ChatRoom {
   Future<Answer> resumeAnswering(String sayId) async {
     await _loading.done;
     final answer = _answers.awaiting(sayId);
-    await resume();
+    if (await _freeUnlessStopped(sayId)) await resume();
     // Nothing was carried on: the answer is what the log holds, unfinished.
     if (_turns.answering(sayId) == null) _answers.unanswered(sayId);
     return answer;
+  }
+
+  /// Waits for the floor to be free; false where a stop for [sayId] came
+  /// first, so a parent's stop is not kept waiting on this room's compaction.
+  Future<bool> _freeUnlessStopped(String sayId) async {
+    while (_floor.isHeld && !_stops.holds(sayId)) {
+      await Future.any([_floor.free, _stops.next]);
+    }
+    return !_stops.holds(sayId);
   }
 
   /// Resends a message with new text, as another thread beside it; the file

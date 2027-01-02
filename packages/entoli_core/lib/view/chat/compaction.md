@@ -51,7 +51,10 @@ offered meanwhile (`MessageActions.busy`), as while a turn runs: one would
 wait behind the queued says and then be refused.
 A paired device's tap can still arrive, so `ChatRoom._mayRewrite` waits for
 `Floor.free` and refuses, with a line in the log, where a queued say went
-first. A thread's step and delete, the Continue bar and a failed compaction's
+first; a say still being written when the compaction ends keeps the floor held
+until it is scheduled, so `free` never completes ahead of it. A sub-agent
+carried on under a compaction stops waiting once its parent's stop is held
+for it (`ChatRoom.resumeAnswering`). A thread's step and delete, the Continue bar and a failed compaction's
 Retry are held back the same way. Started under it, the turn would send the session sized against the old
 window, and to a CLI program that is one stdin line.
 

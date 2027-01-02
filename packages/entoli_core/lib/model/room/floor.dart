@@ -114,8 +114,12 @@ final class Floor {
   }
 
   /// Puts [says] on the log and in the schedule for whoever each addressed when
-  /// it was said.
-  Future<void> queue(List<Message> says) async {
+  /// it was said. Said while the floor is held, they keep it held until they
+  /// are scheduled, so [free] does not complete with them still being written.
+  Future<void> queue(List<Message> says) =>
+      isHeld ? holdWhile(() => _queue(says)) : _queue(says);
+
+  Future<void> _queue(List<Message> says) async {
     final sitting = _sitting;
     await land(says);
     if (_view.chat == null) return;

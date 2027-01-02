@@ -31,6 +31,7 @@ import "package:entoli_core/model/room/roster.dart";
 import "package:entoli_core/model/room/chat_room.dart";
 import "package:entoli_core/model/room/room_state.dart";
 import "package:entoli_core/model/sub_agents.dart";
+import "package:entoli_core/store/file_chat_store.dart";
 import "package:entoli_core/transcript/message.dart"
     show CompactionInsert, MarkInsert;
 import "package:entoli_core/transcript/transcript.dart";
@@ -1728,6 +1729,68 @@ void main() {
       );
       expect(room.state.chat!.branches, isEmpty);
     });
+
+    test("is refused where a say still being written went first", () async {
+      app.dispose();
+      final config = tempConfig();
+      final store = _HeldAppends(config);
+      app = TestApp.create(config: config, store: store);
+      final (room, host) = await openRoom();
+      await room.send("one");
+      await waitFor(() => host.settled == 1, what: "the first turn");
+      final prompt = room.state.chat!.messages.first;
+      final release = Completer<void>();
+      final held = room.holdFloor(() => release.future);
+      final write = store.holdNext();
+      final sending = room.send("two");
+      await write.reached;
+
+      final turn = app.backend.hold = Completer<void>();
+      final regenerating = room.regenerate(prompt.id);
+      release.complete();
+      await held;
+      write.land.complete();
+      await sending;
+      await regenerating;
+      expect(room.state.isRunning, isTrue);
+
+      app.backend.hold = null;
+      turn.complete();
+      await waitFor(() => host.settled == 2, what: "the queued say's turn");
+      expect(
+        [for (final p in app.backend.prompts) p.prompt.plainText],
+        ["one", "two"],
+      );
+      expect(room.state.chat!.branches, isEmpty);
+    });
+
+    test("carrying on stops waiting once a stop is held for it", () async {
+      app.backend.scriptedEvents = const [
+        TextDelta("Looking"),
+        StepLimitEvent(50),
+      ];
+      final (room, _) = await openRoom();
+      await room.send("one");
+      await room.turnDone;
+      expect(room.state.chat!.unfinished, isTrue);
+      final say = room.state.chat!.messages.first;
+      final release = Completer<void>();
+      final held = room.holdFloor(() => release.future);
+
+      var answered = false;
+      final answering = room
+          .resumeAnswering(say.id)
+          .whenComplete(() => answered = true);
+      await pumpEventQueue();
+      expect(answered, isFalse);
+
+      await room.stopAnswering(say.id, Stop.abort);
+      await answering;
+      expect(room.state.isRunning, isFalse);
+      release.complete();
+      await held;
+      expect(room.state.chat!.unfinished, isTrue);
+    });
   });
 
   test("a job goes from running to ended with no step between, the end "
@@ -1747,4 +1810,27 @@ void main() {
     expect(host.states.last.jobOf("c1"), const JobEnded(end));
     await waitFor(() => host.settled == 1, what: "the woken turn");
   });
+}
+
+/// A chat store whose next append waits until the test lets it land.
+class _HeldAppends extends FileChatStore {
+  _HeldAppends(super.config);
+
+  ({Completer<void> reached, Completer<void> land})? _next;
+
+  ({Future<void> reached, Completer<void> land}) holdNext() {
+    final next = _next = (reached: Completer<void>(), land: Completer<void>());
+    return (reached: next.reached.future, land: next.land);
+  }
+
+  @override
+  Future<void> append(String chatId, List<ChatRecord> records) async {
+    final next = _next;
+    if (next != null) {
+      _next = null;
+      next.reached.complete();
+      await next.land.future;
+    }
+    return super.append(chatId, records);
+  }
 }
