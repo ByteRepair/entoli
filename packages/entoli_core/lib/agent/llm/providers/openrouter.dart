@@ -19,7 +19,7 @@ class OpenRouterProvider extends OpenAiCompatibleProvider {
     baseUrl: "https://openrouter.ai/api/v1",
     apiKeyEnv: "OPENROUTER_API_KEY",
     defaultModelId: "z-ai/glm-5.3-flash",
-    defaultLightModelId: "nvidia/nemotron-3-nano-30b-a3b",
+    defaultLightModelId: "qwen/qwen3.7-flash",
   );
 
   static const _terms = PresetTerms(

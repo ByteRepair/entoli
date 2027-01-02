@@ -3,14 +3,17 @@ import "dart:convert";
 import "dart:ffi" show Abi;
 import "dart:io";
 
+import "package:collection/collection.dart";
 import "package:entoli_core/model/l10n/translation.dart";
 import "package:http/http.dart" as http;
 import "package:path/path.dart" as p;
+import "package:entoli_core/model/default_models.dart";
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/llm_provider.dart";
 import "package:entoli_core/model/model_info.dart";
 import "package:entoli_core/model/provider_logo.dart";
 import "package:entoli_core/model/provider_usage.dart";
+import "package:entoli_core/model/server_model.dart";
 import "package:entoli_core/agent/llm/llm_client.dart";
 import "package:entoli_core/agent/llm/openai_client.dart" show inlineText;
 import "package:entoli_core/agent/llm/providers/provider.dart";
@@ -143,8 +146,8 @@ class CodexCliProvider extends CliProvider with OfferedByName {
     ];
   }
 
-  /// The models a ChatGPT account is offered. Which it is offered depends on
-  /// the plan; one missing here is added as the provider's own.
+  /// The models a ChatGPT account is offered where `model/list` cannot be
+  /// asked; one missing here is added as the provider's own.
   @override
   List<ModelInfo> get knownModels => _known;
 
@@ -160,8 +163,81 @@ class CodexCliProvider extends CliProvider with OfferedByName {
         readsImages: true,
         reasoning: true,
         toolCall: true,
-        context: 272000,
+        context: _context,
       ),
+  ];
+
+  /// What Codex says of every model of a plan; its list carries no window.
+  static const _context = 272000;
+
+  /// One `model/list` in flight per entry, so the listing and the default
+  /// `LlmRegistry.models` asks beside it share one app-server.
+  static final _asking = AskOnce<List<CodexModel>?>();
+
+  Future<List<CodexModel>?> _listing() =>
+      _asking.of(id, () => CodexCliSession.models(this));
+
+  /// What the plan the sign-in is on may use, by `model/list`; [knownModels]
+  /// where the program will not say, which is signed out or offline, or says
+  /// nothing this app can read.
+  @override
+  Future<List<ServerModel>> describeModels(
+    String? apiKey, {
+    http.Client? httpClient,
+  }) async {
+    final listed = await _listing();
+    if (listed == null || listed.isEmpty) {
+      return super.describeModels(apiKey, httpClient: httpClient);
+    }
+    return [for (final model in listed) model.model];
+  }
+
+  /// The model `model/list` marks `isDefault`: on a Go plan the one it
+  /// allows, on Plus and above Sol. An empty [ModelDefaults], which leaves
+  /// the preset's, where the account names none; null, which keeps what was
+  /// answered before, where Codex will not say.
+  @override
+  Future<ModelDefaults?> askDefaultModels(
+    String? apiKey, {
+    http.Client? httpClient,
+  }) async {
+    final listed = await _listing();
+    if (listed == null) return null;
+    return planDefaults(
+      listed.map((model) => model.model.id),
+      listed.firstWhereOrNull((model) => model.isDefault)?.model.id,
+    );
+  }
+
+  /// [json], `model/list`'s answer: the models the plan may use, each as
+  /// Codex describes it, hidden ones left out. A field Codex leaves out costs
+  /// that field, not the model.
+  static List<CodexModel> modelsOf(Object? json) => [
+    if (json case {"data": final List data})
+      for (final m in data)
+        if (m case {"id": final String id} when id.isNotEmpty)
+          if (m["hidden"] != true)
+            CodexModel(
+              ServerModel(
+                id,
+                name: switch (m["displayName"]) {
+                  final String name when name.isNotEmpty => name,
+                  _ => null,
+                },
+                talks: true,
+                toolCall: true,
+                readsImages: switch (m["inputModalities"]) {
+                  final List modalities => modalities.contains("image"),
+                  _ => true,
+                },
+                reasoning: switch (m["supportedReasoningEfforts"]) {
+                  final List efforts => efforts.isNotEmpty,
+                  _ => false,
+                },
+                context: _context,
+              ),
+              isDefault: m["isDefault"] == true,
+            ),
   ];
 
   /// Where Codex keeps its config, under [env]: `CODEX_HOME`, or
@@ -385,6 +461,60 @@ class CodexCliSession extends CliProcessSession {
   /// How long [rateLimits] waits on each answer, so a Codex that never gives
   /// one is still closed rather than left running.
   static const _answerWithin = Duration(seconds: 10);
+
+  /// How long a sign-in is given to list its models: under the registry's ten
+  /// seconds, so a Codex too cold to answer in time leaves the provider its
+  /// `knownModels` rather than nothing.
+  static const _listingWithin = Duration(seconds: 8);
+
+  /// [provider]'s `model/list`, page by page, on a session of its own with a
+  /// session's switches: the models the plan may use. Null where the program
+  /// will not say in time, which is logged.
+  static Future<List<CodexModel>?> models(CodexCliProvider provider) async {
+    final session = CodexCliSession._(_bare);
+    try {
+      return await _list(provider, session).timeout(_listingWithin);
+    } catch (e) {
+      logFailure(
+        "llm",
+        "asking ${provider.config.displayName} its models failed",
+        e,
+      );
+      return null;
+    } finally {
+      unawaited(session.close().catchError((Object _) {}));
+    }
+  }
+
+  static Future<List<CodexModel>> _list(
+    CodexCliProvider provider,
+    CodexCliSession session,
+  ) async {
+    await session.run(
+      provider,
+      CodexCliProvider.argumentsFor(
+        await CodexCliProvider.userMcpServers(provider.environment),
+      ),
+    );
+    await session._initialize().timeout(_answerWithin);
+    final models = <CodexModel>[];
+    // A cursor handed back twice would otherwise page for ever.
+    final seen = <String>{};
+    String? cursor;
+    do {
+      final page = await session
+          ._request("model/list", {"includeHidden": false, "cursor": ?cursor})
+          .timeout(_answerWithin);
+      models.addAll(CodexCliProvider.modelsOf(page));
+      cursor = switch (page) {
+        {"nextCursor": final String next}
+            when next.isNotEmpty && seen.add(next) =>
+          next,
+        _ => null,
+      };
+    } while (cursor != null);
+    return models;
+  }
 
   /// [provider]'s `account/rateLimits/read`, on a session of its own with a
   /// session's switches, since a running one holds a conversation and there
@@ -700,6 +830,14 @@ class CodexCliSession extends CliProcessSession {
     }
     _waiting.clear();
   }
+}
+
+/// A model `model/list` named, and whether the plan takes it by default.
+class CodexModel {
+  const CodexModel(this.model, {this.isDefault = false});
+
+  final ServerModel model;
+  final bool isDefault;
 }
 
 /// A call Codex made and holds open: the request to answer, and what it is.

@@ -1,5 +1,6 @@
 import "package:http/http.dart" as http;
 
+import "../../../model/default_models.dart";
 import "../../../model/l10n/translation.dart";
 import "../../../model/llm_provider.dart";
 import "../../../model/provider_logo.dart";
@@ -85,9 +86,18 @@ class OllamaCloudProvider extends OpenAiCompatibleProvider
     // The same OpenAI-compatible surface the local server exposes, hosted.
     baseUrl: "https://ollama.com/v1",
     apiKeyEnv: "OLLAMA_API_KEY",
-    defaultModelId: "glm-5.3-flash",
+    defaultModelId: "deepseek-v4.1-flash:1214",
     defaultLightModelId: "gemma4:31b",
   );
+
+  /// What a paid plan's allowance buys: the newest flagship. The free plan's
+  /// small allowance keeps the preset's cheap default.
+  static const _flagshipModelId = "glm-5.4";
+
+  /// The cheapest allowance the paid plans sell, $60 on Pro ($300 Max, $1000
+  /// Team). `/api/balance` names no plan, so the allowance is the only thing
+  /// that says one is there.
+  static const _paidAllowance = 60.0;
 
   static const _terms = PresetTerms(
     maker: "Ollama",
@@ -112,13 +122,41 @@ class OllamaCloudProvider extends OpenAiCompatibleProvider
   Future<List<ProviderUsage>> usage(
     String? apiKey, {
     http.Client? httpClient,
-  }) async => usageOf(
-    await LlmProvider.getJson(
-      baseUrl.resolve("/api/balance"),
-      headers: authOf(apiKey),
-      httpClient: httpClient,
-    ),
+  }) async => usageOf(await _balance(apiKey, httpClient));
+
+  /// Asked once per plan check: a balance that will not answer throws, which
+  /// keeps what was recorded before, while a free allowance answers an empty
+  /// [ModelDefaults] so a plan that stopped paying loses the flagship.
+  @override
+  Future<ModelDefaults?> askDefaultModels(
+    String? apiKey, {
+    http.Client? httpClient,
+  }) async {
+    final allowance = _allowanceOf(await _balance(apiKey, httpClient));
+    if (allowance == null || allowance < _paidAllowance) {
+      return const ModelDefaults();
+    }
+    return const ModelDefaults(chat: _flagshipModelId);
+  }
+
+  Future<Map<String, dynamic>> _balance(
+    String? apiKey,
+    http.Client? httpClient,
+  ) => LlmProvider.getJson(
+    baseUrl.resolve("/api/balance"),
+    headers: authOf(apiKey),
+    httpClient: httpClient,
   );
+
+  /// The monthly credits a plan allows, in dollars, off [/api/balance]'s
+  /// answer; null for a plan from before credits, whichever limits it gives
+  /// instead.
+  static double? _allowanceOf(Map<String, dynamic> json) {
+    final included = json["included"];
+    return included is Map && included["allowance_usd"] is num
+        ? (included["allowance_usd"] as num).toDouble()
+        : null;
+  }
 
   /// [json], `/api/balance`'s answer, as what it says is spent and left; the
   /// included credits are an allowance, the purchased ones a balance left out

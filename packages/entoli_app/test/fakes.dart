@@ -1213,8 +1213,15 @@ class FakeBackend implements AgentBackend {
     ),
   ];
 
+  /// How many times the model list was asked for, which is how a test sees
+  /// that something invalidated what was listed.
+  var modelsAsked = 0;
+
   @override
-  Future<List<ModelOption>> models() async => modelList;
+  Future<List<ModelOption>> models() async {
+    modelsAsked++;
+    return modelList;
+  }
 
   /// What [resolveModel] resolves against, and what this platform can run.
   List<LlmProvider> Function() providers = () => const [];

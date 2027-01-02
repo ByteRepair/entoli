@@ -55,8 +55,9 @@ class OllamaProvider extends LocalServerProvider with OllamaCompat {
     name: "Ollama (local)",
     api: LlmApi.openai,
     baseUrl: "http://localhost:11434/v1",
-    defaultModelId: "glm-5.3-flash",
-    defaultLightModelId: "nemotron-3-nano:30b",
+    // Small enough for a laptop.
+    defaultModelId: "gemma4:12b",
+    defaultLightModelId: "gemma4:e2b",
   );
 
   static const _terms = PresetTerms(maker: "Ollama", prompts: PromptUse.local);
@@ -140,8 +141,9 @@ class LmStudioProvider extends LocalServerProvider {
     name: "LM Studio (local)",
     api: LlmApi.openai,
     baseUrl: "http://localhost:1234/v1",
-    defaultModelId: "glm-5.3-flash",
-    defaultLightModelId: "nemotron-3-nano:30b",
+    // Ollama's models, by LM Studio's keys.
+    defaultModelId: "google/gemma-4-12b",
+    defaultLightModelId: "google/gemma-4-e2b",
   );
 
   static const _terms = PresetTerms(

@@ -401,8 +401,8 @@ void main() {
           .read(appSettingsProvider)
           .llmProviders
           .firstWhere((p) => p.catalogId == "anthropic");
-      expect(provider.defaultModelId, "claude-sonnet-5");
-      expect(provider.defaultLightModelId, "claude-haiku-4-5");
+      expect(provider.defaultModelId, "claude-opus-5-6");
+      expect(provider.defaultLightModelId, "claude-haiku-5-5");
     });
   });
 
@@ -451,6 +451,9 @@ void main() {
     await frames(tester);
     expect(find.text("Signed in to your ChatGPT account"), findsOneWidget);
 
+    // The listing the pickers hold, read once before the account changes.
+    await io(tester, () => app.container.read(availableModelsProvider.future));
+    final listedBefore = app.backend.modelsAsked;
     await tester.tap(find.text("Sign in again"));
     await frames(tester);
     expect(codex.signOuts, 1);
@@ -459,6 +462,10 @@ void main() {
     codex.finishSignIn();
     await frames(tester);
     expect(find.text("Signed in to your ChatGPT account"), findsOneWidget);
+    // The plan behind a new sign-in decides the models it is offered, so the
+    // account's model list is asked for again.
+    await io(tester, () => app.container.read(availableModelsProvider.future));
+    expect(app.backend.modelsAsked, greaterThan(listedBefore));
   }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
 
   testWidgets("selecting a model persists it with its provider", (

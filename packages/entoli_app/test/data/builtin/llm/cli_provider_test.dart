@@ -9,6 +9,7 @@ import "package:entoli_core/agent/llm/llm_client.dart";
 import "package:entoli_app/data/builtin/llm/mcp_tool_bridge.dart";
 import "package:entoli_app/data/builtin/llm/providers/cli_sign_in.dart";
 import "package:entoli_app/data/builtin/llm/providers/presets.dart";
+import "package:entoli_core/model/default_models.dart";
 import "package:entoli_core/model/llm_provider.dart";
 import "package:entoli_core/model/shell.dart" show guestHome, guestPath;
 import "package:entoli_core/model/model_registry.dart";
@@ -249,6 +250,9 @@ class _FakeLaunch {
   final started = _Inbox<_FakeProcess>();
   var calls = 0;
 
+  /// Held open, a program takes that long to come up.
+  Completer<void>? hold;
+
   Future<CliProcess> call(
     String executable,
     List<String> arguments, {
@@ -256,10 +260,32 @@ class _FakeLaunch {
     required Map<String, String> environment,
   }) async {
     calls++;
+    if (hold case final gate?) await gate.future;
     final process = _FakeProcess(arguments, workingDirectory, environment);
     started.add(process);
     return process;
   }
+}
+
+/// A session that says nothing: what the base class does on its own, for a
+/// program that comes up after it was closed.
+class _QuietSession extends CliProcessSession {
+  _QuietSession()
+    : super(CliSessionSpec(model: "m", system: "", tools: const []), "Quiet");
+
+  Future<void> launch(CliProvider provider) => run(provider, const ["--quiet"]);
+
+  @override
+  List<String> get held => const [];
+
+  @override
+  void begin(List<LlmMessage> rest) {}
+
+  @override
+  void answer(List<LlmMessage> results) {}
+
+  @override
+  void line(Map<String, dynamic> message) {}
 }
 
 /// The bridge with no socket under it: a test plays the CLI by calling
@@ -673,6 +699,7 @@ void main() {
           api: LlmApi.codexCli,
           baseUrl: "",
           command: exe.path,
+          defaultLightModelId: "gpt-5.6-luna",
           env: {"CODEX_HOME": home.path},
         ),
         guest: HostCliGuest(launch: launch.call),
@@ -1056,6 +1083,159 @@ void main() {
       );
     });
 
+    /// Answers the handshake and the `model/list` that follows it.
+    Future<Map<String, dynamic>> listed(
+      _FakeProcess process, {
+      required Map<String, dynamic> answer,
+    }) async {
+      final init = await request(process, "initialize");
+      process.say({"id": init["id"], "result": {}});
+      await request(process, "initialized");
+      final list = await request(process, "model/list");
+      process.say({"id": list["id"], "result": answer});
+      return list;
+    }
+
+    test("reads the plan's models and default from model/list", () async {
+      final listing = provider.describeModels(null);
+      final ask = provider.askDefaultModels(null);
+      final process = await launch.started.next;
+      final list = await listed(
+        process,
+        answer: {
+          "data": [
+            _codexModel("gpt-6-luna", "GPT-6-Luna", isDefault: true),
+            _codexModel("gpt-5.6-luna", "GPT-5.6-Luna"),
+          ],
+        },
+      );
+
+      expect(list["params"], containsPair("includeHidden", false));
+      // One app-server between the listing and the default asked beside it.
+      expect(launch.calls, 1);
+      expect((await listing).map((m) => m.id), ["gpt-6-luna", "gpt-5.6-luna"]);
+      expect(await ask, const ModelDefaults(chat: "gpt-6-luna"));
+      await process.inputClosed;
+    });
+
+    test(
+      "a plan without the preset's light model uses its default for it",
+      () async {
+        final ask = provider.askDefaultModels(null);
+        final process = await launch.started.next;
+        await listed(
+          process,
+          answer: {
+            "data": [
+              _codexModel("gpt-6.2-sol", "GPT-6.2-Sol", isDefault: true),
+            ],
+          },
+        );
+
+        expect(
+          await ask,
+          const ModelDefaults(chat: "gpt-6.2-sol", light: "gpt-6.2-sol"),
+        );
+        await process.inputClosed;
+      },
+    );
+
+    test(
+      "follows the cursor to the last page, leaving out hidden ones",
+      () async {
+        final listing = provider.describeModels(null);
+        final process = await launch.started.next;
+        await listed(
+          process,
+          answer: {
+            "data": [
+              _codexModel("gpt-6.2-sol", "GPT-6.2-Sol"),
+              _codexModel("gpt-6-luna", "GPT-6-Luna", hidden: true),
+            ],
+            "nextCursor": "c1",
+          },
+        );
+        final more = await request(process, "model/list");
+        expect(more["params"], containsPair("cursor", "c1"));
+        process.say({
+          "id": more["id"],
+          "result": {
+            "data": [_codexModel("gpt-6.2-astra", "GPT-6.2-Astra")],
+          },
+        });
+
+        expect((await listing).map((m) => m.id), [
+          "gpt-6.2-sol",
+          "gpt-6.2-astra",
+        ]);
+        await process.inputClosed;
+      },
+    );
+
+    test(
+      "an app-server that will not list leaves the preset's default",
+      () async {
+        final ask = provider.askDefaultModels(null);
+        final process = await launch.started.next;
+        final init = await request(process, "initialize");
+        process.say({"id": init["id"], "result": {}});
+        await request(process, "initialized");
+        final list = await request(process, "model/list");
+        process.say({
+          "id": list["id"],
+          "error": {"code": -32600, "message": "not signed in"},
+        });
+
+        expect(await ask, isNull);
+      },
+    );
+
+    test("a model Codex leaves a field out of is still listed", () async {
+      final listing = provider.describeModels(null);
+      final process = await launch.started.next;
+      await listed(
+        process,
+        answer: {
+          "data": [
+            {"id": "gpt-6.2-sol", "hidden": false},
+            {"id": "gpt-6-luna", "hidden": false, "isDefault": true},
+          ],
+        },
+      );
+
+      expect((await listing).map((m) => m.id), ["gpt-6.2-sol", "gpt-6-luna"]);
+      // And a page that describes nothing at all is no listing.
+      await process.inputClosed;
+    });
+
+    test(
+      "a listing that says nothing falls back to the known models",
+      () async {
+        final listing = provider.describeModels(null);
+        final ask = provider.askDefaultModels(null);
+        final process = await launch.started.next;
+        await listed(process, answer: {"data": []});
+
+        expect(await ask, const ModelDefaults());
+        expect((await listing).map((m) => m.id), contains("gpt-6-luna"));
+      },
+    );
+
+    test("a program that starts after its session closed is stopped", () async {
+      final gate = Completer<void>();
+      launch.hold = gate;
+      final session = _QuietSession();
+      final running = session.launch(provider);
+      // Closed while the program is still coming up: there is nothing for
+      // close() to stop yet.
+      await session.close();
+      gate.complete();
+      await running;
+
+      final process = await launch.started.next;
+      await process.inputClosed.timeout(const Duration(seconds: 5));
+    });
+
     test("names the MCP servers a config declares, each once", () {
       expect(
         CodexCliProvider.mcpServersIn(
@@ -1087,6 +1267,7 @@ void main() {
           api: LlmApi.copilotCli,
           baseUrl: "",
           command: exe.path,
+          defaultLightModelId: "gemini-4-hydrogen",
         ),
         guest: HostCliGuest(launch: launch.call),
         bindBridge: bridge.bind,
@@ -1176,6 +1357,121 @@ void main() {
 
     LlmMessage result(String id, String text) =>
         LlmMessage(role: LlmRole.tool, toolCallId: id, text: text);
+
+    test(
+      "asks the agent what the plan may pick and which it starts on",
+      () async {
+        final listing = provider.describeModels(null);
+        final ask = provider.askDefaultModels(null);
+        final process = await launch.started.next;
+        answer(process, await request(process, "initialize"), capabilities);
+        final created = await request(process, "session/new");
+        expect((created["params"] as Map)["mcpServers"], isEmpty);
+        answer(process, created, {
+          "sessionId": "s1",
+          "configOptions": [
+            {
+              "id": "model",
+              "name": "Model",
+              "category": "model",
+              "type": "select",
+              "currentValue": "gemini-helium",
+              "options": [
+                {"value": "gemini-helium", "name": "Gemini Helium"},
+                {"value": "gemini-4-hydrogen", "name": "Gemini 4 Hydrogen"},
+              ],
+            },
+          ],
+        });
+
+        // One program between the listing and the default asked beside it.
+        expect(launch.calls, 1);
+        expect((await listing).map((m) => m.id), [
+          "gemini-helium",
+          "gemini-4-hydrogen",
+        ]);
+        // A session hands its model Entoli's tools, so it calls them.
+        expect((await listing).map((m) => m.toolCall), [true, true]);
+        expect(await ask, const ModelDefaults(chat: "gemini-helium"));
+        await process.inputClosed;
+      },
+    );
+
+    test(
+      "reads the older models list where the agent has no model option",
+      () async {
+        final ask = provider.askDefaultModels(null);
+        final process = await launch.started.next;
+        answer(process, await request(process, "initialize"), capabilities);
+        answer(process, await request(process, "session/new"), {
+          "sessionId": "s1",
+          "models": {
+            "currentModelId": "gemini-4-neon-high",
+            "availableModels": [
+              {"modelId": "gemini-4-neon-high", "name": "Gemini 4 Neon (high)"},
+              {"modelId": "gemini-4-hydrogen-low", "name": "Gemini 4 Hydrogen"},
+            ],
+          },
+        });
+
+        // Hydrogen is offered only as low, so the preset's light one is not.
+        expect(
+          await ask,
+          const ModelDefaults(
+            chat: "gemini-4-neon-high",
+            light: "gemini-4-neon-high",
+          ),
+        );
+      },
+    );
+
+    test(
+      "a current model the options do not list is still the plan's",
+      () async {
+        final listing = provider.describeModels(null);
+        final ask = provider.askDefaultModels(null);
+        final process = await launch.started.next;
+        answer(process, await request(process, "initialize"), capabilities);
+        answer(process, await request(process, "session/new"), {
+          "sessionId": "s1",
+          "configOptions": [
+            {
+              "id": "model",
+              "category": "model",
+              "type": "select",
+              "currentValue": "gemini-4-neon",
+              "options": [
+                {"value": "gemini-helium", "name": "Gemini Helium"},
+              ],
+            },
+          ],
+        });
+
+        expect(
+          await ask,
+          const ModelDefaults(chat: "gemini-4-neon", light: "gemini-4-neon"),
+        );
+        expect((await listing).map((m) => m.id), [
+          "gemini-helium",
+          "gemini-4-neon",
+        ]);
+      },
+    );
+
+    test("an agent that names no models leaves the preset's default", () async {
+      final listing = provider.describeModels(null);
+      final ask = provider.askDefaultModels(null);
+      final process = await launch.started.next;
+      answer(process, await request(process, "initialize"), capabilities);
+      // Copilot names its models only when its plan allows one, and picks it
+      // by `COPILOT_MODEL` where nothing else is offered.
+      answer(process, await request(process, "session/new"), {
+        "sessionId": "s1",
+      });
+
+      expect(await ask, isNull);
+      expect((await listing).map((m) => m.id), contains("gpt-6.3-astra"));
+    });
 
     test("is started with its own tools denied and Entoli's allowed", () async {
       final client = provider.client(null);
@@ -1494,7 +1790,11 @@ void main() {
       );
       final ids = [for (final m in provider.models(ModelCatalog.current)) m.id];
       expect(ids.first, "claude-opus-5");
-      expect(ids, containsAll(["opus", "sonnet", "haiku"]));
+      expect(ids, containsAll(["default", "opus", "sonnet", "haiku"]));
+
+      // A new chat runs the CLI's own alias, so the plan decides the model:
+      // Opus on Pro, Max and Team.
+      expect(ClaudeCliProvider.preset.defaultModelId, "default");
 
       // A CLI entry synced onto an Android build with no proot has no
       // program to run there.
@@ -2267,3 +2567,23 @@ class _Guest extends LinuxCliGuest {
     );
   }
 }
+
+/// A model as `model/list` describes one.
+Map<String, dynamic> _codexModel(
+  String id,
+  String name, {
+  bool isDefault = false,
+  bool hidden = false,
+}) => {
+  "id": id,
+  "model": id,
+  "displayName": name,
+  "description": "",
+  "hidden": hidden,
+  "isDefault": isDefault,
+  "defaultReasoningEffort": "medium",
+  "supportedReasoningEfforts": [
+    {"reasoningEffort": "medium", "description": ""},
+  ],
+  "inputModalities": ["text", "image"],
+};

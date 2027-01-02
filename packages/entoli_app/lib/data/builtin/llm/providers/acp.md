@@ -54,8 +54,12 @@ keeping what else the file says, through a rename and one write at a time,
 since sub-agents start sessions beside a turn's. It signs in by `agy acp --login`. Its release
 is the manifest its own installer reads, per platform, naming the archive and
 its SHA-512 (`CliChecksum.sha512`); the tarball holds `antigravity` beside
-other files, taken out by name (`TarGzProgram(member:)`). The models each
-lists are what the plans offered when this was written; only Gemini 4 Neon's
-window is published (512k), so the rest are taken as 200k, and Copilot's as
-the 128k it serves. Nothing here has run against either program: the shapes
-are the ACP spec's and the programs' docs'.
+other files, taken out by name (`TarGzProgram(member:)`). What a plan may pick is read from
+`session/new` on a bare session of its own: the `model` config option where
+the agent has one, else the older `models` list, and whichever it starts on is
+the plan's default. Antigravity names models there without their effort —
+`gemini-helium`, the `thought_level` an option of its own — and Copilot names
+none, picking its model by `COPILOT_MODEL` instead, so `knownModels` is its
+fallback and its preset is `auto`, Copilot's own pick for the plan. Only
+Gemini 4 Neon's window is published (512k), so the rest are taken as 200k, and
+Copilot's as the 128k it serves.

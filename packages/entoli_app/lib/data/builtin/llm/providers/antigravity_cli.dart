@@ -37,8 +37,10 @@ class AntigravityCliProvider extends AcpProvider with OfferedByName {
     name: "Antigravity CLI",
     api: LlmApi.antigravityCli,
     baseUrl: "",
-    defaultModelId: "gemini-4-neon-high",
-    defaultLightModelId: "gemini-4-hydrogen-medium",
+    // What the agent's `session/new` names in its model option: the effort is
+    // a `thought_level` of its own, not part of the id.
+    defaultModelId: "gemini-helium",
+    defaultLightModelId: "gemini-4-hydrogen",
   );
 
   @override
@@ -193,8 +195,9 @@ class AntigravityCliProvider extends AcpProvider with OfferedByName {
     _ => null,
   };
 
-  /// The models a Google AI plan is offered, which depend on the plan; one
-  /// missing here is added as the provider's own.
+  /// The models a Google AI plan is offered where `session/new` names none,
+  /// as the agent names them in its model option; one missing here is added
+  /// as the provider's own.
   @override
   List<ModelInfo> get knownModels => _known;
 
@@ -202,10 +205,10 @@ class AntigravityCliProvider extends AcpProvider with OfferedByName {
   /// than the 200k most models of their kind have.
   static final _known = [
     for (final (id, name, context) in const [
-      ("gemini-4-neon-high", "Gemini 4 Neon (high)", 512000),
-      ("gemini-4-carbon-high", "Gemini 4 Carbon (high)", 200000),
-      ("gemini-4-hydrogen-high", "Gemini 4 Hydrogen (high)", 200000),
-      ("gemini-4-hydrogen-medium", "Gemini 4 Hydrogen (medium)", 200000),
+      ("gemini-4-neon", "Gemini 4 Neon", 512000),
+      ("gemini-4-carbon", "Gemini 4 Carbon", 200000),
+      ("gemini-helium", "Gemini Helium", 200000),
+      ("gemini-4-hydrogen", "Gemini 4 Hydrogen", 200000),
     ])
       ModelInfo(
         id: id,

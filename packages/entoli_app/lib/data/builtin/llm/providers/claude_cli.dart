@@ -46,7 +46,9 @@ class ClaudeCliProvider extends CliProvider with OfferedByName {
     name: "Claude CLI",
     api: LlmApi.claudeCli,
     baseUrl: "",
-    defaultModelId: "sonnet",
+    // The CLI's own alias for what the account's plan gets by default: Opus
+    // on Pro, Max and Team, and whatever the CLI's version can reach.
+    defaultModelId: "default",
     defaultLightModelId: "haiku",
   );
 
@@ -219,12 +221,14 @@ class ClaudeCliProvider extends CliProvider with OfferedByName {
           name.startsWith("ANTHROPIC_") ||
           name.startsWith("MCP_"));
 
-  /// The CLI's aliases, each the newest of its family.
+  /// The CLI's aliases, each the newest of its family, and the account's own
+  /// default as the CLI resolves it.
   @override
   List<ModelInfo> get knownModels => _known;
 
   static final _known = [
     for (final (id, name) in const [
+      ("default", "Claude (plan default)"),
       ("opus", "Claude Opus (latest)"),
       ("sonnet", "Claude Sonnet (latest)"),
       ("haiku", "Claude Haiku (latest)"),

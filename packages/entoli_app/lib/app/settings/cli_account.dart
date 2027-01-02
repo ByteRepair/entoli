@@ -168,6 +168,13 @@ class CliAccount extends ChangeNotifier {
     _show(run, signedIn ? const CliSignedIn() : const CliSignedOut());
   }
 
+  /// The plan behind the sign-in decides which models a CLI is offered and
+  /// which one is its default, so the old account's answers go with it.
+  void _forgetAccountAnswers() {
+    _container.invalidate(availableModelsProvider);
+    _container.invalidate(providerUsageProvider);
+  }
+
   /// Installs the program where needed and signs it in; where [again], out
   /// of its account first, so the sign-in is a new one rather than the
   /// program saying it already is.
@@ -181,6 +188,7 @@ class CliAccount extends ChangeNotifier {
         } catch (e) {
           logFailure("cli", "signing ${cli.config.displayName} out", e);
         }
+        _forgetAccountAnswers();
       }
       if (!cli.installed) await _install(run);
       if (run != _run) return false;
@@ -224,6 +232,7 @@ class CliAccount extends ChangeNotifier {
         unawaited(work.signingIn(null));
         if (_signIn == signIn) _signIn = null;
       }
+      if (done) _forgetAccountAnswers();
       _show(run, done ? const CliSignedIn() : CliFailed(signIn.failure));
       return done && run == _run;
     } catch (e) {

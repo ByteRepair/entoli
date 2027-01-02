@@ -19,7 +19,8 @@ class MistralProvider extends OpenAiCompatibleProvider with OfferedByName {
     api: LlmApi.openai,
     baseUrl: "https://api.mistral.ai/v1",
     apiKeyEnv: "MISTRAL_API_KEY",
-    defaultModelId: "mistral-large-latest",
+    // Mistral Large 4's alias; the `-latest` one still points at Large 3.
+    defaultModelId: "mistral-large",
     defaultLightModelId: "mistral-small-latest",
   );
 

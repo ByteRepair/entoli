@@ -1,5 +1,6 @@
 import "dart:convert";
 
+import "../../model/default_models.dart";
 import "../../model/log.dart";
 import "../../model/llm_provider.dart";
 import "../../model/model_capability.dart";
@@ -94,7 +95,14 @@ class LlmRegistry {
   /// cannot answer contributes nothing, and what it says goes to the catalog.
   Future<List<ModelOption>> models() async {
     final configured = endpoints();
-    final lists = await Future.wait(configured.map(_listFrom));
+    final (lists, defaults) = await (
+      Future.wait(configured.map(_listFrom)),
+      Future.wait(configured.map(_defaultsFrom)),
+    ).wait;
+    // Before the listing's own record, so the one repaint it fires covers both.
+    DefaultModelsStore.record({
+      for (final (i, provider) in configured.indexed) provider.id: defaults[i],
+    });
     ModelCatalog.recordServed({
       for (final (i, provider) in configured.indexed) provider.id: lists[i],
     });
@@ -109,16 +117,39 @@ class LlmRegistry {
     ];
   }
 
-  /// Bounded: an endpoint configured but unreachable would otherwise hold the
-  /// model picker for the OS connect timeout; null keeps what it said last
-  /// time.
-  Future<List<ServerModel>?> _listFrom(LlmProvider provider) async {
+  /// How long any one provider is waited on: an endpoint configured but
+  /// unreachable would otherwise hold the model picker for the OS connect
+  /// timeout. A provider bounds its own ask under this, so a slow program
+  /// still answers with its fallback.
+  static const _within = Duration(seconds: 10);
+
+  Future<List<ServerModel>?> _listFrom(LlmProvider provider) =>
+      _bounded<List<ServerModel>>(
+        provider,
+        "listing ${provider.id}'s models",
+        (key) => provider.describeModels(key),
+      );
+
+  /// Null keeps what the provider answered last time, and the preset's where
+  /// it never answered.
+  Future<ModelDefaults?> _defaultsFrom(LlmProvider provider) =>
+      _bounded<ModelDefaults?>(
+        provider,
+        "asking ${provider.id}'s default models",
+        (key) => provider.askDefaultModels(key),
+      );
+
+  /// [ask] bounded at [_within], its failure one line and nothing: a provider
+  /// that cannot answer contributes nothing rather than failing the listing.
+  Future<T?> _bounded<T>(
+    LlmProvider provider,
+    String what,
+    Future<T> Function(String? key) ask,
+  ) async {
     try {
-      return await provider
-          .describeModels(resolveKeyFor(provider.config))
-          .timeout(const Duration(seconds: 10));
+      return await ask(resolveKeyFor(provider.config)).timeout(_within);
     } catch (e) {
-      logFailure("llm", "listing ${provider.id}'s models failed", e);
+      logFailure("llm", "$what failed", e);
       return null;
     }
   }

@@ -116,9 +116,11 @@ MCP servers in the user's `config.toml` (the ChatGPT app adds a
 overriding the table with an empty one keeps every server. Any request
 other than a tool call — an approval, a question — is answered with an
 error, there being nobody to ask. The program a default name falls back to
-is the ChatGPT app's copy. The models offered are what a ChatGPT account
-was offered when this was written, and depend on the plan; the user adds
-any other as the provider's own.
+is the ChatGPT app's copy. The models offered are the plan's, read from
+`model/list` on a bare session of its own — hidden ones left out, and the one
+marked `isDefault` what a new chat takes — with `knownModels` the snapshot the
+picker falls back to where Codex will not say. The user adds any other as the
+provider's own.
 
 ## Copilot CLI and Antigravity CLI
 

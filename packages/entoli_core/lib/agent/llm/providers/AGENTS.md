@@ -29,6 +29,39 @@ on Mistral Vibe's page (`chat.mistral.ai/code/extensions`) draws on the plan
 before pay-as-you-go, and Vibe's own browser sign-in is a token for Vibe's
 OAuth client, which nothing else may use.
 
+## Default models
+
+**A provider answers what its Default is, not only what its preset says.** A
+preset's `defaultModelId` and `defaultLightModelId` are where it starts;
+`LlmProvider.defaultModels` lays the `ModelDefaults` its account answered over
+them, each model apart, so an account naming only its chat model keeps the
+preset's light one. What was answered is kept in `DefaultModelsStore`
+(`packages/entoli_core/lib/model/default_models.dart`) by provider id — a
+provider is rebuilt on every read of settings, so the answer cannot live on
+it, and the readers of a default are synchronous while the answer is not.
+
+A provider that has somewhere to ask overrides `askDefaultModels`, and
+`LlmRegistry.models` asks it beside listing the models, bounded at ten seconds.
+An answer is what that account gets: an empty `ModelDefaults` is an account
+with none of its own — a free allowance, a plan that marks no default — which
+leaves the preset's, and null is one that could not be asked, which keeps what
+it answered last time. Each provider bounds its own ask under the registry's
+ten seconds, so a program too cold to answer in time leaves the provider its
+`knownModels` rather than nothing.
+
+Codex CLI reads `model/list`, whose `isDefault` is the plan's; Ollama Cloud
+reads `/api/balance`, whose allowance says a paid plan is there — the API
+names no plan, so the bands are the published prices; an ACP agent reads
+`session/new`, whose current model is what the plan starts on. A plan that
+lists its models and leaves out the preset's light one answers its current
+model for light too (`CliProvider.planDefaults`): a light model the plan
+refuses fails every short ask. Claude CLI asks
+nothing: its `default` model alias is the CLI's own answer, and the CLI
+resolves the plan's model itself, as Copilot's `auto` does where `session/new`
+names no model. Everything else keeps its preset's, since no provider names a
+key's tier over the API: OpenAI's, Anthropic's and Google's model access is not
+what their rate limits or headers report.
+
 ## Checking a key
 
 `checkKey` is a yes or no only where the provider said so: success, a spent

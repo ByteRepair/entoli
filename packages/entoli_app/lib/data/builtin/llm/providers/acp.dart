@@ -1,9 +1,13 @@
 import "dart:async";
 import "dart:convert";
 
+import "package:collection/collection.dart";
 import "package:entoli_core/model/log.dart";
+import "package:http/http.dart" as http;
 import "package:entoli_core/agent/llm/llm_client.dart";
 import "package:entoli_core/agent/llm/openai_client.dart" show inlineText;
+import "package:entoli_core/model/default_models.dart";
+import "package:entoli_core/model/server_model.dart";
 
 import "../../../random_token.dart";
 import "../mcp_tool_bridge.dart";
@@ -45,6 +49,62 @@ abstract class AcpProvider extends CliProvider {
   /// so [signedIn] asks over the protocol instead.
   @override
   List<String> get statusArguments => const [];
+
+  /// One session opened for the models and the default asked together, so
+  /// one program answers both.
+  static final _asking = AskOnce<List<AcpOffer>?>();
+
+  Future<List<AcpOffer>?> _offers() =>
+      _asking.of(id, () => AcpSession.offers(this));
+
+  /// What the account's plan may pick, by `session/new`; the subclass's
+  /// `knownModels` where the program names none.
+  ///
+  /// Each one is described as [knownModels] describes it, since `session/new`
+  /// carries no window and no capabilities, and a served model that says
+  /// anything at all is what the catalog reads instead of them.
+  @override
+  Future<List<ServerModel>> describeModels(
+    String? apiKey, {
+    http.Client? httpClient,
+  }) async {
+    final offers = await _offers();
+    if (offers == null || offers.isEmpty) {
+      return super.describeModels(apiKey, httpClient: httpClient);
+    }
+    final known = {for (final m in knownModels) m.id: m};
+    return [
+      for (final offer in offers)
+        ServerModel(
+          offer.id,
+          name: offer.name ?? known[offer.id]?.name,
+          talks: true,
+          // A session hands its model Entoli's tools, so an agent offering
+          // one is offering a model that calls them.
+          toolCall: known[offer.id]?.toolCall ?? true,
+          readsImages: known[offer.id]?.readsImages,
+          reasoning: known[offer.id]?.reasoning,
+          context: known[offer.id]?.context,
+        ),
+    ];
+  }
+
+  /// The model the session starts on, which is the one the plan gets by
+  /// default. An empty [ModelDefaults], which leaves the preset's, where the
+  /// program names none; null, which keeps what was answered before, where it
+  /// will not say.
+  @override
+  Future<ModelDefaults?> askDefaultModels(
+    String? apiKey, {
+    http.Client? httpClient,
+  }) async {
+    final offers = await _offers();
+    if (offers == null) return null;
+    return planDefaults(
+      offers.map((offer) => offer.id),
+      offers.firstWhereOrNull((offer) => offer.isCurrent)?.id,
+    );
+  }
 
   /// Whether a session opens: an agent that is not signed in refuses
   /// `session/new` with `auth_required`.
@@ -117,6 +177,16 @@ class AcpRefused extends LlmException {
   bool get unauthorized => code == _authRequired;
 }
 
+/// A model an ACP agent offers in `session/new`, and whether the session
+/// starts on it — the plan's default.
+class AcpOffer {
+  const AcpOffer(this.id, {this.name, this.isCurrent = false});
+
+  final String id;
+  final String? name;
+  final bool isCurrent;
+}
+
 /// One ACP agent and the one session it holds.
 ///
 /// A prompt turn runs from `session/prompt` to its response, and a reply ends
@@ -183,6 +253,110 @@ class AcpSession extends CliProcessSession {
       await session._initialize();
       await session._open(provider, cwd);
     });
+  }
+
+  /// How long an agent is given to list its models: under the registry's ten
+  /// seconds, so an agent too slow to answer in time leaves the provider its
+  /// `knownModels` rather than nothing.
+  static const _offersWithin = Duration(seconds: 8);
+
+  /// What `session/new` says the account may pick, asked of a bare session
+  /// closed once it has answered: each model, and the one it starts on. Null
+  /// where the program opens no session, which is signed out or offline.
+  static Future<List<AcpOffer>?> offers(AcpProvider provider) async {
+    final session = AcpSession._(bare, provider.config.displayName);
+    try {
+      return await _offered(provider, session).timeout(_offersWithin);
+    } catch (e) {
+      logFailure(
+        "llm",
+        "asking ${provider.config.displayName} its models failed",
+        e,
+      );
+      return null;
+    } finally {
+      unawaited(session.close().catchError((Object _) {}));
+    }
+  }
+
+  static Future<List<AcpOffer>?> _offered(
+    AcpProvider provider,
+    AcpSession session,
+  ) async {
+    provider.executable();
+    final cwd = await provider.workDirectory();
+    await provider.prepare();
+    await session.run(
+      provider,
+      provider.acpArguments(bare),
+      environment: provider.acpEnvironment(bare),
+    );
+    await session._initialize();
+    final opened = await session._request("session/new", {
+      "cwd": cwd,
+      "mcpServers": const <Object>[],
+    });
+    return offersOf(opened);
+  }
+
+  /// [opened], `session/new`'s answer, as the models it offers: the `model`
+  /// config option where the agent has one, else the older `models`. Null
+  /// where it names no list at all, which is an agent that picks its model
+  /// another way — Copilot by `COPILOT_MODEL` — or one whose answer this does
+  /// not read, and not the same as a list that is empty.
+  static List<AcpOffer>? offersOf(Object? opened) {
+    if (opened is! Map) return null;
+    final options = opened["configOptions"];
+    if (options is List) {
+      final option = options
+          .whereType<Map<dynamic, dynamic>>()
+          .where((o) => o["category"] == "model")
+          .firstOrNull;
+      if (option != null) {
+        final current = option["currentValue"];
+        return _namesOf(option["options"], "value", "name", current);
+      }
+    }
+    final models = opened["models"];
+    if (models is Map) {
+      return _namesOf(
+        models["availableModels"],
+        "modelId",
+        "name",
+        models["currentModelId"],
+      );
+    }
+    return null;
+  }
+
+  /// [offerings] as [AcpOffer]s, each read from [idKey] and [nameKey], with
+  /// [current] marked — added beside them where they do not name it, since a
+  /// list that has not caught up is still an answer about the default.
+  static List<AcpOffer> _namesOf(
+    Object? offerings,
+    String idKey,
+    String nameKey,
+    Object? current,
+  ) {
+    final ids = <String>{};
+    final offers = [
+      if (offerings is List)
+        for (final o in offerings.whereType<Map<dynamic, dynamic>>())
+          if (o[idKey] case final String id when id.isNotEmpty)
+            if (ids.add(id))
+              AcpOffer(
+                id,
+                name: switch (o[nameKey]) {
+                  final String name when name.isNotEmpty => name,
+                  _ => null,
+                },
+                isCurrent: id == current,
+              ),
+    ];
+    if (current case final String id when id.isNotEmpty && ids.add(id)) {
+      offers.add(AcpOffer(id, isCurrent: true));
+    }
+    return offers;
   }
 
   /// Signs [provider]'s program out by the protocol, where it offers that:

@@ -8,6 +8,7 @@ import "package:flutter/foundation.dart" show mustCallSuper, protected;
 import "package:http/http.dart" as http;
 import "package:path/path.dart" as p;
 import "package:entoli_core/model/brand.dart";
+import "package:entoli_core/model/default_models.dart";
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/download.dart";
 import "package:entoli_core/model/llm_provider.dart";
@@ -75,6 +76,17 @@ abstract class CliProvider extends LlmProvider with KeyFree {
   /// Whose plan answers through it, by the name its user pays for: "Claude",
   /// "ChatGPT".
   String get planName;
+
+  /// What a plan that lists its models answers: [current] as the chat model,
+  /// and as the light one where the plan does not offer the preset's, since a
+  /// light model the plan refuses fails every short ask. Empty where the plan
+  /// marks no current model.
+  ModelDefaults planDefaults(Iterable<String> offered, String? current) {
+    if (current == null) return const ModelDefaults();
+    final light = config.defaultLightModelId;
+    final offersLight = light != null && offered.contains(light);
+    return ModelDefaults(chat: current, light: offersLight ? null : current);
+  }
 
   /// A plan someone pays for, which trains on what it is sent until the
   /// account's settings say not to.
@@ -574,6 +586,12 @@ abstract class CliProcessSession extends CliSession {
   }) async {
     final process = await provider.run(arguments, environment: environment);
     _process = process;
+    // Closed while it was starting: [close] saw no process to stop, so this
+    // one would be left running for nobody.
+    if (closing) {
+      unawaited(stopProcess(process, name));
+      return;
+    }
     process.lines.listen(_read, onError: (Object e) => fail("$e"));
     process.errors.listen(_stderr.add);
     unawaited(process.exitCode.then(_exited));
@@ -672,6 +690,20 @@ Future<S> opened<S extends CliProcessSession>(
     throw LlmException("Could not start ${provider.command}: $e");
   }
   return session;
+}
+
+/// One ask in flight per key, so callers asking beside each other — the model
+/// listing and the plan's default, which `LlmRegistry.models` asks together —
+/// share the one program rather than starting two.
+class AskOnce<T> {
+  final _inFlight = <String, Future<T>>{};
+
+  Future<T> of(String key, Future<T> Function() ask) =>
+      _inFlight[key] ??= ask().whenComplete(() {
+        // Not `=> _inFlight.remove(key)`: that hands back this same future,
+        // which `whenComplete` would then wait on.
+        _inFlight.remove(key);
+      });
 }
 
 /// An [LlmClient] over a [CliProvider]'s sessions. The agent loop resends the
