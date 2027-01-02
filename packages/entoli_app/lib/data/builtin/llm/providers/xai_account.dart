@@ -5,6 +5,7 @@ import "package:clock/clock.dart";
 import "package:flutter/foundation.dart" show ValueListenable, ValueNotifier;
 import "package:http/http.dart" as http;
 import "package:entoli_core/agent/llm/llm_client.dart" show LlmException;
+import "package:entoli_core/agent/mcp/auth/mcp_tokens.dart" show McpTokens;
 import "package:entoli_core/model/app_secrets.dart";
 import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/log.dart";
@@ -37,12 +38,7 @@ class XaiTokens {
       XaiTokens(
         access: answer["access_token"] as String,
         refresh: answer["refresh_token"] as String? ?? previous?.refresh,
-        expires: switch (answer["expires_in"]) {
-          final num seconds => clock.now().add(
-            Duration(seconds: seconds.toInt()),
-          ),
-          _ => null,
-        },
+        expires: McpTokens.expiryOf(answer, now: clock.now()),
       );
 
   static XaiTokens? decode(String? stored) {

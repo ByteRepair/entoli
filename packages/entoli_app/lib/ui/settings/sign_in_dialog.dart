@@ -226,8 +226,6 @@ class _SignInPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final tr = context.tr.models;
     final shown = page.code;
-    // A device sign-in takes nothing back: its code goes the other way.
-    final pastes = shown == null;
     final field = TextField(
       controller: code,
       decoration: InputDecoration(
@@ -282,7 +280,8 @@ class _SignInPage extends StatelessWidget {
                     said: context.tr.chat.copiedLink,
                   ),
                 ),
-                if (!needsCode && pastes) ...[
+                // A device sign-in's code goes the other way.
+                if (!needsCode && shown == null) ...[
                   const SizedBox(height: 8),
                   Text(tr.ifThePageShowsA),
                   const SizedBox(height: 8),

@@ -273,7 +273,7 @@ String providerStatus(
   final provider = providerOf(config);
   if (provider case final AccountProvider account
       when provider is! CliProvider) {
-    return tr.models.usesYourPlanAccount(plan: account.planName);
+    return account.tag(tr);
   }
   final hasKey =
       (storedKey != null && storedKey.isNotEmpty) ||

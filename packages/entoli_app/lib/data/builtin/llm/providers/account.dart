@@ -2,6 +2,8 @@ import "package:flutter/foundation.dart" show ValueListenable;
 import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/llm_provider.dart";
 
+import "../../../../core/l10n/translation.dart";
+
 /// A page to sign in on; whether it was [asked] for, so its callback finishes
 /// the sign-in, rather than only printed; and the [code] it asks to be typed,
 /// where a device sign-in shows one to check against.
@@ -40,6 +42,11 @@ abstract interface class AccountProvider {
 
   /// Whether the sign-in opens its page itself; where not, the app does.
   bool get opensSignInPage;
+}
+
+extension AccountTag on AccountProvider {
+  /// What a card or a provider row says of whose account answers.
+  String tag(Translations tr) => tr.models.usesYourPlanAccount(plan: planName);
 }
 
 /// One sign-in, for as long as the user takes over it.

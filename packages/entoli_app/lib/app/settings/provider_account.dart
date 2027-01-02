@@ -21,7 +21,7 @@ import "../downloads/cli_downloads.dart";
 Future<void> forgetNewEntry(
   List<CliProvider> programs,
   String id, {
-  LlmProvider? preset,
+  required LlmProvider? preset,
 }) async {
   final accounts = <AccountProvider>[
     ...programs,

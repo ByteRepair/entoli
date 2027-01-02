@@ -1183,7 +1183,7 @@ AccountProvider? accountOf(
 
 /// Whether [config] answers from an account signed in to, not a key.
 bool hasAccount(LlmProviderConfig config) =>
-    config.api.isCli || providerOf(config) is AccountProvider;
+    providerOf(config) is AccountProvider;
 
 final keyCheckProvider = Provider<KeyCheck>(
   (ref) =>

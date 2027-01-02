@@ -1,6 +1,5 @@
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
-import "package:entoli_core/model/llm_provider.dart" show LlmApi;
 import "package:entoli_core/model/provider_logo.dart";
 import "package:entoli_core/view/edition.dart" show Edition;
 import "package:entoli_core/view/translation.dart";
@@ -79,10 +78,10 @@ class ModelSlide extends ConsumerWidget {
     final providers = ref.watch(
       appSettingsProvider.select((s) => s.llmProviders),
     );
+    // By class, as connecting matches an entry: a CLI's is its program.
     final connected = {
       for (final config in providers) providerOf(config).runtimeType,
     };
-    final cliApis = {for (final config in providers) config.api};
     final signIn = <_SetupRow>[];
     final withKey = <_SetupRow>[];
     for (final service in welcomeProviders) {
@@ -91,7 +90,7 @@ class ModelSlide extends ConsumerWidget {
         logo: service.logo,
         title: service.serviceName,
         detail: service.connectHint.said(tr),
-        connected: _answers(service, cliApis, connected),
+        connected: connected.contains(service.runtimeType),
         open: (context) => _connect(context, ref, service),
       );
       (service is AccountProvider ? signIn : withKey).add(row);
@@ -130,17 +129,6 @@ class ModelSlide extends ConsumerWidget {
       ],
     );
   }
-
-  /// Whether a configured provider answers [service]: a CLI by its program
-  /// (in [apis]), an API service by the class its preset or host resolves to
-  /// (in [kinds]).
-  static bool _answers(
-    OfferedByName service,
-    Set<LlmApi> apis,
-    Set<Type> kinds,
-  ) => service is CliProvider
-      ? apis.contains(service.config.api)
-      : kinds.contains(service.runtimeType);
 
   /// [service], connected as its kind is: an account signed in to, an API
   /// through its preset's dialog.

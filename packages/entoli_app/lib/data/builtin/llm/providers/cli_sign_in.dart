@@ -45,9 +45,10 @@ class CliSignIn implements AccountSignIn {
     result = ended.then((e) async {
       final done = await pageDone && await signedIn();
       if (!done) {
-        _failure =
+        final said =
             "sign-in exited ${e.code}${e.said.isEmpty ? "" : ":\n${e.said}"}";
-        logFailure("cli", _failure!);
+        logFailure("cli", said);
+        failure = Verbatim(said);
       }
       return done;
     });
@@ -68,15 +69,10 @@ class CliSignIn implements AccountSignIn {
 
   var _cancelled = false;
 
-  String? _failure;
-
   /// What the program said on its error output as it ended, for a failed
   /// sign-in to explain itself; null once it succeeded.
   @override
-  Phrase? get failure => switch (_failure) {
-    final said? => Verbatim(said),
-    null => null,
-  };
+  Phrase? failure;
 
   /// The page it asked to open, where its browser is the app's
   /// ([cliOpenMarker]), since that page's callback finishes the sign-in with
