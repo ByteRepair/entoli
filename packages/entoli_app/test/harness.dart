@@ -91,7 +91,7 @@ import "package:entoli_core/model/voice_model.dart"
     show VoiceEngine, sherpaEngines;
 import "package:entoli_core/model/project.dart" show ProjectRef;
 import "package:entoli_app/data/builtin/llm/providers/presets.dart"
-    show CliProvider, llmProviderPresets;
+    show CliProvider, GrokProvider, llmProviderPresets;
 import "package:entoli_app/data/local/apple_fm.dart" show AppleFm;
 import "package:entoli_app/providers.dart";
 import "package:entoli_app/app/chat/chat_providers.dart";
@@ -284,6 +284,7 @@ class TestApp {
     // The real one over an in-memory store: what a settings page reads back
     // after it writes is [AppSecrets]'s own.
     final appSecrets = AppSecrets(FakeSecretStore());
+    GrokProvider.platformSecrets = appSecrets;
     final retry = TestRetry();
     final app = TestApp._(
       config: config,

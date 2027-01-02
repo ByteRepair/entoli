@@ -25,8 +25,8 @@ void registerProviderMarkNotice() => LicenseRegistry.addLicense(() async* {
 /// The rest are the providers' own artwork, from their press and brand kits —
 /// anthropic.com/press-kit, openai.com/brand, brand.github.com,
 /// antigravity.google/press, t3.codes, openrouter.ai/brand, groq.com,
-/// gemini.google.com, mistral.ai/brand, z.ai, ollama.com, lmstudio.ai/brand —
-/// with a light and a dark file where a mark is a single ink, and the theme
+/// gemini.google.com, mistral.ai/brand, z.ai, ollama.com, lmstudio.ai/brand,
+/// x.ai — with a light and a dark file where a mark is a single ink, and the theme
 /// picks.
 String? providerLogoAsset(ProviderLogo logo, {required Brightness brightness}) {
   final ink = brightness.name;
@@ -35,6 +35,7 @@ String? providerLogoAsset(ProviderLogo logo, {required Brightness brightness}) {
     ProviderLogo.codex => "$_logos/codex_$ink.svg",
     ProviderLogo.copilot => "$_logos/copilot_$ink.svg",
     ProviderLogo.antigravity => "$_logos/antigravity_$ink.svg",
+    ProviderLogo.grok => "$_logos/grok_$ink.svg",
     ProviderLogo.t3code => "$_logos/t3code_$ink.svg",
     ProviderLogo.anthropic => "$_logos/anthropic_$ink.svg",
     ProviderLogo.openai => "$_logos/openai_$ink.svg",

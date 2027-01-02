@@ -6,6 +6,7 @@ enum ProviderLogo {
   codex,
   copilot,
   antigravity,
+  grok,
   t3code,
   anthropic,
   openai,

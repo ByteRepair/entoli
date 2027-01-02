@@ -93,6 +93,9 @@ Future<http.StreamedResponse> sendOrUnreachable(
 ) async {
   try {
     return await client.send(request);
+  } on LlmException {
+    // A client that signs its requests says why it would not send one.
+    rethrow;
   } catch (e) {
     // No status to judge by: a connection that never opened is worth another
     // try, and a provider that is genuinely down will exhaust the attempts.

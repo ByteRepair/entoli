@@ -68,6 +68,7 @@ import "core/platform/platform.dart" as platform;
 import "data/tls.dart";
 import "data/backup.dart" show recoverRestore;
 import "data/builtin/llm/providers/cli.dart" show CliProvider;
+import "data/builtin/llm/providers/grok.dart" show GrokProvider;
 import "data/local/file_trigger_store.dart";
 import "data/prompts/bundled_skills.dart";
 import "data/sync/crypto.dart";
@@ -362,6 +363,7 @@ class AppSession {
     );
     CliProvider.cacheRoot = cliCacheRoot;
     CliProvider.platformGuest = terminal.cliGuest;
+    GrokProvider.platformSecrets = secrets;
     final mcp = McpServers(
       config: config,
       settings: repo,

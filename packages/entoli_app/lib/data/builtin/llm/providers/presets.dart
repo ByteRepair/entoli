@@ -21,12 +21,14 @@ import "claude_cli.dart";
 import "cli.dart";
 import "codex_cli.dart";
 import "copilot_cli.dart";
+import "grok.dart";
 export "acp.dart";
 export "antigravity_cli.dart";
 export "claude_cli.dart";
 export "cli.dart";
 export "codex_cli.dart";
 export "copilot_cli.dart";
+export "grok.dart";
 
 /// Each preset's class, read with a config. The one list a new provider is
 /// added to: the presets and [providerOf] are built from it.
@@ -35,6 +37,7 @@ const _kinds = <LlmProvider Function([LlmProviderConfig])>[
   OpenAiProvider.new,
   OpenRouterProvider.new,
   GroqProvider.new,
+  GrokProvider.new,
   GoogleProvider.new,
   MistralProvider.new,
   ZaiProvider.new,
@@ -67,6 +70,7 @@ final welcomeProviders = <OfferedByName>[
   ClaudeCliProvider(),
   AntigravityCliProvider(),
   CopilotCliProvider(),
+  GrokProvider(),
   OllamaCloudProvider(),
   MistralProvider(),
 ];
