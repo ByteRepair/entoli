@@ -1730,6 +1730,25 @@ void main() {
       expect(room.state.chat!.branches, isEmpty);
     });
 
+    test("is refused where the room was stopped meanwhile", () async {
+      final (room, host) = await openRoom();
+      await room.send("one");
+      await waitFor(() => host.settled == 1, what: "the first turn");
+      final prompt = room.state.chat!.messages.first;
+      final release = Completer<void>();
+      final held = room.holdFloor(() => release.future);
+
+      final regenerating = room.regenerate(prompt.id);
+      await pumpEventQueue();
+      await room.abort();
+      release.complete();
+      await held;
+      await regenerating;
+
+      expect(room.state.isRunning, isFalse);
+      expect(app.backend.prompts, hasLength(1));
+    });
+
     test("is refused where a say still being written went first", () async {
       app.dispose();
       final config = tempConfig();
@@ -1778,18 +1797,18 @@ void main() {
       final held = room.holdFloor(() => release.future);
 
       var answered = false;
-      final answering = room
-          .resumeAnswering(say.id)
-          .whenComplete(() => answered = true);
+      final answering = room.resumeAnswering(say.id)
+        ..whenComplete(() => answered = true);
       await pumpEventQueue();
       expect(answered, isFalse);
 
       await room.stopAnswering(say.id, Stop.abort);
-      await answering;
+      expect((await answering).end, TurnEnd.aborted);
       expect(room.state.isRunning, isFalse);
+      // Ended as a stop ends a turn: not offered to carry on again.
+      expect(room.state.chat!.unfinished, isFalse);
       release.complete();
       await held;
-      expect(room.state.chat!.unfinished, isTrue);
     });
   });
 
