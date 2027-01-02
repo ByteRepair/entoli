@@ -140,7 +140,7 @@ class OnDeviceVoice extends Voice {
     try {
       await mlx.load(model, dir);
     } catch (_) {
-      recorder.dispose();
+      await recorder.dispose();
       rethrow;
     }
     try {
@@ -152,7 +152,7 @@ class OnDeviceVoice extends Voice {
         release: () => mlx.evict(model),
       );
     } catch (_) {
-      recorder.dispose();
+      await recorder.dispose();
       await mlx.evict(model);
       rethrow;
     }
@@ -434,14 +434,19 @@ class WorkerListener extends MicrophoneListener {
   @override
   Future<void> dispose() async {
     closed = true;
-    await _mic?.cancel();
-    await _recorder.stop();
-    _recorder.dispose();
-    _worker.close();
-    disposeParts();
-    // Behind the last utterance, which may still be with the model.
-    await _sent;
-    await _release?.call();
+    try {
+      await _mic?.cancel();
+      await _recorder.stop();
+      await _recorder.dispose();
+      _worker.close();
+      disposeParts();
+    } finally {
+      // Behind the last utterance, which may still be with the model, but
+      // without holding up the hang-up: the speaker is disposed after this.
+      if (_release case final release?) {
+        unawaited(_sent.then((_) => release(), onError: (_) => release()));
+      }
+    }
   }
 
   /// Silero's window, and so the size of every frame handed to the worker.

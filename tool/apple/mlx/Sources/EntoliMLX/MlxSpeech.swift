@@ -31,64 +31,9 @@ public enum MlxSpeech {
   public static func transcribe(_ id: String, samples: [Float], rate: Int, language: String?)
     async throws -> String
   {
-    try await MlxVoices.shared.transcribe(id, samples: samples, rate: rate, language: language)
-  }
-
-  /// `text` spoken, as mono samples at the rate it answers with. `voice` is
-  /// one of the model's own, nil for its default.
-  public static func synthesize(_ id: String, text: String, voice: String?)
-    async throws -> (samples: [Float], rate: Int)
-  {
-    try await MlxVoices.shared.synthesize(id, text: text, voice: voice)
-  }
-}
-
-/// The voice models loaded now, by catalog id. As with `MlxModels`, Dart's
-/// residency decides what is loaded; this only keeps it. An actor, so one
-/// model is never asked two things at once — mlx-audio's models hold their
-/// state between calls.
-actor MlxVoices {
-  static let shared = MlxVoices()
-
-  private enum Loaded {
-    case recognizer(any STTGenerationModel)
-    case synthesizer(any SpeechGenerationModel)
-  }
-
-  private var models: [String: Loaded] = [:]
-
-  func load(_ id: String, _ kind: MlxSpeech.Kind, type: String, _ directory: String, budget: Int?)
-    async throws
-  {
-    guard models[id] == nil else { return }
-    MlxBudget.shared.admit(id, budget.map { MlxLimits(budget: $0) })
-    do {
-      // A local directory, so neither loader reaches the network: the
-      // catalog downloads every file a model reads. The type is given because
-      // a checkpoint's own `model_type` may be one the loader does not know
-      // (Phonon's `gradium_phonon_tts` is PocketTTS).
-      models[id] = try await catchingMlx { _ in
-        switch kind {
-        case .recognizer:
-          .recognizer(try await STT.loadModel(modelRepo: directory, modelType: type))
-        case .synthesizer:
-          .synthesizer(try await TTS.loadModel(modelRepo: directory, modelType: type))
-        }
-      }
-    } catch {
-      MlxBudget.shared.release(id)
-      throw error
+    guard case .recognizer(let model) = try await MlxVoices.shared.loaded(id) else {
+      throw MlxNotLoaded()
     }
-  }
-
-  func evict(_ id: String) {
-    guard models.removeValue(forKey: id) != nil else { return }
-    MlxBudget.shared.release(id)
-    Memory.clearCache()
-  }
-
-  func transcribe(_ id: String, samples: [Float], rate: Int, language: String?) async throws -> String {
-    guard case .recognizer(let model) = models[id] else { throw MlxNotLoaded() }
     return try await catchingMlx { _ in
       let audio = MLXArray(resampled(samples, from: rate, to: model.sampleRate))
       let defaults = model.defaultGenerationParameters
@@ -105,8 +50,14 @@ actor MlxVoices {
     }
   }
 
-  func synthesize(_ id: String, text: String, voice: String?) async throws -> (samples: [Float], rate: Int) {
-    guard case .synthesizer(let model) = models[id] else { throw MlxNotLoaded() }
+  /// `text` spoken, as mono samples at the rate it answers with. `voice` is
+  /// one of the model's own, nil for its default.
+  public static func synthesize(_ id: String, text: String, voice: String?)
+    async throws -> (samples: [Float], rate: Int)
+  {
+    guard case .synthesizer(let model) = try await MlxVoices.shared.loaded(id) else {
+      throw MlxNotLoaded()
+    }
     return try await catchingMlx { _ in
       let audio = try await model.generate(
         text: text, voice: voice, refAudio: nil, refText: nil, language: nil,
@@ -116,8 +67,80 @@ actor MlxVoices {
   }
 
   /// Whisper takes a language as its code alone.
-  private func baseLanguage(_ tag: String) -> String {
+  private static func baseLanguage(_ tag: String) -> String {
     String(tag.split(whereSeparator: { $0 == "-" || $0 == "_" }).first ?? "").lowercased()
+  }
+}
+
+/// A loaded voice model. Unchecked because mlx-audio's models hold state
+/// between calls: each is asked one thing at a time by the one Dart half that
+/// uses it (`WorkerListener`'s queue, `RemoteSpeaker`'s), not by this.
+enum MlxVoice: @unchecked Sendable {
+  case recognizer(any STTGenerationModel)
+  case synthesizer(any SpeechGenerationModel)
+}
+
+/// The voice models loaded now, by catalog id, and how many halves hold
+/// each: a session starting while the last one is still being let go of
+/// loads nothing and is not unloaded from under it. Generation runs off the
+/// actor, so one model's work never waits on another's.
+actor MlxVoices {
+  static let shared = MlxVoices()
+
+  /// Recorded before the weights are read, since the actor gives way at that
+  /// await: a second load waits on the first, an evict mid-load drops it.
+  private var models: [String: (loading: Task<MlxVoice, Error>, holders: Int)] = [:]
+
+  func load(_ id: String, _ kind: MlxSpeech.Kind, type: String, _ directory: String, budget: Int?)
+    async throws
+  {
+    if models[id] == nil {
+      MlxBudget.shared.admit(id, budget.map { MlxLimits(budget: $0) })
+      // A local directory, so neither loader reaches the network: the
+      // catalog downloads every file a model reads. The type is given because
+      // a checkpoint's own `model_type` may be one the loader does not know
+      // (Phonon's `gradium_phonon_tts` is PocketTTS).
+      let loading = Task.detached {
+        try await catchingMlx { _ -> MlxVoice in
+          switch kind {
+          case .recognizer:
+            .recognizer(try await STT.loadModel(modelRepo: directory, modelType: type))
+          case .synthesizer:
+            .synthesizer(try await TTS.loadModel(modelRepo: directory, modelType: type))
+          }
+        }
+      }
+      models[id] = (loading, 0)
+    }
+    models[id]!.holders += 1
+    let loading = models[id]!.loading
+    do {
+      _ = try await loading.value
+    } catch {
+      // A failed load holds nothing, for this caller or any other.
+      if models[id]?.loading == loading {
+        models[id] = nil
+        MlxBudget.shared.release(id)
+      }
+      throw error
+    }
+  }
+
+  func evict(_ id: String) {
+    guard let entry = models[id] else { return }
+    guard entry.holders <= 1 else {
+      models[id]!.holders -= 1
+      return
+    }
+    models[id] = nil
+    entry.loading.cancel()
+    MlxBudget.shared.release(id)
+    Memory.clearCache()
+  }
+
+  func loaded(_ id: String) async throws -> MlxVoice {
+    guard let loading = models[id]?.loading else { throw MlxNotLoaded() }
+    return try await loading.value
   }
 }
 

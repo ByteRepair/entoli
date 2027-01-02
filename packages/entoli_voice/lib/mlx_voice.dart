@@ -89,13 +89,14 @@ class MlxVoiceModels {
       "synthesize",
       {"model": model.id, "text": text},
     );
-    return switch (answer) {
-      {"samples": final Float32List samples, "rate": final int rate} => wavOf(
-        samples,
-        rate,
-      ),
-      _ => Uint8List(0),
-    };
+    if (answer case {
+      "samples": final Float32List samples,
+      "rate": final int rate,
+    }) {
+      return wavOf(samples, rate);
+    }
+    logFailure("voice", "MLX answered ${model.id} with no audio");
+    return Uint8List(0);
   }
 }
 
