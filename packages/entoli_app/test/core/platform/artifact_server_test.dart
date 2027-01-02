@@ -211,4 +211,32 @@ void main() {
     );
     expect((await get(url)).$1, 404);
   });
+
+  test(
+    "a listener that stopped answering is bound again on its port",
+    () async {
+      final server = await start();
+      addTearDown(server.stop);
+      final url = Uri.parse(
+        server.urlFor(chatId: "c1", artifactId: "a1", entryFile: "index.html"),
+      );
+      // What iOS leaves after suspending the app: nothing accepts on the port.
+      await server.dropListener();
+      await expectLater(get(url), throwsA(isA<SocketException>()));
+
+      await server.ensureListening();
+      expect(server.baseUrl, "http://127.0.0.1:${url.port}");
+      expect((await get(url)).$1, 200);
+    },
+  );
+
+  test("a stopped server is not bound again", () async {
+    final server = await start();
+    final url = Uri.parse(
+      server.urlFor(chatId: "c1", artifactId: "a1", entryFile: "index.html"),
+    );
+    await server.stop();
+    await server.ensureListening();
+    await expectLater(get(url), throwsA(isA<SocketException>()));
+  });
 }

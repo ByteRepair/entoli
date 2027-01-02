@@ -122,6 +122,8 @@ class PlatformLinkOpener implements LinkOpener {
       _failedToOpen(context, "the artifact server is not running");
       return;
     }
+    // A resume the lifecycle never reported can leave the listener dead.
+    final listening = server.ensureListening();
 
     final project = await _store.projectOf(chatId);
     final mirrored = _mirrored;
@@ -153,6 +155,7 @@ class PlatformLinkOpener implements LinkOpener {
       server.unmount(chatId: chatId, artifactId: artifactId);
     }
 
+    await listening;
     final url = Uri.parse(
       server.urlFor(
         project: project,

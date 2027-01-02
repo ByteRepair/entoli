@@ -16,6 +16,10 @@ each finished load and on each address change without a load, with the
 page's title, so the link page's Copy link and Open in browser act on the
 page navigated to and the artifact page takes the page's own `<title>`.
 
+A main frame's failed load is logged and drawn over the view with Retry:
+WebKit otherwise leaves a blank page that still scrolls, which says nothing.
+A renderer the system killed (WebKit's content process) is reloaded instead.
+
 An artifact is a loopback `http://` URL the app serves from the artifact's
 directory (`packages/entoli_app/lib/core/platform/artifact_server.dart`) — the
 same URL desktop opens in the system browser — and to this view it is a URL

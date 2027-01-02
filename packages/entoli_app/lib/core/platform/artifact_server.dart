@@ -1,6 +1,7 @@
 import "dart:convert";
 import "dart:io";
 
+import "package:flutter/foundation.dart" show visibleForTesting;
 import "package:path/path.dart" as p;
 import "package:entoli_core/model/artifact.dart";
 import "package:entoli_core/model/artifact_style.dart";
@@ -9,6 +10,8 @@ import "package:entoli_core/model/content_type.dart";
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/project.dart" show defaultProjectDir;
 import "package:entoli_core/model/workspace.dart" show confinedPath;
+
+import "loopback_probe.dart";
 
 const _versionQuery = "__entoli_version";
 
@@ -31,11 +34,16 @@ class MountedArtifact {
 /// whole app session; HTML responses get the base stylesheet and the
 /// live-reload script injected at serve time.
 class ArtifactServer {
-  ArtifactServer._(this._server, this._config, this._revisions);
+  ArtifactServer._(this._config, this._revisions);
 
-  final HttpServer _server;
+  late HttpServer _server;
+
+  /// Kept apart from [_server]: a closed server no longer says its port.
+  late int _port;
   final AppConfig _config;
   final ArtifactRevisions _revisions;
+  Future<void>? _rebinding;
+  var _stopped = false;
 
   /// Staged remote artifacts, one per chat and artifact, keyed by those ids.
   final Map<(String, String), MountedArtifact> _mounts = {};
@@ -44,16 +52,51 @@ class ArtifactServer {
     required AppConfig config,
     required ArtifactRevisions revisions,
   }) async {
-    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-    final instance = ArtifactServer._(server, config, revisions);
-    server.listen(
-      instance._handle,
-      onError: (Object e) => logFailure("artifact", "server error", e),
-    );
+    final instance = ArtifactServer._(config, revisions);
+    await instance._bind(0);
     return instance;
   }
 
-  String get baseUrl => "http://127.0.0.1:${_server.port}";
+  Future<void> _bind(int port) async {
+    _server = await HttpServer.bind(InternetAddress.loopbackIPv4, port);
+    _port = _server.port;
+    _server.listen(
+      _handle,
+      onError: (Object e) => logFailure("artifact", "server error", e),
+    );
+  }
+
+  /// Binds again where nothing answers on the port (see [loopbackAnswers]).
+  /// The same port keeps open pages and their live reload working; another
+  /// where it is taken.
+  Future<void> ensureListening() =>
+      _rebinding ??= _rebindIfDead().whenComplete(() => _rebinding = null);
+
+  /// Never throws: a failed rebind is logged and the next call tries again.
+  Future<void> _rebindIfDead() async {
+    if (_stopped || await loopbackAnswers(_port)) return;
+    logFailure("artifact", "server stopped answering on $_port, binding again");
+    try {
+      await _server.close(force: true);
+    } catch (e) {
+      logFailure("artifact", "could not close the dead listener", e);
+    }
+    if (!await _tryBind(_port) && !await _tryBind(0)) return;
+    // A stop while the probe ran must not leave a listener behind.
+    if (_stopped) await _server.close(force: true);
+  }
+
+  Future<bool> _tryBind(int port) async {
+    try {
+      await _bind(port);
+      return true;
+    } catch (e) {
+      logFailure("artifact", "could not bind port $port", e);
+      return false;
+    }
+  }
+
+  String get baseUrl => "http://127.0.0.1:$_port";
 
   /// The URL that opens [entryFile] from the artifact in [project].
   String urlFor({
@@ -225,5 +268,12 @@ class ArtifactServer {
       !segment.contains("\x00") &&
       segment == p.basename(segment);
 
-  Future<void> stop() => _server.close(force: true);
+  Future<void> stop() {
+    _stopped = true;
+    return _server.close(force: true);
+  }
+
+  /// What iOS does to a suspended app: the listener gone, the server not told.
+  @visibleForTesting
+  Future<void> dropListener() => _server.close(force: true);
 }

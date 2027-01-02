@@ -53,7 +53,90 @@ void main() {
 
     expect(heard, [(Uri.parse("https://example.com/three"), null)]);
   });
+
+  testWidgets("a failed load is said, and Try again loads it again", (
+    tester,
+  ) async {
+    await show(tester);
+    platform.delegate!.onWebResourceError!(refused);
+    await tester.pump();
+    expect(find.text("Could not connect to the server."), findsOneWidget);
+
+    await tester.tap(find.text("Try again"));
+    await tester.pump();
+    expect(find.text("Could not connect to the server."), findsNothing);
+    expect(platform.loaded, [
+      Uri.parse("https://example.com/one"),
+      Uri.parse("https://example.com/one"),
+    ]);
+  });
+
+  testWidgets("a subresource's failure leaves the page", (tester) async {
+    await show(tester);
+    platform.delegate!.onWebResourceError!(
+      const WebResourceError(
+        errorCode: 404,
+        description: "Missing image",
+        isForMainFrame: false,
+      ),
+    );
+    await tester.pump();
+    expect(find.text("Missing image"), findsNothing);
+  });
+
+  testWidgets("a killed renderer reloads rather than showing an error", (
+    tester,
+  ) async {
+    await show(tester);
+    platform.delegate!.onWebResourceError!(killed);
+    await tester.pump();
+    expect(platform.reloads, 1);
+    expect(find.text("Try again"), findsNothing);
+
+    // Killed again before the reload finished: not a loop of reloads.
+    platform.delegate!.onWebResourceError!(killed);
+    await tester.pump();
+    expect(platform.reloads, 1);
+    expect(find.text("Try again"), findsOneWidget);
+  });
+
+  testWidgets("a cancelled navigation is not a failure", (tester) async {
+    await show(tester);
+    platform.delegate!.onWebResourceError!(
+      const WebResourceError(
+        errorCode: -999,
+        description: "cancelled",
+        isForMainFrame: true,
+      ),
+    );
+    await tester.pump();
+    expect(find.text("Try again"), findsNothing);
+  });
+
+  testWidgets("a new page clears the failure", (tester) async {
+    await show(tester);
+    platform.delegate!.onWebResourceError!(refused);
+    await tester.pump();
+    platform.delegate!.onPageStarted!("https://example.com/two");
+    await tester.pump();
+    expect(find.text("Try again"), findsNothing);
+  });
 }
+
+const refused = WebResourceError(
+  errorCode: -1004,
+  description: "Could not connect to the server.",
+  errorType: WebResourceErrorType.connect,
+  isForMainFrame: true,
+  url: "https://example.com/one",
+);
+
+const killed = WebResourceError(
+  errorCode: 2,
+  description: "",
+  errorType: WebResourceErrorType.webContentProcessTerminated,
+  isForMainFrame: true,
+);
 
 /// The web view, faked at the platform interface: `webview_flutter` has no
 /// implementation on a test host. Only the members the view calls are
@@ -63,6 +146,7 @@ class _FakeWebViewPlatform extends WebViewPlatform {
   _FakeNavigationDelegate? delegate;
   String? title;
   final loaded = <Uri>[];
+  var reloads = 0;
 
   @override
   PlatformWebViewController createPlatformWebViewController(
@@ -103,13 +187,23 @@ class _FakeWebViewController extends PlatformWebViewController {
 
   @override
   Future<bool> canGoBack() async => false;
+
+  @override
+  Future<void> reload() async => _platform.reloads++;
 }
 
 class _FakeNavigationDelegate extends PlatformNavigationDelegate {
   _FakeNavigationDelegate(super.params) : super.implementation();
 
+  PageEventCallback? onPageStarted;
   PageEventCallback? onPageFinished;
   UrlChangeCallback? onUrlChange;
+  WebResourceErrorCallback? onWebResourceError;
+
+  @override
+  Future<void> setOnPageStarted(PageEventCallback onPageStarted) async {
+    this.onPageStarted = onPageStarted;
+  }
 
   @override
   Future<void> setOnPageFinished(PageEventCallback onPageFinished) async {
@@ -119,6 +213,13 @@ class _FakeNavigationDelegate extends PlatformNavigationDelegate {
   @override
   Future<void> setOnUrlChange(UrlChangeCallback onUrlChange) async {
     this.onUrlChange = onUrlChange;
+  }
+
+  @override
+  Future<void> setOnWebResourceError(
+    WebResourceErrorCallback onWebResourceError,
+  ) async {
+    this.onWebResourceError = onWebResourceError;
   }
 }
 

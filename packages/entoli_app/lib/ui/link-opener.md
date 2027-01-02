@@ -14,7 +14,11 @@ What stayed behind is what genuinely is a port: the artifact server under
 open artifacts from. Desktop opens the same HTTP URL in the system browser and
 the phones open it in the in-app web view; the server injects the base
 stylesheet and live-reload script when it serves the entry file (see
-"Artifacts" in `packages/entoli_core/lib/agent/AGENTS.md`). The `LinkOpener`
+"Artifacts" in `packages/entoli_core/lib/agent/AGENTS.md`). iOS takes a suspended app's
+listening socket and the server's stream never says so (dart-lang/sdk#63168),
+so the server is probed and bound again on its port, where nothing answers,
+before each artifact opens and on each resume: an artifact served by a dead
+listener was a blank white page. The `LinkOpener`
 interface is the core's (`model/link_opener.dart`), which is what lets `main`
 inject it and the tests fake it.
 
