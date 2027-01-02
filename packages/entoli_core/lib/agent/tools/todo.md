@@ -38,9 +38,16 @@ this turn's calls wrote, so a one-line question is not sent back to a job an
 earlier reply left. Once, because the loop keeps a budget per tool
 (`stopNudges`: the list's one) inside its own, so a stop after the reminder is
 taken as meant. The reminder names the ways out — drop a task, clear the list,
-or say which are left and why — and the description asks for the same. It is
-the model's own report and nothing checks it; the reminder and the open tasks
-still on screen are what keep it honest.
+or say which are left and why — and the description asks for the same. That
+report is the model's own and nothing checks it; the reminder and the open
+tasks still on screen are what keep it honest.
+
+**The user's word takes precedence over the reminder**, at a stop and at a
+turn's opening alike, and the reminder says so before it says carry on. It
+arrives in the user's seat, and a model read a bare "carry on" as a go-ahead
+over the user's own "one at a time", working through fourteen tasks it was
+asked to take singly. "Precedence", not "before": the opening reminder is
+logged ahead of the prompt, so a position would point the wrong way.
 
 **Compaction carries an open list.** Where the newest list is behind the
 marker, has nothing written after it and still has tasks open, the summary

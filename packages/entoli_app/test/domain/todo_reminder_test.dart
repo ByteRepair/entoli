@@ -105,4 +105,15 @@ void main() {
       allOf(isNot(contains("first")), contains("- second")),
     );
   });
+
+  test("both give the user's word precedence before carrying on", () {
+    const reminder = TodoReminder(_open);
+    for (final text in [reminder.atOpening, reminder.atStop]) {
+      final advice = systemNotificationBody(text).split("\n").last;
+      expect(
+        advice,
+        matches(RegExp(r"^The user's word takes precedence.*carry on")),
+      );
+    }
+  });
 }
