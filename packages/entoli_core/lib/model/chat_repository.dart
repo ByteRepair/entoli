@@ -4,6 +4,7 @@ import "dart:typed_data";
 
 import "package:clock/clock.dart";
 import "package:file/file.dart" show FileSystemException;
+import "package:path/path.dart" as p;
 import "package:uuid/uuid.dart";
 
 import "config.dart";
@@ -266,9 +267,25 @@ class ChatRepository {
   /// Copy [from]'s conversation into [into], an empty chat, leaving out the turn
   /// under way and saving its files under [into]'s `resources/`.
   Future<void> forkInto(String from, String into, ForkSource fork) async {
-    Future<MessagePart> copied(MessagePart part) async => part is FilePart
-        ? part.copyWith(resource: await _copyResource(from, into, part))
-        : part;
+    Future<String> copy(String resource, String filename) =>
+        _copyResource(from, into, resource, filename);
+    Future<MessagePart> copied(MessagePart part) async => switch (part) {
+      FilePart() => part.copyWith(
+        resource: await copy(part.resource, part.filename),
+      ),
+      ToolCallPart(
+        toolCall: ToolCall(card: ToolCard(:final images?) && final card),
+      ) =>
+        part.copyWith.toolCall(
+          card: card.copyWith(
+            images: {
+              for (final MapEntry(:key, :value) in images.entries)
+                key: await copy(value, p.basename(key)),
+            },
+          ),
+        ),
+      _ => part,
+    };
     final messages = await Future.wait([
       for (final message in forkOf(fork.conversation))
         Future.wait(
@@ -278,13 +295,18 @@ class ChatRepository {
     await append(into, forkRecords(messages, fork.compactions));
   }
 
-  /// [part]'s file saved under [into], or its old name where it is gone:
+  /// [resource] saved under [into], or its old name where it is gone:
   /// the projection names a file it cannot load.
-  Future<String> _copyResource(String from, String into, FilePart part) async {
-    final bytes = await _store.readResource(from, part.resource);
+  Future<String> _copyResource(
+    String from,
+    String into,
+    String resource,
+    String filename,
+  ) async {
+    final bytes = await _store.readResource(from, resource);
     return bytes == null
-        ? part.resource
-        : _store.saveResource(into, part.filename, bytes);
+        ? resource
+        : _store.saveResource(into, filename, bytes);
   }
 
   Future<List<String>> listProjects() => _store.listProjects();

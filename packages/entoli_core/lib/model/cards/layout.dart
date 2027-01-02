@@ -719,11 +719,9 @@ class _Reader {
   /// An `<img>`. A literal `src` is a file in the skill, so it may not leave
   /// it; a `{field}` names a workspace file, checked when the card is shown.
   static LayoutElement _img(_Reader r, XmlElement element, Binding? when) {
-    final src = r._required(element, "src");
+    final src = r._required(element, "src").trim();
     final template = r._template(src);
-    if (template.bindings.isEmpty &&
-        src.isNotEmpty &&
-        skillPathOf(src) == null) {
+    if (template.bindings.isEmpty && skillPathOf(src) == null) {
       r._problem("src=\"$src\" is not a path inside the skill");
     }
     return LayoutImage(

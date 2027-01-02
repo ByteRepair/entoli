@@ -22,12 +22,17 @@ final class SkillCard {
   List<String> problems(String name) {
     final xml = "ui/$name.xml";
     final lua = "ui/$name.lua";
-    final layoutProblems = CardLayout.problemsOf(layout);
+    List<String> layoutProblems;
+    try {
+      layoutProblems = [
+        for (final src in CardLayout.parse(layout).skillImages)
+          ?_imageProblem(src),
+      ];
+    } on LayoutError catch (e) {
+      layoutProblems = e.problems;
+    }
     return [
       for (final problem in layoutProblems) "$xml: $problem",
-      if (layoutProblems.isEmpty)
-        for (final src in CardLayout.parse(layout).skillImages)
-          if (_imageProblem(src) case final problem?) "$xml: $problem",
       if (script case final script?)
         for (final problem in CardScript.problemsOf(script)) "$lua: $problem",
     ];

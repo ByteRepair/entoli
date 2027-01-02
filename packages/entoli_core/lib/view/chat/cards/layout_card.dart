@@ -350,18 +350,25 @@ class _ImageView extends ConsumerWidget {
     final bytes = CardImages.of(context).watch(ref, src).value;
     if (bytes == null) return const SizedBox.shrink();
     return LayoutBuilder(
-      builder: (context, constraints) => Align(
-        alignment: Alignment.centerLeft,
-        child: Image.memory(
-          bytes,
-          cacheWidth: constraints.maxWidth.isFinite
-              ? (constraints.maxWidth * MediaQuery.devicePixelRatioOf(context))
-                    .round()
-              : null,
-          semanticLabel: image.alt?.fill(scope),
-          errorBuilder: (_, _, _) => const SizedBox.shrink(),
-        ),
-      ),
+      builder: (context, constraints) {
+        final width =
+            constraints.maxWidth * MediaQuery.devicePixelRatioOf(context);
+        return Align(
+          alignment: Alignment.centerLeft,
+          child: Image.memory(
+            bytes,
+            // Image asserts a cacheWidth above 0, which a squeezed row gives.
+            cacheWidth: width.isFinite && width >= 1 ? width.round() : null,
+            // A new width re-decodes; keep the old frame until it is done.
+            gaplessPlayback: true,
+            semanticLabel: image.alt?.fill(scope),
+            errorBuilder: (_, error, _) {
+              logFailure("cards", "<img src=\"$src\"> did not decode", error);
+              return const SizedBox.shrink();
+            },
+          ),
+        );
+      },
     );
   }
 }

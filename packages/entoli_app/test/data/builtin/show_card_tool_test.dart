@@ -50,6 +50,7 @@ void main() {
     Map<String, Object?> args, {
     PromptDocument? skill,
     bool savesResources = true,
+    Future<String> Function(String, Uint8List)? saving,
     ApproveMode approveMode = ApproveMode.never,
     ApprovalResponse answer = ApprovalResponse.allow,
   }) async {
@@ -70,7 +71,7 @@ void main() {
       approve: (_) async => answer,
       answer: (request) async => request.unanswered,
       library: PromptLibrary([skill ?? _skill()]),
-      saveResource: savesResources ? save : null,
+      saveResource: savesResources ? saving ?? save : null,
     ).run(userMessage("weather?")).toList();
     return (
       events.whereType<ToolResultEvent>().firstOrNull?.result,
@@ -212,6 +213,29 @@ void main() {
 
       expect(result!.card, isNull);
       expect(result.exceptionInfo, contains("gone.png is not a file"));
+    });
+
+    test("refuse a literal src the skill does not hold", () async {
+      write("out/chart.png", png);
+      final bare = _skill(cards: {"now": SkillCard(layout)});
+
+      final (result, _) = await show(args("out/chart.png"), skill: bare);
+
+      expect(result!.card, isNull);
+      expect(result.exceptionInfo, contains("logo.png is not a file in"));
+      expect(saved, isEmpty);
+    });
+
+    test("say so where the chat would not save them", () async {
+      write("out/chart.png", png);
+      final (result, _) = await show(
+        args("out/chart.png"),
+        skill: skill,
+        saving: (_, _) async => throw const FileSystemException("disk full"),
+      );
+
+      expect(result!.card, isNull);
+      expect(result.exceptionInfo, contains("were not saved"));
     });
 
     test("outside the workspaces are read only as the gate allows", () async {

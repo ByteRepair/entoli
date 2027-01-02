@@ -1,6 +1,7 @@
 import "dart:convert";
 import "dart:typed_data";
 
+import "package:file/file.dart" show FileSystemEntityType;
 import "package:path/path.dart" as p;
 
 import "../../model/agent_backend.dart";
@@ -110,16 +111,18 @@ class ShowCardTool extends AgentTool {
       json = outcome.result!.output;
       decision = outcome.decision;
     }
+    final layout = CardLayout.parse(shown.layout);
     var (result, card) = _fill(
       json,
       from: file ?? "The data",
       skill: skillName,
       card: cardName,
       shown: shown,
+      layout: layout,
     );
     if (card != null && turn.savesResources) {
       final copied = _CopiedImages();
-      yield* _copyImages(call, turn, shown, card, copied);
+      yield* _copyImages(call, turn, shown, layout, card, copied);
       if (copied.failed case final failed?) {
         yield ToolResultEvent(failed);
         return;
@@ -133,20 +136,35 @@ class ShowCardTool extends AgentTool {
   }
 
   /// Each image [card] draws, copied into the chat's `resources/` and named
-  /// in [into]: [shown]'s own where the skill has the file, otherwise a file
-  /// the turn may read, gated like the data's `file`. Nothing is saved until
-  /// every one has been read and checked.
+  /// in [into]: a literal `src` is [shown]'s own file, any other a file the
+  /// turn may read, gated like the data's `file`. A dynamic card takes every
+  /// literal one, since its script may reveal one the data hides. Nothing is
+  /// saved until every one has been read and checked.
   Stream<AgentEvent> _copyImages(
     LlmToolCall call,
     Turn turn,
     SkillCard shown,
+    CardLayout layout,
     ToolCard card,
     _CopiedImages into,
   ) async* {
     final read = <String, Uint8List>{};
+    final literal = layout.skillImages;
+    final sources = {
+      ...layout.imageSources(card.data),
+      if (shown.script != null) ...literal,
+    };
     final granted = (await turn.gate.permissions()).writableDirs;
-    for (final src in CardLayout.parse(shown.layout).imageSources(card.data)) {
-      if (shown.images[src] case final bytes?) {
+    for (final src in sources) {
+      if (literal.contains(src)) {
+        final bytes = shown.images[src];
+        if (bytes == null) {
+          into.failed = toolFailed(
+            call,
+            "The card's image $src is not a file in the skill.",
+          ).result;
+          return;
+        }
         read[src] = bytes;
         continue;
       }
@@ -158,7 +176,8 @@ class ShowCardTool extends AgentTool {
         name,
         () async {
           final file = turn.fs.file(path);
-          if (!file.existsSync()) {
+          // A FIFO or device passes existsSync and would never finish reading.
+          if (file.statSync().type != FileSystemEntityType.file) {
             return ShellResult.failed("The card's image $src is not a file.");
           }
           final bytes = await file.readAsBytes();
@@ -179,8 +198,15 @@ class ShowCardTool extends AgentTool {
       }
       into.decision ??= outcome.decision;
     }
-    for (final MapEntry(key: src, value: bytes) in read.entries) {
-      into.names[src] = await turn.storeResource(p.basename(src), bytes);
+    try {
+      for (final MapEntry(key: src, value: bytes) in read.entries) {
+        into.names[src] = await turn.storeResource(p.basename(src), bytes);
+      }
+    } catch (e) {
+      into.failed = toolFailed(
+        call,
+        "The card's images were not saved: $e",
+      ).result;
     }
   }
 
@@ -204,6 +230,7 @@ class ShowCardTool extends AgentTool {
     required String skill,
     required String card,
     required SkillCard shown,
+    required CardLayout layout,
   }) {
     if (utf8.encode(json).length > maxDataBytes) return (_tooLarge(from), null);
     final Object? decoded;
@@ -215,7 +242,7 @@ class ShowCardTool extends AgentTool {
     if (decoded is! Map<String, dynamic>) {
       return (ShellResult.failed("$from holds no JSON object."), null);
     }
-    final missing = CardLayout.parse(shown.layout).missingFrom(decoded);
+    final missing = layout.missingFrom(decoded);
     if (missing.isNotEmpty) {
       return (
         ShellResult.failed(

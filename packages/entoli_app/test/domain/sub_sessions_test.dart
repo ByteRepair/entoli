@@ -1,4 +1,5 @@
 import "dart:async";
+import "dart:typed_data";
 
 import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/model/chat_log.dart";
@@ -40,6 +41,7 @@ class _FakeChats implements SessionChats {
 /// `sub_agent_test.dart`.
 void main() {
   late ChatRepository repo;
+  late FileChatStore store;
   late _FakeChats chats;
   late String parentId;
 
@@ -53,8 +55,9 @@ void main() {
   setUp(() async {
     final config = tempConfig("agent_chat_sessions_");
     final data = AppData(config);
+    store = FileChatStore(config);
     repo = ChatRepository(
-      FileChatStore(config),
+      store,
       FakeBackend(),
       data,
       libraryFor: (_) => testLibrary(),
@@ -138,5 +141,41 @@ void main() {
 
     final forked = await repo.openChat(started.id);
     expect([for (final m in forked.messages) m.id], ["u1", "a1", "u2"]);
+  });
+
+  test("a fork copies a card's images into its own resources", () async {
+    final bytes = Uint8List.fromList([1, 2, 3]);
+    final resource = await store.saveResource(parentId, "logo.png", bytes);
+    final shown = Message(
+      id: "a1",
+      role: MessageRole.assistant,
+      createdAt: DateTime.utc(2026),
+      parts: [
+        MessagePart.toolCall(
+          toolCall: ToolCall(
+            id: "c1",
+            name: "show_card",
+            card: ToolCard(
+              kind: "skill",
+              data: const {},
+              images: {"logo.png": resource},
+            ),
+          ),
+        ),
+      ],
+    );
+    final read = [shown, said("u1", MessageRole.user, "split the docs off")];
+    await repo.append(parentId, recordsOf(read));
+
+    final started = await sessions().start(
+      title: "docs",
+      prompt: "go",
+      fork: (conversation: read, compactions: const []),
+    );
+
+    final forked = await repo.openChat(started.id);
+    final call = forked.messages.first.parts.single as ToolCallPart;
+    final copied = call.toolCall.card!.images!["logo.png"]!;
+    expect(await repo.readResource(started.id, copied), bytes);
   });
 }

@@ -143,17 +143,7 @@ class SkillCards {
 
   static const dir = skillCardsDir;
 
-  /// Out of a skill's text [files], which can hold no image: an `<img>`
-  /// naming one is a missing file.
-  factory SkillCards.of(Map<String, String> files) {
-    final byPath = {
-      for (final MapEntry(:key, :value) in files.entries)
-        key.replaceAll(r"\", "/"): value,
-    };
-    return SkillCards._read(byPath.keys, (path) => byPath[path], (_) => null);
-  }
-
-  /// Out of a skill's [files] as bytes, as a package holds them.
+  /// Out of a skill's [files] as bytes, as a package or the bundle holds them.
   factory SkillCards.ofBytes(Iterable<(String, Uint8List)> files) {
     final byPath = {
       for (final (path, bytes) in files) path.replaceAll(r"\", "/"): bytes,
