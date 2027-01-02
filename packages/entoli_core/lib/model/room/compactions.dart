@@ -26,7 +26,7 @@ final class Compactions implements RoomCommand {
     this._rewrites,
     this._loading, {
     required this._lead,
-    required this._open,
+    required this._say,
     required this._hold,
   });
 
@@ -39,29 +39,18 @@ final class Compactions implements RoomCommand {
   /// Whose reading of the conversation is summarized.
   final String Function(Chat chat) _lead;
 
-  final Future<void> Function(Message prompt) _open;
+  /// Says a command to the room as its own turn, now or in its turn.
+  final Future<void> Function(String text) _say;
 
   /// Holds the room's floor while a compaction runs (`Floor.holdWhile`).
   final Future<T> Function<T>(Future<T> Function() work) _hold;
 
-  /// Refused while a turn runs, since a compaction mid-turn rewrites the
-  /// session underneath it. The refusal is said as the chat's compaction
-  /// failure, where it stays seen after the running reply has text.
+  /// Queued like any say while a turn runs or the floor is held: a compaction
+  /// mid-turn would rewrite the session underneath it, and [opened] runs it
+  /// when its turn comes.
   @override
-  Future<void> sent(String arguments) async {
-    final chat = _view.chat;
-    if (chat == null) return;
-    if (_view.isRunning) {
-      _refuseWhileRunning();
-      return;
-    }
-    await _open(
-      _repo.composeUserPrompt(
-        "/compact${arguments.isEmpty ? "" : " $arguments"}",
-        project: chat.state.project,
-      ),
-    );
-  }
+  Future<void> sent(String arguments) =>
+      _say("/compact${arguments.isEmpty ? "" : " $arguments"}");
 
   /// The turn is one status row while the summarizer reads (set in
   /// [_compact]), ending with an empty reply or as a failed turn saying why.

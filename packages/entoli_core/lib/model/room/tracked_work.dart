@@ -41,7 +41,7 @@ abstract class TrackedWork<
   @protected
   final RoomLog log;
 
-  /// Say [text] to the room, starting the turn that answers it.
+  /// Say [text] to the room as its own turn: now, or queued behind what runs.
   @protected
   final Future<void> Function(String text) say;
 
@@ -115,8 +115,8 @@ abstract class TrackedWork<
         await answer(command.text, work);
       case WorkMoves(:final change, :final entry):
         await write(change, entry);
-      case WorkStarts(:final tooEarly):
-        await start(command.text, tooEarly: tooEarly);
+      case WorkStarts():
+        await say(command.text);
     }
   }
 
@@ -171,15 +171,6 @@ abstract class TrackedWork<
   Future<void> answer(String command, S? work) async {
     if (view.chat?.messages.isEmpty ?? false) await note(command);
     await writeAnswered(work);
-  }
-
-  /// Runs [command] as a turn while the room is idle; [tooEarly] is the status
-  /// line where a turn is running.
-  @protected
-  Future<void> start(String command, {required String tooEarly}) async {
-    if (view.chat == null) return;
-    if (view.isRunning) return view.status(tooEarly);
-    await say(command);
   }
 }
 

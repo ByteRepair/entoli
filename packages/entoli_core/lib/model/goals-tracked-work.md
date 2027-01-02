@@ -21,9 +21,10 @@ a turn after the prompt. The base also holds the room as the one writer
 (`write` — the record after the message, or at `afterParts` in it where the
 turn reports one, the mark added to the chat at once),
 the `answered` row for a command that changes nothing (`answer` over the kind's
-`writeAnswered`), and `start` for a command that runs a turn only while the
-room is idle. A mark that starts work (`WorkChange.startsWork`: a goal's set, a
-plan's Go) carries the other kind's clear (`clearRecord`) at the same place and in the
+`writeAnswered`). A command that runs a turn is said through the room's `say`,
+queued behind a running turn as any say is, and its mark written by `opened`
+when that turn comes. A mark that starts work (`WorkChange.startsWork`: a
+goal's set, a plan's Go) carries the other kind's clear (`clearRecord`) at the same place and in the
 same append,
 through the `clearsOther` the room wires in `TrackedWorks`
 (`model/room/tracked_works.dart`) — the pair the room holds both kinds in and

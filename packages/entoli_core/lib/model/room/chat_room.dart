@@ -75,6 +75,7 @@ class ChatRoom {
       loading: _loading,
       note: _notes.event,
       wake: (notification) => _prompt(notification, sender: MessageSender.app),
+      held: () => _floor.isHeld,
     );
     // Not from the constructor itself: the holder is still building on this
     // call.
@@ -113,7 +114,7 @@ class ChatRoom {
   late final TrackedWorks _work = TrackedWorks(
     _view,
     _log,
-    say: _prompt,
+    say: _sayCommand,
     note: _note,
   );
   late final Compactions _compactions = Compactions(
@@ -123,8 +124,8 @@ class ChatRoom {
     _rewrites,
     _loading,
     lead: (chat) => _settings.rosterOf(chat).lead,
-    open: _openTurn,
-    hold: _floor.holdWhile,
+    say: _sayCommand,
+    hold: _holdFloor,
   );
 
   final Turns _turns = Turns();
@@ -264,8 +265,6 @@ class ChatRoom {
     await _loading.done;
     if (state.chat == null) return;
     if (wiredSkillFromText(text) case (:final skill, :final arguments)) {
-      // A command may open its turn itself, past the schedule the hold keeps.
-      await _floor.released;
       return _command(skill).sent(arguments);
     }
     final project = state.chat!.state.project;
@@ -439,8 +438,18 @@ class ChatRoom {
   Future<void> retryCompact() => _compactions.retry();
 
   /// See [Floor.holdWhile]: what is said while [work] runs is queued in view.
-  Future<void> holdingSays(Future<void> Function() work) =>
-      _floor.holdWhile(work);
+  Future<void> holdingSays(Future<void> Function() work) => _holdFloor(work);
+
+  /// [Floor.holdWhile], and the wake a report waited with meanwhile; not
+  /// after a stop, which no wake talks over.
+  Future<T> _holdFloor<T>(Future<T> Function() work) async {
+    final sitting = _floor.sitting;
+    try {
+      return await _floor.holdWhile(work);
+    } finally {
+      if (!sitting.isStopped) _background.wakeIfQuiet();
+    }
+  }
 
   // Stopping.
 
@@ -523,6 +532,14 @@ class ChatRoom {
     final say = _compose(chat, text, files, sender: sender);
     if (replacing != null) return _openTurn(say, replacing: replacing);
     await _floor.sayNow(chat, say);
+  }
+
+  /// Says a command's [text] as its own turn: now, or queued behind what runs
+  /// or holds the floor, as any say that does not steer.
+  Future<void> _sayCommand(String text) async {
+    final chat = state.chat;
+    if (chat == null) return;
+    await _say(chat, _compose(chat, text, const []), steer: false);
   }
 
   /// Puts [text] on the log as said, with no turn to answer it.

@@ -3132,10 +3132,10 @@ void main() {
     });
 
     test(
-      "setting one while a turn runs is refused, and never queued",
+      "setting one while a turn runs is queued, and set when its turn opens",
       () async {
         final (id, controller) = await openChat();
-        app.backend.hold = Completer<void>();
+        final hold = app.backend.hold = Completer<void>();
         await controller.send("hold the room");
         await waitFor(
           () => app.container.read(chatDataViewProvider(id)).isRunning,
@@ -3143,10 +3143,23 @@ void main() {
         );
         await controller.send("/goal ship it");
         expect(goalOn(id), isNull);
+        expect(
+          [
+            for (final m in app.container.read(chatDataViewProvider(id)).queued)
+              m.plainText,
+          ],
+          ["/goal ship it"],
+        );
 
-        app.backend.hold!.complete();
+        app.backend.hold = null;
+        hold.complete();
+        await waitFor(
+          () => app.backend.prompts.length == 2,
+          what: "the queued goal",
+        );
         await waitIdle(id);
-        expect(app.backend.prompts, hasLength(1));
+        expect(app.backend.prompts.last.prompt.plainText, "/goal ship it");
+        expect(goalOn(id), const ChatGoal(objective: "ship it"));
       },
     );
 
@@ -3505,7 +3518,7 @@ void main() {
       );
     });
 
-    test("is refused while a turn runs, and never queued", () async {
+    test("is queued while a turn runs, and runs when it ends", () async {
       final (id, controller) = await chatWithCompactSkill();
       app.backend.scriptedSummary = "The user said hello.";
       app.backend.hold = Completer<void>();
@@ -3517,24 +3530,18 @@ void main() {
       await controller.send("/compact");
 
       expect(app.backend.compactionCalls, isEmpty);
-      // The refusal is what the chat shows as a compaction that did not land.
-      expect(
-        app.container
-            .read(chatDataViewProvider(id))
-            .compactFailure
-            ?.reason
-            .english,
-        englishWords.transcript.waitBeforeCompacting,
-      );
-      // Not queued either: nothing arrives once the room settles.
+      final view = app.container.read(chatDataViewProvider(id));
+      expect(view.compactFailure, isNull);
+      expect([for (final m in view.queued) m.plainText], ["/compact"]);
+
       app.backend.hold!.complete();
-      await waitIdle(id);
-      expect(app.backend.compactionCalls, isEmpty);
-      // The wait is over, so the refusal is not left standing.
-      expect(
-        app.container.read(chatDataViewProvider(id)).compactFailure,
-        isNull,
+      await waitFor(
+        () => app.backend.compactionCalls.isNotEmpty,
+        what: "the queued compaction",
       );
+      await waitIdle(id);
+      expect(app.backend.compactionCalls, hasLength(1));
+      expect((await app.repo.openChat(id)).compactions, hasLength(1));
     });
 
     test("an unknown wired name degrades to an ordinary message", () async {
@@ -3660,6 +3667,16 @@ void main() {
       expect(held.compacting, isTrue);
       expect(held.status, englishWords.transcript.compactingTheConversation);
       expect(app.backend.prompts, hasLength(before));
+      // Nothing rewrites the thread meanwhile, as while a turn runs: a
+      // regenerate would wait behind the say and then be refused.
+      final reply = Transcript.of(
+        id,
+        held.chat!,
+        compacting: true,
+      ).rows.whereType<MessageRow>().last;
+      final actions = MessageActions.of(reply, held, controller);
+      expect(actions.canRegenerate, isFalse);
+      expect(actions.canEdit, isFalse);
       // What the next request weighs once the summary fronts it.
       app.backend.usageHolder[id] = 30000;
       app.backend.compactHold!.complete();
@@ -3676,6 +3693,47 @@ void main() {
       // The turn waited for the summary rather than sending the whole session
       // to the smaller model.
       expect(app.backend.prompts.last.compactions, hasLength(1));
+    });
+
+    test("a /compact said during a compaction keeps its place before a say "
+        "after it", () async {
+      final (id, controller) = await chatWithCompactSkill();
+      final page = app.container.listen(chatDataViewProvider(id), (_, _) {});
+      addTearDown(page.close);
+      await app.repo.saveMeta(id, ChatMeta(model: "big", provider: "fake"));
+      app.backend.windowHolder["big"] = 256000;
+      app.backend.windowHolder["small"] = 100000;
+      app.backend.usageHolder[id] = 150000;
+      await controller.send("grow");
+      await waitIdle(id);
+
+      app.backend.scriptedSummary = "Everything so far.";
+      app.backend.compactHold = Completer<void>();
+      await app.repo.saveMeta(id, ChatMeta(model: "small", provider: "fake"));
+      await waitFor(
+        () => app.backend.compactionCalls.isNotEmpty,
+        what: "the compaction",
+      );
+      final before = app.backend.prompts.length;
+      await controller.send("/compact");
+      await controller.send("go on");
+      final held = app.container.read(chatDataViewProvider(id));
+      expect([for (final m in held.queued) m.plainText], ["/compact", "go on"]);
+
+      app.backend.usageHolder[id] = 30000;
+      app.backend.compactHold!.complete();
+      await waitFor(
+        () => app.backend.prompts.length > before,
+        what: "the say after it",
+      );
+      await waitIdle(id);
+
+      expect(app.backend.compactionCalls, hasLength(2));
+      final view = app.container.read(chatDataViewProvider(id));
+      expect(view.compactFailure, isNull);
+      // The say went after the queued compaction, over both summaries.
+      expect(app.backend.prompts.last.prompt.plainText, "go on");
+      expect(app.backend.prompts.last.compactions, hasLength(2));
     });
 
     test("a window bigger than Total Context is held to it", () async {

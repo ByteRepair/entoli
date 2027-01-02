@@ -44,7 +44,6 @@ final class Floor {
   final _schedule = Schedule();
   var _sitting = Sitting();
   var _holds = 0;
-  Completer<void>? _released;
 
   /// The sitting what is seated or said now belongs to.
   Sitting get sitting => _sitting;
@@ -57,17 +56,12 @@ final class Floor {
     try {
       return await work();
     } finally {
-      if (--_holds == 0) {
-        _released?.complete();
-        _released = null;
-        unawaited(dispatchUnlessWaveRuns());
-      }
+      if (--_holds == 0) unawaited(dispatchUnlessWaveRuns());
     }
   }
 
-  /// Completes once nothing holds the floor.
-  Future<void> get released =>
-      _held ? (_released ??= Completer<void>()).future : Future<void>.value();
+  /// Whether something holds the floor: no turn opens until it lets go.
+  bool get isHeld => _holds > 0;
 
   /// [say] with the routing record it lands on the log with.
   Message stamped(Message say) {
@@ -80,9 +74,7 @@ final class Floor {
   /// Says [say] as its own turn, now or in its turn, for what does not steer a
   /// running turn.
   Future<void> sayInTurn(Chat chat, Message say) =>
-      _view.isRunning || _held ? sayLater(stamped(say)) : sayNow(chat, say);
-
-  bool get _held => _holds > 0;
+      _view.isRunning || isHeld ? sayLater(stamped(say)) : sayNow(chat, say);
 
   /// Schedules a say made while nothing runs and runs what it addresses, one
   /// turn per member.
@@ -232,7 +224,7 @@ final class Floor {
   /// Run what the schedule may run now, through the room's ordering; nothing
   /// while the floor is held.
   Future<void> _dispatch() async {
-    if (_held) return;
+    if (isHeld) return;
     await _schedule.dispatch(
       ordering: () => _ordering,
       cap: () => _settings.maxGenerations(_view.chat?.state.project),

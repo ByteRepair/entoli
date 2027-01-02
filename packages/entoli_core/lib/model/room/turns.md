@@ -45,8 +45,9 @@ heard is in "Hearing what was left running" in
 `packages/entoli_core/lib/agent/subagents.md`; the room's half is `Background`,
 which prompts the room with it (over `system_notification.dart`'s one format),
 and `Background.wakeIfQuiet`, which wakes the agent for the first report no
-call carried. It goes through `_prompt` like anything said, so it is on the log
-as a user message and a reload words it the same; the bubble draws a user
+call carried — not while the floor is held, whose end wakes it unless a stop
+came meanwhile. It goes through `_prompt` like anything said, so it is on the
+log as a user message and a reload words it the same; the bubble draws a user
 message that is a system notification as "System" rather than "You", and a
 steer that is one — the plan's tasks-left note — as "System, while it worked".
 A job's report also carries what the room writes for it, the `jobEnded` call

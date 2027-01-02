@@ -65,14 +65,12 @@ final class WorkMoves<C extends WorkChange, D> extends WorkStep<C, D> {
 }
 
 /// The command starts a turn: [change] with [entry] is written once the prompt
-/// is on the log; [tooEarly] is the status line where a turn is already
-/// running.
+/// is on the log, queued behind a running turn as any say is.
 final class WorkStarts<C extends WorkChange, D> extends WorkStep<C, D> {
-  const WorkStarts(this.change, this.entry, {required this.tooEarly});
+  const WorkStarts(this.change, this.entry);
 
   final C change;
   final WorkEntry<D> entry;
-  final String tooEarly;
 }
 
 /// The word meaning clear, once for `/goal` and `/plan`: the command the

@@ -82,7 +82,7 @@ void main() {
     expect(find.text("Thinking"), findsNothing);
   });
 
-  testWidgets("a refused /compact is said though the reply already has text", (
+  testWidgets("a /compact sent while a turn runs waits in view, not refused", (
     tester,
   ) async {
     final id = await heldTurn(
@@ -94,11 +94,11 @@ void main() {
     final controller = app.container.read(hostedChatOf(id));
     unawaited(controller.send("/compact"));
 
-    final reason = find.text(englishWords.transcript.waitBeforeCompacting);
-    await pumpUntil(tester, reason);
+    final queued = find.text("/compact");
+    await pumpUntil(tester, queued);
 
-    expect(reason, findsOneWidget);
-    expect(find.text(CompactionFailedRow.text.english), findsOneWidget);
+    expect(queued, findsWidgets);
+    expect(find.text(CompactionFailedRow.text.english), findsNothing);
   });
 
   testWidgets("a failed automatic compaction offers Retry, which compacts", (

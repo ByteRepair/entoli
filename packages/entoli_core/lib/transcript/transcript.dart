@@ -241,7 +241,7 @@ final class MessageRow extends TranscriptRow {
     notice: view.retry,
     shellOutput: view.shellOutput[message.id],
     // MessageActions.canRegenerate, without building a row's actions per token.
-    canRetry: driver != null && !view.isRunning,
+    canRetry: driver != null && !view.isRunning && !view.compacting,
     answers: answers,
     cardStates: cardStates,
     writeCard: driver?.setCardState,
@@ -502,6 +502,7 @@ class MessageActions {
     required this.driver,
     required this.running,
     required this.last,
+    this.compacting = false,
     this.threads,
     this.suggested,
     this.conversation = const [],
@@ -512,6 +513,7 @@ class MessageActions {
     : driver = null,
       running = false,
       last = false,
+      compacting = false,
       threads = null,
       suggested = null,
       conversation = const [];
@@ -520,6 +522,10 @@ class MessageActions {
   final TurnDriver? driver;
   final bool running;
   final bool last;
+
+  /// A compaction is under way: a turn opened now would wait behind it and
+  /// the says queued meanwhile, so nothing rewrites the thread either.
+  final bool compacting;
 
   /// The threads written where this message is, oldest first and including
   /// it; null where nothing was branched here.
@@ -533,8 +539,9 @@ class MessageActions {
 
   List<String> get suggestions => suggested?.replies ?? const [];
 
-  /// While a turn runs, the controller refuses every edit.
-  bool get _mutable => driver != null && !running;
+  /// While a turn runs or a compaction is under way, the controller refuses
+  /// every edit.
+  bool get _mutable => driver != null && !running && !compacting;
 
   int get threadCount => threads?.length ?? 1;
   int get thread => threads?.indexOf(message.id) ?? 0;
@@ -626,6 +633,7 @@ class MessageActions {
     message: row.message,
     driver: driver,
     running: view.isRunning,
+    compacting: view.compacting,
     last: row.last,
     threads: driver == null ? null : view.chat?.branches[row.message.id],
     suggested: switch (view.chat) {

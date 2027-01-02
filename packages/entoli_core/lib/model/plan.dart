@@ -202,10 +202,7 @@ class PlanResume extends PlanCommand {
   @override
   WorkStep<PlanChange, String?> onWork(PlanState? work) =>
       work != null && work.isPaused
-      ? WorkStarts(PlanChange.resumed, (
-          detail: work.title,
-          reason: null,
-        ), tooEarly: englishWords.transcript.waitBeforeResumingPlan)
+      ? WorkStarts(PlanChange.resumed, (detail: work.title, reason: null))
       : const WorkAnswers();
 }
 

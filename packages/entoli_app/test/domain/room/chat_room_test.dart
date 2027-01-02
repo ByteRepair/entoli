@@ -1539,6 +1539,47 @@ void main() {
       );
       await waitFor(() => !reopened.state.isRunning, what: "the woken turn");
     });
+
+    test("while the floor is held wakes once it is let go", () async {
+      final (room, host) = await openRoom();
+      await room.send("look for the parser");
+      await waitFor(() => host.settled == 1, what: "the settle");
+      final inbox = app.backend.inboxOf(room.conversation);
+      final release = Completer<void>();
+      final held = room.holdingSays(() => release.future);
+
+      final posted = report();
+      inbox.post(posted);
+      await pumpEventQueue();
+      expect(app.backend.prompts, hasLength(1));
+      expect(inbox.unheard, [posted], reason: "not told while held");
+
+      release.complete();
+      await held;
+      await waitFor(() => app.backend.prompts.length == 2, what: "the wake");
+      expect(inbox.unheard, isEmpty);
+      await waitFor(() => !room.state.isRunning, what: "the woken turn");
+    });
+
+    test("while the floor is held, then stopped, stays unheard", () async {
+      final (room, host) = await openRoom();
+      await room.send("look for the parser");
+      await waitFor(() => host.settled == 1, what: "the settle");
+      final inbox = app.backend.inboxOf(room.conversation);
+      final release = Completer<void>();
+      final held = room.holdingSays(() => release.future);
+
+      final posted = report();
+      inbox.post(posted);
+      await pumpEventQueue();
+      await room.abort();
+      release.complete();
+      await held;
+      await pumpEventQueue();
+
+      expect(app.backend.prompts, hasLength(1));
+      expect(inbox.unheard, [posted], reason: "left for the next turn");
+    });
   });
 
   test("a job goes from running to ended with no step between, the end "

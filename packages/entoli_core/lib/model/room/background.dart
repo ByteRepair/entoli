@@ -25,6 +25,7 @@ final class Background {
     required this._loading,
     required this._note,
     required this._wake,
+    required this._held,
   }) : _jobs = _conversation.isChat ? repo.jobsOf(_conversation.chatId) : null,
        _inbox = repo.inboxOf(_conversation) {
     _jobs?.jobs.addListener(list);
@@ -58,6 +59,11 @@ final class Background {
   /// Say [notification] to the room as the app's, starting a turn.
   final Future<void> Function(String notification) _wake;
 
+  /// Whether the room's floor is held (`Floor.isHeld`): a wake then waits for
+  /// it to be let go rather than sit unseen in the schedule, where a stop
+  /// would drop it told.
+  final bool Function() _held;
+
   /// A report waits to wake the agent: the room has to stay open to hear it.
   bool get owesAWake => _nextWake != null;
 
@@ -81,7 +87,7 @@ final class Background {
   /// Wake the agent for the first report it has not heard, now the room is
   /// quiet; the rest wait for the end of that turn.
   void wakeIfQuiet() {
-    if (_view.isRunning || _view.isClosed) return;
+    if (_view.isRunning || _held() || _view.isClosed) return;
     final report = _nextWake;
     if (report == null) return;
     _inbox.told(report);

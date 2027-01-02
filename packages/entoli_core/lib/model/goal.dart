@@ -167,11 +167,8 @@ class GoalSet extends GoalCommand {
   String get modelText => goalKickoff(objective);
 
   @override
-  WorkStep<GoalChange, String> onWork(ChatGoal? goal) => WorkStarts(
-    GoalChange.set,
-    (detail: objective, reason: null),
-    tooEarly: englishWords.transcript.waitBeforeSettingGoal,
-  );
+  WorkStep<GoalChange, String> onWork(ChatGoal? goal) =>
+      WorkStarts(GoalChange.set, (detail: objective, reason: null));
 }
 
 class GoalShow extends GoalCommand {
@@ -212,10 +209,7 @@ class GoalResume extends GoalCommand {
   @override
   WorkStep<GoalChange, String> onWork(ChatGoal? goal) => goal == null
       ? const WorkAnswers()
-      : WorkStarts(GoalChange.resumed, (
-          detail: goal.objective,
-          reason: null,
-        ), tooEarly: englishWords.transcript.waitBeforeResumingGoal);
+      : WorkStarts(GoalChange.resumed, (detail: goal.objective, reason: null));
 }
 
 /// `/goal clear`, and the words Claude Code takes for it.
