@@ -3,6 +3,7 @@ import "dart:convert";
 import "dart:ffi" show Abi;
 import "dart:io";
 
+import "package:collection/collection.dart";
 import "package:entoli_core/model/l10n/translation.dart";
 import "package:http/http.dart" as http;
 import "package:path/path.dart" as p;
@@ -202,10 +203,10 @@ class CodexCliProvider extends CliProvider with OfferedByName {
   }) async {
     final listed = await _listing();
     if (listed == null) return null;
-    for (final model in listed) {
-      if (model.isDefault) return ModelDefaults(chat: model.model.id);
-    }
-    return const ModelDefaults();
+    return planDefaults(
+      listed.map((model) => model.model.id),
+      listed.firstWhereOrNull((model) => model.isDefault)?.model.id,
+    );
   }
 
   /// [json], `model/list`'s answer: the models the plan may use, each as

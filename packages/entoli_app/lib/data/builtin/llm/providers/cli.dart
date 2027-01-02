@@ -8,6 +8,7 @@ import "package:flutter/foundation.dart" show mustCallSuper, protected;
 import "package:http/http.dart" as http;
 import "package:path/path.dart" as p;
 import "package:entoli_core/model/brand.dart";
+import "package:entoli_core/model/default_models.dart";
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/download.dart";
 import "package:entoli_core/model/llm_provider.dart";
@@ -75,6 +76,17 @@ abstract class CliProvider extends LlmProvider with KeyFree {
   /// Whose plan answers through it, by the name its user pays for: "Claude",
   /// "ChatGPT".
   String get planName;
+
+  /// What a plan that lists its models answers: [current] as the chat model,
+  /// and as the light one where the plan does not offer the preset's, since a
+  /// light model the plan refuses fails every short ask. Empty where the plan
+  /// marks no current model.
+  ModelDefaults planDefaults(Iterable<String> offered, String? current) {
+    if (current == null) return const ModelDefaults();
+    final light = config.defaultLightModelId;
+    final offersLight = light != null && offered.contains(light);
+    return ModelDefaults(chat: current, light: offersLight ? null : current);
+  }
 
   /// A plan someone pays for, which trains on what it is sent until the
   /// account's settings say not to.

@@ -1,6 +1,7 @@
 import "dart:async";
 import "dart:convert";
 
+import "package:collection/collection.dart";
 import "package:entoli_core/model/log.dart";
 import "package:http/http.dart" as http;
 import "package:entoli_core/agent/llm/llm_client.dart";
@@ -99,10 +100,10 @@ abstract class AcpProvider extends CliProvider {
   }) async {
     final offers = await _offers();
     if (offers == null) return null;
-    for (final offer in offers) {
-      if (offer.isCurrent) return ModelDefaults(chat: offer.id);
-    }
-    return const ModelDefaults();
+    return planDefaults(
+      offers.map((offer) => offer.id),
+      offers.firstWhereOrNull((offer) => offer.isCurrent)?.id,
+    );
   }
 
   /// Whether a session opens: an agent that is not signed in refuses

@@ -55,6 +55,20 @@ void main() {
         const ModelDefaults(chat: "chat").hashCode,
       );
       expect(const ModelDefaults(chat: "chat"), isNot(const ModelDefaults()));
+      expect(
+        const ModelDefaults(chat: "chat", light: "light"),
+        isNot(const ModelDefaults(chat: "chat")),
+      );
+    });
+
+    test("an update naming only its chat model keeps the light one", () {
+      const preset = ModelDefaults(chat: "preset-chat", light: "preset-light");
+
+      expect(
+        preset.over(const ModelDefaults(chat: "plan-chat")),
+        const ModelDefaults(chat: "plan-chat", light: "preset-light"),
+      );
+      expect(preset.over(const ModelDefaults()), preset);
     });
   });
 
@@ -119,6 +133,17 @@ void main() {
         expect(provider.lightModel, "preset-light");
       },
     );
+
+    test("follow the account's light model where it names one", () async {
+      final provider = _AccountedProvider(
+        _config(),
+        () async => const ModelDefaults(chat: "plan-chat", light: "plan-chat"),
+      );
+
+      await _registryOver([provider]).models();
+
+      expect(provider.lightModel, "plan-chat");
+    });
 
     test("are asked with the key the turns would use", () async {
       final provider = _AccountedProvider(_config(), () async => null);

@@ -2,27 +2,31 @@ import "package:flutter/foundation.dart" show ValueNotifier, visibleForTesting;
 
 import "package:collection/collection.dart";
 
-/// What a provider's account answered for its default chat model, where the
-/// preset's is not the plan's: the model a role's Default resolves to for new
-/// chats.
+/// The models a provider offers where a role's choice is Default: the chat
+/// model, and the lighter one short asks and background work want.
 class ModelDefaults {
-  const ModelDefaults({this.chat});
+  const ModelDefaults({this.chat, this.light});
 
   final String? chat;
+  final String? light;
+
+  /// [update]'s entries laid over these: an account naming only its chat model
+  /// leaves the light one standing.
+  ModelDefaults over(ModelDefaults update) =>
+      ModelDefaults(chat: update.chat ?? chat, light: update.light ?? light);
 
   @override
   bool operator ==(Object other) =>
-      other is ModelDefaults && other.chat == chat;
+      other is ModelDefaults && other.chat == chat && other.light == light;
 
   @override
-  int get hashCode => chat.hashCode;
+  int get hashCode => Object.hash(chat, light);
 
   @override
-  String toString() => "ModelDefaults(chat: $chat)";
+  String toString() => "ModelDefaults(chat: $chat, light: $light)";
 }
 
-/// What each provider's account said its default chat model is, by provider
-/// id.
+/// What each provider's account said its default models are, by provider id.
 ///
 /// Every reader of a default is synchronous while the answer is asked over the
 /// network (`LlmProvider.askDefaultModels`), so it is kept here beside

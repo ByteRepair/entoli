@@ -699,6 +699,7 @@ void main() {
           api: LlmApi.codexCli,
           baseUrl: "",
           command: exe.path,
+          defaultLightModelId: "gpt-5.6-luna",
           env: {"CODEX_HOME": home.path},
         ),
         guest: HostCliGuest(launch: launch.call),
@@ -1118,6 +1119,28 @@ void main() {
     });
 
     test(
+      "a plan without the preset's light model uses its default for it",
+      () async {
+        final ask = provider.askDefaultModels(null);
+        final process = await launch.started.next;
+        await listed(
+          process,
+          answer: {
+            "data": [
+              _codexModel("gpt-6.2-sol", "GPT-6.2-Sol", isDefault: true),
+            ],
+          },
+        );
+
+        expect(
+          await ask,
+          const ModelDefaults(chat: "gpt-6.2-sol", light: "gpt-6.2-sol"),
+        );
+        await process.inputClosed;
+      },
+    );
+
+    test(
       "follows the cursor to the last page, leaving out hidden ones",
       () async {
         final listing = provider.describeModels(null);
@@ -1244,6 +1267,7 @@ void main() {
           api: LlmApi.copilotCli,
           baseUrl: "",
           command: exe.path,
+          defaultLightModelId: "gemini-4-hydrogen",
         ),
         guest: HostCliGuest(launch: launch.call),
         bindBridge: bridge.bind,
@@ -1390,7 +1414,14 @@ void main() {
           },
         });
 
-        expect(await ask, const ModelDefaults(chat: "gemini-4-neon-high"));
+        // Hydrogen is offered only as low, so the preset's light one is not.
+        expect(
+          await ask,
+          const ModelDefaults(
+            chat: "gemini-4-neon-high",
+            light: "gemini-4-neon-high",
+          ),
+        );
       },
     );
 
@@ -1416,7 +1447,10 @@ void main() {
           ],
         });
 
-        expect(await ask, const ModelDefaults(chat: "gemini-4-neon"));
+        expect(
+          await ask,
+          const ModelDefaults(chat: "gemini-4-neon", light: "gemini-4-neon"),
+        );
         expect((await listing).map((m) => m.id), [
           "gemini-helium",
           "gemini-4-neon",

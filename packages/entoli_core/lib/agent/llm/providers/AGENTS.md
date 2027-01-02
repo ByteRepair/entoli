@@ -33,9 +33,9 @@ OAuth client, which nothing else may use.
 
 **A provider answers what its Default is, not only what its preset says.** A
 preset's `defaultModelId` and `defaultLightModelId` are where it starts;
-`LlmProvider.chatModel` is the `ModelDefaults` its account answered where it
-answered one, else the preset's, and `lightModel` is the preset's alone. What
-was answered is kept in `DefaultModelsStore`
+`LlmProvider.defaultModels` lays the `ModelDefaults` its account answered over
+them, each model apart, so an account naming only its chat model keeps the
+preset's light one. What was answered is kept in `DefaultModelsStore`
 (`packages/entoli_core/lib/model/default_models.dart`) by provider id — a
 provider is rebuilt on every read of settings, so the answer cannot live on
 it, and the readers of a default are synchronous while the answer is not.
@@ -52,7 +52,10 @@ ten seconds, so a program too cold to answer in time leaves the provider its
 Codex CLI reads `model/list`, whose `isDefault` is the plan's; Ollama Cloud
 reads `/api/balance`, whose allowance says a paid plan is there — the API
 names no plan, so the bands are the published prices; an ACP agent reads
-`session/new`, whose current model is what the plan starts on. Claude CLI asks
+`session/new`, whose current model is what the plan starts on. A plan that
+lists its models and leaves out the preset's light one answers its current
+model for light too (`CliProvider.planDefaults`): a light model the plan
+refuses fails every short ask. Claude CLI asks
 nothing: its `default` model alias is the CLI's own answer, and the CLI
 resolves the plan's model itself, as Copilot's `auto` does where `session/new`
 names no model. Everything else keeps its preset's, since no provider names a
