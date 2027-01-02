@@ -85,9 +85,11 @@ abstract class LlmProvider {
   String? get lightModel => defaultModels.light;
 
   /// What this account's plan gets by default, where the provider has
-  /// somewhere to ask — Codex's `model/list`, Ollama Cloud's balance, Claude
-  /// CLI's own choice. Null where it cannot be asked, which keeps the preset's.
-  /// Asked by `LlmRegistry.models` beside the model list.
+  /// somewhere to ask — Codex's `model/list`, Ollama Cloud's balance, an ACP
+  /// agent's `session/new`. An empty [ModelDefaults] is an account with no
+  /// default of its own, which leaves the preset's; null is one that could
+  /// not be asked, which keeps whatever it answered last time. Asked by
+  /// `LlmRegistry.models` beside the model list.
   Future<ModelDefaults?> askDefaultModels(
     String? apiKey, {
     http.Client? httpClient,

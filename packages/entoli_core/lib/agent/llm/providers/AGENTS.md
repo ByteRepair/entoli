@@ -41,6 +41,13 @@ it, and the readers of a default are synchronous while the answer is not.
 
 A provider that has somewhere to ask overrides `askDefaultModels`, and
 `LlmRegistry.models` asks it beside listing the models, bounded at ten seconds.
+An answer is what that account gets: an empty `ModelDefaults` is an account
+with none of its own — a free allowance, a plan that marks no default — which
+leaves the preset's, and null is one that could not be asked, which keeps what
+it answered last time. Each provider bounds its own ask under the registry's
+ten seconds, so a program too cold to answer in time leaves the provider its
+`knownModels` rather than nothing.
+
 Codex CLI reads `model/list`, whose `isDefault` is the plan's; Ollama Cloud
 reads `/api/balance`, whose allowance says a paid plan is there — the API
 names no plan, so the bands are the published prices; an ACP agent reads

@@ -176,5 +176,23 @@ void main() {
         expect(models.map((m) => m.modelId), contains("fake-model"));
       },
     );
+
+    test(
+      "an account with no default of its own falls back to the preset",
+      () async {
+        final provider = _AccountedProvider(
+          _config(),
+          () async => const ModelDefaults(chat: "first"),
+        );
+        final registry = _registryOver([provider]);
+        await registry.models();
+
+        provider.answer = () async => const ModelDefaults();
+        await registry.models();
+
+        expect(provider.chatModel, "preset-chat");
+        expect(provider.lightModel, "preset-light");
+      },
+    );
   });
 }

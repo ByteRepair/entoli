@@ -181,14 +181,15 @@ class CodexCliProvider extends CliProvider with OfferedByName {
       });
 
   /// What the plan the sign-in is on may use, by `model/list`; [knownModels]
-  /// where the program will not say, which is signed out or offline.
+  /// where the program will not say, which is signed out or offline, or says
+  /// nothing this app can read.
   @override
   Future<List<ServerModel>> describeModels(
     String? apiKey, {
     http.Client? httpClient,
   }) async {
     final listed = await _listing();
-    if (listed == null) {
+    if (listed == null || listed.isEmpty) {
       return super.describeModels(apiKey, httpClient: httpClient);
     }
     return [
@@ -206,46 +207,50 @@ class CodexCliProvider extends CliProvider with OfferedByName {
   }
 
   /// The model `model/list` marks `isDefault`: on a Go plan the one it
-  /// allows, on Plus and above Sol. Null, which keeps the preset's, where
-  /// Codex will not say.
+  /// allows, on Plus and above Sol. An empty [ModelDefaults], which leaves
+  /// the preset's, where the account names none; null, which keeps what was
+  /// answered before, where Codex will not say.
   @override
   Future<ModelDefaults?> askDefaultModels(
     String? apiKey, {
     http.Client? httpClient,
   }) async {
-    for (final model in await _listing() ?? const <CodexModel>[]) {
+    final listed = await _listing();
+    if (listed == null) return null;
+    for (final model in listed) {
       if (model.isDefault) return ModelDefaults(chat: model.info.id);
     }
-    return null;
+    return const ModelDefaults();
   }
 
   /// [json], `model/list`'s answer: the models the plan may use, each as
-  /// Codex describes it, hidden ones left out.
+  /// Codex describes it, hidden ones left out. A field Codex leaves out costs
+  /// that field, not the model.
   static List<CodexModel> modelsOf(Object? json) => [
     if (json case {"data": final List data})
       for (final m in data)
-        if (m case {
-          "id": final String id,
-          "displayName": final String name,
-          "isDefault": final bool isDefault,
-        } when m["hidden"] != true)
-          CodexModel(
-            ModelInfo(
-              id: id,
-              name: name,
-              readsImages: switch (m["inputModalities"]) {
-                final List modalities => modalities.contains("image"),
-                _ => true,
-              },
-              reasoning: switch (m["supportedReasoningEfforts"]) {
-                final List efforts => efforts.isNotEmpty,
-                _ => false,
-              },
-              toolCall: true,
-              context: _context,
+        if (m case {"id": final String id} when id.isNotEmpty)
+          if (m["hidden"] != true)
+            CodexModel(
+              ModelInfo(
+                id: id,
+                name: switch (m["displayName"]) {
+                  final String name when name.isNotEmpty => name,
+                  _ => null,
+                },
+                readsImages: switch (m["inputModalities"]) {
+                  final List modalities => modalities.contains("image"),
+                  _ => true,
+                },
+                reasoning: switch (m["supportedReasoningEfforts"]) {
+                  final List efforts => efforts.isNotEmpty,
+                  _ => false,
+                },
+                toolCall: true,
+                context: _context,
+              ),
+              isDefault: m["isDefault"] == true,
             ),
-            isDefault: isDefault,
-          ),
   ];
 
   /// Where Codex keeps its config, under [env]: `CODEX_HOME`, or
@@ -470,38 +475,58 @@ class CodexCliSession extends CliProcessSession {
   /// one is still closed rather than left running.
   static const _answerWithin = Duration(seconds: 10);
 
+  /// How long a sign-in is given to list its models: under the registry's ten
+  /// seconds, so a Codex too cold to answer in time leaves the provider its
+  /// `knownModels` rather than nothing.
+  static const _listingWithin = Duration(seconds: 8);
+
   /// [provider]'s `model/list`, page by page, on a session of its own with a
   /// session's switches: the models the plan may use. Null where the program
-  /// will not say, which is logged.
+  /// will not say in time, which is logged.
   static Future<List<CodexModel>?> models(CodexCliProvider provider) async {
     final session = CodexCliSession._(_bare);
     try {
-      await session.run(
-        provider,
-        CodexCliProvider.argumentsFor(
-          await CodexCliProvider.userMcpServers(provider.environment),
-        ),
-      );
-      await session._initialize().timeout(_answerWithin);
-      final models = <CodexModel>[];
-      String? cursor;
-      do {
-        final page = await session
-            ._request("model/list", {"includeHidden": false, "cursor": ?cursor})
-            .timeout(_answerWithin);
-        models.addAll(CodexCliProvider.modelsOf(page));
-        cursor = switch (page) {
-          {"nextCursor": final String next} when next.isNotEmpty => next,
-          _ => null,
-        };
-      } while (cursor != null);
-      return models;
+      return await _list(provider, session).timeout(_listingWithin);
     } catch (e) {
-      logFailure("llm", "asking Codex for its models failed", e);
+      logFailure(
+        "llm",
+        "asking ${provider.config.displayName} its models failed",
+        e,
+      );
       return null;
     } finally {
-      unawaited(session.close());
+      unawaited(session.close().catchError((Object _) {}));
     }
+  }
+
+  static Future<List<CodexModel>> _list(
+    CodexCliProvider provider,
+    CodexCliSession session,
+  ) async {
+    await session.run(
+      provider,
+      CodexCliProvider.argumentsFor(
+        await CodexCliProvider.userMcpServers(provider.environment),
+      ),
+    );
+    await session._initialize().timeout(_answerWithin);
+    final models = <CodexModel>[];
+    // A cursor handed back twice would otherwise page for ever.
+    final seen = <String>{};
+    String? cursor;
+    do {
+      final page = await session
+          ._request("model/list", {"includeHidden": false, "cursor": ?cursor})
+          .timeout(_answerWithin);
+      models.addAll(CodexCliProvider.modelsOf(page));
+      cursor = switch (page) {
+        {"nextCursor": final String next}
+            when next.isNotEmpty && seen.add(next) =>
+          next,
+        _ => null,
+      };
+    } while (cursor != null);
+    return models;
   }
 
   /// [provider]'s `account/rateLimits/read`, on a session of its own with a

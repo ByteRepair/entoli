@@ -92,7 +92,7 @@ class OllamaCloudProvider extends OpenAiCompatibleProvider
 
   /// What a paid plan's allowance buys: the newest flagship. The free plan's
   /// small allowance keeps the preset's cheap default.
-  static const flagshipModelId = "glm-5.4";
+  static const _flagshipModelId = "glm-5.4";
 
   /// The cheapest allowance the paid plans sell, $60 on Pro ($300 Max, $1000
   /// Team). `/api/balance` names no plan, so the allowance is the only thing
@@ -124,14 +124,19 @@ class OllamaCloudProvider extends OpenAiCompatibleProvider
     http.Client? httpClient,
   }) async => usageOf(await _balance(apiKey, httpClient));
 
+  /// Asked once per plan check: a balance that will not answer throws, which
+  /// keeps what was recorded before, while a free allowance answers an empty
+  /// [ModelDefaults] so a plan that stopped paying loses the flagship.
   @override
   Future<ModelDefaults?> askDefaultModels(
     String? apiKey, {
     http.Client? httpClient,
   }) async {
-    final allowance = allowanceOf(await _balance(apiKey, httpClient));
-    if (allowance == null || allowance < _paidAllowance) return null;
-    return const ModelDefaults(chat: flagshipModelId);
+    final allowance = _allowanceOf(await _balance(apiKey, httpClient));
+    if (allowance == null || allowance < _paidAllowance) {
+      return const ModelDefaults();
+    }
+    return const ModelDefaults(chat: _flagshipModelId);
   }
 
   Future<Map<String, dynamic>> _balance(
@@ -146,7 +151,7 @@ class OllamaCloudProvider extends OpenAiCompatibleProvider
   /// The monthly credits a plan allows, in dollars, off [/api/balance]'s
   /// answer; null for a plan from before credits, whichever limits it gives
   /// instead.
-  static double? allowanceOf(Map<String, dynamic> json) {
+  static double? _allowanceOf(Map<String, dynamic> json) {
     final included = json["included"];
     return included is Map && included["allowance_usd"] is num
         ? (included["allowance_usd"] as num).toDouble()

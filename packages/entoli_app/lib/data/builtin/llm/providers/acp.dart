@@ -61,6 +61,10 @@ abstract class AcpProvider extends CliProvider {
 
   /// What the account's plan may pick, by `session/new`; the subclass's
   /// `knownModels` where the program names none.
+  ///
+  /// Each one is described as [knownModels] describes it, since `session/new`
+  /// carries no window and no capabilities, and a served model that says
+  /// anything at all is what the catalog reads instead of them.
   @override
   Future<List<ServerModel>> describeModels(
     String? apiKey, {
@@ -70,23 +74,38 @@ abstract class AcpProvider extends CliProvider {
     if (offers == null || offers.isEmpty) {
       return super.describeModels(apiKey, httpClient: httpClient);
     }
+    final known = {for (final m in knownModels) m.id: m};
     return [
       for (final offer in offers)
-        ServerModel(offer.id, name: offer.name, talks: true),
+        ServerModel(
+          offer.id,
+          name: offer.name ?? known[offer.id]?.name,
+          talks: true,
+          // A session hands its model Entoli's tools, so an agent offering
+          // one is offering a model that calls them.
+          toolCall: known[offer.id]?.toolCall ?? true,
+          readsImages: known[offer.id]?.readsImages,
+          reasoning: known[offer.id]?.reasoning,
+          context: known[offer.id]?.context,
+        ),
     ];
   }
 
   /// The model the session starts on, which is the one the plan gets by
-  /// default. Null, keeping the preset's, where the program names none.
+  /// default. An empty [ModelDefaults], which leaves the preset's, where the
+  /// program names none; null, which keeps what was answered before, where it
+  /// will not say.
   @override
   Future<ModelDefaults?> askDefaultModels(
     String? apiKey, {
     http.Client? httpClient,
   }) async {
-    for (final offer in await _offers() ?? const <AcpOffer>[]) {
+    final offers = await _offers();
+    if (offers == null) return null;
+    for (final offer in offers) {
       if (offer.isCurrent) return ModelDefaults(chat: offer.id);
     }
-    return null;
+    return const ModelDefaults();
   }
 
   /// Whether a session opens: an agent that is not signed in refuses
@@ -238,26 +257,18 @@ class AcpSession extends CliProcessSession {
     });
   }
 
+  /// How long an agent is given to list its models: under the registry's ten
+  /// seconds, so an agent too slow to answer in time leaves the provider its
+  /// `knownModels` rather than nothing.
+  static const _offersWithin = Duration(seconds: 8);
+
   /// What `session/new` says the account may pick, asked of a bare session
   /// closed once it has answered: each model, and the one it starts on. Null
   /// where the program opens no session, which is signed out or offline.
   static Future<List<AcpOffer>?> offers(AcpProvider provider) async {
     final session = AcpSession._(bare, provider.config.displayName);
     try {
-      provider.executable();
-      final cwd = await provider.workDirectory();
-      await provider.prepare();
-      await session.run(
-        provider,
-        provider.acpArguments(bare),
-        environment: provider.acpEnvironment(bare),
-      );
-      await session._initialize();
-      final opened = await session._request("session/new", {
-        "cwd": cwd,
-        "mcpServers": const <Object>[],
-      });
-      return offersOf(opened);
+      return await _offered(provider, session).timeout(_offersWithin);
     } catch (e) {
       logFailure(
         "llm",
@@ -266,8 +277,28 @@ class AcpSession extends CliProcessSession {
       );
       return null;
     } finally {
-      await session.close();
+      unawaited(session.close().catchError((Object _) {}));
     }
+  }
+
+  static Future<List<AcpOffer>> _offered(
+    AcpProvider provider,
+    AcpSession session,
+  ) async {
+    provider.executable();
+    final cwd = await provider.workDirectory();
+    await provider.prepare();
+    await session.run(
+      provider,
+      provider.acpArguments(bare),
+      environment: provider.acpEnvironment(bare),
+    );
+    await session._initialize();
+    final opened = await session._request("session/new", {
+      "cwd": cwd,
+      "mcpServers": const <Object>[],
+    });
+    return offersOf(opened);
   }
 
   /// [opened], `session/new`'s answer, as the models it offers: the `model`
@@ -287,11 +318,11 @@ class AcpSession extends CliProcessSession {
           for (final o
               in (option["options"] as List? ?? const [])
                   .whereType<Map<dynamic, dynamic>>())
-            if (o["value"] is String)
+            if (o["value"] case final String id when id.isNotEmpty)
               AcpOffer(
-                "${o["value"]}",
+                id,
                 name: o["name"] is String ? o["name"] as String : null,
-                isCurrent: o["value"] == current,
+                isCurrent: id == current,
               ),
         ];
       }
@@ -303,11 +334,11 @@ class AcpSession extends CliProcessSession {
       return [
         if (available is List)
           for (final m in available.whereType<Map<dynamic, dynamic>>())
-            if (m["modelId"] is String)
+            if (m["modelId"] case final String id when id.isNotEmpty)
               AcpOffer(
-                "${m["modelId"]}",
+                id,
                 name: m["name"] is String ? m["name"] as String : null,
-                isCurrent: m["modelId"] == current,
+                isCurrent: id == current,
               ),
       ];
     }

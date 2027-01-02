@@ -9,6 +9,9 @@ import "package:entoli_core/model/default_models.dart";
 
 void main() {
   group("Ollama Cloud's default models", () {
+    setUp(DefaultModelsStore.clear);
+    tearDown(DefaultModelsStore.clear);
+
     test("are the preset's until the plan answers", () {
       const provider = OllamaCloudProvider();
 
@@ -48,17 +51,17 @@ void main() {
       );
     });
 
-    test("a free allowance keeps the preset's", () async {
+    test("a free allowance has no default of its own", () async {
       expect(
         await asked({
           "included": {"balance_usd": 5, "allowance_usd": 5},
           "purchased": {"balance_usd": 0},
         }),
-        isNull,
+        const ModelDefaults(),
       );
     });
 
-    test("a plan from before credits keeps the preset's", () async {
+    test("a plan from before credits has no default of its own", () async {
       expect(
         await asked({
           "included": {
@@ -67,12 +70,25 @@ void main() {
           },
           "purchased": {"balance_usd": 0},
         }),
-        isNull,
+        const ModelDefaults(),
       );
     });
 
-    test("an answer with nothing in it keeps the preset's", () async {
-      expect(await asked({}), isNull);
+    test("an answer with nothing in it has no default of its own", () async {
+      expect(await asked({}), const ModelDefaults());
+    });
+
+    test("a paid plan that became free loses the flagship", () async {
+      DefaultModelsStore.record({"p": const ModelDefaults(chat: "glm-5.4")});
+
+      DefaultModelsStore.record({
+        "p": await asked({
+          "included": {"balance_usd": 5, "allowance_usd": 5},
+          "purchased": {"balance_usd": 0},
+        }),
+      });
+
+      expect(DefaultModelsStore.of("p"), const ModelDefaults());
     });
 
     test("asks ollama.com's /api/balance, with the key", () async {

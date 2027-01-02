@@ -37,9 +37,11 @@ class DefaultModelsStore {
 
   static ModelDefaults? of(String providerId) => notifier.value[providerId];
 
-  /// [byProvider] in place of what was recorded before: a provider that
-  /// answered nothing (null) keeps what it answered last time, and one no
-  /// longer configured loses its entry. Nothing is published where nothing
+  /// [byProvider] in place of what was recorded before: one that could not
+  /// ask (null) keeps what it answered last time, one that answered an empty
+  /// [ModelDefaults] has no default of its own and falls back to its preset's
+  /// (so a plan that is no longer paid does not keep the old answer), and one
+  /// no longer configured loses its entry. Nothing is published where nothing
   /// changed.
   static void record(Map<String, ModelDefaults?> byProvider) {
     final next = {

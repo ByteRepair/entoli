@@ -1142,6 +1142,37 @@ void main() {
       },
     );
 
+    test("a model Codex leaves a field out of is still listed", () async {
+      final listing = provider.describeModels(null);
+      final process = await launch.started.next;
+      await listed(
+        process,
+        answer: {
+          "data": [
+            {"id": "gpt-6.2-sol", "hidden": false},
+            {"id": "gpt-6-luna", "hidden": false, "isDefault": true},
+          ],
+        },
+      );
+
+      expect((await listing).map((m) => m.id), ["gpt-6.2-sol", "gpt-6-luna"]);
+      // And a page that describes nothing at all is no listing.
+      await process.inputClosed;
+    });
+
+    test(
+      "a listing that says nothing falls back to the known models",
+      () async {
+        final listing = provider.describeModels(null);
+        final ask = provider.askDefaultModels(null);
+        final process = await launch.started.next;
+        await listed(process, answer: {"data": []});
+
+        expect(await ask, const ModelDefaults());
+        expect((await listing).map((m) => m.id), contains("gpt-6-luna"));
+      },
+    );
+
     test("names the MCP servers a config declares, each once", () {
       expect(
         CodexCliProvider.mcpServersIn(
@@ -1295,6 +1326,8 @@ void main() {
           "gemini-helium",
           "gemini-4-hydrogen",
         ]);
+        // A session hands its model Entoli's tools, so it calls them.
+        expect((await listing).map((m) => m.toolCall), [true, true]);
         expect(await ask, const ModelDefaults(chat: "gemini-helium"));
         await process.inputClosed;
       },
@@ -1332,7 +1365,7 @@ void main() {
         "sessionId": "s1",
       });
 
-      expect(await ask, isNull);
+      expect(await ask, const ModelDefaults());
       expect((await listing).map((m) => m.id), contains("claude-sonnet-4.5"));
     });
 
